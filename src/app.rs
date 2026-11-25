@@ -3830,6 +3830,11 @@ pub(crate) fn studio_clicks(ctx: &egui::Context, raw_input: &mut egui::RawInput)
                 queue.push_back(vec![egui::Event::Text(typed.to_owned())]);
                 continue;
             }
+            // `blur` is the window losing the focus, as to Alt+Tab, with no release to follow.
+            if line == "blur" {
+                queue.push_back(vec![egui::Event::WindowFocused(false)]);
+                continue;
+            }
             // `p:` and the rest of the line is pasted, as Ctrl+V arrives: one `Paste`, no key.
             // `\n` in it stands for a line break.
             if let Some(pasted) = line.strip_prefix("p:") {

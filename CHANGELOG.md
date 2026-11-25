@@ -64,6 +64,12 @@ was published.
 - The drop island no longer trembles as it opens: its width spring overshot by about 16 px and
   wobbled back (damping 30 → 37, ζ ≈ 0.9). A folder icon that could show outside the growing pill
   for a frame is clipped to it.
+- The drop island's folder names no longer twitch a pixel as it settles: they sat on the middle
+  of a pill whose height was still easing in and crossed a pixel boundary and back. They now sit
+  on the line the pill rests on, rounded to a whole pixel (filmed at 25 ms, light and dark).
+- A drag the window loses the focus in (Alt+Tab, a notification) is cancelled. Windows gives the
+  button's release to whatever took the focus, so egui never heard it and the row came back still
+  on the pointer, for the next click to drop wherever it landed. Studio: `blur` loses the focus.
 - Enter that names a new folder (in the drop island or on a dropped-on row) is consumed, so it no
   longer also opens the chosen row in the editor.
 

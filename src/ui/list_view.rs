@@ -773,6 +773,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     // frame, and that Esc is then spent — it must not also let go of the row behind it.
     let popup_was_open = egui::Popup::is_any_open(&ctx);
     let is_light = !ui.visuals().dark_mode;
+    // A drag the window loses the focus in is over. Windows hands the button's release to whatever
+    // took the focus (Alt+Tab, a notification), egui never hears it, and the row would come back
+    // still on the hand, to be dropped by the next click wherever that lands.
+    if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))))
+        && (ctx.dragged_id().is_some() || egui::DragAndDrop::has_any_payload(&ctx))
+    {
+        egui::DragAndDrop::clear_payload(&ctx);
+        ctx.stop_dragging();
+    }
 
     // A folder that has since been renamed or deleted would filter the list down to nothing and
     // give no way back. Falling back to "all" is the only honest answer.

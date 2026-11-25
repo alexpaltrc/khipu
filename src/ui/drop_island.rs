@@ -339,6 +339,12 @@ pub fn show(
         inside.line_segment([c - egui::vec2(0.0, arm), c + egui::vec2(0.0, arm)], egui::Stroke::new(PLUS_STROKE, ink));
     }
 
+    // What the pill holds sits on the line it comes to rest on, a whole pixel, not on the middle of
+    // a pill whose height is still settling: following that middle, the words crossed a pixel
+    // boundary and back in the last frames and were seen to twitch once the rest had stopped.
+    let ppp = ctx.pixels_per_point();
+    let rest = ((foot.y - ISLAND_HEIGHT * 0.5) * ppp).round() / ppp;
+
     // The chips, from the left end, centred in the pill as it grows.
     let mut x = rect.center().x - width * 0.5 + END;
     let mut dropped = None;
@@ -348,12 +354,12 @@ pub fn show(
             let (shown, _) = arrival(k);
             x += BESIDE_RULE;
             let tall = ISLAND_RULE * shown;
-            inside.vline(x + 0.5, egui::Rangef::new(middle - tall * 0.5, middle + tall * 0.5), egui::Stroke::new(1.0, text.gamma_multiply(0.2 * shown)));
+            inside.vline(x + 0.5, egui::Rangef::new(rest - tall * 0.5, rest + tall * 0.5), egui::Stroke::new(1.0, text.gamma_multiply(0.2 * shown)));
             x += 1.0 + BESIDE_RULE;
         } else if k > 0 {
             x += BETWEEN;
         }
-        let slot = egui::Rect::from_min_size(egui::pos2(x, middle - CHIP_HEIGHT * 0.5), egui::vec2(c.width + grown, CHIP_HEIGHT));
+        let slot = egui::Rect::from_min_size(egui::pos2(x, rest - CHIP_HEIGHT * 0.5), egui::vec2(c.width + grown, CHIP_HEIGHT));
         x = slot.right();
         ctx.data_mut(|d| d.insert_temp(id().with(("slot", k)), slot));
         let (shown, rise) = arrival(k);
@@ -375,7 +381,7 @@ pub fn show(
         let inner = c.width - PAD * 2.0;
         let mut at = slot.center().x - inner * 0.5;
         if let Some(glyph) = c.glyph {
-            let icon = egui::Rect::from_min_size(egui::pos2(at, middle - glyphs::SIZE * 0.5 + rise), egui::Vec2::splat(glyphs::SIZE));
+            let icon = egui::Rect::from_min_size(egui::pos2(at, rest - glyphs::SIZE * 0.5 + rise), egui::Vec2::splat(glyphs::SIZE));
             // Through the pill's own clip: a chip still coming in must not show outside it.
             match glyphs::shape(ui, icon, glyph, glyphs::SIZE, ink) {
                 Some(shape) => {
@@ -385,7 +391,7 @@ pub fn show(
             }
             at += glyphs::SIZE + ICON_GAP;
         }
-        let top = middle - c.words.size().y * 0.5 + rise;
+        let top = rest - c.words.size().y * 0.5 + rise;
         inside.galley_with_override_text_color(egui::pos2(at.round(), top), c.words, ink);
 
         if live {
@@ -412,12 +418,12 @@ pub fn show(
         let shown = ease_out((now - pill.since - OUT) / LETTER_IN);
         let rise = (1.0 - shown) * LETTER_RISE;
         let left = rect.left() + END + PAD;
-        let icon = egui::Rect::from_min_size(egui::pos2(left, middle - glyphs::SIZE * 0.5 + rise), egui::Vec2::splat(glyphs::SIZE));
+        let icon = egui::Rect::from_min_size(egui::pos2(left, rest - glyphs::SIZE * 0.5 + rise), egui::Vec2::splat(glyphs::SIZE));
         glyphs::paint(ui, icon, Glyph::Folder, glyphs::SIZE, text.gamma_multiply(shown));
         let at = icon.right() + ICON_GAP;
         let field = egui::Rect::from_min_max(
-            egui::pos2(at, middle - CHIP_HEIGHT * 0.5 + rise),
-            egui::pos2((rect.right() - END - PAD).max(at), middle + CHIP_HEIGHT * 0.5 + rise),
+            egui::pos2(at, rest - CHIP_HEIGHT * 0.5 + rise),
+            egui::pos2((rect.right() - END - PAD).max(at), rest + CHIP_HEIGHT * 0.5 + rise),
         );
         let response = ui
             .scope(|ui| {
