@@ -1306,8 +1306,11 @@ mod tests {
         assert_eq!(explain_io(&ES, &Error::from_raw_os_error(32)), ES.io_in_use);
         assert_eq!(explain_io(&EN, &Error::from_raw_os_error(112)), EN.io_disk_full);
         assert_eq!(explain_io(&EN, &Error::from(ErrorKind::NotFound)), EN.io_not_found);
-        let odd = explain_io(&ES, &Error::from_raw_os_error(1117));
-        assert!(!odd.contains("os error") && !odd.contains("1117"), "{odd}");
+        // Only Windows has words for this code; elsewhere the OS answers «Unknown error 1117».
+        if cfg!(windows) {
+            let odd = explain_io(&ES, &Error::from_raw_os_error(1117));
+            assert!(!odd.contains("os error") && !odd.contains("1117"), "{odd}");
+        }
         assert_eq!(without_code("Acceso denegado. (os error 5)"), "Acceso denegado");
     }
 
