@@ -108,6 +108,9 @@ Hay una conversación en el equipo de Alex y otra en la nube (celular). Para que
 
 - **Al empezar** (en el equipo de Alex), antes de cualquier otra cosa: `git pull`, unir a `main`
   las ramas de la nube cuya CI pasó, actualizar Khipu Dev, y decir en una línea qué llegó.
+- **Con cada mensaje** (en el equipo de Alex), `.claude/hooks/cloud-check.sh` baja en silencio lo
+  nuevo de GitHub (como mucho cada 10 minutos) y avisa si `origin/main` va por delante o hay ramas
+  de la nube sin unir. Cuando avisa, eso va primero, igual que al empezar.
 - **Al terminar**, subir el trabajo: en el equipo de Alex, `git push` a `main`; en la nube, a su
   rama propia con PR, sin tocar `main`.
 
