@@ -1742,6 +1742,7 @@ dependencies = [
  "serde_norway",
  "tray-icon",
  "windows",
+ "windows-core",
  "winit",
  "winreg",
  "winresource",

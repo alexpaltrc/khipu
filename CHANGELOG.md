@@ -52,6 +52,15 @@ was published.
   ten letters, with a number after it if a trigger already uses it; it arrives selected, so typing
   replaces it. Nothing to guess leaves the word empty. egui-winit sends Ctrl+V as a `Paste` event
   with no key, so `list_view::keyboard` now wakes for that event too.
+- **Drop text to create.** Text dragged from another program (a selection in Brave, a line in
+  Word) and let go on the list becomes a new expansion, exactly as Ctrl+V does. While it is held
+  over the window the «+» grows 12 % and takes its hover shade, and the pointer shows a copy;
+  over any other screen (editor, settings, a dialog) the window refuses it. `textdrop.rs` revokes
+  winit's drop target, which takes files only and Khipu never used, and registers its own
+  `IDropTarget` for `CF_UNICODETEXT`; the drop is held for the list's next frame, never touching
+  `AppState` from the OLE call. New `windows` feature `Win32_System_Com_StructuredStorage` and a
+  direct `windows-core` dependency (already in the tree) for `#[implement]`. Studio: `o:` holds
+  text over the window, `o:text` drops it, `o-` carries it away.
 - Rust edition 2024 and resolver 3. `cargo fix --edition` wrapped the bodies of seven `unsafe fn`
   in `unsafe { }` (`paste.rs`, `sysevents.rs`); nothing else changed and the exe is the same size.
 - Studio: `r:x,y` in `preview-clicks.txt` right-clicks; `p:text` pastes (`\n` is a line break).

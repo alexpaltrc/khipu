@@ -58,6 +58,7 @@ mod paste;
 mod reload;
 mod settings;
 mod sysevents;
+mod textdrop;
 mod theme;
 mod transfer;
 mod tray;

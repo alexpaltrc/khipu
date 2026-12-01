@@ -782,6 +782,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         egui::DragAndDrop::clear_payload(&ctx);
         ctx.stop_dragging();
     }
+    // Text let go on the list from another program: a new expansion that says it, as Ctrl+V.
+    if state.pending_confirm.is_none() && state.pending_transfer.is_none() && !state.settings_open && !popup_was_open {
+        crate::textdrop::list_ready(&ctx);
+        if let Some(text) = crate::textdrop::take() {
+            studio::create_from_paste(&ctx, state, &text);
+        }
+    }
 
     // A folder that has since been renamed or deleted would filter the list down to nothing and
     // give no way back. Falling back to "all" is the only honest answer.
@@ -2138,6 +2145,8 @@ pub fn rewind_new_button(ctx: &egui::Context) {
 const PRESS_SINK: f32 = 0.08;
 const PRESS_SINK_TIME: f32 = 0.1;
 const PRESS_RETURN_TIME: f32 = 0.3;
+/// How much the round button grows while text from another program is held over the window.
+const WELCOME_GROW: f32 = 0.12;
 
 /// The way back up from a press. egui reads a curve backwards on the way down, so this one,
 /// passing 1 before it ends, is the button coming up a hair past its size before it settles.
@@ -2349,7 +2358,16 @@ fn plus_button(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, ready:
         (PRESS_RETURN_TIME, press_return)
     };
     let sunk = ctx.animate_bool_with_time_and_easing(egui::Id::new("new-expansion-press"), down, pace, easing);
-    let rect = egui::Rect::from_center_size(rect.center(), rect.size() * (1.0 - PRESS_SINK * sunk));
+    // Text held over the window from another program: the circle grows a little to take it, and
+    // what is let go opens here as a new expansion.
+    let pace = if crate::theme::animations_enabled() { 0.2 } else { 0.0 };
+    let welcome = ctx.animate_bool_with_time_and_easing(
+        egui::Id::new("new-expansion-welcome"),
+        crate::textdrop::over(),
+        pace,
+        egui::emath::easing::cubic_out,
+    );
+    let rect = egui::Rect::from_center_size(rect.center(), rect.size() * (1.0 - PRESS_SINK * sunk + WELCOME_GROW * welcome));
     let scale = rect.width() / NEW_BUTTON;
 
     // Windows' accent buttons: the fill a little weaker on hover and weaker again while pressed,
@@ -2359,7 +2377,7 @@ fn plus_button(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, ready:
     let page = crate::app::win_background_for(is_light);
     let (fill, ink) = if ready && response.is_pointer_button_down_on() {
         (fill.lerp_to_gamma(page, 0.2), ink.lerp_to_gamma(fill, 0.25))
-    } else if ready && response.hovered() {
+    } else if ready && (response.hovered() || welcome > 0.5) {
         (fill.lerp_to_gamma(page, 0.1), ink)
     } else {
         (fill, ink)

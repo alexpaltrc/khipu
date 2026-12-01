@@ -3165,6 +3165,10 @@ impl KhipuApp {
         // older than build 22523 says no, and the window stays the solid colour it always was.
         if let Some(window) = window.as_deref() {
             MICA_READY.store(stand_on_mica(window), std::sync::atomic::Ordering::Relaxed);
+            // Text carried in from another program and let go on the list makes an expansion.
+            if let Some(hwnd) = hwnd_of(window) {
+                crate::textdrop::install(hwnd, &cc.egui_ctx);
+            }
         }
         apply_theme(&cc.egui_ctx, window.as_deref(), is_light);
         let devanagari_on = ctx.settings.lang == Lang::Hi;
@@ -3833,6 +3837,16 @@ pub(crate) fn studio_clicks(ctx: &egui::Context, raw_input: &mut egui::RawInput)
             // `blur` is the window losing the focus, as to Alt+Tab, with no release to follow.
             if line == "blur" {
                 queue.push_back(vec![egui::Event::WindowFocused(false)]);
+                continue;
+            }
+            // `o:` holds text from another program over the window, `o:text` lets it go there,
+            // and `o-` carries it away again: what OLE would tell Khipu of a real drag.
+            if let Some(held) = line.strip_prefix("o:") {
+                crate::textdrop::studio(ctx, Some(held));
+                continue;
+            }
+            if line == "o-" {
+                crate::textdrop::studio(ctx, None);
                 continue;
             }
             // `p:` and the rest of the line is pasted, as Ctrl+V arrives: one `Paste`, no key.
