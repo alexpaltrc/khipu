@@ -45,6 +45,7 @@ impl Lang {
     ///
     /// Only for a first run, where there is no choice of the user's to read yet: the welcome is
     /// the one screen that cannot ask which language to speak before speaking.
+    #[cfg(windows)]
     pub fn of_windows() -> Lang {
         // SAFETY: takes nothing, returns a LANGID by value.
         let id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
@@ -52,6 +53,7 @@ impl Lang {
     }
 
     /// The primary language is the low ten bits of a LANGID; the region above it does not matter.
+    #[cfg(any(windows, test))]
     fn from_langid(id: u16) -> Lang {
         match id & 0x3ff {
             0x0a => Lang::Es,
@@ -83,29 +85,10 @@ impl Lang {
 
     /// A representative character of the language's own script, for checking whether the currently
     /// loaded fonts can actually draw its name.
-    fn script_sample(self) -> char {
+    pub fn script_sample(self) -> char {
         match self {
             Lang::Hi => 'ह',
             _ => 'A',
-        }
-    }
-
-    /// What to show in the language picker.
-    ///
-    /// A script-specific font is only loaded once its language is selected — the Devanagari one is
-    /// 5.3 MB and would otherwise be carried all day by everyone who will never draw a single
-    /// character of it — and it may not be on the machine at all. Either way a name like "हिन्दी"
-    /// would render as a row of empty boxes, leaving the very people who need that option unable to
-    /// find it. When the glyphs are not there, the Latin name is shown instead, which is at least
-    /// readable and recognisable. This is what makes the loading conditional affordable.
-    pub fn picker_label(self, ctx: &egui::Context) -> &'static str {
-        // Through `can_draw`, not egui's `has_glyph`: the two disagree, and the one that lies
-        // happens to give the right answer for Devanagari by luck of face ordering. Asking the
-        // same question everywhere is what keeps that luck from mattering.
-        if crate::fonts::can_draw(ctx, egui::FontFamily::Proportional, self.script_sample()) {
-            self.native_name()
-        } else {
-            self.latin_name()
         }
     }
 
@@ -1278,7 +1261,7 @@ mod tests {
 
     /// This very file, read at compile time. Only in the test build, so the release binary does
     /// not carry a copy of its own source.
-    const SOURCE: &str = include_str!("i18n.rs");
+    const SOURCE: &str = include_str!("lib.rs");
 
     #[test]
     fn windows_language_is_read_by_its_primary_part() {

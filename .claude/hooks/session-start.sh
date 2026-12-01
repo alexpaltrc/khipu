@@ -5,7 +5,7 @@
 
 if command -v rustup >/dev/null 2>&1; then
   rustup target add x86_64-pc-windows-msvc >/dev/null 2>&1 \
-    && echo "Destino x86_64-pc-windows-msvc listo: usa 'cargo wcheck'. Las pruebas corren en el CI de Windows."
+    && echo "Destino x86_64-pc-windows-msvc listo: usa 'cargo wcheck'. Las pruebas de crates/ corren aquí (cargo test -p khipu-i18n -p khipu-datefmt); las de la app, en el CI de Windows."
 else
   echo "rustup no está en esta máquina: no se puede compilar aquí. Empuja la rama y lee el CI."
 fi

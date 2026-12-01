@@ -314,7 +314,7 @@ fn ease_out_back(x: f32) -> f32 {
 fn language_button(ui: &mut egui::Ui, state: &mut AppState) {
     let t = state.t();
     let current = state.settings.lang;
-    let tip = format!("{}: {}", t.language_section, current.picker_label(ui.ctx()));
+    let tip = format!("{}: {}", t.language_section, crate::fonts::lang_label(ui.ctx(), current));
     let button = controls::icon_button(ui, Glyph::Language, &tip, true);
     let by_keyboard = button.clicked() && button.has_focus();
     let mut picked = None;
@@ -326,7 +326,7 @@ fn language_button(ui: &mut egui::Ui, state: &mut AppState) {
             ui.spacing_mut().item_spacing.y = 0.0;
             let first = ui.next_auto_id();
             for lang in Lang::ALL {
-                if controls::menu_check_item(ui, lang.picker_label(ui.ctx()), None, lang == current).clicked() {
+                if controls::menu_check_item(ui, crate::fonts::lang_label(ui.ctx(), lang), None, lang == current).clicked() {
                     picked = Some(lang);
                 }
             }

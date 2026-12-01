@@ -595,7 +595,7 @@ pub fn month_language(ui: &mut egui::Ui, t: &'static Strings, month_lang: &mut L
     // twice rather than two different-looking widgets.
     let labels: Vec<&str> = Lang::ALL
         .iter()
-        .map(|lang| lang.picker_label(ui.ctx()))
+        .map(|lang| crate::fonts::lang_label(ui.ctx(), *lang))
         .collect();
     let selected = Lang::ALL.iter().position(|l| l == month_lang);
     if let Some(picked) = controls::segmented(ui, "month_lang", &labels, selected) {

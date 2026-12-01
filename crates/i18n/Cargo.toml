@@ -1,0 +1,15 @@
+# Every string Khipu shows, in its four languages. Plain Rust, so its tests also run off Windows
+# (`cargo test -p khipu-i18n` in a Linux cloud session); only reading the language Windows is
+# shown in needs the platform, and only on Windows is it built.
+[package]
+name = "khipu-i18n"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Globalization"] }

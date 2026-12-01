@@ -42,7 +42,7 @@ use eframe::egui;
 ///
 /// Loaded only when Hindi is the chosen language: Nirmala.ttc is 5.3 MB, it stays mapped for the
 /// life of the process, and this app sits in the tray all day on machines that will never draw a single
-/// Devanagari character. [`crate::i18n::Lang::picker_label`] is what makes that affordable — it
+/// Devanagari character. [`lang_label`] is what makes that affordable — it
 /// spells the language in Latin whenever the glyphs are not there to spell it properly.
 const DEVANAGARI: &[&str] = &[
     "C:\\Windows\\Fonts\\Nirmala.ttc",
@@ -371,6 +371,25 @@ pub fn can_draw(ctx: &egui::Context, family: egui::FontFamily, c: char) -> bool 
         // No box to compare against means the family could not even find its own fallback, so
         // there is nothing here worth trusting; the caller's plain-text fallback is safer.
         _ => false,
+    }
+}
+
+/// What to show for a language in the language picker.
+///
+/// A script-specific font is only loaded once its language is selected — the Devanagari one is
+/// 5.3 MB and would otherwise be carried all day by everyone who will never draw a single
+/// character of it — and it may not be on the machine at all. Either way a name like "हिन्दी"
+/// would render as a row of empty boxes, leaving the very people who need that option unable to
+/// find it. When the glyphs are not there, the Latin name is shown instead, which is at least
+/// readable and recognisable. This is what makes the loading conditional affordable.
+pub fn lang_label(ctx: &egui::Context, lang: crate::i18n::Lang) -> &'static str {
+    // Through `can_draw`, not egui's `has_glyph`: the two disagree, and the one that lies
+    // happens to give the right answer for Devanagari by luck of face ordering. Asking the
+    // same question everywhere is what keeps that luck from mattering.
+    if can_draw(ctx, egui::FontFamily::Proportional, lang.script_sample()) {
+        lang.native_name()
+    } else {
+        lang.latin_name()
     }
 }
 

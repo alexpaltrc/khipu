@@ -57,3 +57,5 @@ jobs:
           key: linux-${{ hashFiles('Cargo.lock') }}
           restore-keys: linux-
       - run: cargo wcheck --locked
+      # The crates that are plain Rust run their tests here too, as a cloud session can.
+      - run: cargo test --locked -p khipu-i18n -p khipu-datefmt

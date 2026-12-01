@@ -43,8 +43,11 @@ proyecto se revisa para seguirla. La nube no ve ese skill, así que lo esencial 
   (`app::page_fill`); el tema oculto, «Ultra oscuro» y contraste alto siguen opacos.
 - **Workspace de crates: sí** (decisión de Alex, 2026-11-24), como pide el estándar. Desde ese día
   el `Cargo.toml` de la raíz es el workspace y la app es su primer miembro, en la misma raíz (las
-  rutas de scripts, CI y nube no cambian); `vendor/` queda fuera. Un crate nuevo va en su carpeta
-  y en `members`.
+  rutas de scripts, CI y nube no cambian); `vendor/` queda fuera. Los demás crates viven en
+  `crates/` (entran solos en `members`). Va a un crate lo que es Rust puro, para que sus pruebas
+  corran también en Linux; lo que toca Windows se marca `#[cfg(windows)]`. Desde el 2026-11-30:
+  `khipu-i18n` (las cadenas) y `khipu-datefmt` (la vista previa de fechas). Los siguientes
+  candidatos (`yaml/`, `folders.rs`) aún dependen de pantallas y hay que separarlos antes.
 - **Fusionar carpetas arrastrando una sobre otra: no** (2026-11-24). Hay pocas formas de ver
   carpetas y se volvería un problema. No proponerlo de nuevo.
 - Expansiones con formato (negritas, listas) se probaron y se descartaron (2026-11-22): mucho
@@ -120,7 +123,9 @@ binario, actualizar Khipu Dev, construir la MSIX de la Store.
 
 - `cargo wcheck` — compila (sin enlazar) todo el crate y sus pruebas para Windows. Es la
   verificación que sí se puede hacer en la nube: tipos, préstamos y warnings.
-- No se puede: ejecutar `cargo test`, abrir la app, medir, ni tomar capturas. Decirlo así en
+- `cargo test -p khipu-i18n -p khipu-datefmt` — las pruebas de los crates de `crates/`, que sí
+  corren en Linux.
+- No se puede: ejecutar las pruebas de la app, abrirla, medir, ni tomar capturas. Decirlo así en
   el informe, nunca darlo por probado.
 - **GitHub Actions** (`.github/workflows/ci.yml`) compila en Windows, corre `cargo test` y deja
   `Khipu.exe` como artefacto. Es la prueba real: leerla con `gh run list` / `gh run view` antes
@@ -133,6 +138,7 @@ binario, actualizar Khipu Dev, construir la MSIX de la Store.
 ```
 Vibecode\Khipu\          este repo (solo código y documentos)
 ├─ src/                  la app (mapa abajo)
+├─ crates/               lo que es Rust puro: i18n (las cadenas) y datefmt (fechas)
 ├─ assets/khipu/         el paquete de identidad, tal cual se entregó
 ├─ vendor/               eframe y epaint con un cambio cada uno (vendor/README.md)
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
@@ -178,7 +184,7 @@ solo el índice para saber cuál abrir.
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
 | `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
 | `reload.rs` | Reiniciar espanso tras guardar en otro hilo: uno a la vez, y Pausa y Salir lo esperan |
-| `fonts.rs` · `i18n.rs` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
+| `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
 | `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes (encendido desde 0.0.4; su historia: `git show 58753f7:LAUNCHER-BACKUP.txt`) |
 
 **Espanso**
@@ -191,6 +197,7 @@ solo el índice para saber cuál abrir.
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |
 | `paste.rs` | Pegar un texto en la ventana de enfrente como Win+V: portapapeles, Ctrl+V y devolverlo como estaba |
+| `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda para el siguiente fotograma de la lista |
 
 **Los datos del usuario**
 
@@ -198,7 +205,7 @@ solo el índice para saber cuál abrir.
 |---|---|
 | `yaml/model.rs` | La forma de `base.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
-| `yaml/presets.rs` · `datefmt.rs` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
+| `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
 | `yaml/form.rs` | Expansiones con campos por rellenar, y el ayudante que hace que espanso abra la ventana de Khipu |
 | `folders.rs` | Carpetas y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
 | `transfer.rs` | Exportar e importar entre máquinas |

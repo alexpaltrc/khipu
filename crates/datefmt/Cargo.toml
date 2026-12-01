@@ -1,0 +1,15 @@
+# The live preview of a date format, letter for letter what espanso will type. Plain Rust, so its
+# tests also run off Windows (`cargo test -p khipu-datefmt`); only reading the clock and the
+# taskbar's own date format need the platform, and only on Windows are they built.
+[package]
+name = "khipu-datefmt"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+khipu-i18n = { path = "../i18n" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_Globalization"] }

@@ -1735,6 +1735,8 @@ version = "0.0.11-dev"
 dependencies = [
  "eframe",
  "egui",
+ "khipu-datefmt",
+ "khipu-i18n",
  "raw-window-handle",
  "rfd",
  "serde",
@@ -1746,6 +1748,22 @@ dependencies = [
  "winit",
  "winreg",
  "winresource",
+]
+
+[[package]]
+name = "khipu-datefmt"
+version = "0.0.0"
+dependencies = [
+ "khipu-i18n",
+ "windows",
+]
+
+[[package]]
+name = "khipu-i18n"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "windows",
 ]
 
 [[package]]

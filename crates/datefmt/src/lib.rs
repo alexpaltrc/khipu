@@ -33,7 +33,7 @@
 //! a custom format, are understood. Anything else is left in the text exactly as written, so an
 //! unknown code shows up as itself instead of being quietly guessed at.
 
-use crate::i18n::Lang;
+use khipu_i18n::Lang;
 
 /// The BCP-47 tag written into the expansion's `locale` parameter.
 ///
@@ -231,18 +231,21 @@ pub struct Now {
 }
 
 impl Now {
+    #[cfg(windows)]
     pub fn local() -> Self {
         Self::from_systemtime(unsafe {
             windows::Win32::System::SystemInformation::GetLocalTime()
         })
     }
 
+    #[cfg(windows)]
     pub fn utc() -> Self {
         Self::from_systemtime(unsafe {
             windows::Win32::System::SystemInformation::GetSystemTime()
         })
     }
 
+    #[cfg(windows)]
     fn from_systemtime(st: windows::Win32::Foundation::SYSTEMTIME) -> Self {
         Self {
             year: st.wYear,
@@ -373,6 +376,7 @@ pub fn format(format: &str, now: Now, lang: Lang) -> String {
 
 /// Convenience wrapper matching how a date expansion is actually configured: a format, an optional
 /// time zone (only `UTC` is offered by the presets), and the language its month names use.
+#[cfg(windows)]
 pub fn sample(fmt: &str, tz: Option<&str>, lang: Lang) -> String {
     let now = if tz.is_some_and(|tz| tz.eq_ignore_ascii_case("UTC")) {
         Now::utc()
@@ -385,6 +389,7 @@ pub fn sample(fmt: &str, tz: Option<&str>, lang: Lang) -> String {
 /// The time and the date as the taskbar's clock shows them right now, in the user's own formats:
 /// Windows formats them, so a 12-hour clock or a month-first date comes out as it does down there.
 /// Empty strings if Windows declines, which the drawing survives.
+#[cfg(windows)]
 pub fn taskbar_clock() -> (String, String) {
     use windows::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, DATE_SHORTDATE, TIME_NOSECONDS};
     use windows::core::PCWSTR;

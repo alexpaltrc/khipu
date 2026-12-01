@@ -10,6 +10,13 @@ was published.
 - The repository is a Cargo workspace, with the app as its first member at the root. Nothing
   moved: `target/release/Khipu.exe`, the scripts and CI keep their paths, and the binary is
   unchanged (Cargo did not rebuild it). `vendor/` is excluded.
+- Two crates split out of the app into `crates/`: `khipu-i18n` (every string, in four languages)
+  and `khipu-datefmt` (the date preview). Both are plain Rust, with the Windows calls (the UI
+  language, the clock, the taskbar's formats) behind `#[cfg(windows)]`, so their 17 tests also
+  run on Linux: CI's cloud job now runs them, and a cloud session can. `Lang::picker_label`, the
+  one piece that needs egui and the loaded fonts, stayed in the app as `fonts::lang_label`. The
+  app reaches them under their old names (`use khipu_i18n as i18n`), so no call site changed;
+  the workspace's `default-members` include them, so `cargo test` runs all 152 tests as before.
 
 - **«Mover a una carpeta», renewed: type or pick.** The dialog opens with the keyboard in a
   «Busca o crea una carpeta» field. Typing narrows the folders; a name no folder has becomes

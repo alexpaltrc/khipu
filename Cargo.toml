@@ -3,7 +3,8 @@
 # this file's `version`) stays where it was. A new crate goes in its own folder and into `members`.
 # `vendor/` is left out: those are patched copies of published crates, not ours to build or test.
 [workspace]
-members = ["."]
+members = [".", "crates/*"]
+default-members = [".", "crates/*"]
 exclude = ["vendor"]
 resolver = "3"
 
@@ -52,6 +53,8 @@ panic = "abort"
 [dependencies]
 eframe = { version = "0.36.1", default-features = false, features = ["accesskit", "glow", "persistence", "default_fonts"] }
 egui = "0.36.1"
+khipu-datefmt = { path = "crates/datefmt" }
+khipu-i18n = { path = "crates/i18n" }
 raw-window-handle = "0.6.2"
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
