@@ -88,7 +88,11 @@ mod studio_tests {
 
     #[test]
     fn studio_refuses_processes_and_worker_pipe_before_touching_the_os() {
-        let ctl = EspansoCtl::new(PathBuf::from("Z:/must-never-run/espansod.exe"), Vec::new());
+        let ctl = EspansoCtl::new(
+            PathBuf::from("Z:/must-never-run/espansod.exe"),
+            Vec::new(),
+            PathBuf::from("Z:/must-never-run/.espanso-runtime"),
+        );
         let t = crate::settings::Settings::default().t();
         for result in [
             ctl.run(&["service", "stop"], t).map(|_| ()),
@@ -172,12 +176,23 @@ pub struct EspansoCtl {
     exe_path: PathBuf,
     /// Set on every run of espansod. Empty in the portable layout; see `install::Layout::espanso_env`.
     env: Vec<(&'static str, PathBuf)>,
+    runtime: PathBuf,
 }
 
 impl EspansoCtl {
     /// `exe_path` should point at `espansod.exe`, which is expected to sit next to our own exe.
-    pub fn new(exe_path: PathBuf, env: Vec<(&'static str, PathBuf)>) -> Self {
-        Self { exe_path, env }
+    pub fn new(exe_path: PathBuf, env: Vec<(&'static str, PathBuf)>, runtime: PathBuf) -> Self {
+        Self { exe_path, env, runtime }
+    }
+
+    /// Best effort: a missing or locked diagnostic must never stop the engine from starting.
+    fn keep_render_error(&self) {
+        let runtime = self.env.iter()
+            .find(|(name, _)| *name == "ESPANSO_RUNTIME_DIR")
+            .map(|(_, path)| path.clone())
+            .or_else(|| std::env::var_os("ESPANSO_RUNTIME_DIR").map(PathBuf::from))
+            .unwrap_or_else(|| self.runtime.clone());
+        let _ = crate::espanso_log::preserve_render_error(&runtime);
     }
 
     pub fn exe_exists(&self) -> bool {
@@ -547,6 +562,7 @@ impl EspansoCtl {
             return Ok(());
         }
 
+        self.keep_render_error();
         let _ = self.spawn_detached(&["service", "start"]);
         if self.wait_until_running(Duration::from_secs(6), t) {
             return Ok(());
@@ -587,6 +603,7 @@ impl EspansoCtl {
         t: &'static Strings,
     ) -> Result<(), String> {
         if crate::EXPERIMENTAL { return Ok(()); }
+        self.keep_render_error();
         let _ = self.spawn_detached(&["service", "restart"]);
         // Mid-restart, `service status` may briefly report "not running" — give it a beat before
         // polling.

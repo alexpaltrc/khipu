@@ -74,6 +74,11 @@ was published.
 
 ### Fixed
 
+- When Khipu starts or restarts Espanso, keep the latest rendering error in
+  `last-render-error.log` alongside `espanso.log`. Espanso normally clears its log when its
+  daemon starts, so a later restart could erase the only clue to an intermittent failure.
+  The snapshot is local, bounded to 4 KiB and is not replaced by a healthy session.
+
 - Dropping an expansion onto another no longer shows the row's words through the folder-name box
   on Mica, where the tint is see-through: the row's content fades out in the first half of the
   0.2 s handover and the box's words come in during the second.

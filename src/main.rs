@@ -46,6 +46,7 @@ mod config_patch;
 use khipu_datefmt as datefmt;
 mod display;
 mod espanso_ctl;
+mod espanso_log;
 mod exclusions;
 mod fonts;
 mod folders;
@@ -218,7 +219,7 @@ fn main() {
         autostart::adopt_legacy(&exe_path);
     }
 
-    let ctl = EspansoCtl::new(layout.espansod(), layout.espanso_env());
+    let ctl = EspansoCtl::new(layout.espansod(), layout.espanso_env(), layout.espanso_runtime());
 
     // Asking espanso where it keeps its state and whether it is running is two runs of espansod,
     // 50 ms together when it is already up, and nothing before the window needs the answers. So they
