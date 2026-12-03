@@ -261,7 +261,6 @@ pub struct Strings {
     pub delete_tip: &'static str,
     pub cancel: &'static str,
     pub delete_selected: &'static str,
-    pub moving_n: &'static str,
 
     // --- confirmation modal --------------------------------------------------------------
     pub see_more: &'static str,
@@ -493,7 +492,6 @@ pub static EN: Strings = Strings {
     delete_tip: "Delete",
     cancel: "Cancel",
     delete_selected: "Delete selected",
-    moving_n: "Moving {n} expansions",
 
     see_more: "Show {n} more",
 
@@ -696,7 +694,6 @@ pub static ES: Strings = Strings {
     delete_tip: "Eliminar",
     cancel: "Cancelar",
     delete_selected: "Eliminar seleccionadas",
-    moving_n: "Moviendo {n} expansiones",
 
     see_more: "Ver {n} más",
 
@@ -899,7 +896,6 @@ pub static FIL: Strings = Strings {
     delete_tip: "Burahin",
     cancel: "Kanselahin",
     delete_selected: "Burahin ang mga napili",
-    moving_n: "Inililipat ang {n} na expansion",
 
     see_more: "Ipakita ang {n} pa",
 
@@ -1102,7 +1098,6 @@ pub static HI: Strings = Strings {
     delete_tip: "हटाएँ",
     cancel: "रद्द करें",
     delete_selected: "चयनित हटाएँ",
-    moving_n: "{n} विस्तार ले जाए जा रहे हैं",
 
     see_more: "{n} और दिखाएँ",
 

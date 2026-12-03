@@ -5,6 +5,20 @@ was published.
 
 ## Unreleased
 
+### Changed
+
+- **Carrying several expansions shows all of them.** The held card used to turn into a «Moving
+  N expansions» label while the others stayed put, so it looked like only one was moving. Now
+  the held card follows the hand as when carried alone, every other chosen one leaves its place
+  empty and flies to the hand one after another (spring with a small overshoot, 45 ms apart),
+  and they wait in a small pile under it, two edges peeking out. A count in the accent pops onto
+  the held card's corner. Over another expansion the pile hides, so the card that lights to take
+  the drop shows through. Let go, every card flies back to its place, the held one too, and its
+  surface fades into the card's own as it lands. With «Efectos de animación» off it all happens
+  at once. The riders are laid out where they stand and painted on one non-interactive layer
+  (`list_view::Ride`), moved to the hand once the frame knows where the hand is; cards that
+  joined stay drawn wherever they are until they are back. The unused `moving_n` string is gone.
+
 ## 0.0.11 — 2026-12-02
 
 ### Changed

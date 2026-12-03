@@ -63,7 +63,7 @@
 use crate::app::{
     accent, hairline, truncate, AppState, DragPayload, ListCache, ListRow, PendingConfirmKind, View,
 };
-use crate::i18n::{fill, Strings};
+use crate::i18n::fill;
 use crate::ui::controls::{self, Tone};
 use crate::ui::edit_form::EditState;
 use crate::ui::glyphs::{self, Glyph};
@@ -453,6 +453,13 @@ struct RowPass<'a> {
     /// The row another was dropped on, asking for the name of the folder the two will share — see
     /// [`Pairing`]. Always drawn, wherever it is.
     paired: Option<egui::Id>,
+    /// Several expansions are being carried at once: every chosen row but the one held rides along
+    /// with it — see [`Ride`].
+    riding: bool,
+    /// The ride is over and its cards are on their way back to their places.
+    returning: bool,
+    /// The rows that have joined the ride so far, drawn wherever they are until it ends.
+    joined: &'a std::collections::HashSet<egui::Id>,
 }
 
 fn row_pass<'a>(
@@ -464,9 +471,12 @@ fn row_pass<'a>(
     baseline_drop: &'a std::cell::Cell<Option<f32>>,
     needle: &'a str,
     form_tip: &'a str,
+    joined: &'a std::collections::HashSet<egui::Id>,
+    returning: bool,
 ) -> RowPass<'a> {
+    let dragged_id = ui.ctx().dragged_id();
     RowPass {
-        dragged_id: ui.ctx().dragged_id(),
+        dragged_id,
         hovered: ui.ctx().data(|d| d.get_temp::<egui::Id>(hovered_row_key())),
         baseline_drop,
         known_height: ui
@@ -481,6 +491,10 @@ fn row_pass<'a>(
         needle,
         form_tip,
         paired: ui.ctx().data(|d| d.get_temp::<Pairing>(pairing_key())).map(|p| row_id(&p.onto)),
+        riding: dragged_id.is_some()
+            && egui::DragAndDrop::payload::<DragPayload>(ui.ctx()).is_some_and(|p| p.len() > 1),
+        returning,
+        joined,
     }
 }
 
@@ -1873,6 +1887,7 @@ fn show_list(
 ) {
     let t = state.t();
     let trigger_w = trigger_column(ui.available_width());
+    let (joined, returning) = ride_begin(ui.ctx());
     let baseline_drop = std::cell::Cell::new(None);
     // Lowercased the way the list was filtered, in [`AppState::build_list`].
     let needle = state.search.trim().to_lowercase();
@@ -1885,6 +1900,8 @@ fn show_list(
         &baseline_drop,
         &needle,
         studio::text(state, "Formulario", "Form", "Form", "फ़ॉर्म"),
+        &joined,
+        returning,
     );
     let open = open_row(ui.ctx());
     let height = ui.available_height().max(LIST_MIN_HEIGHT);
@@ -1973,6 +1990,7 @@ fn show_list(
             let mut travels = Travels::begin(ui, state);
             if pass.grid {
                 show_grid(ui, state, list, visible, pass, open.as_deref(), tab_stop.as_deref(), &mut travels);
+                ride_end(ui, pass);
                 travels.end(ui);
                 marquee_end(ui, state, content, boxed);
                 ui.add_space(NEW_BUTTON_ROOM);
@@ -2008,6 +2026,7 @@ fn show_list(
                 next += 1;
             }
             glide(ui, slot, origin, is_light);
+            ride_end(ui, pass);
             travels.end(ui);
             marquee_end(ui, state, content, boxed);
             // Room to scroll the last row clear of the round button, so nothing stays under it.
@@ -2057,6 +2076,7 @@ fn show_grid(
             open == Some(trigger)
                 || tab_stop == Some(trigger)
                 || pass.dragged_id == Some(id)
+                || pass.joined.contains(&id)
                 || pass.flash.is_some_and(|(lit, _)| lit == id)
         });
         if !must_draw {
@@ -2549,7 +2569,7 @@ fn show_row(
     let known_height = pass.known_height.or_else(|| {
         ui.ctx().data(|d| d.get_temp::<f32>(row_height_key(pass.compact, pass.grid, pass.select_mode)))
     });
-    if !dragging && !is_open && !flashed && !focusable && pass.paired != Some(id) {
+    if !dragging && !is_open && !flashed && !focusable && pass.paired != Some(id) && !pass.joined.contains(&id) {
         if let Some(height) = known_height {
             let top = ui.cursor().top();
             let view = ui.clip_rect();
@@ -2702,7 +2722,14 @@ fn show_row_inner(
             // The horizontal wrapper is what keeps a row as tall as its content: without it the
             // frame is handed the whole remaining height of the list and stretches to fill it.
             let outer = ui.horizontal(|ui| {
-                drag_source(ui, drag_id, t, drag_count, focusable, make_payload, |ui| {
+                // Chosen, while the chosen are carried by another of them: it rides along, and
+                // once they are let go it rides back.
+                let ride = if pass.returning {
+                    pass.joined.contains(&drag_id).then_some(drag_id)
+                } else {
+                    pass.dragged_id.filter(|&held| pass.riding && is_selected && held != drag_id)
+                };
+                drag_source(ui, drag_id, drag_count, ride, focusable, make_payload, |ui| {
                     closed_row(ui, row, pass, is_selected, is_light);
                     egui::Rect::NOTHING
                 })
@@ -3532,6 +3559,243 @@ fn drop_targets(ctx: &egui::Context, state: &AppState, list: &ListCache) -> Vec<
     targets
 }
 
+// --- Several carried at once -------------------------------------------------------------------
+
+/// How long a chosen card takes to fly from its place to the hand, how far apart they set off, and
+/// how many wait their turn (the rest go with the last of those).
+const RIDE_FLY: f32 = 0.42;
+const RIDE_STAGGER: f32 = 0.045;
+const RIDE_TURNS: usize = 5;
+/// How many cards peek out from under the one held, and how far each sits from the one above it.
+const RIDE_SHOWN: usize = 2;
+const RIDE_STEP: egui::Vec2 = egui::vec2(5.0, 6.0);
+/// When the count on the held card's corner comes, and how long it takes to settle there.
+const RIDE_COUNT_DELAY: f32 = 0.2;
+const RIDE_COUNT_POP: f32 = 0.32;
+
+/// How long the pile takes to go back, every card to its own place, once the hand lets go.
+const RIDE_BACK: f32 = 0.32;
+/// The share of the way back, at its end, over which each card's own surface fades into its place.
+const RIDE_LAND: f32 = 0.35;
+
+/// Carrying several expansions at once. The one held follows the hand, as alone; every other one
+/// chosen leaves its place empty and flies to the hand, one after another, to wait under it in a
+/// small pile; and the held card counts them on its corner. Let go, wherever, each flies back from
+/// the pile to its place, the held one too, so none appears or vanishes.
+///
+/// The riders are laid out where they stand and painted on one layer of their own, which takes no
+/// pointer, and which [`ride_end`] moves to the hand once the frame knows where the hand is.
+#[derive(Clone)]
+struct Ride {
+    held: egui::Id,
+    since: f64,
+    /// Every card that has ridden in this drag: drawn wherever it is until it is back, so one
+    /// scrolled far away stays in the pile. Once let go, the held card too.
+    joined: std::sync::Arc<std::collections::HashSet<egui::Id>>,
+    /// Where each card of the pile, the held one too, stood last frame, on screen; once let go,
+    /// where each was let go.
+    last: egui::IdMap<egui::Pos2>,
+    /// When the hand let go.
+    released: Option<f64>,
+}
+
+/// What this frame's rows have said about the ride: where each rider painted, and where the held
+/// card went.
+#[derive(Clone, Default)]
+struct RideFrame {
+    riders: Vec<(egui::Id, egui::layers::ShapeIdx, egui::layers::ShapeIdx, egui::Rect)>,
+    held: Option<egui::Rect>,
+}
+
+fn ride_key() -> egui::Id {
+    egui::Id::new("library-ride")
+}
+
+fn ride_frame_key() -> egui::Id {
+    egui::Id::new("library-ride-frame")
+}
+
+/// How far the pile reaches past the held card, to the right and below.
+fn ride_depth_key() -> egui::Id {
+    egui::Id::new("library-ride-depth")
+}
+
+fn ride_area_id() -> egui::Id {
+    egui::Id::new("library-ride-layer")
+}
+
+fn ride_depth(ctx: &egui::Context) -> egui::Vec2 {
+    ctx.data(|d| d.get_temp::<egui::Vec2>(ride_depth_key())).unwrap_or_default()
+}
+
+/// How far the held card, and the pile with it, has thinned for being over another expansion,
+/// so the one that lights to take it shows through.
+fn held_thinness(ctx: &egui::Context, held: egui::Id) -> f32 {
+    let pass = ctx.cumulative_pass_nr();
+    let over_row = ctx.data(|d| d.get_temp::<u64>(pair_lit_key())).is_some_and(|n| n + 1 >= pass);
+    let pace = if crate::theme::animations_enabled() { 0.12 } else { 0.0 };
+    ctx.animate_bool_with_time(held.with("thin"), over_row, pace)
+}
+
+/// Before the rows: a new frame for them to report on, and the ride's state. Returns the cards in
+/// it and whether they are on their way back; the hand letting go starts that way back, and its
+/// end ends the ride.
+fn ride_begin(ctx: &egui::Context) -> (std::sync::Arc<std::collections::HashSet<egui::Id>>, bool) {
+    let riding = ctx.dragged_id().is_some()
+        && egui::DragAndDrop::payload::<DragPayload>(ctx).is_some_and(|p| p.len() > 1);
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        d.remove_temp::<RideFrame>(ride_frame_key());
+        let Some(mut ride) = d.get_temp::<Ride>(ride_key()) else { return (Default::default(), false) };
+        let back = match ride.released {
+            None if !riding => {
+                d.remove::<egui::Vec2>(ride_depth_key());
+                if !crate::theme::animations_enabled() {
+                    d.remove::<Ride>(ride_key());
+                    return (Default::default(), false);
+                }
+                let mut joined = (*ride.joined).clone();
+                joined.insert(ride.held);
+                ride.joined = std::sync::Arc::new(joined);
+                ride.released = Some(now);
+                true
+            }
+            None => false,
+            // A new drag, or the way back over: the ride is done.
+            Some(at) if riding || (now - at) as f32 >= RIDE_BACK => {
+                d.remove::<Ride>(ride_key());
+                return (Default::default(), false);
+            }
+            Some(_) => true,
+        };
+        let joined = ride.joined.clone();
+        d.insert_temp(ride_key(), ride);
+        (joined, back)
+    })
+}
+
+/// After the rows: carries what each rider painted from its place towards the pile under the held
+/// card, or, once let go, from where it was let go back to its place.
+fn ride_end(ui: &egui::Ui, pass: RowPass<'_>) {
+    let ctx = ui.ctx();
+    let held_id = pass.dragged_id.filter(|_| pass.riding);
+    if held_id.is_none() && !pass.returning {
+        return;
+    }
+    let frame = ctx.data_mut(|d| d.remove_temp::<RideFrame>(ride_frame_key())).unwrap_or_default();
+    let now = ctx.input(|i| i.time);
+    let ride = ctx.data(|d| d.get_temp::<Ride>(ride_key()));
+    let mut ride = match (held_id, ride) {
+        (Some(held), Some(ride)) if ride.held == held => ride,
+        (Some(held), _) => Ride { held, since: now, joined: Default::default(), last: Default::default(), released: None },
+        (None, Some(ride)) => ride,
+        (None, None) => return,
+    };
+    // The riders' layer, kept as an area that takes no pointer, as the held card's is: the folders
+    // under the pile must still feel the hand.
+    egui::Area::new(ride_area_id())
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .constrain(false)
+        .fixed_pos(egui::Pos2::ZERO)
+        .show(ctx, |_| {});
+    let layer = egui::LayerId::new(egui::Order::Foreground, ride_area_id());
+    let carry = |start, end, shift: egui::Vec2| {
+        ctx.graphics_mut(|g| g.entry(layer).transform_range(start, end, egui::emath::TSTransform::from_translation(shift)));
+    };
+
+    if let Some(released) = ride.released {
+        // On the way back: all together, easing into their places.
+        let p = ((now - released) as f32 / RIDE_BACK).clamp(0.0, 1.0);
+        let left = 1.0 - egui::emath::easing::cubic_out(p);
+        // Its own surface fades as it lands, into the card's place under it: changed in one frame,
+        // white went to the chosen card's tint with a blink.
+        let surface = ((1.0 - p) / RIDE_LAND).min(1.0);
+        for (id, start, end, home) in &frame.riders {
+            if let Some(at) = ride.last.get(id) {
+                carry(*start, *end, (*at - home.min) * left);
+                ctx.graphics_mut(|g| {
+                    g.entry(layer).mutate_shape(*start, |clipped| {
+                        egui::epaint::shape_transform::adjust_colors(&mut clipped.shape, move |c| {
+                            *c = c.gamma_multiply(surface);
+                        });
+                    });
+                });
+            }
+        }
+        ctx.request_repaint();
+        return;
+    }
+
+    let motion = crate::theme::animations_enabled();
+    let mut joined = None::<std::collections::HashSet<egui::Id>>;
+    let mut flying = false;
+    ride.last.clear();
+    if let Some(held) = frame.held {
+        // Painted in list order, so the last is on top: the nearest under the held card.
+        for (place, (id, start, end, home)) in frame.riders.iter().rev().enumerate() {
+            let k = (place + 1).min(RIDE_SHOWN) as f32;
+            let delay = place.min(RIDE_TURNS) as f32 * RIDE_STAGGER;
+            let p = if motion { (((now - ride.since) as f32 - delay) / RIDE_FLY).clamp(0.0, 1.0) } else { 1.0 };
+            flying |= p < 1.0;
+            // Lined up by their far corners, so each peeks out below and beside the one above it.
+            let shift = (held.max + RIDE_STEP * k - home.max) * ease_out_back(p);
+            carry(*start, *end, shift);
+            ride.last.insert(*id, home.min + shift);
+            if !ride.joined.contains(id) {
+                joined.get_or_insert_with(|| (*ride.joined).clone()).insert(*id);
+            }
+        }
+        ride.last.insert(ride.held, held.min);
+    }
+    if let Some(joined) = joined {
+        ride.joined = std::sync::Arc::new(joined);
+    }
+    if flying {
+        ctx.request_repaint();
+    }
+    let depth = RIDE_STEP * frame.riders.len().min(RIDE_SHOWN) as f32;
+    ctx.data_mut(|d| {
+        d.insert_temp(ride_depth_key(), depth);
+        d.insert_temp(ride_key(), ride);
+    });
+}
+
+/// How many are carried, on the held card's corner: it comes once the others are on their way,
+/// growing from nothing to a little past its size and settling.
+fn paint_ride_count(ui: &egui::Ui, card: egui::Rect, count: usize) {
+    let ctx = ui.ctx();
+    let now = ctx.input(|i| i.time);
+    let since = ctx.data(|d| d.get_temp::<Ride>(ride_key())).map_or(now, |r| r.since);
+    let p = if crate::theme::animations_enabled() {
+        (((now - since) as f32 - RIDE_COUNT_DELAY) / RIDE_COUNT_POP).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    if p < 1.0 {
+        ctx.request_repaint();
+    }
+    if p <= 0.0 {
+        return;
+    }
+    let grow = ease_out_back(p);
+    let (fill, ink) = crate::app::accent_fill(ui.visuals());
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    // In half points: the frames it grows through ask the font atlas for a few sizes, not one each.
+    let size = ((body.size * grow * 2.0).round() / 2.0).max(1.0);
+    let font = egui::FontId::new(size, crate::fonts::semibold_family());
+    let number = ui.painter().layout_no_wrap(count.to_string(), font, ink);
+    let height = RIDE_COUNT * grow;
+    let pill = egui::vec2((number.size().x + RIDE_COUNT * 0.6 * grow).max(height), height);
+    let badge = egui::Rect::from_center_size(card.right_top(), pill);
+    let painter = ui.painter().with_clip_rect(ctx.content_rect());
+    painter.rect_filled(badge, height * 0.5, fill);
+    painter.galley(badge.center() - number.size() * 0.5, number, ink);
+}
+
+/// The height of the count on the held card, which is also its width up to two digits.
+const RIDE_COUNT: f32 = 22.0;
+
 fn drag_is_deliberate(ui: &egui::Ui) -> bool {
     let (pressed, distance) = ui.input(|i| {
         (
@@ -3561,19 +3825,41 @@ fn drag_is_deliberate(ui: &egui::Ui) -> bool {
 /// exclusion the row would swallow their clicks entirely. The closed row has nothing of the sort
 /// and returns `Rect::NOTHING`.
 ///
-/// While a drag is in progress the row is redrawn on a floating layer that follows the pointer —
-/// as a compact badge when several expansions are moving together, so the preview reflects the
-/// whole selection rather than just the row that happened to be grabbed.
+/// While a drag is in progress the row is redrawn on a floating layer that follows the pointer.
+/// When several expansions are moving together, the others chosen ride along under it, their own
+/// places left empty, and a count on its corner says how many go: see [`Ride`].
 fn drag_source(
     ui: &mut egui::Ui,
     id: egui::Id,
-    t: &'static Strings,
     count: usize,
+    ride: Option<egui::Id>,
     focusable: bool,
     payload: impl Fn() -> DragPayload,
     add_contents: impl FnOnce(&mut egui::Ui) -> egui::Rect,
 ) -> Option<egui::Response> {
     let deliberate = drag_is_deliberate(ui);
+    if let Some(held) = ride {
+        // Laid out where it stands, so its place stays as it was, but painted on the ride's own
+        // layer, which [`ride_end`] carries to the hand.
+        let layer = egui::LayerId::new(egui::Order::Foreground, ride_area_id());
+        let start = ui.ctx().graphics(|g| g.get(layer).map_or(egui::layers::ShapeIdx(0), |l| l.next_idx()));
+        let thin = held_thinness(ui.ctx(), held);
+        let inner = ui.scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
+            ui.set_clip_rect(ui.ctx().content_rect());
+            // Where the held card only thins, the pile goes: thinned too, every card in it showed
+            // its words through the others'.
+            ui.multiply_opacity(1.0 - thin);
+            let surface = ui.painter().add(egui::Shape::Noop);
+            add_contents(ui);
+            let rect = ui.min_rect();
+            ui.painter().set(surface, egui::Frame::popup(ui.style()).inner_margin(0).paint(rect));
+        });
+        let end = ui.ctx().graphics(|g| g.get(layer).map_or(start, |l| l.next_idx()));
+        ui.ctx().data_mut(|d| {
+            d.get_temp_mut_or_default::<RideFrame>(ride_frame_key()).riders.push((id, start, end, inner.response.rect));
+        });
+        return None;
+    }
     if deliberate && ui.ctx().is_being_dragged(id) {
         // An area that takes no pointer, so the folders it floats over still feel the hand that
         // carries it: a layer of its own counted in egui's hit test, and won it over the folder
@@ -3588,34 +3874,22 @@ fn drag_source(
                 ui.set_max_width(width);
                 // Held over another expansion, it thins, so the one that lights to take it shows
                 // through.
-                let ctx = ui.ctx().clone();
-                let pass = ctx.cumulative_pass_nr();
-                let over_row = ctx.data(|d| d.get_temp::<u64>(pair_lit_key())).is_some_and(|n| n + 1 >= pass);
-                let pace = if crate::theme::animations_enabled() { 0.12 } else { 0.0 };
-                ui.multiply_opacity(1.0 - 0.9 * ctx.animate_bool_with_time(id.with("thin"), over_row, pace));
+                ui.multiply_opacity(1.0 - 0.9 * held_thinness(ui.ctx(), id));
+                // On a surface of its own: bare, its text ran into the rows it passed over.
+                ui.set_min_width(width);
+                let card = egui::Frame::popup(ui.style()).inner_margin(0).show(ui, |ui| {
+                    add_contents(ui);
+                });
                 if count > 1 {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(fill(t.moving_n, &[("n", &count.to_string())]));
-                    });
-                } else {
-                    // On a surface of its own, as the badge above: bare, its text ran into the
-                    // rows it passed over.
-                    ui.set_min_width(width);
-                    egui::Frame::popup(ui.style()).inner_margin(0).show(ui, |ui| {
-                        add_contents(ui);
-                    });
+                    paint_ride_count(ui, card.response.rect, count);
                 }
             });
         let layer_id = area.response.layer_id;
         let response = area.response;
         ui.allocate_space(response.rect.size());
-        // A single row moves from where it was taken, so it stays under the hand that holds it;
-        // centred on the pointer, a wide row took hold by its trigger left that end off the window.
-        let anchor = if count > 1 {
-            Some(response.rect.center())
-        } else {
-            ui.input(|i| i.pointer.press_origin())
-        };
+        // It moves from where it was taken, so it stays under the hand that holds it; centred on
+        // the pointer, a wide row taken by its trigger left that end off the window.
+        let anchor = ui.input(|i| i.pointer.press_origin());
         if let (Some(pointer_pos), Some(anchor)) = (ui.ctx().pointer_interact_pos(), anchor) {
             let mut delta = pointer_pos - anchor;
             // Never past the list's sides: a row is as wide as the list, so any sideways movement
@@ -3627,11 +3901,14 @@ fn drag_source(
             delta.x = if min <= max { delta.x.clamp(min, max) } else { min };
             // Never over the folders it can be dropped on: it waits just above them, so the one
             // under the pointer stays in sight and shows that it will take the drop.
+            // The cards riding under it count: they peek out below.
             if let Some(pill) = ui.ctx().data(|d| d.get_temp::<egui::Rect>(drop_island_key())) {
-                delta.y = delta.y.min(pill.top() - controls::GAP_TIGHT - rect.bottom());
+                let under = ride_depth(ui.ctx()).y;
+                delta.y = delta.y.min(pill.top() - controls::GAP_TIGHT - rect.bottom() - under);
             }
             ui.ctx()
                 .transform_layer_shapes(layer_id, egui::emath::TSTransform::from_translation(delta));
+            ui.ctx().data_mut(|d| d.get_temp_mut_or_default::<RideFrame>(ride_frame_key()).held = Some(rect.translate(delta)));
         }
         // Keep the payload alive for the whole drag, so every drop zone stays armed. This branch
         // never runs on the frame the button comes up — egui forgets the drag as it processes the
