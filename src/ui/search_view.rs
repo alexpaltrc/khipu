@@ -123,7 +123,9 @@ struct Launcher {
     /// into pixels with. Zero until it has drawn once.
     scale: f32,
     /// What was picked, waiting for the main window's logic to collect it.
-    chosen: Option<String>,
+    chosen: Option<Chosen>,
+    /// The prefix a new trigger gets when what is typed has none: see [`new_trigger`].
+    prefix: String,
     /// The search box's height as last drawn, which is what the window's height is worked out
     /// from. Zero until it has been drawn once; [`field_height`] estimates it until then.
     field_height: f32,
@@ -143,6 +145,9 @@ struct Launcher {
     /// drawn since it opened: see [`set_cloaked`].
     cloaked: bool,
     passes: u32,
+    /// The preview build's Enter, waiting for the window's next pass.
+    #[cfg(feature = "preview")]
+    press_enter: bool,
 }
 
 /// The chosen row's fill, as an offset from the top of the list.
@@ -200,25 +205,30 @@ impl SearchWindow {
         ctx: &egui::Context,
         entries: Vec<Hit>,
         t: &'static Strings,
+        prefix: &str,
         over: windows::Win32::Foundation::HWND,
     ) {
-        self.put_up(ctx, entries, t, over, None);
+        self.put_up(ctx, entries, t, prefix, over, None);
     }
 
     /// The preview build's way in, for the Store's screenshots: the same window with `query`
     /// already typed, placed at `at` (off-screen) and never handed the keyboard, so whoever is
-    /// working at the computer is not interrupted. The released build never calls it.
+    /// working at the computer is not interrupted. The released build never calls it. With `enter`, Enter is
+    /// pressed in it as soon as it draws.
     #[cfg(feature = "preview")]
     pub fn open_for_studio(
         &self,
         ctx: &egui::Context,
         entries: Vec<Hit>,
         t: &'static Strings,
+        prefix: &str,
         query: &str,
         at: egui::Pos2,
+        enter: bool,
     ) {
         let over = windows::Win32::Foundation::HWND::default();
-        self.put_up(ctx, entries, t, over, Some((query, at)));
+        self.put_up(ctx, entries, t, prefix, over, Some((query, at)));
+        self.lock().press_enter = enter;
     }
 
     fn put_up(
@@ -226,12 +236,14 @@ impl SearchWindow {
         ctx: &egui::Context,
         entries: Vec<Hit>,
         t: &'static Strings,
+        prefix: &str,
         over: windows::Win32::Foundation::HWND,
         studio: Option<(&str, egui::Pos2)>,
     ) {
         let mut l = self.lock();
         l.entries = entries;
         l.t = Some(t);
+        l.prefix = prefix.to_owned();
         l.query = studio.map_or(String::new(), |(query, _)| query.to_owned());
         l.selected = 0;
         l.follow = true;
@@ -287,9 +299,9 @@ impl SearchWindow {
         }
     }
 
-    /// The trigger picked since the last time this was asked, if any. The window is already hidden
-    /// by the time it shows up here.
-    pub fn take_chosen(&self) -> Option<String> {
+    /// What was picked since the last time this was asked, if anything. The window is already
+    /// hidden by the time it shows up here.
+    pub fn take_chosen(&self) -> Option<Chosen> {
         self.lock().chosen.take()
     }
 
@@ -340,6 +352,20 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             outcome = Outcome::Dismiss;
         }
+        // The preview build presses Enter here, as `open_for_studio` was asked to: this window
+        // never has the keyboard there, so nothing else can.
+        #[cfg(feature = "preview")]
+        {
+            if std::mem::take(&mut l.press_enter) {
+                ctx.input_mut(|i| i.events.push(egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }));
+            }
+        }
         if matches!(outcome, Outcome::Stay) {
             outcome = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
@@ -349,12 +375,14 @@ impl SearchWindow {
 
         match outcome {
             Outcome::Stay => {}
-            Outcome::Dismiss | Outcome::Pick(_) => {
+            Outcome::Dismiss | Outcome::Pick(_) | Outcome::Create(_) => {
                 l.open = false;
                 l.query.clear();
-                if let Outcome::Pick(trigger) = outcome {
-                    l.chosen = Some(trigger);
-                }
+                l.chosen = match outcome {
+                    Outcome::Pick(trigger) => Some(Chosen::Expand(trigger)),
+                    Outcome::Create(trigger) => Some(Chosen::Create(trigger)),
+                    _ => None,
+                };
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 // The main window may well be asleep in the tray; this is what wakes its logic to
                 // collect the pick.
@@ -368,6 +396,14 @@ enum Outcome {
     Stay,
     Dismiss,
     Pick(String),
+    Create(String),
+}
+
+/// What the window was left for: an expansion to write, or a trigger nothing has yet, to make one
+/// with.
+pub enum Chosen {
+    Expand(String),
+    Create(String),
 }
 
 /// The scale of the screen `hwnd` is on: 1.0 at 100 %, 1.5 at 150 %.
@@ -471,6 +507,17 @@ fn hits<'a>(entries: &'a [Hit], query: &str) -> Vec<&'a Hit> {
     by_trigger
 }
 
+/// The trigger a search that found nothing could become: what was typed, with `prefix` ahead of it
+/// when it has none of its own. `None` when it could not be one: empty, or with a space in it,
+/// which is someone looking for words, not typing a trigger.
+fn new_trigger(query: &str, prefix: &str) -> Option<String> {
+    let typed = query.trim();
+    if typed.is_empty() || typed.contains(char::is_whitespace) {
+        return None;
+    }
+    let (own, _) = crate::ui::edit_form::split_trigger(typed);
+    Some(if own.is_empty() { format!("{prefix}{typed}") } else { typed.to_owned() })
+}
 
 /// How tall and wide the window has to be to show `rows` results without cutting anything off.
 ///
@@ -551,6 +598,8 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     if enter {
         if let Some(hit) = hits(&l.entries, &l.query).get(l.selected) {
             return Outcome::Pick(hit.trigger.clone());
+        } else if let Some(trigger) = new_trigger(&l.query, &l.prefix).filter(|_| count == 0) {
+            return Outcome::Create(trigger);
         }
     }
 
@@ -605,6 +654,24 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             }
 
             ui.add_space(GAP_ABOVE_LIST);
+            let drop = controls::baseline_drop(
+                ui,
+                egui::RichText::new("x"),
+                egui::RichText::new("x").monospace(),
+            );
+            let columns = Columns { trigger: l.trigger_width, drop };
+            // Lowercased and trimmed the way [`hits`] searched.
+            let needle = l.query.trim().to_lowercase();
+            if let Some(trigger) = new_trigger(&l.query, &l.prefix).filter(|_| results.is_empty()) {
+                // Nothing has it yet: the one row left is the expansion it could be, already
+                // chosen, so Enter makes it.
+                let band = glide_selection(ui, &mut l.glide, 0, true, animate, is_light);
+                let hit = Hit { trigger, name: None, preview: t.new_expansion.to_owned(), live: false };
+                if row(ui, &hit, &needle, true, columns, band, is_light).clicked() {
+                    outcome = Outcome::Create(hit.trigger);
+                }
+                return;
+            }
             if results.is_empty() {
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), ROW_HEIGHT),
@@ -626,14 +693,6 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             // Pointing chooses, but only a pointer that is moving: rows sliding under a still one
             // as the list scrolls, or a window opening under it, choose nothing.
             let pointing = ui.input(|i| i.pointer.is_moving());
-            let drop = controls::baseline_drop(
-                ui,
-                egui::RichText::new("x"),
-                egui::RichText::new("x").monospace(),
-            );
-            let columns = Columns { trigger: l.trigger_width, drop };
-            // Lowercased and trimmed the way [`hits`] searched.
-            let needle = l.query.trim().to_lowercase();
             let glide = &mut l.glide;
             let mut pointed = None;
             egui::ScrollArea::vertical()
@@ -788,4 +847,19 @@ fn row(
         egui::Color32::PLACEHOLDER,
     );
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::new_trigger;
+
+    /// What was typed becomes the trigger, with the prefix only when it brought none; words with
+    /// a space between them are a search, not a trigger.
+    #[test]
+    fn a_search_that_found_nothing_offers_its_trigger() {
+        assert_eq!(new_trigger(" firma ", ":").as_deref(), Some(":firma"));
+        assert_eq!(new_trigger(";firma", ":").as_deref(), Some(";firma"));
+        assert_eq!(new_trigger("buenos días", ":"), None);
+        assert_eq!(new_trigger("  ", ":"), None);
+    }
 }

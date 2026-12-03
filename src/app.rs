@@ -1833,8 +1833,6 @@ impl AppState {
         let before = self.snapshot();
         self.match_file.entries.extend(merged.added);
         self.match_file.off.extend(merged.off);
-        // A file exported before Khipu stopped offering what was last copied.
-        self.match_file.retire_copied();
         for (trigger, folder) in &merged.folders {
             self.settings.set_folder(trigger, folder.clone());
         }
@@ -3130,9 +3128,6 @@ pub struct StartupContext {
     /// Set if the expansions file exists but could not be read. The model is the empty fallback,
     /// so saving stays refused until the app is restarted against a file it can parse.
     pub load_error: Option<String>,
-    /// Whether the expansions file was just rewritten to retire what was last copied (see
-    /// [`MatchFile::retire_copied`]), so espanso is restarted to read it.
-    pub copied_retired: bool,
     pub espanso_start: EspansoStart,
 }
 
@@ -3235,14 +3230,11 @@ impl KhipuApp {
         // start, so the two can never both be on.
         let wanted = if OWN_LAUNCHER { "OFF" } else { "ALT+SPACE" };
         match crate::config_patch::set_search_shortcut(&ctx.config_path, wanted) {
-            // Also when main.rs rewrote the expansions file, which espanso, started alongside, may
-            // already have read as it was.
-            Ok(changed) => {
-                if changed || ctx.copied_retired {
-                    espanso.confirmed =
-                        ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
-                }
+            Ok(true) => {
+                espanso.confirmed =
+                    ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
             }
+            Ok(false) => {}
             // Joins whatever main.rs already had to say, since the banner that carries it has not
             // been raised yet at this point. Silence here would mean the search bar quietly
             // belonging to nobody.
@@ -3517,12 +3509,14 @@ impl KhipuApp {
         }
         let over = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
         self.search_return_to = over.0 as isize;
-        self.search.open(ctx, self.state.list_all(), self.state.t(), over);
+        let prefix = self.state.settings.prefix.clone();
+        self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
     }
 
     /// The preview build opens the launcher for a screenshot when `preview-launcher.txt` appears
     /// beside the exe: its first line is what to have typed, its second where to put the window,
-    /// `x,y` in screen pixels. Off-screen and never focused, unlike the shortcut's way in.
+    /// `x,y` in screen pixels; a third line, `enter`, presses Enter in it. Off-screen and never
+    /// focused, unlike the shortcut's way in.
     #[cfg(feature = "preview")]
     fn studio_launcher(&mut self, ctx: &egui::Context) {
         let Some(file) = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("preview-launcher.txt"))) else {
@@ -3535,7 +3529,9 @@ impl KhipuApp {
         let mut xy = lines.next().unwrap_or("").split(',').filter_map(|n| n.trim().parse::<f32>().ok());
         let ppp = ctx.pixels_per_point();
         let at = egui::pos2(xy.next().unwrap_or(-3000.0) / ppp, xy.next().unwrap_or(100.0) / ppp);
-        self.search.open_for_studio(ctx, self.state.list_all(), self.state.t(), query, at);
+        let enter = lines.next().is_some_and(|line| line.trim() == "enter");
+        let prefix = self.state.settings.prefix.clone();
+        self.search.open_for_studio(ctx, self.state.list_all(), self.state.t(), &prefix, query, at, enter);
     }
 
     /// Keeps the search window alive, and performs the expansion once one is picked.
@@ -3551,8 +3547,28 @@ impl KhipuApp {
             return;
         }
         self.search.keep_alive(ctx);
-        if let Some(trigger) = self.search.take_chosen() {
-            self.hand_over_expansion(trigger);
+        match self.search.take_chosen() {
+            Some(crate::ui::search_view::Chosen::Expand(trigger)) => self.hand_over_expansion(trigger),
+            Some(crate::ui::search_view::Chosen::Create(trigger)) => self.create_from_search(ctx, &trigger),
+            None => {}
+        }
+    }
+
+    /// A search that found nothing, left with Enter: the window comes up with a new expansion
+    /// already holding that trigger, so all that is left is to write what it says. An expansion
+    /// already being written, or the first-run screens, are left as they are: the window comes up
+    /// and nothing is lost.
+    fn create_from_search(&mut self, ctx: &egui::Context, trigger: &str) {
+        // The preview build, opened behind everything, stays there.
+        if !(cfg!(feature = "preview") && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some()) {
+            self.show_and_focus();
+        }
+        if matches!(self.state.view, View::Edit(_) | View::Onboarding) {
+            return;
+        }
+        crate::ui::studio::create_expansion(ctx, &mut self.state);
+        if let View::Edit(edit) = &mut self.state.view {
+            (edit.prefix, edit.word) = crate::ui::edit_form::split_trigger(trigger);
         }
     }
 

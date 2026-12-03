@@ -26,6 +26,12 @@ was published.
   The arrows move one highlight shared with the pointer, Enter takes it, one click takes any
   line. No Cancel button: Esc or a click outside closes. The list keeps its opening height while
   typing, so the dialog never jumps. The separate «Nueva carpeta» step from this dialog is gone.
+- **The launcher makes what it cannot find.** A search with no results and no space in it shows
+  one row, already chosen: the trigger it would be (the settings' prefix ahead of the word when
+  none was typed) and «Nueva expansión». Enter or a click opens the main window on a new
+  expansion with that trigger, the caret in the text, the folder guessed as from «+»
+  (`search_view::new_trigger`, `Chosen::Create`, `KhipuApp::create_from_search`). An expansion
+  already open in the editor, or the first-run screens, are left alone: the window just comes up.
 - **A new folder from the drop island.** «+ Nueva» is the last chip. Dropping on it keeps what
   was carried: the folders fade, the pill draws in to a «Nombre de la carpeta» box with the
   keyboard in it, and Enter files the expansions under that name (a name an existing folder has,
@@ -75,17 +81,11 @@ was published.
   Khipu, espanso and Windows versions, the last rendering error, the tail of `espanso.log`,
   espanso's `config/*.yml`, the form helper, and the expansions that hold a variable. Plain-text
   expansions stay out: they cannot fail to render, and they are the personal part (`support.rs`).
-- **What was last copied is gone for good.** The 0.0.9 removal kept old expansions working, and
-  that is what broke: espanso's `clipboard` variable fails the whole expansion — it types
-  «[Espanso]: An error occurred during rendering…» instead — whenever the clipboard holds a
-  picture, nothing, or is held open by another program, and stays failing until text is copied
-  again, whatever is restarted. On start (and on import) Khipu now rewrites each expansion it
-  wrote that way as a form, with a question of the same name where the marker was
-  (`MatchFile::retire_copied`, `form::copied_to_blank`); a form's `copied:` key is read the same
-  way. A backup is taken as with any save. Every other trace went with it: `FormSpec::copied`,
-  `Piece::Copied`, the editor's pill and the form window's reading of the clipboard.
-  `copied_markers` is `var_markers`, `paste::copied_text` is `paste::clipboard_text` (the
-  editor's **Pegar**).
+- **What was last copied is gone for good.** The 0.0.9 removal left its pieces behind:
+  `FormSpec::copied`, `Piece::Copied`, the editor's pill and the form window's reading of the
+  clipboard. All gone. An old expansion that still holds espanso's `clipboard` variable is kept
+  as it is, like any match the editor cannot show. `copied_markers` is `var_markers`,
+  `paste::copied_text` is `paste::clipboard_text` (the editor's **Pegar**).
 
 ### Fixed
 

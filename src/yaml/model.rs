@@ -101,46 +101,6 @@ impl SimpleMatch {
         !super::form::var_markers(&self.replace, &var.name).is_empty()
     }
 
-    /// This match without what was last copied, if Khipu wrote it with that: the same text, with
-    /// the marker turned into a question of the same name, so it becomes a form. `None` for every
-    /// other match. See [`super::form`] for why espanso's `clipboard` variable had to go.
-    ///
-    /// Only the shapes Khipu itself wrote — a text with what was copied and, at most, the date — are
-    /// rewritten. A form with it is read as one already without it, and is rewritten whenever the
-    /// file is.
-    pub fn without_copied(&self) -> Option<SimpleMatch> {
-        let (mut copied, mut date) = (None, None);
-        for var in &self.vars {
-            let slot = match var.var_type.as_str() {
-                "clipboard" if var.params.is_empty() => &mut copied,
-                _ if is_editor_date(var) => &mut date,
-                _ => return None,
-            };
-            if !self.names(var) || var.inject_vars.is_some() || slot.is_some() {
-                return None;
-            }
-            *slot = Some(var);
-        }
-        let copied = copied?;
-        if date.is_some_and(|d| d.name == copied.name) {
-            return None;
-        }
-        let template = super::form::copied_to_blank(&self.replace, &copied.name);
-        let spec = super::form::FormSpec {
-            fields: super::form::names(&template)
-                .into_iter()
-                .map(|name| super::form::FormField { name, ..Default::default() })
-                .collect(),
-            template,
-            date: date.cloned(),
-        };
-        Some(SimpleMatch {
-            vars: vec![spec.to_var(&self.trigger)],
-            replace: format!("{{{{{}}}}}", super::form::VAR_NAME),
-            ..self.clone()
-        })
-    }
-
     /// Whether the whole of this text is the date, the way date expansions were made before a date
     /// could sit inside a text.
     pub fn is_only_date(&self) -> bool {
@@ -368,23 +328,6 @@ pub fn has_devanagari(text: &str) -> bool {
 }
 
 impl MatchFile {
-    /// Rewrites every expansion Khipu wrote with what was last copied, the marker turned into a
-    /// question (see [`SimpleMatch::without_copied`]). Returns how many changed, so the caller
-    /// knows whether the file needs writing.
-    pub fn retire_copied(&mut self) -> usize {
-        let mut changed = 0;
-        for entry in &mut self.entries {
-            let MatchEntry::Simple(m) = entry else { continue };
-            let legacy_form = m.as_form().is_some() && m.vars[0].params.contains_key("copied");
-            let new = if legacy_form { Some(m.normalized()) } else { m.without_copied() };
-            if let Some(new) = new {
-                *m = new;
-                changed += 1;
-            }
-        }
-        changed
-    }
-
     /// Whether anything the list shows needs the Devanagari face: an expansion written in it, or a
     /// date that spells its month in Hindi. The face is otherwise loaded only for a Hindi interface,
     /// and without it these come out as rows of empty boxes.

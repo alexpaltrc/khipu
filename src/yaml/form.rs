@@ -48,13 +48,6 @@
 //! beside `template`. Outside a form that marker is espanso's own `date` variable, which espanso
 //! fills in; inside one, espanso never sees the text, so the window fills it in.
 //!
-//! What was last copied is no longer something an expansion can hold. Espanso's `clipboard`
-//! variable fails the whole expansion — it types its own error message instead — whenever the
-//! clipboard holds a picture, nothing, or is held open by another program, and that state outlives
-//! any restart. A form written while Khipu still offered it (`copied: name` beside `template`) is
-//! read with that marker turned into a question of the same name ([`copied_to_blank`]), and is
-//! written back that way.
-//!
 //! The invariant: **the hex argument always names the expansion's own trigger.** It is written
 //! from the trigger whenever the match is written ([`SimpleMatch::normalized`]), so a trigger
 //! renamed anywhere — the editor, a folder's prefix, an import — can never leave the form pointing
@@ -212,28 +205,6 @@ pub fn names(text: &str) -> Vec<String> {
     seen
 }
 
-/// What was last copied, as Khipu once wrote it — `{{name}}` — turned into a question of the same
-/// name, `[[name]]`, so the expansion asks for that text instead of reading the clipboard. A name
-/// a question in the text already has gets a number, so the two never share one answer.
-pub fn copied_to_blank(text: &str, name: &str) -> String {
-    let ranges = var_markers(text, name);
-    if ranges.is_empty() {
-        return text.to_string();
-    }
-    let taken = names(text);
-    let mut blank = name.to_string();
-    let mut n = 2;
-    while taken.contains(&blank) {
-        blank = format!("{name} {n}");
-        n += 1;
-    }
-    let mut out = text.to_string();
-    for range in ranges.into_iter().rev() {
-        out.replace_range(range, &format!("[[{blank}]]"));
-    }
-    out
-}
-
 /// Every marker naming `old` renamed to `new`, spacing inside the brackets and all.
 pub fn rename(template: &str, old: &str, new: &str) -> String {
     let mut out = String::with_capacity(template.len());
@@ -346,16 +317,12 @@ impl FormSpec {
         }
         // Only the keys this module writes, so nothing someone added by hand is lost on a save.
         let known = var.params.keys().all(|k| {
-            matches!(k.as_str(), Some("args" | "trim" | "template" | "fields" | "copied" | "date"))
+            matches!(k.as_str(), Some("args" | "trim" | "template" | "fields" | "date"))
         });
         if !known {
             return None;
         }
-        let mut template = var.params.get("template")?.as_str()?.to_string();
-        // Written while Khipu still offered what was last copied. See the module's notes.
-        if let Some(name) = var.params.get("copied") {
-            template = copied_to_blank(&template, name.as_str()?);
-        }
+        let template = var.params.get("template")?.as_str()?.to_string();
         let date = match var.params.get("date") {
             None => None,
             Some(Value::Mapping(spec)) => {
@@ -603,23 +570,9 @@ mod tests {
         assert!(!MatchEntry::Simple(m).is_safely_editable());
     }
 
-    /// A form written while Khipu still offered what was last copied reads that marker as a
-    /// question of the same name — numbered if a question already has it — and is written back
-    /// without the old key. Braces that name nothing stay text.
+    /// A variable marker is found with any spacing inside its braces, and only under its own name.
     #[test]
-    fn what_was_copied_in_a_form_becomes_a_question() {
-        let mut m = form_match(":c");
-        m.vars[0].params.insert(key("template"), key("Hola [[cliente]]: {{ copiado }} y {{otro}}, {{copiado}}"));
-        m.vars[0].params.insert(key("copied"), key("copiado"));
-        let back = m.as_form().unwrap();
-        assert_eq!(back.template, "Hola [[cliente]]: [[copiado]] y {{otro}}, [[copiado]]");
-        assert_eq!(names(&back.template), ["cliente", "copiado"]);
-        assert_eq!(back.filled(|n| n.to_uppercase()), "Hola CLIENTE: COPIADO y {{otro}}, COPIADO");
-        let written = m.normalized();
-        assert!(written.vars[0].params.get("copied").is_none());
-        assert_eq!(written.as_form(), Some(back));
-
-        assert_eq!(copied_to_blank("[[copiado]] {{copiado}}", "copiado"), "[[copiado]] [[copiado 2]]");
+    fn a_variable_is_found_by_its_own_name() {
         assert_eq!(var_markers("{{a}}{{ a }}{{ab}}{{a", "a"), [0..5, 5..12]);
     }
 

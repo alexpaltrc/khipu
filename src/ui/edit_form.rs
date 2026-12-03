@@ -734,7 +734,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         });
         // A new expansion starts at its word: the box that has the caret is the first step, and
         // nobody has to be told where to begin.
-        if edit.editing_index.is_none() {
+        // One that already has its word and nothing to say (Enter on a search that found nothing)
+        // starts at the text instead.
+        if edit.editing_index.is_none() && !edit.word.is_empty() && edit.replace.is_empty() {
+            ctx.memory_mut(|m| m.request_focus(replace_id()));
+        } else if edit.editing_index.is_none() {
             ctx.memory_mut(|m| m.request_focus(word_field_id()));
             // A word Khipu guessed (Ctrl+V on the list) arrives selected: typing replaces it.
             if !edit.word.is_empty() {
@@ -2993,48 +2997,6 @@ mod tests {
             assert_eq!(back.date.preset, Some(DatePreset::DayMonthYear));
             assert_eq!(back.build_match(), m);
         }
-    }
-
-    /// An expansion Khipu wrote with what was last copied opens, once the file is read, as a form
-    /// asking for it — alone or beside the date — and saves as one. One written by hand in
-    /// espanso's own way, with a parameter Khipu never wrote, is left alone.
-    #[test]
-    fn what_was_copied_comes_back_as_a_question() {
-        let copied = VarEntry { name: "copiado".into(), var_type: "clipboard".into(), ..Default::default() };
-        let date = DatePreset::IsoDateOnly.build_var("fecha", Lang::Es);
-        for (text, vars) in [
-            ("Te reenvío: {{copiado}}", vec![copied.clone()]),
-            ("{{fecha}}: {{ copiado }}", vec![copied.clone(), date.clone()]),
-        ] {
-            let mut file = crate::yaml::model::MatchFile::default();
-            file.entries.push(MatchEntry::Simple(SimpleMatch {
-                trigger: ":fw".into(),
-                replace: text.into(),
-                vars,
-                label: Some("Reenvío".into()),
-            }));
-            assert!(!file.entries[0].is_safely_editable());
-            assert_eq!(file.retire_copied(), 1);
-            assert_eq!(file.retire_copied(), 0);
-            let MatchEntry::Simple(m) = &file.entries[0] else { unreachable!() };
-            let spec = m.as_form().expect("a form asking for what was copied");
-            assert_eq!(spec.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["copiado"]);
-            assert_eq!(spec.date.is_some(), text.contains("fecha"));
-            assert_eq!(m.label.as_deref(), Some("Reenvío"));
-            let edit = EditState::new_for_edit(0, m, None);
-            assert_eq!(edit.replace, text.replace("{{ copiado }}", "[[copiado]]").replace("{{copiado}}", "[[copiado]]"));
-            assert_eq!(edit.build_match(), *m);
-        }
-        let mut file = crate::yaml::model::MatchFile::default();
-        let mut by_hand = copied;
-        by_hand.params.insert("x".into(), 1.into());
-        file.entries.push(MatchEntry::Simple(SimpleMatch {
-            trigger: ":c".into(),
-            replace: "{{copiado}}".into(),
-            vars: vec![by_hand],
-            label: None,
-        }));
-        assert_eq!(file.retire_copied(), 0);
     }
 
     /// A field deleted from the text and a new one added in its place: the new one takes the
