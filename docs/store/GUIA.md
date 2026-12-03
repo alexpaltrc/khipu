@@ -2,6 +2,9 @@
 
 *Actualizada el 2026-12-02 para la actualización a la 0.0.11. Las pantallas son las que se comprobaron el 2026-10-07 (skill `subir-a-microsoft-store`); si alguna no coincide, mándame la captura.*
 
+*Esta guía y las fichas son solo estas, las de `docs/store/` del repo; no hay copias en
+`Khipu Archivos`. Las novedades de cada versión también te las da Claude en el chat.*
+
 *Las imágenes y capturas que esta guía y las fichas (`ficha-<idioma>.md`) mencionan no están en el
 repo: viven en `Documentos\Vibecode Archivos\Khipu Archivos\marca\store\`. Las capturas vigentes
 (cuatro por idioma, con su `leyendas.txt`) están en `marca\campana-store\Store\Capturas\<idioma>\`.*

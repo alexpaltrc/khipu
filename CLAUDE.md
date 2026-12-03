@@ -252,6 +252,10 @@ solo el índice para saber cuál abrir.
   se dice que no se pudo medir.
 - Cada conversación termina subiendo su trabajo («Bajar y subir cambios»). Publicar una versión
   (etiqueta, GitHub Releases, Store) solo cuando Alex lo decide.
+- **Las novedades de la Store van en el chat** (decisión de Alex, 2026-12-02). Al publicar una
+  versión, el informe trae las «Novedades de esta versión» de los cuatro idiomas, listas para
+  copiar y pegar en Partner Center. Las fichas y la guía viven solo en `docs/store/`: nunca una
+  copia en `Khipu Archivos` (ahí quedaron las de la 0.0.7 y Alex pegó novedades viejas).
 - **Ninguna versión sale sin su tarjeta de «Novedades» renovada** (decisión de Alex, 2026-10-29).
   Una tarjeta vieja dice a quien actualiza que no cuidamos los detalles ni usamos nuestra propia
   app. El commit que publica pone `RELEASE` (`ui/whats_new_view.rs`) en la versión nueva y
