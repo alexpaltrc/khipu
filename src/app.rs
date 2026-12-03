@@ -4258,9 +4258,11 @@ mod tests {
         let ctx = egui::Context::default();
         keep_focus_in_accessibility_tree(&ctx);
         ctx.enable_accesskit();
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.memory_mut(|m| m.request_focus(egui::Id::new("drawn next frame")));
         });
+        // No painter here takes the font atlas; a debug build insists it is let go on purpose.
+        output.textures_delta.clear();
         let update = output.platform_output.accesskit_update.expect("AccessKit is on");
         assert!(update.nodes.iter().any(|(id, _)| *id == update.focus));
     }

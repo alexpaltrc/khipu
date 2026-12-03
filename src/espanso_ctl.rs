@@ -185,14 +185,10 @@ impl EspansoCtl {
         Self { exe_path, env, runtime }
     }
 
-    /// Best effort: a missing or locked diagnostic must never stop the engine from starting.
+    /// Called before every start and restart, which wipe espanso's log. Best effort: a missing or
+    /// locked log must never stop the engine from starting.
     fn keep_render_error(&self) {
-        let runtime = self.env.iter()
-            .find(|(name, _)| *name == "ESPANSO_RUNTIME_DIR")
-            .map(|(_, path)| path.clone())
-            .or_else(|| std::env::var_os("ESPANSO_RUNTIME_DIR").map(PathBuf::from))
-            .unwrap_or_else(|| self.runtime.clone());
-        let _ = crate::espanso_log::preserve_render_error(&runtime);
+        let _ = crate::espanso_log::preserve_render_error(&self.runtime);
     }
 
     pub fn exe_exists(&self) -> bool {
