@@ -44,10 +44,16 @@
 //! the field types are written the way espanso writes its own (`text`, `multiline`, `choice`), so
 //! the file stays legible to anyone who knows espanso.
 //!
-//! A form may also hold what was last copied, as `{{name}}` in its text with `copied: name` beside
-//! `template`, and the date, as `{{fecha}}` with `date: { name: fecha, format: … }` beside it.
-//! Outside a form those markers are espanso's own `clipboard` and `date` variables, which espanso
-//! fills in; inside one, espanso never sees the text, so the window fills them in.
+//! A form may also hold the date, as `{{fecha}}` in its text with `date: { name: fecha, format: … }`
+//! beside `template`. Outside a form that marker is espanso's own `date` variable, which espanso
+//! fills in; inside one, espanso never sees the text, so the window fills it in.
+//!
+//! What was last copied is no longer something an expansion can hold. Espanso's `clipboard`
+//! variable fails the whole expansion — it types its own error message instead — whenever the
+//! clipboard holds a picture, nothing, or is held open by another program, and that state outlives
+//! any restart. A form written while Khipu still offered it (`copied: name` beside `template`) is
+//! read with that marker turned into a question of the same name ([`copied_to_blank`]), and is
+//! written back that way.
 //!
 //! The invariant: **the hex argument always names the expansion's own trigger.** It is written
 //! from the trigger whenever the match is written ([`SimpleMatch::normalized`]), so a trigger
@@ -102,9 +108,6 @@ pub struct FormSpec {
     pub template: String,
     /// One per name in the text, in the order they first appear.
     pub fields: Vec<FormField>,
-    /// The name of the `{{name}}` in the text that stands for what was last copied, if it has one.
-    /// Outside a form espanso fills that in itself; inside one, Khipu's window does.
-    pub copied: Option<String>,
     /// The date the text holds as `{{name}}`, if it has one: a `date` variable as espanso writes
     /// one, which the window formats the way espanso would.
     pub date: Option<VarEntry>,
@@ -117,15 +120,13 @@ pub enum Piece<'a> {
     Text(&'a str),
     /// A `[[name]]`: its trimmed name, and the marker as written.
     Blank(&'a str, &'a str),
-    /// Where what was last copied goes: the marker as written.
-    Copied(&'a str),
     /// Where the date goes: the marker as written.
     Date(&'a str),
 }
 
 /// Every `{{name}}` for `name` in the text, spaces inside the braces allowed the way espanso
 /// allows them, as byte ranges of the whole marker.
-pub fn copied_markers(text: &str, name: &str) -> Vec<std::ops::Range<usize>> {
+pub fn var_markers(text: &str, name: &str) -> Vec<std::ops::Range<usize>> {
     let mut found = Vec::new();
     let mut at = 0;
     while let Some(open) = text[at..].find("{{").map(|i| at + i) {
@@ -143,10 +144,10 @@ pub fn copied_markers(text: &str, name: &str) -> Vec<std::ops::Range<usize>> {
     found
 }
 
-/// The text cut into what is fixed, its blanks, and where what was last copied and the date go
-/// (their `{{name}}` markers, for the names given). The text is cut before anything is put in, so
-/// brackets in what was copied, or in an answer, are never read as a blank.
-pub fn pieces<'a>(text: &'a str, copied: Option<&str>, date: Option<&str>) -> Vec<Piece<'a>> {
+/// The text cut into what is fixed, its blanks, and where the date goes (its `{{name}}` marker,
+/// for the name given). The text is cut before anything is put in, so brackets in an answer are
+/// never read as a blank.
+pub fn pieces<'a>(text: &'a str, date: Option<&str>) -> Vec<Piece<'a>> {
     fn segment<'a>(out: &mut Vec<Piece<'a>>, part: &'a str) {
         let mut last = 0;
         for (range, name) in markers(part) {
@@ -160,17 +161,11 @@ pub fn pieces<'a>(text: &'a str, copied: Option<&str>, date: Option<&str>) -> Ve
             out.push(Piece::Text(&part[last..]));
         }
     }
-    let found = |name: Option<&str>, is_date: bool| {
-        name.map(|name| copied_markers(text, name)).unwrap_or_default().into_iter().map(move |r| (r, is_date))
-    };
-    let mut braces: Vec<_> = found(copied, false).chain(found(date, true)).collect();
-    braces.sort_by_key(|(range, _)| range.start);
     let mut out = Vec::new();
     let mut last = 0;
-    for (range, is_date) in braces {
+    for range in date.map(|name| var_markers(text, name)).unwrap_or_default() {
         segment(&mut out, &text[last..range.start]);
-        let marker = &text[range.clone()];
-        out.push(if is_date { Piece::Date(marker) } else { Piece::Copied(marker) });
+        out.push(Piece::Date(&text[range.clone()]));
         last = range.end;
     }
     segment(&mut out, &text[last..]);
@@ -215,6 +210,28 @@ pub fn names(text: &str) -> Vec<String> {
         }
     }
     seen
+}
+
+/// What was last copied, as Khipu once wrote it — `{{name}}` — turned into a question of the same
+/// name, `[[name]]`, so the expansion asks for that text instead of reading the clipboard. A name
+/// a question in the text already has gets a number, so the two never share one answer.
+pub fn copied_to_blank(text: &str, name: &str) -> String {
+    let ranges = var_markers(text, name);
+    if ranges.is_empty() {
+        return text.to_string();
+    }
+    let taken = names(text);
+    let mut blank = name.to_string();
+    let mut n = 2;
+    while taken.contains(&blank) {
+        blank = format!("{name} {n}");
+        n += 1;
+    }
+    let mut out = text.to_string();
+    for range in ranges.into_iter().rev() {
+        out.replace_range(range, &format!("[[{blank}]]"));
+    }
+    out
 }
 
 /// Every marker naming `old` renamed to `new`, spacing inside the brackets and all.
@@ -292,9 +309,6 @@ impl FormSpec {
         params.insert(key("trim"), Value::Bool(false));
         params.insert(key("template"), key(&self.template));
         params.insert(key("fields"), Value::Mapping(fields));
-        if let Some(copied) = &self.copied {
-            params.insert(key("copied"), key(copied));
-        }
         if let Some(date) = &self.date {
             let mut spec = Mapping::new();
             spec.insert(key("name"), key(&date.name));
@@ -306,7 +320,7 @@ impl FormSpec {
             var_type: "script".to_string(),
             params,
             // The text rides along in `template`, and espanso would otherwise read every `{{...}}`
-            // in it — what was last copied, or braces the user typed — as a variable of its own,
+            // in it — the date, or braces the user typed — as a variable of its own,
             // and fail the expansion for want of one.
             inject_vars: Some(false),
         }
@@ -337,11 +351,11 @@ impl FormSpec {
         if !known {
             return None;
         }
-        let template = var.params.get("template")?.as_str()?.to_string();
-        let copied = match var.params.get("copied") {
-            None => None,
-            Some(name) => Some(name.as_str()?.to_string()),
-        };
+        let mut template = var.params.get("template")?.as_str()?.to_string();
+        // Written while Khipu still offered what was last copied. See the module's notes.
+        if let Some(name) = var.params.get("copied") {
+            template = copied_to_blank(&template, name.as_str()?);
+        }
         let date = match var.params.get("date") {
             None => None,
             Some(Value::Mapping(spec)) => {
@@ -383,12 +397,12 @@ impl FormSpec {
                 options,
             });
         }
-        Some(FormSpec { template, fields, copied, date })
+        Some(FormSpec { template, fields, date })
     }
 
     /// The pieces of this form's text. See [`pieces`].
     pub fn pieces(&self) -> Vec<Piece<'_>> {
-        pieces(&self.template, self.copied.as_deref(), self.date.as_ref().map(|d| d.name.as_str()))
+        pieces(&self.template, self.date.as_ref().map(|d| d.name.as_str()))
     }
 
     /// The date as it would be written right now; empty if the form has none.
@@ -396,16 +410,15 @@ impl FormSpec {
         self.date.as_ref().map(super::presets::sample_of).unwrap_or_default()
     }
 
-    /// The text this form writes: each blank swapped for its answer, and what was last copied and
-    /// the date put where they go.
-    pub fn filled(&self, copied_text: &str, answer: impl Fn(&str) -> String) -> String {
+    /// The text this form writes: each blank swapped for its answer, and the date put where it
+    /// goes.
+    pub fn filled(&self, answer: impl Fn(&str) -> String) -> String {
         let date = self.date_text();
         self.pieces()
             .into_iter()
             .map(|piece| match piece {
                 Piece::Text(text) => text.to_string(),
                 Piece::Blank(name, _) => answer(name),
-                Piece::Copied(_) => copied_text.to_string(),
                 Piece::Date(_) => date.clone(),
             })
             .collect()
@@ -489,7 +502,7 @@ mod tests {
         let text = "Hola [[ cliente ]], sobre [[asunto]]. Gracias, [[cliente]]. [[]] [[a\nb]] [x]";
         assert_eq!(names(text), ["cliente", "asunto"]);
         assert_eq!(
-            FormSpec { template: text.into(), ..Default::default() }.filled("", |n| n.to_uppercase()),
+            FormSpec { template: text.into(), ..Default::default() }.filled(|n| n.to_uppercase()),
             "Hola CLIENTE, sobre ASUNTO. Gracias, CLIENTE. [[]] [[a\nb]] [x]"
         );
         assert_eq!(rename("[[a]] y [[ a ]] y [[b]]", "a", "c"), "[[c]] y [[c]] y [[b]]");
@@ -522,7 +535,6 @@ mod tests {
                     options: vec!["Formal".into(), "Cercano".into()],
                 },
             ],
-            copied: None,
             date: None,
         };
         SimpleMatch {
@@ -591,37 +603,40 @@ mod tests {
         assert!(!MatchEntry::Simple(m).is_safely_editable());
     }
 
-    /// What was last copied goes where its marker is, and brackets in it are not blanks.
+    /// A form written while Khipu still offered what was last copied reads that marker as a
+    /// question of the same name — numbered if a question already has it — and is written back
+    /// without the old key. Braces that name nothing stay text.
     #[test]
-    fn what_was_copied_is_put_in_and_never_read_as_a_blank() {
+    fn what_was_copied_in_a_form_becomes_a_question() {
         let mut m = form_match(":c");
-        let mut spec = m.as_form().unwrap();
-        spec.template = "Hola [[cliente]]: {{ copiado }} y {{otro}}".into();
-        spec.copied = Some("copiado".into());
-        m.vars = vec![spec.to_var(":c")];
+        m.vars[0].params.insert(key("template"), key("Hola [[cliente]]: {{ copiado }} y {{otro}}, {{copiado}}"));
+        m.vars[0].params.insert(key("copied"), key("copiado"));
         let back = m.as_form().unwrap();
-        assert_eq!(back.copied.as_deref(), Some("copiado"));
-        assert_eq!(names(&back.template), ["cliente"]);
-        let out = back.filled("[[x]] 50%", |n| n.to_uppercase());
-        assert_eq!(out, "Hola CLIENTE: [[x]] 50% y {{otro}}");
-        assert_eq!(copied_markers("{{a}}{{ a }}{{ab}}{{a", "a"), [0..5, 5..12]);
+        assert_eq!(back.template, "Hola [[cliente]]: [[copiado]] y {{otro}}, [[copiado]]");
+        assert_eq!(names(&back.template), ["cliente", "copiado"]);
+        assert_eq!(back.filled(|n| n.to_uppercase()), "Hola CLIENTE: COPIADO y {{otro}}, COPIADO");
+        let written = m.normalized();
+        assert!(written.vars[0].params.get("copied").is_none());
+        assert_eq!(written.as_form(), Some(back));
+
+        assert_eq!(copied_to_blank("[[copiado]] {{copiado}}", "copiado"), "[[copiado]] [[copiado 2]]");
+        assert_eq!(var_markers("{{a}}{{ a }}{{ab}}{{a", "a"), [0..5, 5..12]);
     }
 
     /// The date rides along in the form, is read back as the same variable, and is written where
-    /// its marker is, beside what was copied.
+    /// its marker is.
     #[test]
     fn the_date_is_put_in_where_its_marker_is() {
         let mut m = form_match(":c");
         let mut spec = m.as_form().unwrap();
-        spec.template = "{{copiado}} [[cliente]], {{fecha}}".into();
+        spec.template = "[[cliente]], {{fecha}}".into();
         spec.fields.truncate(1);
-        spec.copied = Some("copiado".into());
         spec.date = Some(super::super::presets::DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es));
         m.vars = vec![spec.to_var(":c")];
         let back = m.as_form().unwrap();
         assert_eq!(back, spec);
         let today = crate::datefmt::sample("%Y-%m-%d", None, crate::i18n::Lang::Es);
-        assert_eq!(back.filled("A", |n| n.to_uppercase()), format!("A CLIENTE, {today}"));
+        assert_eq!(back.filled(|n| n.to_uppercase()), format!("CLIENTE, {today}"));
     }
 
     #[test]

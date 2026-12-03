@@ -43,8 +43,7 @@
 //! Two numbered questions: **¿Qué vas a escribir?** and **¿Qué quieres que aparezca?**. The second
 //! is drawn faint while the first is still empty, never locked: the order is a suggestion, and
 //! anybody may fill them in any order. A question and the date are a
-//! button each under the text, whose right-click menu cuts, copies and pastes. What was last
-//! copied is still shown as a pill in texts that have it, but nothing offers it any more.
+//! button each under the text, whose right-click menu cuts, copies and pastes.
 //! The star, the folder and the name change nothing about what an expansion does, so they are not
 //! questions: they wait as quiet buttons at the foot, opposite Guardar (decided by Alex,
 //! 2026-11-22). What the expansion will do is shown once, in the preview, and nothing on the form
@@ -224,7 +223,7 @@ pub struct EditState {
     /// Held apart from the word so the two can be edited independently; recombined on save.
     pub prefix: String,
     pub word: String,
-    /// The text it writes, with its blanks, what was last copied and the date as markers.
+    /// The text it writes, with its blanks and the date as markers.
     pub replace: String,
     /// What the user calls it, if anything. Written as espanso's `label`, which espanso itself
     /// shows in its own search bar; empty means no `label` at all.
@@ -245,9 +244,6 @@ pub struct EditState {
     /// short text that starts empty. Kept when its marker leaves the text, so cutting a marker and
     /// putting it back does not lose what was set on it. See [`EditState::form`].
     pub fields: Vec<FormField>,
-    /// The name inside the `{{...}}` that stands for what was last copied: the one the stored
-    /// expansion uses, or the word for it in the language it was first added in. Empty until then.
-    pub copied: String,
     /// How the date is written, whether or not the text holds it.
     pub date: DateChoice,
 }
@@ -266,7 +262,6 @@ impl EditState {
             new_folder_input: String::new(),
             favorite: false,
             fields: Vec::new(),
-            copied: String::new(),
             date: DateChoice::default(),
         }
     }
@@ -289,11 +284,6 @@ impl EditState {
             choosing_new_folder: false,
             new_folder_input: String::new(),
             favorite: false,
-            copied: form
-                .as_ref()
-                .and_then(|f| f.copied.clone())
-                .or_else(|| m.as_copied().map(str::to_string))
-                .unwrap_or_default(),
             fields: form.map(|f| f.fields).unwrap_or_default(),
         }
     }
@@ -319,19 +309,13 @@ impl EditState {
                         .unwrap_or(FormField { name, ..Default::default() })
                 })
                 .collect(),
-            copied: self.copied_in(text).map(str::to_string),
             date: self.date_in(text).then(|| self.date.var()),
         }
     }
 
-    /// The name of what was last copied, if the text has its marker in it.
-    pub fn copied_in(&self, text: &str) -> Option<&str> {
-        (!form::copied_markers(text, &self.copied).is_empty()).then_some(self.copied.as_str())
-    }
-
     /// Whether the text has the date's marker in it.
     pub fn date_in(&self, text: &str) -> bool {
-        !form::copied_markers(text, &self.date.name).is_empty()
+        !form::var_markers(text, &self.date.name).is_empty()
     }
 
     /// A new blank's marker, under the first free name. A name is free once its marker is gone
@@ -408,16 +392,11 @@ impl EditState {
                 label: self.label(),
             };
         }
-        // What was last copied and the date, with no blanks, are espanso's own to fill in.
-        let copied = spec.copied.map(|name| VarEntry {
-            name,
-            var_type: "clipboard".to_string(),
-            ..Default::default()
-        });
+        // The date, with no blanks, is espanso's own to fill in.
         SimpleMatch {
             trigger: self.trigger(),
             replace: self.replace.clone(),
-            vars: copied.into_iter().chain(spec.date).collect(),
+            vars: spec.date.into_iter().collect(),
             label: self.label(),
         }
     }
@@ -1200,8 +1179,8 @@ fn when_you_type(
     });
 }
 
-/// What appears: the text, with its blanks, the date and what was last copied as pills, and what it
-/// will actually produce.
+/// What appears: the text, with its blanks and the date as pills, and what it will actually
+/// produce.
 fn appears_here(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, inline_preview: bool, is_light: bool) {
     ui.vertical(|ui| {
         ui.set_width(ui.available_width());
@@ -1221,7 +1200,7 @@ fn appears_here(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, inlin
 
 // --- Blanks: a text with fields to fill in ------------------------------------------------------
 //
-// A blank is written `[[name]]`, what was last copied `{{copiado}}` and the date `{{fecha}}`,
+// A blank is written `[[name]]` and the date `{{fecha}}`,
 // because that is what the file holds and what espanso reads. The box shows none of that: each
 // marker is drawn as a pill with only its name in it, and an edit treats it as one character — it
 // goes whole or not at all, nothing typed lands inside it, and the caret steps over it. A blank, or
@@ -1314,7 +1293,6 @@ const BUBBLE_MIN_WIDTH: f32 = 280.0;
 enum Marker {
     /// A blank, by name.
     Blank(String),
-    Copied,
     Date,
 }
 
@@ -1327,17 +1305,16 @@ struct Pill {
 }
 
 /// Every marker in the text, in order.
-fn pills(text: &str, copied: &str, date: &str) -> Vec<Pill> {
+fn pills(text: &str, date: &str) -> Vec<Pill> {
     let mut at = 0;
     let mut found = Vec::new();
-    for piece in form::pieces(text, Some(copied), Some(date)) {
+    for piece in form::pieces(text, Some(date)) {
         let (part, what) = match piece {
             form::Piece::Text(part) => {
                 at += part.chars().count();
                 continue;
             }
             form::Piece::Blank(name, part) => (part, Marker::Blank(name.to_string())),
-            form::Piece::Copied(part) => (part, Marker::Copied),
             form::Piece::Date(part) => (part, Marker::Date),
         };
         let n = part.chars().count();
@@ -1350,17 +1327,17 @@ fn pills(text: &str, copied: &str, date: &str) -> Vec<Pill> {
 /// The text with every marker's name in the accent, so what changes each time stands out from what
 /// is fixed. A marker's brackets are laid out but not seen: the pill drawn over them is its edge,
 /// and the caret still steps over them.
-fn highlighted(ui: &egui::Ui, text: &str, copied: &str, date: &str, ink: egui::Color32, wrap: f32) -> egui::text::LayoutJob {
+fn highlighted(ui: &egui::Ui, text: &str, date: &str, ink: egui::Color32, wrap: f32) -> egui::text::LayoutJob {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let blank = crate::app::accent(ui.visuals());
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = wrap;
     let mut add = |part: &str, color| job.append(part, 0.0, egui::TextFormat::simple(font.clone(), color));
-    for piece in form::pieces(text, Some(copied), Some(date)) {
+    for piece in form::pieces(text, Some(date)) {
         match piece {
             form::Piece::Text(part) => add(part, ink),
             // Every marker opens and closes with two ASCII characters.
-            form::Piece::Blank(_, part) | form::Piece::Copied(part) | form::Piece::Date(part) => {
+            form::Piece::Blank(_, part) | form::Piece::Date(part) => {
                 let (open, rest) = part.split_at(2);
                 let (name, close) = rest.split_at(rest.len() - 2);
                 add(open, egui::Color32::TRANSPARENT);
@@ -1704,14 +1681,13 @@ fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, t
     // with the page scrolling rather than the words being cut off.
     let height = ui.text_style_height(&egui::TextStyle::Body) * TEXT_AREA_ROWS + 16.0;
     let ink = ui.visuals().widgets.inactive.text_color();
-    let copied = edit.copied.clone();
     let date = edit.date.name.clone();
     let before = text.clone();
-    let before_pills = pills(&before, &copied, &date);
+    let before_pills = pills(&before, &date);
     let last = egui::TextEdit::load_state(&ctx, replace_id()).and_then(|field| field.cursor.char_range());
     let from = last.map(|range| range.primary.index.0);
     let mut layouter = |ui: &egui::Ui, buffer: &dyn egui::TextBuffer, wrap: f32| {
-        ui.painter().layout_job(highlighted(ui, buffer.as_str(), &copied, &date, ink, wrap))
+        ui.painter().layout_job(highlighted(ui, buffer.as_str(), &date, ink, wrap))
     };
     let carrying = ctx.data(|d| d.get_temp::<std::ops::Range<usize>>(drag_key())).is_some();
     let layout = egui::Layout::centered_and_justified(ui.layout().main_dir());
@@ -1753,7 +1729,7 @@ fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, t
             fresh = false;
         }
     }
-    let now = pills(text, &copied, &date);
+    let now = pills(text, &date);
     if let Some(range) = output.state.cursor.char_range() {
         let (primary, secondary) = (range.primary.index.0, range.secondary.index.0);
         let pointer = response.is_pointer_button_down_on() || response.clicked() || response.drag_stopped();
@@ -1781,8 +1757,7 @@ fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, t
         let time = ctx.input(|i| i.time);
         for pill in &now {
             let rects = controls::pill_rects(&output.galley, output.galley_pos, &pill.chars);
-            let opens = pill.what != Marker::Copied;
-            let hovered = opens && hover.is_some_and(|p| rects.iter().any(|r| r.contains(p)));
+            let hovered = hover.is_some_and(|p| rects.iter().any(|r| r.contains(p)));
             if hovered && response.clicked() {
                 let opened = (pill.what.clone(), ctx.cumulative_frame_nr());
                 ctx.data_mut(|d| d.insert_temp(bubble_key(), opened.clone()));
@@ -1987,7 +1962,7 @@ fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, t
         }
     }
     if paste {
-        let pasted = crate::paste::copied_text();
+        let pasted = crate::paste::clipboard_text();
         if !pasted.is_empty() {
             put(&ctx, text, picked.clone(), &pasted);
         }
@@ -2001,7 +1976,6 @@ fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, t
                     bubble(ui, state, edit, text, &name, anchor, fresh_click, is_light).map(Marker::Blank)
                 }
                 Marker::Date => date_bubble(ui, state, edit, anchor, fresh_click).then_some(Marker::Date),
-                Marker::Copied => None,
             };
             ctx.data_mut(|d| match kept {
                 Some(what) => {
@@ -2484,12 +2458,11 @@ fn preview_pair(ui: &mut egui::Ui, state: &AppState, edit: &EditState, max_heigh
                             is_light,
                         ));
                     } else {
-                        // The same job the form window draws, so the date reads as today's and what
-                        // was last copied sits in the accent, just as it will once typed.
-                        let lang = state.settings.lang;
+                        // The same job the form window draws, so the date reads as today's, just
+                        // as it will once typed.
                         let mut none = Vec::new();
                         let answers = answers.as_mut().unwrap_or(&mut none);
-                        try_answers(ui, &shown, answers, lang, is_light);
+                        try_answers(ui, &shown, answers, is_light);
                     }
                 });
         });
@@ -2534,9 +2507,9 @@ fn preview_typing_key() -> egui::Id {
 /// The preview's text with each answer in the accent and ready to be clicked: an option gives way
 /// to the next one, a typed answer opens a box beside it to type another. The answer under the
 /// pointer, or being typed, wears the same pill as the markers in the text box.
-fn try_answers(ui: &mut egui::Ui, spec: &FormSpec, answers: &mut [String], lang: Lang, is_light: bool) {
+fn try_answers(ui: &mut egui::Ui, spec: &FormSpec, answers: &mut [String], is_light: bool) {
     let ctx = ui.ctx().clone();
-    let (job, spans) = crate::ui::form_view::result_job_with_answers(ui, spec, answers, None, lang, ui.available_width());
+    let (job, spans) = crate::ui::form_view::result_job_with_answers(ui, spec, answers, ui.available_width());
     let galley = ui.painter().layout_job(job);
     let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
     let typing = ctx
@@ -3022,38 +2995,46 @@ mod tests {
         }
     }
 
-    /// What was last copied is espanso's clipboard variable on its own, Khipu's to fill in inside
-    /// a form, and either way comes back from the file as the same text with the same marker.
+    /// An expansion Khipu wrote with what was last copied opens, once the file is read, as a form
+    /// asking for it — alone or beside the date — and saves as one. One written by hand in
+    /// espanso's own way, with a parameter Khipu never wrote, is left alone.
     #[test]
-    fn what_was_copied_survives_the_editor_alone_and_in_a_form() {
-        for text in ["Te reenvío: {{copiado}}", "Hola [[cliente]], te reenvío: {{ copiado }}"] {
-            let mut edit = EditState::new_for_create(":");
-            edit.word = "fw".into();
-            edit.copied = "copiado".into();
-            edit.replace = text.into();
-            let m = edit.build_match();
-            let is_form = text.contains("[[");
-            assert_eq!(m.as_form().is_some(), is_form);
-            if !is_form {
-                assert_eq!(m.vars[0].var_type, "clipboard");
-                assert_eq!(m.as_copied(), Some("copiado"));
-            }
-            assert!(MatchEntry::Simple(m.clone()).is_safely_editable());
-            let back = EditState::new_for_edit(0, &m, None);
-            assert_eq!(back.copied, "copiado");
-            assert_eq!(back.replace, text);
-            assert_eq!(back.build_match(), m);
+    fn what_was_copied_comes_back_as_a_question() {
+        let copied = VarEntry { name: "copiado".into(), var_type: "clipboard".into(), ..Default::default() };
+        let date = DatePreset::IsoDateOnly.build_var("fecha", Lang::Es);
+        for (text, vars) in [
+            ("Te reenvío: {{copiado}}", vec![copied.clone()]),
+            ("{{fecha}}: {{ copiado }}", vec![copied.clone(), date.clone()]),
+        ] {
+            let mut file = crate::yaml::model::MatchFile::default();
+            file.entries.push(MatchEntry::Simple(SimpleMatch {
+                trigger: ":fw".into(),
+                replace: text.into(),
+                vars,
+                label: Some("Reenvío".into()),
+            }));
+            assert!(!file.entries[0].is_safely_editable());
+            assert_eq!(file.retire_copied(), 1);
+            assert_eq!(file.retire_copied(), 0);
+            let MatchEntry::Simple(m) = &file.entries[0] else { unreachable!() };
+            let spec = m.as_form().expect("a form asking for what was copied");
+            assert_eq!(spec.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["copiado"]);
+            assert_eq!(spec.date.is_some(), text.contains("fecha"));
+            assert_eq!(m.label.as_deref(), Some("Reenvío"));
+            let edit = EditState::new_for_edit(0, m, None);
+            assert_eq!(edit.replace, text.replace("{{ copiado }}", "[[copiado]]").replace("{{copiado}}", "[[copiado]]"));
+            assert_eq!(edit.build_match(), *m);
         }
-        // Written by hand in espanso's way, with a parameter Khipu does not know: left alone.
-        let mut m = SimpleMatch {
+        let mut file = crate::yaml::model::MatchFile::default();
+        let mut by_hand = copied;
+        by_hand.params.insert("x".into(), 1.into());
+        file.entries.push(MatchEntry::Simple(SimpleMatch {
             trigger: ":c".into(),
-            replace: "{{clipboard}}".into(),
-            vars: vec![VarEntry { name: "clipboard".into(), var_type: "clipboard".into(), ..Default::default() }],
+            replace: "{{copiado}}".into(),
+            vars: vec![by_hand],
             label: None,
-        };
-        assert!(MatchEntry::Simple(m.clone()).is_safely_editable());
-        m.vars[0].params.insert("x".into(), 1.into());
-        assert!(!MatchEntry::Simple(m).is_safely_editable());
+        }));
+        assert_eq!(file.retire_copied(), 0);
     }
 
     /// A field deleted from the text and a new one added in its place: the new one takes the
@@ -3095,7 +3076,7 @@ mod tests {
     }
 
     fn edited(before: &str, after: &str, caret: usize) -> Option<(String, usize)> {
-        whole_markers(before, after, Some(caret), &pills(before, "copiado", "fecha"))
+        whole_markers(before, after, Some(caret), &pills(before, "fecha"))
     }
 
     #[test]
@@ -3110,8 +3091,8 @@ mod tests {
         assert_eq!(edited("[[x]]", "[[[x]]", 1), None);
         assert_eq!(edited("[[x]]", "[[x]]]", 6), None);
         assert_eq!(edited("Hola [[x]]", "Hola, [[x]]", 5), None);
-        // So is what was last copied.
-        assert_eq!(edited("{{copiado}}!", "{{copiado}!", 10), Some(("!".to_string(), 0)));
+        // So is the date.
+        assert_eq!(edited("{{fecha}}!", "{{fecha}!", 8), Some(("!".to_string(), 0)));
     }
 
     #[test]
@@ -3124,7 +3105,7 @@ mod tests {
     #[test]
     fn the_caret_steps_over_a_pill() {
         let text = "ab [[nombre]] cd";
-        let p = pills(text, "", "");
+        let p = pills(text, "");
         assert_eq!(p[0].chars, 3..13);
         // Moving right into it carries on to its end; moving left, to its start.
         assert_eq!(snapped(4, 4, 3, false, &p), (13, 13));

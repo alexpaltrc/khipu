@@ -173,10 +173,10 @@ unsafe fn paste_with(window: HWND, text: &str, target_pid: u32) -> bool {
     }
 }
 
-/// The text on the clipboard now, for a form's marker of what was last copied. Empty when what was
-/// copied is not text, or when the clipboard stays busy past [`OPEN_TIMEOUT`]. Only read: nothing
-/// on the clipboard is changed.
-pub fn copied_text() -> String {
+/// The text on the clipboard now, for the editor's **Pegar**. Empty when what was copied is not
+/// text, or when the clipboard stays busy past [`OPEN_TIMEOUT`]. Only read: nothing on the
+/// clipboard is changed.
+pub fn clipboard_text() -> String {
     unsafe {
         let deadline = Instant::now() + OPEN_TIMEOUT;
         while OpenClipboard(None).is_err() {

@@ -71,6 +71,21 @@ was published.
 - Rust edition 2024 and resolver 3. `cargo fix --edition` wrapped the bodies of seven `unsafe fn`
   in `unsafe { }` (`paste.rs`, `sysevents.rs`); nothing else changed and the exe is the same size.
 - Studio: `r:x,y` in `preview-clicks.txt` right-clicks; `p:text` pastes (`\n` is a line break).
+- **Ajustes › Ayuda › Registros › Guardar** writes one text file for whoever is helping: the
+  Khipu, espanso and Windows versions, the last rendering error, the tail of `espanso.log`,
+  espanso's `config/*.yml`, the form helper, and the expansions that hold a variable. Plain-text
+  expansions stay out: they cannot fail to render, and they are the personal part (`support.rs`).
+- **What was last copied is gone for good.** The 0.0.9 removal kept old expansions working, and
+  that is what broke: espanso's `clipboard` variable fails the whole expansion — it types
+  «[Espanso]: An error occurred during rendering…» instead — whenever the clipboard holds a
+  picture, nothing, or is held open by another program, and stays failing until text is copied
+  again, whatever is restarted. On start (and on import) Khipu now rewrites each expansion it
+  wrote that way as a form, with a question of the same name where the marker was
+  (`MatchFile::retire_copied`, `form::copied_to_blank`); a form's `copied:` key is read the same
+  way. A backup is taken as with any save. Every other trace went with it: `FormSpec::copied`,
+  `Piece::Copied`, the editor's pill and the form window's reading of the clipboard.
+  `copied_markers` is `var_markers`, `paste::copied_text` is `paste::clipboard_text` (the
+  editor's **Pegar**).
 
 ### Fixed
 

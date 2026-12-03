@@ -26,7 +26,7 @@ use std::path::Path;
 
 const TAIL_LIMIT: u64 = 64 * 1024;
 const ENTRY_LIMIT: usize = 4 * 1024;
-const SNAPSHOT: &str = "last-render-error.log";
+pub const SNAPSHOT: &str = "last-render-error.log";
 const RENDER_ERROR: &str = "[ERROR] error during rendering:";
 
 /// Espanso 2.4.1 logs each entry as HH:MM:SS [subcommand(pid)] [LEVEL] message.

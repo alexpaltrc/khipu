@@ -191,6 +191,11 @@ impl EspansoCtl {
         let _ = crate::espanso_log::preserve_render_error(&self.runtime);
     }
 
+    /// Espanso's runtime folder, where its log is.
+    pub fn runtime(&self) -> &std::path::Path {
+        &self.runtime
+    }
+
     pub fn exe_exists(&self) -> bool {
         self.exe_path.is_file()
     }

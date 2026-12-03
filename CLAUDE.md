@@ -195,6 +195,7 @@ solo el índice para saber cuál abrir.
 | Archivo | Qué manda |
 |---|---|
 | `espanso_ctl.rs` | Todo lo que se le dice a `espansod`. Todo bloquea el hilo de la interfaz: nada sin plazo |
+| `espanso_log.rs` · `support.rs` | El último error de espanso, guardado antes de cada arranque; el archivo de registros de Ajustes › Ayuda |
 | `config_patch.rs` | Retoques quirúrgicos al `default.yml` de espanso, que es archivo ajeno |
 | `exclusions.rs` | «No expandir en»: el único archivo propio en la carpeta `config` de espanso (`enable: false` por programa) y los programas abiertos para elegir |
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |

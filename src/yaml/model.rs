@@ -76,48 +76,69 @@ pub struct SimpleMatch {
 }
 
 impl SimpleMatch {
-    /// If this match is a text the editor shows as it is — with, at most, what was last copied and
-    /// the date in it, each one variable named in the text — returns those two variables. `None`
-    /// for anything else in `vars`.
+    /// If this match is a text the editor shows as it is — with, at most, the date in it, one
+    /// variable named in the text — returns `Some` of that date, or `Some(None)` for a plain text.
+    /// `None` for anything else in `vars`.
     ///
-    /// The copied one is a plain `clipboard` variable; the date a `date` one with only the
-    /// parameters the editor writes. Both stay espanso's to fill in, which is why a text with no
-    /// blanks is saved this way rather than as a form.
-    pub fn text_vars(&self) -> Option<(Option<&VarEntry>, Option<&VarEntry>)> {
-        let (mut copied, mut date) = (None, None);
-        for var in &self.vars {
-            let named = !super::form::copied_markers(&self.replace, &var.name).is_empty();
-            let slot = match var.var_type.as_str() {
-                "clipboard" if var.params.is_empty() => &mut copied,
-                "date" if var.param_str("format").is_some()
-                    && var.params.keys().all(|k| matches!(k.as_str(), Some("format" | "tz" | "locale"))) =>
-                {
-                    &mut date
-                }
-                _ => return None,
-            };
-            if !named || var.inject_vars.is_some() || slot.is_some() {
-                return None;
-            }
-            *slot = Some(var);
+    /// The date is a `date` variable with only the parameters the editor writes. It stays
+    /// espanso's to fill in, which is why a text with no blanks is saved this way rather than as a
+    /// form.
+    pub fn text_vars(&self) -> Option<Option<&VarEntry>> {
+        match self.vars.as_slice() {
+            [] => Some(None),
+            [var] if is_editor_date(var) && var.inject_vars.is_none() && self.names(var) => Some(Some(var)),
+            _ => None,
         }
-        if let (Some(c), Some(d)) = (copied, date) {
-            if c.name == d.name {
-                return None;
-            }
-        }
-        Some((copied, date))
     }
 
     /// The date this text holds, if it holds one. See [`text_vars`](Self::text_vars).
     pub fn as_date_var(&self) -> Option<&VarEntry> {
-        self.text_vars()?.1
+        self.text_vars()?
     }
 
-    /// The name of what was last copied, if this text holds it. See
-    /// [`text_vars`](Self::text_vars).
-    pub fn as_copied(&self) -> Option<&str> {
-        self.text_vars()?.0.map(|var| var.name.as_str())
+    /// Whether the text has `var`'s `{{name}}` in it.
+    fn names(&self, var: &VarEntry) -> bool {
+        !super::form::var_markers(&self.replace, &var.name).is_empty()
+    }
+
+    /// This match without what was last copied, if Khipu wrote it with that: the same text, with
+    /// the marker turned into a question of the same name, so it becomes a form. `None` for every
+    /// other match. See [`super::form`] for why espanso's `clipboard` variable had to go.
+    ///
+    /// Only the shapes Khipu itself wrote — a text with what was copied and, at most, the date — are
+    /// rewritten. A form with it is read as one already without it, and is rewritten whenever the
+    /// file is.
+    pub fn without_copied(&self) -> Option<SimpleMatch> {
+        let (mut copied, mut date) = (None, None);
+        for var in &self.vars {
+            let slot = match var.var_type.as_str() {
+                "clipboard" if var.params.is_empty() => &mut copied,
+                _ if is_editor_date(var) => &mut date,
+                _ => return None,
+            };
+            if !self.names(var) || var.inject_vars.is_some() || slot.is_some() {
+                return None;
+            }
+            *slot = Some(var);
+        }
+        let copied = copied?;
+        if date.is_some_and(|d| d.name == copied.name) {
+            return None;
+        }
+        let template = super::form::copied_to_blank(&self.replace, &copied.name);
+        let spec = super::form::FormSpec {
+            fields: super::form::names(&template)
+                .into_iter()
+                .map(|name| super::form::FormField { name, ..Default::default() })
+                .collect(),
+            template,
+            date: date.cloned(),
+        };
+        Some(SimpleMatch {
+            vars: vec![spec.to_var(&self.trigger)],
+            replace: format!("{{{{{}}}}}", super::form::VAR_NAME),
+            ..self.clone()
+        })
     }
 
     /// Whether the whole of this text is the date, the way date expansions were made before a date
@@ -138,9 +159,7 @@ impl SimpleMatch {
             let plain = !self.replace.contains("{{") && !self.replace.contains("$|$");
             return plain.then(|| self.replace.clone());
         }
-        let (None, Some(var)) = self.text_vars()? else {
-            return None;
-        };
+        let var = self.text_vars()??;
         let format = var.param_str("format")?;
         let tz = var.param_str("tz");
         let locale = var.param_str("locale");
@@ -159,7 +178,7 @@ impl SimpleMatch {
         }
         let date = crate::datefmt::sample(format, tz, crate::datefmt::lang_from_locale_tag(locale));
         let mut text = self.replace.clone();
-        for range in super::form::copied_markers(&self.replace, &var.name).into_iter().rev() {
+        for range in super::form::var_markers(&self.replace, &var.name).into_iter().rev() {
             text.replace_range(range, "\u{0}");
         }
         let plain = !text.contains("{{") && !text.contains("$|$");
@@ -235,7 +254,7 @@ impl MatchEntry {
     }
 
     /// Whether the simple form can safely rewrite this match's `replace`/`vars` without losing
-    /// anything. A text with, at most, the date and what was last copied in it qualifies, and so
+    /// anything. A text with, at most, the date in it qualifies, and so
     /// does one of our own forms (see [`super::form`]); a match with other kinds of `vars` (shell
     /// commands, espanso's own forms, ...) round-trips fine when left untouched, but our form
     /// doesn't model those, so it must not be allowed to silently drop them on save.
@@ -273,6 +292,13 @@ fn classify(value: &Value) -> MatchEntry {
         }
     }
     MatchEntry::Advanced(value.clone())
+}
+
+/// A `date` variable as the editor writes one: a format, and at most a time zone and a language.
+fn is_editor_date(var: &VarEntry) -> bool {
+    var.var_type == "date"
+        && var.param_str("format").is_some()
+        && var.params.keys().all(|k| matches!(k.as_str(), Some("format" | "tz" | "locale")))
 }
 
 /// The text with Windows line endings, the way espanso has to receive it. When it pastes, it puts
@@ -342,6 +368,23 @@ pub fn has_devanagari(text: &str) -> bool {
 }
 
 impl MatchFile {
+    /// Rewrites every expansion Khipu wrote with what was last copied, the marker turned into a
+    /// question (see [`SimpleMatch::without_copied`]). Returns how many changed, so the caller
+    /// knows whether the file needs writing.
+    pub fn retire_copied(&mut self) -> usize {
+        let mut changed = 0;
+        for entry in &mut self.entries {
+            let MatchEntry::Simple(m) = entry else { continue };
+            let legacy_form = m.as_form().is_some() && m.vars[0].params.contains_key("copied");
+            let new = if legacy_form { Some(m.normalized()) } else { m.without_copied() };
+            if let Some(new) = new {
+                *m = new;
+                changed += 1;
+            }
+        }
+        changed
+    }
+
     /// Whether anything the list shows needs the Devanagari face: an expansion written in it, or a
     /// date that spells its month in Hindi. The face is otherwise loaded only for a Hindi interface,
     /// and without it these come out as rows of empty boxes.

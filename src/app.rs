@@ -1735,6 +1735,42 @@ impl AppState {
         }
     }
 
+    /// Writes the logs file (see [`crate::support`]) where the user picks, and says so.
+    pub fn save_logs(&mut self) {
+        let t = self.t();
+        let word = crate::ui::studio::text(self, "registros", "logs", "mga log", "लॉग");
+        let Some(path) = rfd::FileDialog::new()
+            .set_parent(&self.dialog_owner)
+            .set_file_name(crate::support::suggested_filename(word))
+            .add_filter("Text", &["txt"])
+            .save_file()
+        else {
+            return;
+        };
+        self.ensure_espanso_version();
+        let espanso_config = self.match_file_path.parent().and_then(|p| p.parent()).unwrap_or(std::path::Path::new("."));
+        let report = crate::support::report(&crate::support::Sources {
+            espanso_config,
+            runtime: self.ctl.runtime(),
+            match_file: &self.match_file,
+            espanso_version: self.espanso_version.as_deref(),
+            packaged: crate::install::is_packaged(),
+        });
+        match std::fs::write(&path, report) {
+            Ok(()) => {
+                let done = crate::ui::studio::text(
+                    self,
+                    "Registros guardados. Envía el archivo a quien te ayuda.",
+                    "Logs saved. Send the file to whoever is helping you.",
+                    "Na-save ang mga log. Ipadala ang file sa tumutulong sa iyo.",
+                    "लॉग सहेजे गए। फ़ाइल उसे भेजें जो आपकी मदद कर रहा है।",
+                );
+                self.set_info_banner(done);
+            }
+            Err(e) => self.set_error_banner(crate::i18n::explain_io(t, &e)),
+        }
+    }
+
     /// Adds the expansions from a file the user picks. Never replaces anything: see
     /// [`crate::transfer::merge`].
     ///
@@ -1797,6 +1833,8 @@ impl AppState {
         let before = self.snapshot();
         self.match_file.entries.extend(merged.added);
         self.match_file.off.extend(merged.off);
+        // A file exported before Khipu stopped offering what was last copied.
+        self.match_file.retire_copied();
         for (trigger, folder) in &merged.folders {
             self.settings.set_folder(trigger, folder.clone());
         }
@@ -3092,6 +3130,9 @@ pub struct StartupContext {
     /// Set if the expansions file exists but could not be read. The model is the empty fallback,
     /// so saving stays refused until the app is restarted against a file it can parse.
     pub load_error: Option<String>,
+    /// Whether the expansions file was just rewritten to retire what was last copied (see
+    /// [`MatchFile::retire_copied`]), so espanso is restarted to read it.
+    pub copied_retired: bool,
     pub espanso_start: EspansoStart,
 }
 
@@ -3194,11 +3235,14 @@ impl KhipuApp {
         // start, so the two can never both be on.
         let wanted = if OWN_LAUNCHER { "OFF" } else { "ALT+SPACE" };
         match crate::config_patch::set_search_shortcut(&ctx.config_path, wanted) {
-            Ok(true) => {
-                espanso.confirmed =
-                    ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
+            // Also when main.rs rewrote the expansions file, which espanso, started alongside, may
+            // already have read as it was.
+            Ok(changed) => {
+                if changed || ctx.copied_retired {
+                    espanso.confirmed =
+                        ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
+                }
             }
-            Ok(false) => {}
             // Joins whatever main.rs already had to say, since the banner that carries it has not
             // been raised yet at this point. Silence here would mean the search bar quietly
             // belonging to nobody.

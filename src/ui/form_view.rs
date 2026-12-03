@@ -52,20 +52,9 @@ pub fn initial_answers(spec: &FormSpec) -> Vec<String> {
     spec.fields.iter().map(|f| f.initial()).collect()
 }
 
-/// The text the form produces with these answers, and with what was last copied.
-pub fn filled(spec: &FormSpec, answers: &[String], copied: &str) -> String {
-    spec.filled(copied, |name| answer_of(spec, answers, name).to_string())
-}
-
-/// What the preview shows where what was last copied goes, when there is nothing real to show.
-fn copied_label(lang: Lang) -> &'static str {
-    in_lang(
-        lang,
-        "lo último que hayas copiado",
-        "whatever you last copied",
-        "ang huli mong kinopya",
-        "जो आपने आखिरी बार कॉपी किया",
-    )
+/// The text the form produces with these answers.
+pub fn filled(spec: &FormSpec, answers: &[String]) -> String {
+    spec.filled(|name| answer_of(spec, answers, name).to_string())
 }
 
 fn answer_of<'a>(spec: &FormSpec, answers: &'a [String], name: &str) -> &'a str {
@@ -186,19 +175,12 @@ fn choice(ui: &mut egui::Ui, salt: &str, index: usize, name: &str, options: &[St
 }
 
 /// The text as it will be inserted: what is fixed in the ordinary ink, each answer in the accent,
-/// and a blank still empty shown by its name, faintly. What was last copied is in the accent too,
-/// or, when `copied` is `None` (the editor's preview), said in words, faintly. The date is today's,
-/// in the accent like an answer.
-pub fn result_preview(
-    ui: &mut egui::Ui,
-    spec: &FormSpec,
-    answers: &[String],
-    copied: Option<&str>,
-    lang: Lang,
-) {
+/// and a blank still empty shown by its name, faintly. The date is today's, in the accent like an
+/// answer.
+pub fn result_preview(ui: &mut egui::Ui, spec: &FormSpec, answers: &[String]) {
     controls::inset_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        let job = result_job(ui, spec, answers, copied, lang, ui.available_width());
+        let job = result_job(ui, spec, answers, ui.available_width());
         egui::ScrollArea::vertical()
             .max_height(PREVIEW_MAX)
             .auto_shrink([false, true])
@@ -211,11 +193,9 @@ pub fn result_job(
     ui: &egui::Ui,
     spec: &FormSpec,
     answers: &[String],
-    copied: Option<&str>,
-    lang: Lang,
     wrap: f32,
 ) -> egui::text::LayoutJob {
-    result_job_with_answers(ui, spec, answers, copied, lang, wrap).0
+    result_job_with_answers(ui, spec, answers, wrap).0
 }
 
 /// The same text, and where each question's answer sits in it (chars) with the index of its field,
@@ -224,8 +204,6 @@ pub fn result_job_with_answers(
     ui: &egui::Ui,
     spec: &FormSpec,
     answers: &[String],
-    copied: Option<&str>,
-    lang: Lang,
     wrap: f32,
 ) -> (egui::text::LayoutJob, Vec<(std::ops::Range<usize>, usize)>) {
     let is_light = !ui.visuals().dark_mode;
@@ -258,12 +236,6 @@ pub fn result_job_with_answers(
                     spans.push((chars, index));
                 }
             }
-            Piece::Copied(_) => {
-                match copied {
-                    Some(text) => piece(&mut job, text, answer_ink),
-                    None => piece(&mut job, copied_label(lang), faint),
-                };
-            }
             Piece::Date(_) => {
                 piece(&mut job, &date, answer_ink);
             }
@@ -288,8 +260,6 @@ struct FormApp {
     title_is_trigger: bool,
     spec: FormSpec,
     answers: Vec<String>,
-    /// What was last copied when the form opened, for the `{{...}}` that stands for it.
-    copied: String,
     lang: Lang,
     is_light: bool,
     outcome: Arc<Mutex<Option<String>>>,
@@ -440,7 +410,7 @@ impl eframe::App for FormApp {
                     ui.add_space(controls::GAP_SECTION);
                     ui.label(controls::small_muted(preview_label(self.lang), self.is_light));
                     ui.add_space(controls::GAP_TIGHT);
-                    result_preview(ui, &self.spec, &self.answers, Some(&self.copied), self.lang);
+                    result_preview(ui, &self.spec, &self.answers);
                     content_height = ui.min_rect().bottom() - top;
                 });
             });
@@ -453,7 +423,7 @@ impl eframe::App for FormApp {
         }
 
         if insert {
-            self.close(&ctx, Some(filled(&self.spec, &self.answers, &self.copied)));
+            self.close(&ctx, Some(filled(&self.spec, &self.answers)));
         } else if cancel {
             self.close(&ctx, None);
         }
@@ -495,11 +465,9 @@ pub fn run(layout: &crate::install::Layout, settings: &Settings, hex: &str) {
     let title_is_trigger = named.is_none();
     let title = named.unwrap_or_else(|| trigger.clone());
     let answers = initial_answers(&spec);
-    // Read once, as the form opens: whatever is copied while it is up is not what was meant.
-    let copied = if spec.copied.is_some() { crate::paste::copied_text() } else { String::new() };
     // Not only for a Hindi interface: a form written in Hindi, opened with Khipu in Spanish, drew
     // its words as boxes.
-    let devanagari = lang == Lang::Hi || needs_devanagari(&title, &spec, &copied);
+    let devanagari = lang == Lang::Hi || needs_devanagari(&title, &spec);
 
     // The monitor being typed on, not the primary one: the form opens where the eyes already are.
     let monitor = (!previous.is_invalid() && !studio)
@@ -554,7 +522,6 @@ pub fn run(layout: &crate::install::Layout, settings: &Settings, hex: &str) {
                 title_is_trigger,
                 spec,
                 answers,
-                copied,
                 lang,
                 is_light,
                 outcome: shared,
@@ -623,9 +590,8 @@ fn dress(
 }
 
 /// Whether the form shows words in Devanagari: its name, its text, or what its blanks offer.
-fn needs_devanagari(title: &str, spec: &FormSpec, copied: &str) -> bool {
-    use crate::yaml::model::has_devanagari;
-    has_devanagari(title) || spec.has_devanagari() || has_devanagari(copied)
+fn needs_devanagari(title: &str, spec: &FormSpec) -> bool {
+    crate::yaml::model::has_devanagari(title) || spec.has_devanagari()
 }
 
 /// The result, to standard output, where espanso reads it. The preview build also leaves it beside
@@ -661,13 +627,12 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            copied: None,
             date: None,
         };
         let mut answers = initial_answers(&spec);
         assert_eq!(answers, ["", "Formal"]);
         answers[0] = "Ana".into();
-        assert_eq!(filled(&spec, &answers, ""), "Hola Ana, Formal. Adiós, Ana.");
+        assert_eq!(filled(&spec, &answers), "Hola Ana, Formal. Adiós, Ana.");
         assert_eq!(label("cliente"), "Cliente");
         assert_eq!(label("ñandú"), "Ñandú");
     }

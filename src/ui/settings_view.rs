@@ -411,6 +411,25 @@ fn sections(ui: &mut egui::Ui, state: &mut AppState) {
     });
 
     ui.add_space(GROUP_GAP);
+    controls::card_heading(ui, studio::text(state, "Ayuda", "Help", "Tulong", "सहायता"));
+    controls::card(ui, |ui| {
+        let save = studio::text(state, "Guardar", "Save", "I-save", "सहेजें");
+        let width = controls::button_width(ui, save);
+        let title = studio::text(state, "Registros", "Logs", "Mga log", "लॉग");
+        let about = studio::text(
+            state,
+            "Si algo falla, guárdalos en un archivo y envíalo a quien te ayuda.",
+            "If something goes wrong, save them to a file and send it to whoever is helping you.",
+            "Kung may mali, i-save sa isang file at ipadala sa tumutulong sa iyo.",
+            "कुछ गड़बड़ हो तो इन्हें फ़ाइल में सहेजें और उसे भेजें जो आपकी मदद कर रहा है।",
+        );
+        let saving = controls::card_row(ui, title, about, width, |ui| controls::button(ui, save, Tone::Normal, true).clicked());
+        if saving {
+            state.save_logs();
+        }
+    });
+
+    ui.add_space(GROUP_GAP);
     let quiet = text_tertiary(is_light);
     // Espanso's version, stated and left alone. No comparison against what this build was tested
     // with, and no nudge to update: in an office the right thing is usually to stay on a version

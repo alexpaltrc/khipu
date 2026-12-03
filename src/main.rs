@@ -58,6 +58,7 @@ mod pacing;
 mod paste;
 mod reload;
 mod settings;
+mod support;
 mod sysevents;
 mod textdrop;
 mod theme;
@@ -278,6 +279,14 @@ fn main() {
 
     let backups_dir = manager_dir.join("backups");
 
+    // Expansions Khipu once wrote with what was last copied, which espanso fails outright when the
+    // clipboard holds no text: rewritten once, as a question in their place (see `yaml::form`).
+    // A failed write changes nothing on disk, and the next start tries again.
+    let mut match_file = match_file;
+    let copied_retired = load_error.is_none()
+        && match_file.retire_copied() > 0
+        && yaml::io::save(&match_file_path, &match_file, &backups_dir).is_ok();
+
     let tray = match tray::Tray::new(t) {
         Ok(tray) => tray,
         Err(e) => {
@@ -407,6 +416,7 @@ fn main() {
         startup_warnings,
         config_warning,
         load_error,
+        copied_retired,
         espanso_start,
     };
 
