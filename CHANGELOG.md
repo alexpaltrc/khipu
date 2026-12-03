@@ -3,6 +3,8 @@
 All notable changes to Khipu, called Espanso Manager until 0.0.5. Dates are the day the work was finished, not the day it
 was published.
 
+## Unreleased
+
 ## 0.0.11 — 2026-12-02
 
 ### Changed
