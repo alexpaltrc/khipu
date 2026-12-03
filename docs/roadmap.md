@@ -252,6 +252,8 @@ Los caminos están en `docs/disenos/mover.html`. **Alex eligió (2026-11-23):** 
 elige») y, al soltar, A («El «+» se vuelve el nombre») y también C (soltar una expansión sobre
 otra crea una carpeta con las dos).
 
+**Hecho y publicado en la 0.0.11 (2026-12-02).**
+
 ## Referencias de la revisión local
 
 Base consultada: commit local `bebb488`, Cargo `0.0.6`. No se modificó el código de la aplicación para elaborar esta propuesta.

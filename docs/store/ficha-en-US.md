@@ -85,16 +85,13 @@ Source code: https://github.com/alexpaltrc/khipu
 
 Khipu includes espanso (https://espanso.org) by Federico Terzi, also under the GNU GPL v3; its source code is at https://github.com/espanso/espanso. The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## What's new in this version (0.0.10) · «Novedades de esta versión»
-One click on an expansion opens the editor; when you come back, the list is where you left it.
-Right-click an expansion: favorite, move, change trigger, turn off and delete.
-Drag an expansion and your folders appear below: drop it on one and it moves.
-Expansions with a date or time show today's, just as it will come out when you type them.
-Ctrl+Z undoes and Ctrl+Y redoes, step by step. That is why deleting no longer asks: if you slip, undo it.
-Choosing several has its own pill at the bottom, with all its actions.
-Making an expansion is shorter: the star, the folder and the name sit at the foot of the editor.
-Settings and each folder's options, simpler.
-The blank lines between your paragraphs are now kept.
-Khipu remembers the window size after an update or a shutdown.
-No more closing with a screen reader running.
-Copy text was removed.
+## What's new in this version (0.0.11) · «Novedades de esta versión»
+Copy some text in any program and press Ctrl+V in Khipu: a new expansion opens with it. You can also drag the text onto the list.
+Drop an expansion on another to put both in a new folder.
+While dragging, «New» makes a folder with what you carry, and the folder you used last comes first.
+«Move to a folder» renewed: type to find a folder or create a new one.
+When you create an expansion, Khipu files it with the ones that start the same way.
+In the search window (Alt+Space), a trigger that does not exist yet is created with Enter.
+The main window uses Mica, the Windows 11 material.
+Settings › Help › Logs: if something goes wrong, save a file to send to whoever helps you.
+Dragging is steadier: it cancels if you switch windows, and the island no longer trembles as it opens.

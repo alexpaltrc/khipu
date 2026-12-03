@@ -89,16 +89,13 @@ Source code: https://github.com/alexpaltrc/khipu
 
 Khipu includes espanso (https://espanso.org) by Federico Terzi, also under the GNU GPL v3; its source code is at https://github.com/espanso/espanso. The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## Ano ang bago sa bersyong ito (0.0.10) · «Novedades de esta versión»
-Isang click sa isang expansion at bubukas ang editor; pagbalik mo, nasa dati pa rin ang listahan.
-I-right-click ang isang expansion: paborito, ilipat, palitan ang trigger, patayin at tanggalin.
-I-drag ang isang expansion at lilitaw sa ibaba ang mga folder mo: bitawan ito sa isa at lilipat ito.
-Ipinapakita ng mga expansion na may petsa o oras ang sa ngayon, gaya ng lalabas kapag tinype mo.
-Ina-undo ng Ctrl+Z at ibinabalik ng Ctrl+Y, isa-isa. Kaya hindi na nagtatanong ang pagbura: kapag nagkamali ka, i-undo lang.
-May sariling pill sa ibaba ang pagpili ng marami, kasama ang lahat ng aksyon nito.
-Mas maikli ang paggawa ng expansion: nasa ibaba ng editor ang bituin, ang folder at ang pangalan.
-Mas simple ang Settings at ang mga opsyon ng bawat folder.
-Napapanatili na ang mga blangkong linya sa pagitan ng iyong mga talata.
-Naaalala ng Khipu ang laki ng window pagkatapos mag-update o mag-shut down.
-Hindi na nagsasara kapag may screen reader na tumatakbo.
-Inalis ang Kopyahin ang teksto.
+## Ano ang bago sa bersyong ito (0.0.11) · «Novedades de esta versión»
+Kopyahin ang isang text sa anumang program at pindutin ang Ctrl+V sa Khipu: bubukas ang bagong expansion na may laman nito. Puwede mo ring i-drag ang text sa listahan.
+Ihulog ang isang expansion sa isa pa para pagsamahin sila sa bagong folder.
+Habang nagda-drag, gumagawa ang «Bago» ng folder para sa dala mo, at nauuna ang folder na huli mong ginamit.
+Bago na ang «Ilipat sa isang folder»: mag-type para maghanap ng folder o gumawa ng bago.
+Kapag gumawa ka ng expansion, inilalagay ito ng Khipu sa folder ng mga nagsisimula nang pareho.
+Sa search window (Alt+Space), nagagawa sa Enter ang trigger na wala pa.
+Gumagamit ng Mica, ang materyal ng Windows 11, ang pangunahing window.
+Mga setting › Tulong › Mga log: kapag may nagkaproblema, mag-save ng file para ipadala sa tumutulong sa iyo.
+Mas matatag ang pag-drag: nakakansela ito kapag lumipat ka ng window, at hindi na nanginginig ang isla sa pagbukas.

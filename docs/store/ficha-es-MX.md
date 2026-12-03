@@ -85,16 +85,13 @@ Código fuente: https://github.com/alexpaltrc/khipu
 
 Khipu incluye espanso (https://espanso.org), de Federico Terzi, también bajo la GPL de GNU v3; su código fuente está en https://github.com/espanso/espanso. Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
-## Novedades de esta versión (0.0.10) · «Novedades de esta versión»
-Un clic en una expansión abre el editor; al volver, la lista sigue donde estaba.
-Clic derecho en una expansión: favorita, mover, cambiar activador, apagar y eliminar.
-Arrastra una expansión y abajo aparecen tus carpetas: suéltala en una y se mueve.
-Las expansiones con fecha u hora muestran la de hoy, tal como saldrá al escribirlas.
-Ctrl+Z deshace y Ctrl+Y rehace, paso a paso. Por eso borrar ya no pregunta: si te equivocas, se deshace.
-Elegir varias tiene su propia pastilla al pie, con todas sus acciones.
-Crear una expansión es más corto: la estrella, la carpeta y el nombre van al pie del editor.
-Ajustes y las opciones de cada carpeta, más sencillos.
-Ahora se respetan las líneas en blanco que separan tus párrafos.
-Khipu recuerda el tamaño de la ventana tras actualizar o apagar el equipo.
-Ya no se cierra con un lector de pantalla abierto.
-Se quitó «Copiar texto».
+## Novedades de esta versión (0.0.11) · «Novedades de esta versión»
+Copia un texto en cualquier programa y pulsa Ctrl+V en Khipu: se abre una expansión nueva con él. También puedes arrastrar el texto a la lista.
+Suelta una expansión sobre otra para juntarlas en una carpeta nueva.
+Al arrastrar, «Nueva» crea una carpeta con lo que llevas, y la carpeta que usaste la última vez sale primero.
+«Mover a una carpeta» renovado: escribe para buscar una carpeta o crear una nueva.
+Al crear una expansión, Khipu la pone en la carpeta de las que empiezan igual.
+En el buscador (Alt+Espacio), un activador que aún no existe se crea con Enter.
+La ventana principal usa Mica, el material de Windows 11.
+Ajustes › Ayuda › Registros: si algo falla, guarda un archivo para enviarlo a quien te ayuda.
+Arrastrar es más estable: se cancela si cambias de ventana y la isla ya no tiembla al abrirse.

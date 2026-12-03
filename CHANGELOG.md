@@ -3,10 +3,12 @@
 All notable changes to Khipu, called Espanso Manager until 0.0.5. Dates are the day the work was finished, not the day it
 was published.
 
-## Unreleased
+## 0.0.11 — 2026-12-02
 
 ### Changed
 
+- **A new «Novedades» card for 0.0.11.** Paste to create, folders as you drag, the guessed
+  folder, and the launcher that creates what it cannot find.
 - The repository is a Cargo workspace, with the app as its first member at the root. Nothing
   moved: `target/release/Khipu.exe`, the scripts and CI keep their paths, and the binary is
   unchanged (Cargo did not rebuild it). `vendor/` is excluded.

@@ -37,7 +37,7 @@ use crate::ui::glyphs::{self, Glyph};
 use crate::ui::studio::in_lang;
 
 /// The release these notes are for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.10";
+pub const RELEASE: &str = "0.0.11";
 
 /// The widest the card's contents get.
 const WIDEST: f32 = 400.0;
@@ -75,48 +75,48 @@ fn items(state: &AppState) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi).to_string();
     vec![
         Item {
-            icon: Glyph::Edit,
-            title: s("Un clic para editar", "One click to edit", "Isang click para mag-edit", "संपादन के लिए एक क्लिक"),
+            icon: Glyph::Paste,
+            title: s("Pega para crear", "Paste to create", "I-paste para gumawa", "बनाने के लिए चिपकाएँ"),
             line: s(
-                "Haz clic en una expansión y se abre el editor; al volver, la lista sigue donde estaba. Con clic derecho: favorita, mover, apagar y más.",
-                "Click an expansion and the editor opens; when you come back, the list is where you left it. Right-click for favorite, move, turn off and more.",
-                "I-click ang isang expansion at bubukas ang editor; pagbalik mo, nasa dati pa rin ang listahan. I-right-click para sa paborito, ilipat, patayin at iba pa.",
-                "किसी विस्तार पर क्लिक करें और संपादक खुल जाता है; लौटने पर सूची वहीं रहती है जहाँ थी। दायाँ क्लिक करें: पसंदीदा, ले जाएँ, बंद करें और भी।",
+                "Copia un texto en cualquier programa y pulsa Ctrl+V en Khipu: se abre una expansión nueva con él. También puedes arrastrarlo a la lista.",
+                "Copy some text in any program and press Ctrl+V in Khipu: a new expansion opens with it. You can also drag it onto the list.",
+                "Kopyahin ang isang text sa anumang program at pindutin ang Ctrl+V sa Khipu: bubukas ang bagong expansion na may laman nito. Puwede mo rin itong i-drag sa listahan.",
+                "किसी भी प्रोग्राम में टेक्स्ट कॉपी करें और Khipu में Ctrl+V दबाएँ: उसी के साथ नया विस्तार खुल जाता है। आप उसे सूची पर खींचकर भी ला सकते हैं।",
             ),
             path: vec![],
         },
         Item {
-            icon: Glyph::MoveToFolder,
-            title: s("Suéltala en una carpeta", "Drop it in a folder", "Ihulog sa isang folder", "फ़ोल्डर में छोड़ें"),
+            icon: Glyph::Folder,
+            title: s("Carpetas al arrastrar", "Folders as you drag", "Mga folder habang nagda-drag", "खींचते हुए फ़ोल्डर"),
             line: s(
-                "Arrastra una expansión y abajo aparecen tus carpetas; suéltala en una y se mueve, con Deshacer a mano.",
-                "Drag an expansion and your folders appear below; drop it on one and it moves, with Undo at hand.",
-                "I-drag ang isang expansion at lilitaw sa ibaba ang mga folder mo; bitawan ito sa isa at lilipat ito, may I-undo na handa.",
-                "किसी विस्तार को खींचें और नीचे आपके फ़ोल्डर दिखेंगे; किसी एक पर छोड़ें और वह चला जाएगा, पूर्ववत पास में रहेगा।",
+                "Suelta una expansión sobre otra para juntarlas en una carpeta nueva, o en «Nueva» al arrastrar. La carpeta que usaste la última vez sale primero.",
+                "Drop an expansion on another to put both in a new folder, or on «New» while dragging. The folder you used last comes first.",
+                "Ihulog ang isang expansion sa isa pa para pagsamahin sila sa bagong folder, o sa «Bago» habang nagda-drag. Nauuna ang folder na huli mong ginamit.",
+                "एक विस्तार को दूसरे पर छोड़ें ताकि दोनों नए फ़ोल्डर में चले जाएँ, या खींचते समय «नया» पर छोड़ें। जो फ़ोल्डर आपने पिछली बार इस्तेमाल किया, वह पहले आता है।",
             ),
             path: vec![],
         },
         Item {
-            icon: Glyph::Calendar,
-            title: s("Fechas que se ven", "Dates you can see", "Mga petsang nakikita", "दिखने वाली तारीखें"),
+            icon: Glyph::Sparkle,
+            title: s("Tu carpeta, adivinada", "Your folder, guessed", "Ang folder mo, nahulaan", "आपका फ़ोल्डर, पहले से चुना"),
             line: s(
-                "Las expansiones con fecha u hora muestran la de hoy, tal como saldrá al escribirlas.",
-                "Expansions with a date or time show today's, just as it will come out when you type them.",
-                "Ipinapakita ng mga expansion na may petsa o oras ang sa ngayon, gaya ng lalabas kapag tinype mo.",
-                "तारीख या समय वाले विस्तार आज का मान दिखाते हैं, ठीक वैसा जैसा टाइप करने पर आएगा।",
+                "Al crear una expansión, Khipu la pone en la carpeta de las que empiezan igual. Si no es esa, cámbiala.",
+                "When you create an expansion, Khipu files it with the ones that start the same way. If that is not the one, change it.",
+                "Kapag gumawa ka ng expansion, inilalagay ito ng Khipu sa folder ng mga nagsisimula nang pareho. Kung hindi iyon, palitan mo.",
+                "नया विस्तार बनाते समय Khipu उसे उन विस्तारों के फ़ोल्डर में रखता है जो उसी तरह शुरू होते हैं। सही न हो तो बदल दें।",
             ),
-            path: vec![],
+            path: vec![named(Some(Glyph::Add), t.new_expansion), icon(Glyph::Folder)],
         },
         Item {
-            icon: Glyph::Undo,
-            title: s("Deshacer y rehacer", "Undo and redo", "I-undo at i-redo", "पूर्ववत और फिर से करें"),
+            icon: Glyph::Search,
+            title: s("Busca o crea", "Search or create", "Maghanap o gumawa", "खोजें या बनाएँ"),
             line: s(
-                "Ctrl+Z deshace tu último cambio y Ctrl+Y lo rehace, paso a paso. Por eso borrar ya no pregunta: si te equivocas, se deshace.",
-                "Ctrl+Z undoes your last change and Ctrl+Y redoes it, step by step. That is why deleting no longer asks: if you slip, undo it.",
-                "Ina-undo ng Ctrl+Z ang huli mong binago at ibinabalik ito ng Ctrl+Y, isa-isa. Kaya hindi na nagtatanong ang pagbura: kapag nagkamali ka, i-undo lang.",
-                "Ctrl+Z आपका पिछला बदलाव पूर्ववत करता है और Ctrl+Y उसे फिर से करता है, एक-एक कदम। इसलिए हटाना अब पूछता नहीं: गलती हो तो पूर्ववत कर दें।",
+                "En el buscador (Alt+Espacio), escribe un activador que aún no existe y pulsa Enter: se abre una expansión nueva con él.",
+                "In the search window (Alt+Space), type a trigger that does not exist yet and press Enter: a new expansion opens with it.",
+                "Sa search window (Alt+Space), mag-type ng trigger na wala pa at pindutin ang Enter: bubukas ang bagong expansion na may ganoong trigger.",
+                "खोज विंडो (Alt+Space) में ऐसा ट्रिगर लिखें जो अभी नहीं है और Enter दबाएँ: उसी के साथ नया विस्तार खुल जाता है।",
             ),
-            path: vec![icon(Glyph::More), named(Some(Glyph::Undo), t.undo)],
+            path: vec![],
         },
     ]
 }
