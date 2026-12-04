@@ -60,7 +60,7 @@ proyecto se revisa para seguirla. La nube no ve ese skill, así que lo esencial 
 - **Última versión publicada: 0.0.11** (etiqueta `v0.0.11`, GitHub Releases el 2026-12-02; el
   paquete de la Store lo sube Alex).
 - **Pendiente de Alex**: cómo se crean la fecha y la hora dentro de una expansión (un solo sistema
-  de «elementos»). Maquetas en `docs/disenos/elementos.html`, contexto en `docs/roadmap.md`. No
+  de «elementos»). Siete caminos y un añadido en `docs/disenos/elementos.html`, contexto en `docs/roadmap.md`. No
   construir hasta que decida; recordárselo cuando venga al caso.
 - Decidido el 2026-11-22: sin panel de detalle (clic en la fila abre el editor), sin «Copiar
   texto» (fue un error añadirlo; no proponerlo de nuevo) y soltar en carpeta con la isla que sale

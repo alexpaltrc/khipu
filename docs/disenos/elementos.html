@@ -40,13 +40,42 @@ h1{font-size:22px;font-weight:500;margin:0 0 4px}h2{font-size:18px;font-weight:5
 i.ti{font-size:15px;vertical-align:-2px}
 ul.notes{font-size:14px;color:var(--text-secondary);margin:8px 0 0;padding-left:20px}
 .decide{background:var(--card);border:0.5px solid var(--border);border-radius:10px;padding:12px 16px;margin-top:32px;font-size:14px}
+.new{display:inline-block;font-size:12px;font-weight:600;color:var(--text-secondary);background:var(--sunken);border-radius:999px;padding:1px 10px;margin-left:8px;vertical-align:2px}
+.try{font-size:12px;color:var(--text-accent);margin:6px 0 0}
+.pill.live{position:relative;user-select:none;cursor:default;transition:background .15s}
+.pill.live:hover{background:var(--bg-accent)}
+.grip{display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--accent);opacity:0;margin-left:2px;cursor:ew-resize;transition:opacity .15s}
+.pill.live:hover .grip,.pill.live.drag .grip{opacity:1}
+.dots{display:inline-flex;gap:3px;margin-left:4px;vertical-align:1px;opacity:0;transition:opacity .15s}
+.pill.live:hover .dots{opacity:1}
+.dots span{width:4px;height:4px;border-radius:50%;background:var(--text-accent);opacity:.35}
+.dots span.on{opacity:1}
+.x{display:none;width:13px;height:13px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:10px;line-height:13px;text-align:center;margin-left:1px;cursor:pointer;vertical-align:1px}
+.pc.rm:hover .x{display:inline-block}
+.pc.rm{cursor:default;border-radius:4px}
+.pc.rm:hover{background:var(--card)}
+.pc.gone{display:none}
+.fly{position:absolute;width:236px;background:var(--card);border:0.5px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow);padding:10px 12px;font-size:13px;z-index:2}
+.fly .big{font-size:15px;font-weight:600;margin-bottom:8px}
+.sw{display:flex;align-items:center;justify-content:space-between;height:30px;cursor:pointer}
+.sw .t{width:34px;height:18px;border-radius:9px;border:1px solid var(--border-strong);position:relative;box-sizing:border-box;transition:background .15s}
+.sw .t::after{content:"";position:absolute;top:3px;left:3px;width:10px;height:10px;border-radius:50%;background:var(--text-secondary);transition:left .15s,background .15s}
+.sw.on .t{background:var(--accent);border-color:var(--accent)}
+.sw.on .t::after{left:19px;background:var(--on-accent)}
+.day{display:inline-flex;gap:4px;margin-top:8px}
+.day span{font-size:12px;border-radius:999px;padding:0 9px;line-height:22px;background:var(--card);border:0.5px solid var(--border-strong);cursor:pointer}
+.day span.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+table.cmp{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+table.cmp th,table.cmp td{text-align:left;padding:6px 8px;border-bottom:0.5px solid var(--border);vertical-align:top}
+table.cmp th{font-weight:600;color:var(--text-secondary)}
+table.cmp td:first-child{white-space:nowrap}
 </style>
 </head>
 <body>
 <h1>Fecha y hora en una expansión</h1>
-<p class="intro">Tres caminos nuevos (los anteriores no convencieron). La sensación buscada en los tres: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
+<p class="intro">Siete caminos y un añadido (las primeras maquetas no convencieron; del 1 al 3 son del 2026-11-23, del 4 al 8 del 2026-12-04). Del 4 al 8 se pueden probar aquí mismo, con el ratón. La sensación buscada en todos: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
 
-<h2>1 · La píldora se toca por piezas<span class="rec">Recomendado</span></h2>
+<h2>1 · La píldora se toca por piezas</h2>
 <p class="why">«Fecha» pone la fecha de hoy tal como la escribe tu Windows. Si la quieres distinta, tocas la pieza que quieres cambiar dentro de la misma píldora: el mes pasa de «11» a «nov» y a «noviembre»; el día de la semana aparece o se va; el año pasa de «2026» a «26» o desaparece. Al pasar el cursor, cada pieza se subraya para decir «tócame». La hora se añade igual, al final de la misma píldora. No hay lista de formatos ni pantalla de bloques: la cosa misma es el control.</p>
 <div class="k"><div class="pair">
  <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
@@ -80,7 +109,7 @@ ul.notes{font-size:14px;color:var(--text-secondary);margin:8px 0 0;padding-left:
   <div class="prev">Así saldrá:<br><b style="color:var(--text-muted)">…</b></div>
  </div><p class="tag">El cuadro vacío enseña el gesto, sin tutorial</p></div>
 </div></div>
-<ul class="notes"><li>Lo menos interfaz de los tres: desaparecen los botones.</li><li>Quien no lee la pista no lo descubre; por eso la pista vive dentro del cuadro.</li></ul>
+<ul class="notes"><li>Lo menos interfaz de todos: desaparecen los botones.</li><li>Quien no lee la pista no lo descubre; por eso la pista vive dentro del cuadro.</li></ul>
 
 <h2>3 · Sin elegir nada</h2>
 <p class="why">«Fecha» y «Hora» ponen la de hoy en el formato de tu Windows, y ya. No hay nada que elegir. Si alguien la quiere distinta, clic derecho sobre la píldora y salen tres o cuatro alternativas con el valor real. Es lo más simple, pero lo que no sea el formato de Windows queda escondido.</p>
@@ -101,6 +130,129 @@ ul.notes{font-size:14px;color:var(--text-secondary);margin:8px 0 0;padding-left:
  </div><p class="tag">Clic derecho: otras formas, con el valor real</p></div>
 </div></div>
 
-<div class="decide"><b>Para decidir:</b> uno de los tres. Recomiendo el <b>1</b>: empieza igual de simple que el 3 (el formato de tu Windows) y, cuando hace falta otro, se cambia tocando la fecha misma, sin listas ni pantallas aparte. Además, el «/» del camino 2 se puede sumar después a cualquiera de los tres.</div>
+<h2>4 · Estira la píldora<span class="rec">Recomendado</span><span class="new">Nuevo</span></h2>
+<p class="why">La píldora tiene un asa en su borde derecho, que aparece al pasar el cursor. Arrastrarla a la derecha le da más detalle a la fecha: «23/11» → «23/11/2026» → «23 nov 2026» → «lunes, 23 de noviembre de 2026» y, si sigues, también la hora. A la izquierda, menos. Es un solo gesto, y la propia fecha dice cuánto quieres decir: cuanto más larga la píldora, más larga la fecha. Las formas raras (2026-11-23) quedan en el clic derecho.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill live" id="st"><i class="ti ti-clock"></i><span class="v">23/11/2026</span><span class="grip"></span></span></div>
+  <div class="tools"><span><i class="ti ti-plus"></i> Pregunta</span><span><i class="ti ti-calendar"></i> Fecha</span></div>
+  <div class="prev">Así saldrá:<br><b id="st-out">Te escribo hoy, 23/11/2026</b></div>
+ </div><p class="tag">Pruébalo: arrastra el asa (la rayita de la derecha)</p></div>
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill"><i class="ti ti-clock"></i>lunes, 23 de noviembre de 2026, 18:40<span class="grip" style="opacity:1"></span></span></div>
+  <div class="tools"><span><i class="ti ti-plus"></i> Pregunta</span><span><i class="ti ti-calendar"></i> Fecha</span></div>
+  <div class="prev">Así saldrá:<br><b>Te escribo hoy, lunes, 23 de noviembre de 2026, 18:40</b></div>
+ </div><p class="tag">Estirada al máximo: la hora se suma sola al final</p></div>
+</div></div>
+<ul class="notes"><li>Desaparece el botón «Hora»: la hora es «más detalle» de la misma fecha.</li><li>Se siente físico, como cambiar el tamaño de una ventana; el asa ya dice «arrástrame».</li><li>Solo recorre una escalera de formas, de corta a larga; lo que no está en ella va al clic derecho.</li></ul>
+
+<h2>5 · La rueda del ratón sobre la píldora<span class="new">Nuevo</span></h2>
+<p class="why">Con el cursor encima de la píldora, la rueda del ratón pasa por las formas de la fecha, una por muesca, como cambiar el volumen sobre el icono del altavoz. Unos puntitos dentro de la píldora dicen en cuál vas. Sin clics ni menús, y con el teclado, ↑ y ↓ hacen lo mismo.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill live" id="wh"><i class="ti ti-clock"></i><span class="v">23/11/2026</span><span class="dots"></span></span></div>
+  <div class="tools"><span><i class="ti ti-plus"></i> Pregunta</span><span><i class="ti ti-calendar"></i> Fecha</span><span><i class="ti ti-clock"></i> Hora</span></div>
+  <div class="prev">Así saldrá:<br><b id="wh-out">Te escribo hoy, 23/11/2026</b></div>
+ </div><p class="tag">Pruébalo: cursor encima y gira la rueda</p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px">
+  <div><b style="color:var(--text-primary)">Lo bueno:</b> es el gesto más rápido de todos y no ocupa nada en pantalla.</div>
+  <div><b style="color:var(--text-primary)">Lo malo:</b> nadie gira la rueda sobre algo si no sabe que puede. Los puntitos al pasar el cursor son la única pista, y con touchpad se siente menos preciso.</div>
+ </div><p class="tag">Combinable con el 1, el 3 o el 4 como atajo</p></div>
+</div></div>
+
+<h2>6 · Quita lo que sobra<span class="new">Nuevo</span></h2>
+<p class="why">Al revés que los demás: «Fecha» pone la forma más completa, «lunes, 23 de noviembre de 2026, 18:40», y tú quitas lo que no quieres. Al pasar el cursor por cada pieza sale una ✕; la tocas y la pieza se va, y el resto se junta. Quitar es más fácil que construir: no hay que imaginar el resultado, solo tachar.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill" id="rm"></span></div>
+  <div class="tools"><span><i class="ti ti-plus"></i> Pregunta</span><span><i class="ti ti-calendar"></i> Fecha</span></div>
+  <div class="prev">Así saldrá:<br><b id="rm-out">Te escribo hoy, lunes, 23 de noviembre de 2026, 18:40</b></div>
+ </div><p class="tag">Pruébalo: pasa el cursor por cada pieza y toca la ✕ <a href="#" id="rm-reset" style="color:var(--text-accent)">(volver a empezar)</a></p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px">
+  <div><b style="color:var(--text-primary)">Lo bueno:</b> todo lo posible está a la vista desde el principio; nada escondido.</div>
+  <div><b style="color:var(--text-primary)">Lo malo:</b> lo más común (una fecha corta) es lo que más toques pide. Y al quitar el mes en letras no queda claro cómo pedirlo en número.</div>
+ </div><p class="tag">Ctrl+Z devuelve la pieza quitada</p></div>
+</div></div>
+
+<h2>7 · Cuatro interruptores<span class="new">Nuevo</span></h2>
+<p class="why">Clic en la píldora y sale una tarjetita, como la del reloj de la barra de tareas: la fecha en grande y cuatro interruptores de Windows: «Día de la semana», «Mes en letras», «Año» y «Hora». Cada uno cambia la fecha de arriba al instante. Nada que interpretar: un interruptor es un interruptor.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill" style="outline:2px solid var(--accent)"><i class="ti ti-clock"></i><span id="sw-pill">23/11/2026</span></span></div>
+  <div class="fly" style="left:28px;top:122px">
+   <div class="big" id="sw-big">23/11/2026</div>
+   <div class="sw" data-k="w"><span>Día de la semana</span><span class="t"></span></div>
+   <div class="sw" data-k="m"><span>Mes en letras</span><span class="t"></span></div>
+   <div class="sw on" data-k="y"><span>Año</span><span class="t"></span></div>
+   <div class="sw" data-k="h"><span>Hora</span><span class="t"></span></div>
+  </div>
+ </div><p class="tag">Pruébalo: toca los interruptores</p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px">
+  <div><b style="color:var(--text-primary)">Lo bueno:</b> el más fácil de entender de todos; cero sorpresas. Cubre casi todo con cuatro decisiones de sí o no.</div>
+  <div><b style="color:var(--text-primary)">Lo malo:</b> es más interfaz: una tarjeta encima del texto. Menos mágico que tocar la fecha misma.</div>
+ </div><p class="tag">El más parecido a Windows</p></div>
+</div></div>
+
+<h2>8 · Además: ¿qué día?<span class="new">Añadido</span></h2>
+<p class="why">No es un camino, sino algo que se suma a cualquiera. Hoy la fecha es siempre la de hoy. Debajo de la píldora (o dentro de la tarjeta del 7) aparecen tres opciones: «hoy», «mañana» y «en una semana». Sirve para «Te lo entrego el …». La píldora y la vista previa enseñan la fecha real que saldría.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te lo entrego el <span class="pill" style="outline:2px solid var(--accent)"><i class="ti ti-clock"></i><span id="dy-pill">23/11/2026</span></span><br><span class="day" id="dy"><span class="on" data-d="0">hoy</span><span data-d="1">mañana</span><span data-d="7">en una semana</span></span></div>
+  <div class="prev">Así saldrá:<br><b id="dy-out">Te lo entrego el 23/11/2026</b></div>
+ </div><p class="tag">Pruébalo: elige el día</p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px">
+  <div>Espanso ya sabe sumar días a una fecha, así que es poco trabajo. «En una semana» puede cambiarse por «el viernes» si te sirve más.</div>
+  <div>Si no lo quieres, no estorba: solo aparece con la píldora elegida.</div>
+ </div><p class="tag">Se suma al 1, 3, 4, 5, 6 o 7</p></div>
+</div></div>
+
+<div class="decide"><b>Comparación</b>
+<table class="cmp">
+<tr><th>Camino</th><th>Se descubre solo</th><th>Lo común, en</th><th>Magia</th><th>Trabajo</th></tr>
+<tr><td>1 · Por piezas</td><td>Sí, al pasar el cursor</td><td>0 toques</td><td>Alta</td><td>Alto</td></tr>
+<tr><td>2 · Escribe «/»</td><td>Solo si lees la pista</td><td>2 toques</td><td>Media</td><td>Medio</td></tr>
+<tr><td>3 · Sin elegir</td><td>Lo raro, escondido</td><td>0 toques</td><td>Baja</td><td>Bajo</td></tr>
+<tr><td>4 · Estira</td><td>Sí, el asa lo dice</td><td>0 toques</td><td>Muy alta</td><td>Medio</td></tr>
+<tr><td>5 · Rueda</td><td>Poco</td><td>0 toques</td><td>Alta</td><td>Bajo</td></tr>
+<tr><td>6 · Quita</td><td>Sí</td><td>3–4 toques</td><td>Media</td><td>Medio</td></tr>
+<tr><td>7 · Interruptores</td><td>Sí, del todo</td><td>0 toques</td><td>Media</td><td>Medio</td></tr>
+</table>
+<p style="margin:12px 0 0">Recomiendo el <b>4 · Estira</b>, con el 8 sumado: un solo gesto sobre la fecha misma, que lo común sale sin tocar nada (el formato de tu Windows) y que además quita el botón «Hora». El 7 es la opción segura si prefieres que nadie tenga que descubrir nada. Se pueden mezclar: por ejemplo, el 4 para la longitud y la rueda (5) como atajo para quien la encuentre.</p></div>
+
+<script>
+const D={w:'lunes',d:'23',m:'noviembre',mm:'11',y:'2026',h:'18:40'};
+const ladder=['23/11','23/11/2026','23 nov 2026','lunes, 23 de noviembre de 2026','lunes, 23 de noviembre de 2026, 18:40'];
+function setPill(id,txt,out,pre){document.querySelector('#'+id+' .v').textContent=txt;document.getElementById(out).textContent=pre+txt;}
+// 4 · stretch
+(()=>{const p=document.getElementById('st'),g=p.querySelector('.grip');let i=1,x0=0,i0=1;
+ g.addEventListener('pointerdown',e=>{x0=e.clientX;i0=i;p.classList.add('drag');g.setPointerCapture(e.pointerId);e.preventDefault();});
+ g.addEventListener('pointermove',e=>{if(!p.classList.contains('drag'))return;const n=Math.max(0,Math.min(ladder.length-1,i0+Math.round((e.clientX-x0)/28)));if(n!==i){i=n;setPill('st',ladder[i],'st-out','Te escribo hoy, ');}});
+ g.addEventListener('pointerup',()=>p.classList.remove('drag'));})();
+// 5 · wheel
+(()=>{const p=document.getElementById('wh'),dots=p.querySelector('.dots');let i=1;
+ ladder.forEach(()=>dots.appendChild(document.createElement('span')));
+ const draw=()=>{[...dots.children].forEach((s,k)=>s.classList.toggle('on',k===i));setPill('wh',ladder[i],'wh-out','Te escribo hoy, ');};draw();
+ p.addEventListener('wheel',e=>{e.preventDefault();i=Math.max(0,Math.min(ladder.length-1,i+(e.deltaY>0?1:-1)));draw();},{passive:false});})();
+// 6 · remove
+(()=>{const p=document.getElementById('rm'),out=document.getElementById('rm-out'),on={w:true,m:true,y:true,h:true};
+ const piece=(k,t)=>'<span class="pc rm">'+t+'<span class="x" data-k="'+k+'">✕</span></span>';
+ const draw=()=>{let h='<i class="ti ti-clock"></i>',s='';
+  if(on.w){h+=piece('w',D.w+',')+' ';s+=D.w+', ';}
+  h+=D.d;s+=D.d;
+  if(on.m){h+=' de '+piece('m',D.m);s+=' de '+D.m;}
+  if(on.y){h+=(on.m?' de ':'/'+D.mm+'/')+piece('y',D.y);s+=(on.m?' de ':'/'+D.mm+'/')+D.y;}else if(!on.m){h+='/'+D.mm;s+='/'+D.mm;}
+  if(on.h){h+=piece('h',', '+D.h);s+=', '+D.h;}
+  p.innerHTML=h;out.textContent='Te escribo hoy, '+s;
+  p.querySelectorAll('.x').forEach(x=>x.addEventListener('click',()=>{on[x.dataset.k]=false;draw();}));};
+ draw();
+ document.getElementById('rm-reset').addEventListener('click',e=>{e.preventDefault();Object.keys(on).forEach(k=>on[k]=true);draw();});})();
+// 7 · switches
+(()=>{const st={w:false,m:false,y:true,h:false};
+ const fmt=()=>{let s;if(st.m)s=D.d+' de '+D.m+(st.y?' de '+D.y:'');else s=D.d+'/'+D.mm+(st.y?'/'+D.y:'');if(st.w)s=D.w+(st.m?', ':' ')+s;if(st.h)s+=', '+D.h;return s;};
+ document.querySelectorAll('.sw').forEach(el=>el.addEventListener('click',()=>{const k=el.dataset.k;st[k]=!st[k];el.classList.toggle('on',st[k]);const s=fmt();document.getElementById('sw-pill').textContent=s;document.getElementById('sw-big').textContent=s;}));})();
+// 8 · which day
+(()=>{const box=document.getElementById('dy'),base=new Date(2026,10,23);
+ box.querySelectorAll('span').forEach(el=>el.addEventListener('click',()=>{box.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s===el));const t=new Date(base);t.setDate(t.getDate()+(+el.dataset.d));const s=String(t.getDate()).padStart(2,'0')+'/'+String(t.getMonth()+1).padStart(2,'0')+'/'+t.getFullYear();document.getElementById('dy-pill').textContent=s;document.getElementById('dy-out').textContent='Te lo entrego el '+s;}));})();
+</script>
 </body>
 </html>
