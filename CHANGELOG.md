@@ -5,6 +5,21 @@ was published.
 
 ## Unreleased
 
+### Fixed
+
+- **An update from the Store no longer leaves Khipu closed.** Khipu registers with
+  `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot), so when the
+  update closes it through the Restart Manager, Windows starts it again, hidden in the tray.
+  Checked with a simulated Restart Manager shutdown and restart: it came back with `--tray`.
+- **The tray icon stays pinned across updates.** Windows keeps the pinned state per exe path,
+  and a packaged exe's path carries its version, so every update put Khipu back under the
+  arrow. The installed copies now register their icon with a fixed GUID (`NIF_GUID`), one for
+  the Store and one for Dev; the shell then moves the same entry, pin included, to the new path.
+  Checked by moving an unsigned exe between two folders: same entry, still promoted. Should the
+  shell refuse the GUID while the taskbar is up, the icon is rebuilt without it. The portable
+  copy keeps its path and needs none. tray-icon 0.24 → 0.27 for `with_guid`. The update that
+  brings this still starts from an unpinned icon, once.
+
 ### Changed
 
 - **Carrying several expansions shows all of them.** The held card used to turn into a «Moving

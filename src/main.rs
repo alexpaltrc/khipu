@@ -210,6 +210,19 @@ fn main() {
         }
     };
 
+    // An update from the Store closes Khipu to replace it; this asks Windows to start it again
+    // afterwards, quietly, into the tray where it was. Not after a crash, a hang or a reboot: the
+    // first two would loop, and the last belongs to Windows' own setting.
+    unsafe {
+        use windows::Win32::System::Recovery::{
+            RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT, RegisterApplicationRestart,
+        };
+        let _ = RegisterApplicationRestart(
+            windows::core::w!("--tray"),
+            RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT,
+        );
+    }
+
     // The portable copy's Run entry says `--tray`; the installed copy's startup task cannot carry
     // arguments, so it is asked how it was started instead.
     let start_hidden = std::env::args().any(|a| a == "--tray") || install::launched_at_login();

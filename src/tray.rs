@@ -195,6 +195,27 @@ fn ctl_result_to_message(
     }
 }
 
+/// The icon's fixed identity in the notification area, one per installed copy. Windows remembers
+/// whether an icon is pinned to the taskbar by the exe's path, and a packaged exe's path carries
+/// its version, so without this every update would put Khipu back under the arrow. With it, the
+/// shell keeps the pin and moves it to the new path. The portable copy keeps its path across
+/// updates and needs none.
+fn tray_guid() -> Option<u128> {
+    if !crate::install::is_packaged() {
+        None
+    } else if crate::install::is_dev() {
+        Some(0x8d3b6f41_27ac_4e95_b0d2_6a1c9e4f7b58)
+    } else {
+        Some(0x5f0c2a7e_9b1d_4c3e_8a64_2d7f1e9b3c11)
+    }
+}
+
+fn taskbar_is_up() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::w;
+    unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.is_ok()
+}
+
 impl Tray {
     /// Icons belong to the Manager, so replacing only the exe updates every portable layout.
     pub fn new(t: &'static Strings) -> Result<Self, String> {
@@ -220,13 +241,25 @@ impl Tray {
         }
         menu.append(&quit_item).map_err(|e| e.to_string())?;
 
-        let icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
-            .with_icon(icon_active.clone())
-            .with_tooltip(if crate::EXPERIMENTAL { "Khipu · Studio" } else { t.tray_tooltip })
-            .with_menu_on_left_click(false)
+        let build = |guid: Option<u128>| {
+            let builder = TrayIconBuilder::new()
+                .with_menu(Box::new(menu.clone()))
+                .with_icon(icon_active.clone())
+                .with_tooltip(if crate::EXPERIMENTAL { "Khipu · Studio" } else { t.tray_tooltip })
+                .with_menu_on_left_click(false);
+            match guid {
+                Some(guid) => builder.with_guid(guid),
+                None => builder,
+            }
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+        };
+        let mut icon = build(tray_guid())?;
+        // Should the shell ever refuse the fixed identity, an icon without it beats no icon. Only
+        // when the taskbar is up: before it is, every icon fails and waits for it alike.
+        if tray_guid().is_some() && icon.rect().is_none() && taskbar_is_up() {
+            icon = build(None)?;
+        }
 
         Ok(Self {
             icon,

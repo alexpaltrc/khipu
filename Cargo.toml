@@ -60,12 +60,12 @@ rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 serde_norway = "0.9.42"
-tray-icon = "0.24.2"
+tray-icon = "0.27.0"
 # `Win32_Security` looks unused — the namespace is never named anywhere in src/. It is not:
 # `CreateMutexW`, the single-instance guard, is gated behind it because its first argument is a
 # `SECURITY_ATTRIBUTES` pointer, and we pass `None`. Removing it does not shrink anything, it
 # stops the crate compiling.
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security", "Win32_System_Pipes", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Accessibility", "Win32_Globalization", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "ApplicationModel_Activation"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security", "Win32_System_Pipes", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Accessibility", "Win32_Globalization", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Recovery", "ApplicationModel_Activation"] }
 windows-core = "0.62.2"
 winit = { version = "0.30", default-features = false }
 winreg = "0.56.0"
