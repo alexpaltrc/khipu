@@ -69,7 +69,18 @@ table.cmp{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
 table.cmp th,table.cmp td{text-align:left;padding:6px 8px;border-bottom:0.5px solid var(--border);vertical-align:top}
 table.cmp th{font-weight:600;color:var(--text-secondary)}
 table.cmp td:first-child{white-space:nowrap}
-.r3{background:var(--card);border:0.5px solid var(--border);border-radius:12px;padding:4px 18px 18px;margin:20px 0 8px}
+.r3,.r4{background:var(--card);border:0.5px solid var(--border);border-radius:12px;padding:4px 18px 18px;margin:20px 0 8px}
+.ring{position:fixed;width:0;height:0;z-index:5;pointer-events:none}
+.ring .pp{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:var(--card);border:0.5px solid var(--border-strong);color:var(--text-primary);box-shadow:var(--shadow);pointer-events:auto;animation:pop .2s ease-out}
+.ring .pp.hot{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.pp.scrub{cursor:ns-resize}
+.mini{position:absolute;background:var(--card);border:0.5px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow);padding:4px;z-index:4;min-width:120px}
+.mini div{height:28px;line-height:28px;padding:0 10px;border-radius:6px;font-size:13px;cursor:pointer}
+.mini div:hover{background:var(--bg-accent);color:var(--text-accent)}
+.mini div.on::after{content:" ✓";color:var(--text-accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:var(--text-primary);margin-top:8px}
+.btn:hover{color:var(--text-accent)}
+.sub{font-size:13px;font-weight:600;color:var(--text-secondary);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.04em}
 .big-idea{font-size:15px;color:var(--text-primary);margin:6px 0 12px}
 .pp{display:inline-block;background:var(--pill);color:var(--text-accent);border-radius:6px;padding:0 5px;margin:0 1px;line-height:22px;font-size:13px;cursor:pointer;user-select:none;transition:box-shadow .12s}
 .pp:hover{box-shadow:inset 0 -1.5px 0 var(--accent)}
@@ -93,7 +104,72 @@ table.cmp td:first-child{white-space:nowrap}
 </head>
 <body>
 <h1>Fecha y hora en una expansión</h1>
-<p class="intro">Arriba, la ronda 3: una idea nueva para tener libertad total sin complicar. Debajo quedan las rondas anteriores (del 1 al 3, del 2026-11-23; del 4 al 8, del 2026-12-04), para comparar. Casi todo se puede probar aquí mismo, con el ratón. La sensación buscada en todos: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
+<p class="intro">Arriba, la ronda 4: ideas para pulir el 9 · Piezas sueltas (el que más te gusta) y un camino distinto. Luego la ronda 3, que lo presentó. Debajo quedan las rondas anteriores (del 1 al 3, del 2026-11-23; del 4 al 8, del 2026-12-04), para comparar. Casi todo se puede probar aquí mismo, con el ratón. La sensación buscada en todos: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
+
+<div class="r4">
+<h2 style="margin-top:20px">Ronda 4 · Pulir las piezas sueltas<span class="new">2026-12-04</span></h2>
+<p class="big-idea">El 9 ya tiene la idea. Aquí se eligen, por separado, sus detalles: <b>cómo cambia una pieza</b>, <b>qué pone «Fecha»</b> y <b>qué piezas hay</b>. Al final, un camino distinto para comparar.
+<br><span style="font-size:13px;color:var(--text-secondary)">Ver con otra fecha:</span><span class="days" id="r4-days"><span class="on" data-i="0">hoy, 18:40</span><span data-i="1">1 may, 9:05</span><span data-i="2">30 sep, 21:15</span></span></p>
+
+<div class="sub">A · Cómo cambia una pieza (elige una)</div>
+<p class="why"><b>A1 · Un clic, la siguiente forma.</b> Lo que ya hace el 9: cada clic pasa a la siguiente (diciembre → dic → 12 → Diciembre). Lo más rápido, pero no se ven las formas hasta que llegas a ellas.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:200px"><p class="why" style="margin:0 0 8px"><b>A2 · Un clic, todas las formas.</b> Sale un menú pequeño debajo de la pieza con todas sus formas, con el valor real, y la actual marcada.</p>
+  <div class="box" contenteditable="true" id="a2">Hoy es <span class="pp" contenteditable="false" data-k="dow" data-f="0"></span> <span class="pp" contenteditable="false" data-k="day" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span></div>
+ </div><p class="tag">Pruébalo: toca el mes</p></div>
+ <div><div class="ed" style="height:auto;min-height:200px"><p class="why" style="margin:0 0 8px"><b>A3 · Mantén y suelta.</b> Mantienes pulsada la pieza y sus formas salen en columna, la actual sobre la pieza; deslizas hasta la que quieres y sueltas. Un solo gesto, sin clics.</p>
+  <div class="box" contenteditable="true" id="a3">Hoy es <span class="pp" contenteditable="false" data-k="dow" data-f="0"></span> <span class="pp" contenteditable="false" data-k="day" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span></div>
+ </div><p class="tag">Pruébalo: mantén pulsado el mes y suelta sobre otra forma</p></div>
+</div>
+<div class="pair" style="margin-top:12px">
+ <div><div class="ed" style="height:auto;min-height:200px"><p class="why" style="margin:0 0 8px"><b>A4 · Arrastra hacia arriba o abajo.</b> Como el control de volumen de Windows: pulsas la pieza y la mueves; cada poco recorrido, la siguiente forma.</p>
+  <div class="box" contenteditable="true" id="a4">Hoy es <span class="pp scrub" contenteditable="false" data-k="dow" data-f="0"></span> <span class="pp scrub" contenteditable="false" data-k="day" data-f="0"></span> de <span class="pp scrub" contenteditable="false" data-k="mon" data-f="0"></span></div>
+ </div><p class="tag">Pruébalo: arrastra el mes hacia abajo</p></div>
+ <div><div class="ed" style="height:auto;min-height:200px;display:flex;flex-direction:column;justify-content:center;gap:8px;color:var(--text-secondary);font-size:13px">
+  <div><b style="color:var(--text-primary)">Con el teclado, siempre:</b> con el cursor junto a una pieza, ↑ y ↓ cambian su forma, y Tab salta a la siguiente pieza. Se suma a la que elijas.</div>
+  <div><b style="color:var(--text-primary)">Mi recomendación:</b> A2. Ver todas las formas a la vez evita adivinar, y es el menú que ya conoce cualquiera en Windows. A3 es la más mágica, pero hay que descubrirla.</div>
+ </div><p class="tag">&nbsp;</p></div>
+</div></div>
+
+<div class="sub">B · Qué pone «Fecha» al tocarla (elige una)</div>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:220px"><p class="why" style="margin:0 0 8px"><b>B1 · La de Windows.</b> Lo que hace el 9 hoy: <span class="pp" style="cursor:default">04</span>/<span class="pp" style="cursor:default">12</span>/<span class="pp" style="cursor:default">2026</span>, y cada quien la cambia.<br><b>B2 · La última que armaste.</b> Khipu recuerda cómo dejaste tu última fecha, y «Fecha» la pone así. Quien siempre escribe «viernes 4 de diciembre» lo arma una vez, y nunca más.</p>
+  <div class="box" contenteditable="true" id="b2">Hola, hoy </div>
+  <span class="btn" id="b2-go"><i class="ti ti-calendar"></i> Fecha</span>
+ </div><p class="tag">Pruébalo (B2): tu última fecha fue «viernes 4 de diciembre»; toca «Fecha»</p></div>
+ <div><div class="ed" style="height:auto;min-height:220px;display:flex;flex-direction:column;justify-content:center;gap:8px;color:var(--text-secondary);font-size:13px">
+  <div><b style="color:var(--text-primary)">B3 · Completa, y quitas.</b> «Fecha» pone todo (viernes, 4 de diciembre de 2026, 18:40) y borras lo que sobra con Retroceso. Todo está a la vista, pero lo común pide borrar.</div>
+  <div><b style="color:var(--text-primary)">Mi recomendación:</b> B2, que empieza en B1 la primera vez. Adivina lo que vas a querer sin preguntarte, y si no acierta, cambiar una pieza es un clic.</div>
+ </div><p class="tag">&nbsp;</p></div>
+</div></div>
+
+<div class="sub">C · Piezas nuevas (elige las que quieras)</div>
+<p class="why">Además de día, mes, año y hora. Las tres primeras son de verdad nuevas en un expansor de texto. Pruébalas con «Ver con otra fecha», arriba.</p>
+<div class="k"><div class="ed" style="height:auto">
+ <div class="box" contenteditable="true" id="c1"><span class="pp" contenteditable="false" data-k="greet" data-f="0"></span>, Ana:<br>Te confirmo la reunión del <span class="pp" contenteditable="false" data-k="dayw" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="yearw" data-f="0"></span>.<br>Entrega: <span class="pp" contenteditable="false" data-k="rel" data-f="0"></span>.</div>
+ <div class="prev">Así saldrá:<br><b data-out4="c1"></b></div>
+ <ul class="notes">
+  <li><b>Saludo según la hora:</b> «Buenos días», «Buenas tardes» o «Buenas noches», solo. Toca la pieza para ver sus formas (con o sin «¡!», en minúscula).</li>
+  <li><b>Día y año en palabras:</b> «cuatro de diciembre de dos mil veintiséis», como en cartas y documentos formales. Toca la pieza: cuatro o 4; el día 1 sale «primero», como se dice.</li>
+  <li><b>Otro día:</b> mañana, en una semana, el próximo lunes… La fecha que saldría, ya calculada (es el 8 de la ronda 2, hecho pieza).</li>
+ </ul>
+ <p class="why" style="font-size:13px;margin:8px 0 0">El saludo y las palabras piden un poco más de trabajo por dentro: espanso no los sabe hacer solo, y Khipu tendría que dárselos, como ya hace con las preguntas.</p>
+</div></div>
+
+<h2>12 · Edita lo que saldrá<span class="new">Camino distinto</span></h2>
+<p class="why">Al revés que todos: en tu texto, la fecha es una píldora cerrada y tranquila. Las piezas se tocan en «Así saldrá», el resultado mismo, donde la fecha se ve como va a quedar. Cambias una forma o escribes entre las piezas ahí, sobre lo real, y la píldora de tu texto se pone al día sola. Encaja con la vista previa fija a la derecha que pediste: el texto a la izquierda pide tu acción; la de la derecha es donde se pule.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:200px"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box">Te escribo hoy, <span class="pill"><i class="ti ti-clock"></i><span id="p12"></span></span></div>
+ </div><p class="tag">Tu texto: la fecha, cerrada</p></div>
+ <div><div class="ed" style="height:auto;min-height:200px"><div class="q" style="color:var(--text-secondary)">Así saldrá</div>
+  <div class="box" style="background:var(--sunken)">Te escribo hoy, <span contenteditable="true" id="e12" style="outline:none;border-bottom:1px dashed var(--border-strong)"><span class="pp" contenteditable="false" data-k="dow" data-f="0"></span>, <span class="pp" contenteditable="false" data-k="day" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span></span></div>
+ </div><p class="tag">Pruébalo: toca una pieza o escribe entre ellas aquí</p></div>
+</div></div>
+<ul class="notes"><li>Se pule mirando el resultado exacto, no una representación.</li><li>Lo malo: hay que descubrir que la vista previa se puede tocar; hasta hoy, en Khipu, solo se mira.</li></ul>
+
+<div class="decide" style="margin-top:20px"><b>Para decidir la ronda 4:</b> si te quedas con el 9, mi combinación es <b>A2 + B2</b>, con las teclas ↑ ↓ siempre, y de C las que te sirvan (yo empezaría por el saludo según la hora, que tus compañeros usarían en cada correo). El 12 queda como alternativa si prefieres que el texto de la izquierda se vea siempre limpio.</div>
+</div>
 
 <div class="r3">
 <h2 style="margin-top:20px">Ronda 3 · Libertad total, sin complicar<span class="new">2026-12-04</span></h2>
@@ -325,6 +401,54 @@ function setPill(id,txt,out,pre){document.querySelector('#'+id+' .v').textConten
 (()=>{const st={w:false,m:false,y:true,h:false};
  const fmt=()=>{let s;if(st.m)s=D.d+' de '+D.m+(st.y?' de '+D.y:'');else s=D.d+'/'+D.mm+(st.y?'/'+D.y:'');if(st.w)s=D.w+(st.m?', ':' ')+s;if(st.h)s+=', '+D.h;return s;};
  document.querySelectorAll('.sw').forEach(el=>el.addEventListener('click',()=>{const k=el.dataset.k;st[k]=!st[k];el.classList.toggle('on',st[k]);const s=fmt();document.getElementById('sw-pill').textContent=s;document.getElementById('sw-big').textContent=s;}));})();
+// Round 4 · polishing the loose pieces
+(()=>{const DAYS=[new Date(2026,11,4,18,40),new Date(2027,4,1,9,5),new Date(2027,8,30,21,15)];let now=DAYS[0];
+ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),nodot=s=>s.replace('.','');
+ const W=['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve','treinta','treinta y uno'];
+ const T=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+ const words=n=>n<=31?W[n]:T[Math.floor(n/10)]+(n%10?' y '+W[n%10]:'');
+ const long=d=>d.toLocaleDateString('es-ES',{weekday:'long'})+' '+d.getDate()+' de '+d.toLocaleDateString('es-ES',{month:'long'});
+ const plus=(d,n)=>{const t=new Date(d);t.setDate(t.getDate()+n);return t;};
+ const F={dow:d=>{const l=d.toLocaleDateString('es-ES',{weekday:'long'});return[l,nodot(d.toLocaleDateString('es-ES',{weekday:'short'})),cap(l)];},
+  day:d=>[String(d.getDate()),String(d.getDate()).padStart(2,'0')],
+  mon:d=>{const l=d.toLocaleDateString('es-ES',{month:'long'});return[l,nodot(d.toLocaleDateString('es-ES',{month:'short'})),String(d.getMonth()+1).padStart(2,'0'),cap(l)];},
+  greet:d=>{const h=d.getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';return[g,'¡'+g+'!',g.toLowerCase()];},
+  dayw:d=>[d.getDate()===1?'primero':words(d.getDate()),String(d.getDate())],
+  yearw:d=>{const y=d.getFullYear();return['dos mil'+(y%100?' '+words(y%100):''),String(y)];},
+  rel:d=>{const m=plus(d,(8-d.getDay())%7||7);return[long(plus(d,1)),long(plus(d,7)),long(m)];}};
+ const RULE={rel:['mañana','en una semana','el próximo lunes']};
+ const paint=p=>{const v=F[p.dataset.k](now),f=(+p.dataset.f)%v.length;p.textContent=v[f];if(RULE[p.dataset.k])p.title=RULE[p.dataset.k][f];};
+ const text=n=>[...n.childNodes].map(c=>c.nodeType===3?c.textContent:c.tagName==='BR'?' ':c.classList.contains('pp')?c.textContent:text(c)).join('');
+ const refresh=()=>{document.querySelectorAll('.r4 .pp[data-k]').forEach(paint);document.querySelectorAll('[data-out4]').forEach(o=>o.textContent=text(document.getElementById(o.dataset.out4)).replace(/\s+/g,' ').trim());document.getElementById('p12').textContent=text(document.getElementById('e12')).replace(/\s+/g,' ').trim();};
+ const pop=p=>{p.classList.remove('pop');void p.offsetWidth;p.classList.add('pop');};
+ const set=(p,f)=>{p.dataset.f=f;pop(p);refresh();};
+ // A2 · a small menu of every form
+ let mini=null;const closeMini=()=>{if(mini){mini.remove();mini=null;}};
+ document.getElementById('a2').addEventListener('click',e=>{const p=e.target.closest('.pp');if(!p)return;e.stopPropagation();closeMini();
+  const r=p.getBoundingClientRect();mini=document.createElement('div');mini.className='mini';mini.style.left=(r.left+scrollX)+'px';mini.style.top=(r.bottom+scrollY+4)+'px';
+  F[p.dataset.k](now).forEach((v,i)=>{const it=document.createElement('div');it.textContent=v;if(i===+p.dataset.f)it.className='on';it.onclick=ev=>{ev.stopPropagation();set(p,i);closeMini();};mini.appendChild(it);});document.body.appendChild(mini);});
+ document.addEventListener('click',closeMini);
+ // A3 · hold, and the forms ring the piece
+ document.querySelectorAll('#a3 .pp').forEach(p=>{let ring=null,timer=null,hot=null;
+  p.addEventListener('pointerdown',e=>{e.preventDefault();try{p.setPointerCapture(e.pointerId);}catch(_){}timer=setTimeout(()=>{const r=p.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,v=F[p.dataset.k](now);
+    ring=document.createElement('div');ring.className='ring';ring.style.left=cx+'px';ring.style.top=cy+'px';
+    const cur=+p.dataset.f%v.length;v.forEach((t,i)=>{const o=document.createElement('span');o.className='pp'+(i===cur?' hot':'');o.textContent=t;o.dataset.i=i;o.style.left='0px';o.style.top=(i-cur)*30+'px';ring.appendChild(o);});document.body.appendChild(ring);},200);});
+  p.addEventListener('pointermove',e=>{if(!ring)return;const el=document.elementFromPoint(e.clientX,e.clientY);hot=el&&el.parentElement===ring?el:null;ring.querySelectorAll('.pp').forEach(o=>o.classList.toggle('hot',o===hot));});
+  p.addEventListener('pointerup',()=>{clearTimeout(timer);if(ring){if(hot)set(p,+hot.dataset.i);ring.remove();ring=null;hot=null;}});});
+ // A4 · drag up or down
+ document.querySelectorAll('#a4 .pp').forEach(p=>{let y0=null,f0=0;
+  p.addEventListener('pointerdown',e=>{e.preventDefault();y0=e.clientY;f0=+p.dataset.f;try{p.setPointerCapture(e.pointerId);}catch(_){}});
+  p.addEventListener('pointermove',e=>{if(y0===null)return;const n=F[p.dataset.k](now).length,f=((f0+Math.round((e.clientY-y0)/16))%n+n)%n;if(f!==+p.dataset.f)set(p,f);});
+  p.addEventListener('pointerup',()=>{y0=null;});});
+ // A1 everywhere else: a click, the next form
+ document.addEventListener('click',e=>{const p=e.target.closest('#c1 .pp, #e12 .pp');if(p)set(p,(+p.dataset.f+1)%F[p.dataset.k](now).length);});
+ // B2 · «Fecha» puts your last arrangement
+ const go=document.getElementById('b2-go');go.addEventListener('mousedown',e=>e.preventDefault());
+ go.addEventListener('click',()=>{const b=document.getElementById('b2'),mk=k=>{const s=document.createElement('span');s.className='pp pop';s.contentEditable='false';s.dataset.k=k;s.dataset.f=0;return s;};
+  b.append(mk('dow'),' ',mk('day'),' de ',mk('mon'),' ');refresh();});
+ document.addEventListener('input',e=>{if(e.target.closest('.r4'))refresh();});
+ document.querySelectorAll('#r4-days span').forEach(el=>el.addEventListener('click',()=>{now=DAYS[+el.dataset.i];document.querySelectorAll('#r4-days span').forEach(s=>s.classList.toggle('on',s===el));refresh();}));
+ refresh();})();
 // Round 3 · loose pieces
 (()=>{const DAYS=[new Date(2026,11,4,18,40),new Date(2027,4,1,9,5),new Date(2027,8,30,16,30)];let now=DAYS[0];
  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),nodot=s=>s.replace('.','');

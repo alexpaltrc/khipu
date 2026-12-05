@@ -67,6 +67,12 @@ semana, día, mes, año, hora) dentro de la frase, con las palabras de cada quie
 cada pieza cambia de forma con un clic. Tres maneras de ponerlas: **9 · Piezas sueltas**
 (recomendada), **10 · La píldora se abre** y **11 · Solo el teclado de hoy**.
 
+**Ronda 4 (2026-12-04), arriba de todo:** Alex prefiere de momento el 9. Se eligen por separado
+sus detalles: cómo cambia una pieza (A1 clic, A2 menú con todas las formas, A3 mantener y soltar,
+A4 arrastrar), qué pone «Fecha» (B1 la de Windows, B2 la última que armaste, B3 completa) y
+piezas nuevas (C: saludo según la hora, día y año en palabras, otro día). Y un camino distinto:
+**12 · Edita lo que saldrá**. Recomendado: A2 + B2.
+
 No construir nada de esto hasta que Alex decida.
 
 ## Decidido: expansiones sin formato (2026-11-22)
