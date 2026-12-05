@@ -62,6 +62,11 @@ caminos y un añadido, los cinco últimos (2026-12-04) con el gesto para probar 
 7. **Cuatro interruptores**: día de la semana, mes en letras, año y hora.
 8. **Además: ¿qué día?**: hoy, mañana o en una semana; se suma a cualquiera.
 
+**Ronda 3 (2026-12-04), al principio del documento:** la fecha se suelta en piezas (día de la
+semana, día, mes, año, hora) dentro de la frase, con las palabras de cada quien entre ellas, y
+cada pieza cambia de forma con un clic. Tres maneras de ponerlas: **9 · Piezas sueltas**
+(recomendada), **10 · La píldora se abre** y **11 · Solo el teclado de hoy**.
+
 No construir nada de esto hasta que Alex decida.
 
 ## Decidido: expansiones sin formato (2026-11-22)

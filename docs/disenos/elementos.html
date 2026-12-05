@@ -69,11 +69,86 @@ table.cmp{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
 table.cmp th,table.cmp td{text-align:left;padding:6px 8px;border-bottom:0.5px solid var(--border);vertical-align:top}
 table.cmp th{font-weight:600;color:var(--text-secondary)}
 table.cmp td:first-child{white-space:nowrap}
+.r3{background:var(--card);border:0.5px solid var(--border);border-radius:12px;padding:4px 18px 18px;margin:20px 0 8px}
+.big-idea{font-size:15px;color:var(--text-primary);margin:6px 0 12px}
+.pp{display:inline-block;background:var(--pill);color:var(--text-accent);border-radius:6px;padding:0 5px;margin:0 1px;line-height:22px;font-size:13px;cursor:pointer;user-select:none;transition:box-shadow .12s}
+.pp:hover{box-shadow:inset 0 -1.5px 0 var(--accent)}
+.pp.pop{animation:pop .22s ease-out}
+@keyframes pop{0%{transform:scale(.8)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+.box[contenteditable]{outline:none;cursor:text}
+.box[contenteditable]:focus{border-bottom:2px solid var(--accent)}
+.strip{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;transition:opacity .15s}
+.strip .pp{background:var(--card);border:0.5px solid var(--border-strong);color:var(--text-primary)}
+.strip .pp:hover{background:var(--pill);color:var(--text-accent)}
+.strip.faint{opacity:.35}
+.cap2{font-size:11px;color:var(--text-muted);margin-top:8px}
+.days{display:inline-flex;gap:4px;margin-left:6px;vertical-align:1px}
+.days span{font-size:12px;border-radius:999px;padding:0 9px;line-height:22px;background:var(--surface);border:0.5px solid var(--border-strong);cursor:pointer}
+.days span.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.fold{display:inline-flex;align-items:center;gap:4px;background:var(--pill);color:var(--text-accent);border-radius:999px;padding:0 8px;line-height:22px;font-size:13px;cursor:pointer;white-space:nowrap;transition:padding .2s}
+.fold.open{background:var(--bg-accent);border-radius:8px;padding:3px 8px;box-shadow:0 0 0 2px var(--accent);white-space:normal;cursor:text}
+.fold .in{outline:none}
+.fold.open .pp{background:var(--card)}
 </style>
 </head>
 <body>
 <h1>Fecha y hora en una expansión</h1>
-<p class="intro">Siete caminos y un añadido (las primeras maquetas no convencieron; del 1 al 3 son del 2026-11-23, del 4 al 8 del 2026-12-04). Del 4 al 8 se pueden probar aquí mismo, con el ratón. La sensación buscada en todos: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
+<p class="intro">Arriba, la ronda 3: una idea nueva para tener libertad total sin complicar. Debajo quedan las rondas anteriores (del 1 al 3, del 2026-11-23; del 4 al 8, del 2026-12-04), para comparar. Casi todo se puede probar aquí mismo, con el ratón. La sensación buscada en todos: <b>pones la fecha donde la quieres y ya se ve como saldrá</b>, sin formatos con nombres raros como «ISO 8601» ni una pantalla aparte para armarla. Todos usan la misma píldora que ya muestra la lista (<span class="pill"><i class="ti ti-clock"></i>23/11/2026</span>).</p>
+
+<div class="r3">
+<h2 style="margin-top:20px">Ronda 3 · Libertad total, sin complicar<span class="new">2026-12-04</span></h2>
+<p class="big-idea"><b>La idea:</b> la fecha deja de ser un bloque cerrado y se suelta en piezas (el día de la semana, el día, el mes, el año, la hora) que viven dentro de tu frase. Entre una pieza y otra escribes lo que quieras, como cualquier texto: «/», «de», «del mes de», una coma o nada. Así cabe <b>cualquier</b> fecha que se te ocurra, y no hay nada que aprender: las palabras son tuyas, y cada pieza cambia de forma con un clic (diciembre → dic → 12 → Diciembre).</p>
+<p class="why">Los tres caminos usan esa misma idea y solo cambian en cómo se ponen las piezas. Todo se puede probar aquí mismo: escribe en los cuadros, toca las piezas, y mira «Así saldrá».
+<br><b>Pruébala en otro día:</b><span class="days" id="r3-days"><span class="on" data-i="0">hoy</span><span data-i="1">1 may 2027</span><span data-i="2">30 sep 2027</span></span></p>
+
+<h2>9 · Piezas sueltas<span class="rec">Recomendado</span></h2>
+<p class="why">«Fecha» pone la de hoy como la escribe tu Windows, ya en piezas: <span class="pp" style="cursor:default">04</span>/<span class="pp" style="cursor:default">12</span>/<span class="pp" style="cursor:default">2026</span>. Si no tocas nada, ya está. Si la quieres distinta, cambias las barras por tus palabras, tocas una pieza para cambiar su forma, la borras con Retroceso como una palabra, o añades otra desde la fila de piezas de hoy, que aparece debajo mientras escribes junto a la fecha.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:290px"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box" contenteditable="true" id="b9a">Te escribo hoy, <span class="pp" contenteditable="false" data-k="day" data-f="1"></span>/<span class="pp" contenteditable="false" data-k="mon" data-f="2"></span>/<span class="pp" contenteditable="false" data-k="year" data-f="0"></span></div>
+  <div class="strip faint" data-for="b9a"></div>
+  <div class="prev">Así saldrá:<br><b data-out="b9a"></b></div>
+ </div><p class="tag">Así entra: la de Windows, en piezas. Pruébalo: toca el «12»</p></div>
+ <div><div class="ed" style="height:auto;min-height:290px"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box" contenteditable="true" id="b9b">Nos vemos el <span class="pp" contenteditable="false" data-k="dow" data-f="0"></span> <span class="pp" contenteditable="false" data-k="day" data-f="0"></span> del mes de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span>, a las <span class="pp" contenteditable="false" data-k="time" data-f="0"></span> h</div>
+  <div class="strip faint" data-for="b9b"></div>
+  <div class="prev">Así saldrá:<br><b data-out="b9b"></b></div>
+ </div><p class="tag">La libertad: tus palabras entre las piezas</p></div>
+</div></div>
+<ul class="notes"><li>Lo común (la de Windows) no pide nada; lo raro se hace con lo que ya sabes: escribir y tocar.</li><li>La fila de piezas se ve tenue y se enciende cuando el cursor está en el cuadro: está a mano sin estorbar.</li><li>Desaparecen los formatos, los bloques y el botón «Hora»: la hora es una pieza más de la fila.</li></ul>
+
+<h2>10 · La píldora se abre</h2>
+<p class="why">La misma libertad, pero guardada. En la frase, la fecha es una sola píldora, ordenada, como hoy. Al tocarla, se abre ahí mismo y deja ver sus piezas y lo que hay entre ellas, para cambiarlas y escribir. Tocas fuera y se vuelve a cerrar con la forma nueva. La frase se ve limpia y la libertad está dentro.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:290px"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box" id="b10">Te lo entrego el <span class="fold" id="f10"><i class="ti ti-clock"></i><span class="in"><span class="pp" contenteditable="false" data-k="dow" data-f="0"></span>, <span class="pp" contenteditable="false" data-k="day" data-f="0"></span> de <span class="pp" contenteditable="false" data-k="mon" data-f="0"></span></span></span>, sin falta.</div>
+  <div class="strip" data-for="f10" style="display:none"></div>
+  <div class="prev">Así saldrá:<br><b data-out="b10"></b></div>
+ </div><p class="tag">Pruébalo: toca la fecha para abrirla, y fuera para cerrarla</p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px;min-height:290px;height:auto">
+  <div><b style="color:var(--text-primary)">Lo bueno:</b> la frase nunca se llena de piezas; se edita la fecha solo cuando la abres.</div>
+  <div><b style="color:var(--text-primary)">Lo malo:</b> un paso más (abrir) para cambiar algo, y hay que descubrir que la píldora se abre.</div>
+ </div><p class="tag">Se parece a cómo la lista ya muestra la fecha</p></div>
+</div></div>
+
+<h2>11 · Solo el teclado de hoy</h2>
+<p class="why">Sin botón «Fecha». Debajo del cuadro, siempre, una fila con la fecha y la hora de hoy ya partidas en todas sus formas. Tocas las que quieres, en el orden que quieres, y caen donde está el cursor. Construyes la fecha mirando los valores reales, como quien escribe con un teclado hecho de hoy.</p>
+<div class="k"><div class="pair">
+ <div><div class="ed" style="height:auto;min-height:290px"><div class="q"><span class="n">2</span>¿Qué quieres que aparezca?</div>
+  <div class="box" contenteditable="true" id="b11">Actualizado: </div>
+  <div class="strip" data-for="b11"></div>
+  <div class="prev">Así saldrá:<br><b data-out="b11"></b></div>
+ </div><p class="tag">Pruébalo: toca piezas de la fila y escribe entre ellas</p></div>
+ <div><div class="ed" style="display:flex;flex-direction:column;justify-content:center;gap:10px;color:var(--text-secondary);font-size:13px;min-height:290px;height:auto">
+  <div><b style="color:var(--text-primary)">Lo bueno:</b> todo a la vista, sin un solo menú; nadie se pregunta «¿se puede?».</div>
+  <div><b style="color:var(--text-primary)">Lo malo:</b> la fila está siempre, aunque la mayoría de las expansiones no lleve fecha. Y la fecha común pide tres toques en vez de uno.</div>
+ </div><p class="tag">El más explícito</p></div>
+</div></div>
+
+<div class="decide" style="margin-top:20px"><b>Para decidir la ronda 3:</b> recomiendo el <b>9 · Piezas sueltas</b>. Da libertad total con dos cosas que todos saben hacer, escribir y tocar, y lo común sale sin hacer nada. El 10 es el mismo sistema pero más recogido, por si las piezas sueltas te parecen ruido en la frase. Por dentro es poco trabajo: espanso ya permite varias piezas de fecha en un mismo texto, cada una con su forma.</div>
+</div>
+
+<h2 style="margin-top:48px;color:var(--text-secondary)">Rondas anteriores</h2>
 
 <h2>1 · La píldora se toca por piezas</h2>
 <p class="why">«Fecha» pone la fecha de hoy tal como la escribe tu Windows. Si la quieres distinta, tocas la pieza que quieres cambiar dentro de la misma píldora: el mes pasa de «11» a «nov» y a «noviembre»; el día de la semana aparece o se va; el año pasa de «2026» a «26» o desaparece. Al pasar el cursor, cada pieza se subraya para decir «tócame». La hora se añade igual, al final de la misma píldora. No hay lista de formatos ni pantalla de bloques: la cosa misma es el control.</p>
@@ -250,6 +325,35 @@ function setPill(id,txt,out,pre){document.querySelector('#'+id+' .v').textConten
 (()=>{const st={w:false,m:false,y:true,h:false};
  const fmt=()=>{let s;if(st.m)s=D.d+' de '+D.m+(st.y?' de '+D.y:'');else s=D.d+'/'+D.mm+(st.y?'/'+D.y:'');if(st.w)s=D.w+(st.m?', ':' ')+s;if(st.h)s+=', '+D.h;return s;};
  document.querySelectorAll('.sw').forEach(el=>el.addEventListener('click',()=>{const k=el.dataset.k;st[k]=!st[k];el.classList.toggle('on',st[k]);const s=fmt();document.getElementById('sw-pill').textContent=s;document.getElementById('sw-big').textContent=s;}));})();
+// Round 3 · loose pieces
+(()=>{const DAYS=[new Date(2026,11,4,18,40),new Date(2027,4,1,9,5),new Date(2027,8,30,16,30)];let now=DAYS[0];
+ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),nodot=s=>s.replace('.','');
+ const F={dow:d=>{const l=d.toLocaleDateString('es-ES',{weekday:'long'});return[l,nodot(d.toLocaleDateString('es-ES',{weekday:'short'})),cap(l)];},
+  day:d=>[String(d.getDate()),String(d.getDate()).padStart(2,'0')],
+  mon:d=>{const l=d.toLocaleDateString('es-ES',{month:'long'});return[l,nodot(d.toLocaleDateString('es-ES',{month:'short'})),String(d.getMonth()+1).padStart(2,'0'),cap(l)];},
+  year:d=>[String(d.getFullYear()),String(d.getFullYear()).slice(2)],
+  time:d=>{const h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0');return[h+':'+m,(h%12||12)+':'+m+(h<12?' a. m.':' p. m.')];}};
+ const paint=p=>{const v=F[p.dataset.k](now);p.textContent=v[(+p.dataset.f)%v.length];};
+ const text=n=>[...n.childNodes].map(c=>c.nodeType===3?c.textContent:c.tagName==='I'?'':c.classList.contains('pp')?c.textContent:text(c)).join('');
+ const refresh=()=>{document.querySelectorAll('.r3 .pp[data-k]').forEach(paint);document.querySelectorAll('.r3 [data-out]').forEach(o=>o.textContent=text(document.getElementById(o.dataset.out)).replace(/\s+/g,' ').trim());};
+ const piece=(k,f)=>{const p=document.createElement('span');p.className='pp pop';p.contentEditable='false';p.dataset.k=k;p.dataset.f=f;return p;};
+ document.querySelectorAll('.r3 .strip').forEach(s=>{[['dow',0],['dow',1],['day',0],['day',1],['mon',0],['mon',1],['mon',2],['year',0],['year',1],['time',0],['time',1]].forEach(([k,f])=>{const c=piece(k,f);c.classList.remove('pop');s.appendChild(c);
+  c.addEventListener('mousedown',e=>e.preventDefault());
+  c.addEventListener('click',()=>{let t=document.getElementById(s.dataset.for);if(t.classList.contains('fold'))t=t.querySelector('.in');
+   const sel=getSelection();let r;if(sel.rangeCount&&t.contains(sel.anchorNode))r=sel.getRangeAt(0);else{r=document.createRange();r.selectNodeContents(t);r.collapse(false);}
+   const p=piece(k,f);r.deleteContents();r.insertNode(p);const prev=p.previousSibling;if(prev&&prev.classList&&prev.classList.contains("pp"))p.before(" ");r.setStartAfter(p);r.collapse(true);sel.removeAllRanges();sel.addRange(r);refresh();});});});
+ document.querySelectorAll('.r3 .box[contenteditable]').forEach(b=>{const s=document.querySelector('.strip[data-for="'+b.id+'"]');if(!s||!s.classList.contains('faint'))return;
+  b.addEventListener('focus',()=>s.classList.remove('faint'));b.addEventListener('blur',()=>s.classList.add('faint'));});
+ const fold=document.getElementById('f10'),fstrip=document.querySelector('.strip[data-for="f10"]');
+ const openFold=()=>{fold.classList.add('open');fold.querySelector('.in').contentEditable='true';fstrip.style.display='flex';fold.querySelector('.in').focus();};
+ const closeFold=()=>{fold.classList.remove('open');fold.querySelector('.in').contentEditable='false';fstrip.style.display='none';};
+ document.addEventListener('click',e=>{const p=e.target.closest('.r3 .box .pp[data-k]');
+  if(fold.contains(e.target)&&!fold.classList.contains('open')){openFold();return;}
+  if(fold.classList.contains('open')&&!fold.contains(e.target)&&!fstrip.contains(e.target))closeFold();
+  if(p){p.dataset.f=(+p.dataset.f+1)%F[p.dataset.k](now).length;p.classList.remove('pop');void p.offsetWidth;p.classList.add('pop');refresh();}});
+ document.addEventListener('input',e=>{if(e.target.closest('.r3'))refresh();});
+ document.querySelectorAll('#r3-days span').forEach(el=>el.addEventListener('click',()=>{now=DAYS[+el.dataset.i];document.querySelectorAll('#r3-days span').forEach(s=>s.classList.toggle('on',s===el));refresh();}));
+ refresh();})();
 // 8 · which day
 (()=>{const box=document.getElementById('dy'),base=new Date(2026,10,23);
  box.querySelectorAll('span').forEach(el=>el.addEventListener('click',()=>{box.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s===el));const t=new Date(base);t.setDate(t.getDate()+(+el.dataset.d));const s=String(t.getDate()).padStart(2,'0')+'/'+String(t.getMonth()+1).padStart(2,'0')+'/'+t.getFullYear();document.getElementById('dy-pill').textContent=s;document.getElementById('dy-out').textContent='Te lo entrego el '+s;}));})();
