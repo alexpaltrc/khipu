@@ -85,6 +85,7 @@ const TRIGGER_SHARE: f32 = 0.4;
 const APPEAR: f32 = 0.12;
 
 pub struct Hit {
+    pub native: Option<crate::yaml::model::SimpleMatch>,
     pub trigger: String,
     /// The name the user gave it, if any: drawn ahead of the text and searched like the trigger.
     pub name: Option<String>,
@@ -102,6 +103,11 @@ fn viewport_id() -> egui::ViewportId {
 #[derive(Default)]
 struct Launcher {
     open: bool,
+    native: bool,
+    lang: crate::i18n::Lang,
+    target: Option<crate::native_insert::Target>,
+    form: Option<(crate::yaml::form::FormSpec, Vec<String>, bool)>,
+    notice: Option<&'static str>,
     query: String,
     selected: usize,
     /// Asks the list to scroll the lit row back into view on the next frame. Set by the arrows and
@@ -189,6 +195,13 @@ impl SearchWindow {
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| me.draw(ui));
     }
 
+    pub fn prepare_native(&self, target: Option<crate::native_insert::Target>, lang: crate::i18n::Lang) {
+        let mut launcher = self.lock();
+        launcher.native = true;
+        launcher.target = target;
+        launcher.lang = lang;
+    }
+
     pub fn is_open(&self) -> bool {
         self.lock().open
     }
@@ -250,6 +263,8 @@ impl SearchWindow {
         l.needs_focus = studio.is_none();
         l.had_focus = false;
         l.chosen = None;
+        l.form = None;
+        l.notice = None;
         l.trigger_width = 0.0;
         l.jump = true;
         l.shown_at = None;
@@ -295,6 +310,8 @@ impl SearchWindow {
         if l.open {
             l.open = false;
             l.query.clear();
+            l.form = None;
+            l.target = None;
             ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Visible(false));
         }
     }
@@ -311,6 +328,9 @@ impl SearchWindow {
         let mut l = self.lock();
         if !l.open {
             return;
+        }
+        if l.native && l.hwnd == 0 {
+            l.hwnd = own_hwnd();
         }
         if let Some(scale) = ctx.input(|i| i.viewport().native_pixels_per_point) {
             l.scale = scale;
@@ -373,12 +393,48 @@ impl SearchWindow {
                 .inner;
         }
 
+        if l.native {
+            if let Outcome::Pick(trigger) = &outcome {
+                let entry = l.entries.iter().find(|hit| hit.trigger == *trigger)
+                    .and_then(|hit| hit.native.as_ref());
+                if let Some(spec) = entry.and_then(crate::native_insert::form) {
+                    let answers = super::form_view::initial_answers(&spec);
+                    l.form = Some((spec, answers, true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(WINDOW_WIDTH, 340.0)));
+                    outcome = Outcome::Stay;
+                    ctx.request_repaint();
+                } else if let Some(text) = entry.and_then(|m| m.literal_text()) {
+                    outcome = Outcome::Insert(text);
+                } else {
+                    l.notice = Some(super::studio::in_lang(l.lang,
+                        "Esta expansión aún no se puede insertar.", "This expansion cannot be inserted yet.",
+                        "Hindi pa maipasok ang expansion na ito.", "यह विस्तार अभी नहीं डाला जा सकता।"));
+                    outcome = Outcome::Stay;
+                    ctx.request_repaint();
+                }
+            }
+            if matches!(outcome, Outcome::Insert(_)) {
+                if l.target.is_none() {
+                    l.notice = Some(super::studio::in_lang(l.lang,
+                        "Aquí todavía no se puede insertar texto.", "Text cannot be inserted here yet.",
+                        "Hindi pa maipasok ang teksto rito.", "यहाँ अभी टेक्स्ट नहीं डाला जा सकता।"));
+                    outcome = Outcome::Stay;
+                    ctx.request_repaint();
+                } else if l.hwnd == 0 || unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize != l.hwnd
+                } {
+                    outcome = Outcome::Dismiss;
+                }
+            }
+        }
         match outcome {
             Outcome::Stay => {}
-            Outcome::Dismiss | Outcome::Pick(_) | Outcome::Create(_) => {
+            Outcome::Dismiss | Outcome::Pick(_) | Outcome::Create(_) | Outcome::Insert(_) => {
                 l.open = false;
                 l.query.clear();
+                l.form = None;
                 l.chosen = match outcome {
+                    Outcome::Insert(text) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd)),
                     Outcome::Pick(trigger) => Some(Chosen::Expand(trigger)),
                     Outcome::Create(trigger) => Some(Chosen::Create(trigger)),
                     _ => None,
@@ -393,6 +449,7 @@ impl SearchWindow {
 }
 
 enum Outcome {
+    Insert(String),
     Stay,
     Dismiss,
     Pick(String),
@@ -402,6 +459,7 @@ enum Outcome {
 /// What the window was left for: an expansion to write, or a trigger nothing has yet, to make one
 /// with.
 pub enum Chosen {
+    Native(crate::native_insert::Target, String, isize),
     Expand(String),
     Create(String),
 }
@@ -578,6 +636,27 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
         return Outcome::Dismiss;
     }
 
+    if let Some(message) = l.notice {
+        ui.label(message);
+        return if ui.button(t.cancel).clicked() || enter { Outcome::Dismiss } else { Outcome::Stay };
+    }
+    if let Some((spec, answers, first)) = &mut l.form {
+        return egui::Frame::default().inner_margin(PAD).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let submit = super::form_view::fields(ui, "native-launcher", spec, answers, std::mem::take(first));
+                super::form_view::result_preview(ui, spec, answers);
+                ui.horizontal(|ui| {
+                    if ui.button(super::form_view::insert_label(l.lang)).clicked() || submit {
+                        Outcome::Insert(super::form_view::filled(spec, answers))
+                    } else if ui.button(t.cancel).clicked() {
+                        Outcome::Dismiss
+                    } else {
+                        Outcome::Stay
+                    }
+                }).inner
+            }).inner
+        }).inner;
+    }
     let count = hits(&l.entries, &l.query).len();
     // Keep the highlight inside the list as it shrinks under a longer query.
     if l.selected >= count {
@@ -666,7 +745,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                 // Nothing has it yet: the one row left is the expansion it could be, already
                 // chosen, so Enter makes it.
                 let band = glide_selection(ui, &mut l.glide, 0, true, animate, is_light);
-                let hit = Hit { trigger, name: None, preview: t.new_expansion.to_owned(), live: false };
+                let hit = Hit { native: None, trigger, name: None, preview: t.new_expansion.to_owned(), live: false };
                 if row(ui, &hit, &needle, true, columns, band, is_light).clicked() {
                     outcome = Outcome::Create(hit.trigger);
                 }
@@ -851,7 +930,35 @@ fn row(
 
 #[cfg(test)]
 mod tests {
-    use super::new_trigger;
+    use super::*;
+
+    #[test]
+    fn cancelling_or_leaving_a_form_discards_its_answers() {
+        for escape in [true, false] {
+            let search = SearchWindow::default();
+            {
+                let mut l = search.lock();
+                l.native = true;
+                l.open = true;
+                l.had_focus = true;
+                l.t = Some(crate::i18n::Lang::Es.strings());
+                l.form = Some((Default::default(), vec!["demo".into()], false));
+            }
+            let mut input = egui::RawInput::default();
+            input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().focused = Some(escape);
+            if escape {
+                input.events.push(egui::Event::Key {
+                    key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false,
+                    modifiers: Default::default(),
+                });
+            }
+            let mut output = egui::Context::default().run_ui(input, |ui| search.draw(ui));
+            output.textures_delta.clear();
+            assert!(!search.is_open());
+            assert!(search.take_chosen().is_none());
+            assert!(search.lock().form.is_none());
+        }
+    }
 
     /// What was typed becomes the trigger, with the prefix only when it brought none; words with
     /// a space between them are a search, not a trigger.

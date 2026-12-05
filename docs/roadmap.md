@@ -5,6 +5,39 @@ sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro
 qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
 se elija.
 
+## Motor propio en Dev
+
+El buscador, el editor, los respaldos y los archivos de expansiones ya son de Khipu.
+Dev también puede resolver el texto, las fechas admitidas y los formularios creados por
+Khipu. Para el primer destino se usa la inserción de Windows en un control de edición:
+respeta la selección, permite deshacer y deja disponible lo que se había copiado. La
+identidad del control se toma al recibir el atajo. Al cerrar el buscador, Windows debe
+devolver el foco a ese mismo control. Los editores web requieren una vía de inserción que
+permita comprobar el destino. La prueba de interacción en la instalación Dev sigue pendiente.
+
+### Expansión al escribir (siguiente etapa)
+
+- Probar primero en Bloc de notas con disparadores ficticios, en una sesión aislada de la
+  estable. Después comprobar en Teams, Outlook y Brave la selección, el texto multilínea
+  largo, deshacer y el cambio de ventana justo antes de insertar.
+- Evaluar Text Services Framework para observar texto confirmado, incluidas vocales con
+  acento y composición, y sustituir el rango exacto del atajo en una sola edición.
+  La captura de teclas físicas pierde información con teclas muertas e IME. Si el editor
+  no ofrece un rango comprobable, conservar el texto escrito. [Sesiones de edición de Windows](https://learn.microsoft.com/en-us/windows/win32/tsf/edit-sessions).
+- Conservar en memoria solo el sufijo necesario para los disparadores activos. Comparar
+  en Unicode normalizado, preservando mayúsculas y acentos. Medir el rango de sustitución
+  sobre el texto original. Cuando un disparador también es prefijo de otro, esperar el
+  carácter siguiente: con un separador se usa el corto y se conserva el separador.
+  Si hay varios sufijos completos al mismo tiempo, elegir el más largo.
+- Pausar desde la bandeja y respetar las exclusiones por ejecutable antes de observar
+  texto. Descartar el sufijo al pausar, cambiar de control o ventana, mover el cursor
+  o iniciar una composición. Reanudar desde vacío. Excluir campos de contraseña.
+  Los diagnósticos solo cuentan resultados y tiempos.
+- Antes de distribuir, importar copias de prueba y comparar originales y resultados.
+  Informar por entrada qué se admite y qué exige un formato, variable o comando pendiente.
+  Conservar íntegros los originales. Ninguna prueba de importación debe ejecutar comandos.
+  La retirada del runtime del paquete depende de verificar esa migración y las aplicaciones.
+
 ## Estado de la propuesta de octubre
 
 | # | Propuesta | Estado | Lo que falta |

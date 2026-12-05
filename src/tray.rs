@@ -336,7 +336,9 @@ impl Tray {
     }
 
     pub fn pause_timed(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
-        ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause_timed, t)?;
+        if !crate::install::is_dev() {
+            ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause_timed, t)?;
+        }
         self.state = PauseState::PausedTimed(Instant::now() + PAUSE_DURATION);
         self.sync_visuals(t);
         Ok(())
@@ -345,11 +347,15 @@ impl Tray {
     pub fn toggle(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
         match self.state {
             PauseState::Active => {
-                ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause, t)?;
+                if !crate::install::is_dev() {
+                    ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause, t)?;
+                }
                 self.state = PauseState::PausedIndefinite;
             }
             PauseState::PausedIndefinite | PauseState::PausedTimed(_) => {
-                ctl_result_to_message(ctl.cmd_enable(t), t.verb_resume, t)?;
+                if !crate::install::is_dev() {
+                    ctl_result_to_message(ctl.cmd_enable(t), t.verb_resume, t)?;
+                }
                 self.state = PauseState::Active;
             }
         }
@@ -372,7 +378,9 @@ impl Tray {
     pub fn tick(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Option<Result<(), String>> {
         if let PauseState::PausedTimed(until) = self.state {
             if Instant::now() >= until {
-                let result = ctl_result_to_message(ctl.cmd_enable(t), t.verb_auto_resume, t);
+                let result = if crate::install::is_dev() { Ok(()) } else {
+                    ctl_result_to_message(ctl.cmd_enable(t), t.verb_auto_resume, t)
+                };
                 // The pause is over either way, and that is the point: leaving it armed with its
                 // deadline already in the past makes a failed re-enable retry on the next frame,
                 // and the next, forever. With the window hidden there is nothing to slow that

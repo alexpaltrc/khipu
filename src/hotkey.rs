@@ -299,7 +299,7 @@ fn layout_key_name(vk: u32) -> Option<String> {
 /// What the thread reports.
 pub enum Event {
     /// The shortcut was pressed.
-    Pressed,
+    Pressed(Option<crate::native_insert::Target>),
     /// While capturing: the modifiers held right now, to show as they are pressed.
     Held(u32),
     /// The capture is over, with this.
@@ -744,12 +744,14 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                 WM_HOTKEY if msg.wParam.0 as i32 == HOTKEY_ID && !capturing() => {
                     // First, and on this thread, because it has to reach the window underneath
                     // while that window still has the keyboard — a moment later it will be ours.
+                    let target = crate::install::is_dev().then(crate::native_insert::Target::capture).flatten();
                     break_modifier_tap();
-                    tell(Event::Pressed);
+                    tell(Event::Pressed(target));
                 }
                 WM_MOUSE_PRESSED => {
+                    let target = crate::install::is_dev().then(crate::native_insert::Target::capture).flatten();
                     break_modifier_tap();
-                    tell(Event::Pressed);
+                    tell(Event::Pressed(target));
                 }
                 WM_CAPTURE_DRAINED => {
                     HOOK.with_borrow_mut(|state| {

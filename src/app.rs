@@ -702,6 +702,7 @@ impl AppState {
                 MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger) => {
                     Some(crate::ui::search_view::Hit {
                         trigger: m.trigger.clone(),
+                        native: crate::install::is_dev().then(|| m.clone()),
                         name: entry.name().map(str::to_owned),
                         // A form reads as the message it writes, its questions drawn as pills
                         // the way the editor and the list draw them.
@@ -3487,10 +3488,10 @@ impl KhipuApp {
         let Some(hotkey) = &self.state.hotkey else {
             return;
         };
-        let mut pressed = false;
+        let mut pressed = None;
         for event in hotkey.take_events() {
             match event {
-                crate::hotkey::Event::Pressed => pressed = true,
+                crate::hotkey::Event::Pressed(target) => pressed = Some(target),
                 crate::hotkey::Event::Held(mods) => {
                     if self.state.shortcut_capture.is_some() {
                         self.state.shortcut_capture = Some(mods);
@@ -3500,9 +3501,7 @@ impl KhipuApp {
                 crate::hotkey::Event::Cancelled => self.state.shortcut_capture = None,
             }
         }
-        if !pressed {
-            return;
-        }
+        let Some(target) = pressed else { return };
         if self.search.is_open() {
             self.search.close(ctx);
             return;
@@ -3510,6 +3509,10 @@ impl KhipuApp {
         let over = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
         self.search_return_to = over.0 as isize;
         let prefix = self.state.settings.prefix.clone();
+        if crate::install::is_dev() {
+            if self.state.paused { return; }
+            self.search.prepare_native(target, self.state.settings.lang);
+        }
         self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
     }
 
@@ -3548,7 +3551,12 @@ impl KhipuApp {
         }
         self.search.keep_alive(ctx);
         match self.search.take_chosen() {
-            Some(crate::ui::search_view::Chosen::Expand(trigger)) => self.hand_over_expansion(trigger),
+            Some(crate::ui::search_view::Chosen::Native(target, text, launcher)) => {
+                std::thread::spawn(move || target.insert_after_launcher(launcher, &text));
+            }
+            Some(crate::ui::search_view::Chosen::Expand(trigger)) => {
+                if !crate::install::is_dev() { self.hand_over_expansion(trigger); }
+            }
             Some(crate::ui::search_view::Chosen::Create(trigger)) => self.create_from_search(ctx, &trigger),
             None => {}
         }

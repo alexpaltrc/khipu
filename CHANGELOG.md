@@ -5,6 +5,12 @@ was published.
 
 ## Unreleased
 
+### Added
+
+- Khipu Dev resolves launcher text, dates and Khipu forms locally. Native edit controls
+  receive an undoable insertion addressed to the original focused control. The clipboard
+  stays untouched. Dev disables espansod commands and worker IPC.
+
 ### Fixed
 
 - **An update from the Store no longer leaves Khipu closed.** Khipu registers with

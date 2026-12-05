@@ -1,0 +1,219 @@
+//! Dev launcher insertion. Bind each request to the original foreground window and focused
+//! edit control. Never transfer focus, synthesize keys, or borrow the user's clipboard here.
+
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Controls::EM_REPLACESEL;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+    SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW,
+};
+
+/// Interpret only a form Khipu could have written, including the exact helper arguments.
+pub fn form(entry: &crate::yaml::model::SimpleMatch) -> Option<crate::yaml::form::FormSpec> {
+    let spec = entry.as_form()?;
+    if entry.vars.first()? != &spec.to_var(&entry.trigger) {
+        return None;
+    }
+    if let Some(date) = &spec.date {
+        let sample = crate::yaml::model::SimpleMatch {
+            trigger: String::new(),
+            replace: format!("{{{{{}}}}}", date.name),
+            label: None,
+            vars: vec![date.clone()],
+        };
+        sample.literal_text()?;
+    }
+    Some(spec)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    window: isize,
+    edit: isize,
+    pid: u32,
+    thread: u32,
+}
+
+impl Target {
+    pub fn capture() -> Option<Self> {
+        let window = unsafe { GetForegroundWindow() };
+        let mut pid = 0;
+        let thread = unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        if thread == 0 || pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
+        if info.hwndActive != window
+            || info.hwndFocus.is_invalid()
+            || unsafe { GetWindowThreadProcessId(info.hwndFocus, None) } != thread
+        {
+            return None;
+        }
+        use windows::Win32::UI::WindowsAndMessaging::{
+            ES_PASSWORD, ES_READONLY, GA_ROOT, GWL_STYLE, GetAncestor, GetWindowLongPtrW,
+        };
+        if unsafe { GetAncestor(info.hwndFocus, GA_ROOT) } != window {
+            return None;
+        }
+        let style = unsafe { GetWindowLongPtrW(info.hwndFocus, GWL_STYLE) };
+        if style & (ES_PASSWORD | ES_READONLY) as isize != 0 {
+            return None;
+        }
+        let mut name = [0; 64];
+        let count = unsafe { GetClassNameW(info.hwndFocus, &mut name) };
+        let class = String::from_utf16_lossy(&name[..count as usize]).to_ascii_lowercase();
+        if !matches!(
+            class.as_str(),
+            "edit" | "richedit20w" | "richedit50w" | "richeditd2dpt"
+        ) {
+            return None;
+        }
+        Some(Self {
+            window: window.0 as isize,
+            edit: info.hwndFocus.0 as isize,
+            pid,
+            thread,
+        })
+    }
+
+    pub fn insert_after_launcher(self, launcher: isize, text: &str) {
+        let until = Instant::now() + Duration::from_millis(600);
+        loop {
+            let current = unsafe { GetForegroundWindow() }.0 as isize;
+            if current == self.window {
+                if Self::capture() == Some(self) {
+                    replace_selection(HWND(self.edit as *mut _), text);
+                }
+                return;
+            }
+            if (current != launcher && current != 0) || Instant::now() >= until {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+fn replace_selection(edit: HWND, text: &str) {
+    if text.is_empty() || text.contains('\0') {
+        return;
+    }
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    let mut result = 0;
+    unsafe {
+        SendMessageTimeoutW(
+            edit,
+            EM_REPLACESEL,
+            WPARAM(1),
+            LPARAM(wide.as_ptr() as isize),
+            SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+            500,
+            Some(&mut result),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Lang;
+    use crate::yaml::form::{FormField, FormSpec};
+    use crate::yaml::model::SimpleMatch;
+    use crate::yaml::presets::DatePreset;
+    use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetWindowTextW, WS_CHILD, WS_POPUP,
+    };
+    use windows::core::w;
+
+    #[test]
+    fn date_and_answers_reach_a_windows_edit_without_writing_the_clipboard() {
+        let spec = FormSpec {
+            template: "Cita [[nombre]], {{fecha}}".into(),
+            fields: vec![FormField {
+                name: "nombre".into(),
+                ..Default::default()
+            }],
+            date: Some(DatePreset::IsoDateOnly.build_var("fecha", Lang::Es)),
+        };
+        let mut entry = SimpleMatch {
+            trigger: ":demo".into(),
+            replace: "{{khipu}}".into(),
+            vars: vec![spec.to_var(":demo")],
+            label: None,
+        };
+        let resolved = form(&entry).unwrap();
+        let output = crate::ui::form_view::filled(&resolved, &["Álex 🦜".into()]);
+        let day = spec.date_text();
+        assert_eq!(output, format!("Cita Álex 🦜, {day}"));
+
+        // A hidden test window has no route to a person's document.
+        unsafe {
+            let parent = CreateWindowExW(
+                Default::default(),
+                w!("STATIC"),
+                w!(""),
+                WS_POPUP,
+                0,
+                0,
+                120,
+                40,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let edit = CreateWindowExW(
+                Default::default(),
+                w!("EDIT"),
+                w!(""),
+                WS_CHILD
+                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(
+                        (windows::Win32::UI::WindowsAndMessaging::ES_MULTILINE
+                            | windows::Win32::UI::WindowsAndMessaging::ES_AUTOVSCROLL)
+                            as u32,
+                    ),
+                0,
+                0,
+                600,
+                160,
+                Some(parent),
+                None,
+                Some(
+                    windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
+                        .unwrap()
+                        .into(),
+                ),
+                None,
+            )
+            .unwrap();
+            let before = GetClipboardSequenceNumber();
+            replace_selection(edit, "Demo ");
+            replace_selection(edit, &output);
+            let mut buffer = [0; 128];
+            let count = GetWindowTextW(edit, &mut buffer) as usize;
+            let unchanged = before == GetClipboardSequenceNumber();
+            DestroyWindow(parent).unwrap();
+            assert_eq!(
+                String::from_utf16_lossy(&buffer[..count]),
+                format!("Demo {output}")
+            );
+            assert!(unchanged);
+        }
+
+        entry.vars[0]
+            .params
+            .get_mut("args")
+            .unwrap()
+            .as_sequence_mut()
+            .unwrap()[0] = serde_norway::Value::String("other-khipu-form.cmd".into());
+        assert!(form(&entry).is_none());
+    }
+}

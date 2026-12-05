@@ -230,7 +230,7 @@ impl EspansoCtl {
         deadline: Instant,
         t: &'static Strings,
     ) -> std::io::Result<CtlResult> {
-        if crate::EXPERIMENTAL { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Studio: engine commands are disabled")); }
+        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "engine commands are disabled")); }
         let child = self.launch(args, true)?;
 
         // The pipes are drained on a thread of their own, and this is not tidiness — it is the
@@ -305,7 +305,7 @@ impl EspansoCtl {
 
     /// Launches an espansod subcommand detached, without waiting for it to exit.
     fn spawn_detached(&self, args: &[&str]) -> std::io::Result<()> {
-        if crate::EXPERIMENTAL { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Studio: process launch is disabled")); }
+        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "process launch is disabled")); }
         self.launch(args, false).map(drop)
     }
 
@@ -451,7 +451,7 @@ impl EspansoCtl {
     }
 
     fn request_expansion(&self, trigger: &str) -> std::io::Result<()> {
-        if crate::EXPERIMENTAL { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Studio: worker IPC is disabled")); }
+        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "worker IPC is disabled")); }
         use std::io::Write;
 
         let event = serde_json::json!({
@@ -555,7 +555,7 @@ impl EspansoCtl {
     /// Best-effort startup sequence: make sure the daemon is actually running. Never panics;
     /// returns the last failing step's detail so the caller can show a friendly banner.
     pub fn ensure_running(&self, t: &'static Strings) -> Result<(), String> {
-        if crate::EXPERIMENTAL { return Ok(()); }
+        if crate::EXPERIMENTAL || crate::install::is_dev() { return Ok(()); }
         if !self.exe_exists() {
             return Err(t.err_espansod_missing.to_string());
         }
@@ -603,7 +603,7 @@ impl EspansoCtl {
         timeout: Duration,
         t: &'static Strings,
     ) -> Result<(), String> {
-        if crate::EXPERIMENTAL { return Ok(()); }
+        if crate::EXPERIMENTAL || crate::install::is_dev() { return Ok(()); }
         self.keep_render_error();
         let _ = self.spawn_detached(&["service", "restart"]);
         // Mid-restart, `service status` may briefly report "not running" — give it a beat before

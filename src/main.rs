@@ -55,6 +55,7 @@ use khipu_i18n as i18n;
 mod icons;
 mod install;
 mod pacing;
+mod native_insert;
 mod paste;
 mod reload;
 mod settings;
@@ -245,7 +246,7 @@ fn main() {
         let ctl = ctl.clone();
         let runtime_dir = layout.espanso_runtime();
         EspansoStart::spawn(move || {
-            if !EXPERIMENTAL {
+            if !EXPERIMENTAL && !install::is_dev() {
                 silence_espanso_wizard(&ctl, t, &runtime_dir);
             }
             ctl.ensure_running(t)
@@ -257,7 +258,7 @@ fn main() {
     // The helper a form runs, naming this copy of Khipu wherever it now is. Written on every start
     // because the folder may have moved since the last one. A failure only matters to forms, and
     // espanso itself says so the moment one is used, so it is not raised here as well.
-    if !EXPERIMENTAL {
+    if !EXPERIMENTAL && !install::is_dev() {
         let _ = yaml::form::write_helper(&layout.espanso_config(), &exe_path);
     }
 
