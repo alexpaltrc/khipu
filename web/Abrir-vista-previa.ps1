@@ -1,9 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $previewUrl = 'http://127.0.0.1:4319/'
-$previewNode = 'C:/Users/aleks/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe'
-if (-not (Test-Path -LiteralPath $previewNode)) {
-    $previewNode = (Get-Command node -ErrorAction Stop).Source
-}
+$previewNode = (Get-Command node -ErrorAction Stop).Source
 $previewRunning = $false
 try { $previewResponse = Invoke-WebRequest $previewUrl -UseBasicParsing -TimeoutSec 2; $previewRunning = $previewResponse.StatusCode -eq 200 -and $previewResponse.Content.Contains('Khipu') } catch {}
 if (-not $previewRunning) {
