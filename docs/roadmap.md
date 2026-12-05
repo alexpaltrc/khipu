@@ -3,7 +3,7 @@
 Puesto al día el 4 de diciembre de 2026, sobre `0.0.12-dev`. La propuesta original (7 de octubre,
 sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro camino. Aquí queda
 qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
-Alex lo elija.
+se elija.
 
 ## Estado de la propuesta de octubre
 
@@ -46,7 +46,7 @@ editor de texto enriquecido.
 
 ## Pendiente: elementos (fecha y hora)
 
-Alex quiere que una expansión se entienda como **normal o con elementos**: una pregunta, la
+La idea es que una expansión se entienda como **normal o con elementos**: una pregunta, la
 fecha, la hora o una combinación, en vez de tres sistemas distintos. Falta decidir cómo se elige
 la forma de la fecha y la hora. Las primeras maquetas (botones con píldora, elegir entre ejemplos,
 escribirla y que Khipu la reconozca) no convencieron. En `docs/disenos/elementos.html` hay siete
@@ -67,19 +67,19 @@ semana, día, mes, año, hora) dentro de la frase, con las palabras de cada quie
 cada pieza cambia de forma con un clic. Tres maneras de ponerlas: **9 · Piezas sueltas**
 (recomendada), **10 · La píldora se abre** y **11 · Solo el teclado de hoy**.
 
-**Ronda 4 (2026-12-04), arriba de todo:** Alex prefiere de momento el 9. Se eligen por separado
+**Ronda 4 (2026-12-04), arriba de todo:** de momento, el preferido es el 9. Se eligen por separado
 sus detalles: cómo cambia una pieza (A1 clic, A2 menú con todas las formas, A3 mantener y soltar,
 A4 arrastrar), qué pone «Fecha» (B1 la de Windows, B2 la última que armaste, B3 completa) y
 piezas nuevas (C: saludo según la hora, día y año en palabras, otro día). Y un camino distinto:
 **12 · Edita lo que saldrá**. Recomendado: A2 + B2.
 
-No construir nada de esto hasta que Alex decida.
+No construir nada de esto hasta que se decida.
 
 ## Decidido: expansiones sin formato (2026-11-22)
 
 Se probó en un experimento (21 y 22 de noviembre de 2026) que una expansión llevara negritas,
 cursivas y listas, escritas como `**así**`, `*así*` y `- `, y que pegar en el editor un texto
-copiado de Word, Google Docs o Teams conservara ese formato. **Alex decidió no hacerlo**: mucho
+copiado de Word, Google Docs o Teams conservara ese formato. **Se decidió no hacerlo**: mucho
 trabajo y no se puede asegurar una buena experiencia. Si vuelve la idea, esto es lo que se aprendió:
 
 - **espanso decide el resultado, no Khipu.** Con formato, espanso siempre pega (nunca escribe

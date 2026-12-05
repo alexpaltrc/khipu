@@ -1,0 +1,227 @@
+# Khipu
+
+GUI de escritorio (Rust + egui) para espanso en Windows. Convive con `espansod.exe`.
+Antes se llamaba *Espanso Manager*; desde el 2026-10-05 es **Khipu** en todo.
+El repo es `github.com/alexpaltrc/khipu` (GitHub redirige la dirección vieja `espanso-manager`).
+
+Estas son las reglas para trabajar en esta app. Las leen Claude Code (por `CLAUDE.md`, que solo
+importa este archivo) y Codex, en el equipo del autor y en la nube.
+
+## Convenciones
+
+- Código, comentarios y commits en inglés; documentación en español; la app en cuatro idiomas
+  (`crates/i18n`).
+- **Lo que lee el usuario dice qué hay de nuevo y nada más**: novedades, notas de versión,
+  consejos y mensajes, en palabras de quien usa la app. Nunca el porqué técnico ni cómo funciona
+  por dentro. El detalle técnico va solo en `CHANGELOG.md`.
+- Limpio desde el principio: sin archivos sobrantes, carpetas vacías ni código muerto.
+- **Workspace de crates.** El `Cargo.toml` de la raíz es el workspace y la app es su primer
+  miembro, en la misma raíz; `vendor/` queda fuera. Los demás crates viven en `crates/` (entran
+  solos en `members`). Va a un crate lo que es Rust puro, para que sus pruebas corran también en
+  Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas) y
+  `khipu-datefmt` (la vista previa de fechas). Los siguientes candidatos (`yaml/`, `folders.rs`)
+  aún dependen de pantallas y hay que separarlos antes.
+
+## Decisiones de producto
+
+- Sin panel de detalle: un clic en la fila abre el editor. Sin «Copiar texto». Soltar en carpeta
+  con la isla que sale del «+» (`ui/drop_island.rs`).
+- Expansiones sin formato (negritas, listas): se probó y se descartó; el porqué, en
+  `docs/roadmap.md` («Decidido: expansiones sin formato»).
+- Sin fusionar carpetas arrastrando una sobre otra.
+- Mica en la ventana principal (`app::page_fill`); el tema oculto, «Ultra oscuro» y contraste alto
+  siguen opacos.
+- **Pendiente**: cómo se elige la forma de la fecha y la hora dentro de una expansión (un solo
+  sistema de «elementos»). Maquetas en `docs/disenos/elementos.html`, contexto en
+  `docs/roadmap.md`. No se construye hasta que se decida.
+
+## Estado
+
+- **Última versión publicada: 0.0.11** (etiqueta `v0.0.11`, GitHub Releases).
+- **En curso: `0.0.12-dev`**, sin publicar. El `-dev` se quita en el commit que publica, y ese
+  commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub Releases, Store) solo cuando
+  el autor lo decide.
+- **Microsoft Store**: Store ID `9NXXV15RJ94T`. Cada actualización es un envío nuevo con versión
+  mayor (cuarto número en 0).
+- Tema oculto «I got chiiills», con dos L (↑ ↑ ↓ ↓ ← → ← → en Consejos; en disco va como `Light`
+  + `khipu_theme`; tiñe la barra de título con `DWMWA_CAPTION_COLOR`). El README lo esconde tras
+  dos spoilers `<details>`.
+
+## Estable y Dev
+
+Dos copias instaladas, ambas MSIX, con identidad y datos propios. Nunca se abre el exe suelto de
+`target/`, y ninguna copia vive ni se abre desde esta carpeta.
+
+- **Estable: «Khipu», la de la Microsoft Store.** Solo cambia cuando se publica una versión y la
+  Store la entrega. Mientras se trabaja no se cierra, no se abre ni se toca.
+- **Dev: «Khipu Dev»** (`AlexPalacios.Khipu.Dev`). Donde llega cada cambio, solo con datos de
+  prueba. Lleva «DEV» en el icono (`src/icons.rs` y los logos de la MSIX en `build-msix.ps1`) y
+  «Khipu Dev» en el título (`install::is_dev`). Se firma con un certificado de desarrollo confiado
+  solo en el equipo del autor (`packaging/trust-dev-cert.ps1`); sin modo de desarrollador.
+- **No corren las dos a la vez**: comparten el mutex de instancia única. Para probar Dev hay que
+  cerrar la estable, y eso lo hace quien la usa, no el asistente.
+- **Actualizar Dev**: `packaging/update-dev.ps1` (`git pull`, compila, firma, instala encima con
+  el cuarto número +1). Al terminar cualquier cambio en Windows, correrlo con `-NoPull`. No la
+  abre; si el asistente la cerró y estaba abierta, la vuelve a abrir.
+
+## Bajar y subir cambios
+
+Hay una conversación en el equipo del autor (Windows) y otra en la nube. Para que no choquen:
+
+- **Al empezar** (en Windows), antes de cualquier otra cosa: `git pull`, revisar las ramas de la
+  nube cuya CI pasó y proponer cuáles unir, actualizar Khipu Dev, y decir en una línea qué llegó.
+- **Antes de hacer cambios y antes de subirlos**: `git fetch` y mirar si `origin/main` va por
+  delante o hay ramas sin unir. Si las hay, eso va primero. No con cada mensaje: una pregunta que
+  no cambia archivos no dispara la revisión.
+- **Unir una rama a `main` o borrar una rama, solo con la aprobación del autor.** Que pase la CI
+  no sustituye el permiso.
+- **Al terminar**, subir el trabajo: en Windows, `git push` a `main`; en la nube, a su rama propia
+  con PR, sin tocar `main`.
+
+## Dónde corre la sesión
+
+Khipu es **solo para Windows**: el crate no compila para Linux, y sus pruebas tampoco corren ahí.
+
+**En Windows:** todo. `cargo build --release`, `cargo test`, medir sobre el binario, actualizar
+Khipu Dev, construir la MSIX de la Store.
+
+**En la nube (Linux, `CLAUDE_CODE_REMOTE=true`):** el gancho de inicio de Claude Code
+(`.claude/hooks/session-start.sh`) instala el destino `x86_64-pc-windows-msvc`; en otra sesión
+Linux, `rustup target add x86_64-pc-windows-msvc`. Con eso:
+
+- `cargo wcheck` — compila (sin enlazar) todo el crate y sus pruebas para Windows: tipos,
+  préstamos y warnings.
+- `cargo test -p khipu-i18n -p khipu-datefmt` — las pruebas de `crates/`, que sí corren en Linux.
+- No se puede: ejecutar las pruebas de la app, abrirla, medir, ni tomar capturas. Decirlo así,
+  nunca darlo por probado.
+- **GitHub Actions** (`.github/workflows/ci.yml`) compila en Windows, corre `cargo test` y deja
+  `Khipu.exe` como artefacto. Es la prueba real: leerla con `gh run list` / `gh run view` antes de
+  decir que pasó. Un cambio no está terminado si la CI falla.
+
+## Organización
+
+```
+Khipu\                   este repo (solo código y documentos)
+├─ src/                  la app (mapa abajo)
+├─ crates/               lo que es Rust puro: i18n (las cadenas) y datefmt (fechas)
+├─ assets/khipu/         el paquete de identidad, tal cual se entregó
+├─ vendor/               eframe y epaint con un cambio cada uno (vendor/README.md)
+├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
+├─ docs/                 capturas del README, roadmap, maquetas pendientes (docs/disenos/) y Store (docs/store/)
+├─ web/                  el sitio de presentación, estático (web/README.md)
+└─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`
+```
+
+- Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.11`. Desde la 0.0.5 el ZIP se
+  sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
+  solo `Khipu.exe` y `Program Files/`.
+- `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.
+- Datos: `.khipu/` (era `.espanso-manager/` hasta 0.0.4; sin migración).
+- **MSIX**: `packaging/build-msix.ps1` (`-Channel Store` por defecto, `-Channel Dev` para Khipu
+  Dev). Sale en `target\msix\out\`. Toma espanso del ZIP portable de la última versión de GitHub
+  Releases (se baja una vez a `target\msix\`), o de `-RuntimeZip`. La de la Store va sin firmar
+  (la firma la Store); no instalarla en un equipo que la vaya a recibir de la Store. Canales:
+  Store, winget (solo fuente msstore) y el ZIP.
+- **Icono**: el paquete de identidad vive tal cual en `assets/khipu/` (su `README.md` e
+  `inventario.json` describen cada archivo; no reordenarlo). El exe toma `app/Khipu.ico`; la MSIX
+  copia `msix/Assets/*.png`; bandeja, ventana y bienvenida los dibuja `src/icons.rs` desde el
+  vector, y sus pruebas los comparan con los PNG del paquete.
+
+## Mapa del código
+
+Cada archivo de `src/` abre con una cabecera `//!` que dice qué le toca decidir, qué invariante
+sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es solo el índice.
+
+**Arranque y estado**
+
+| Archivo | Qué manda |
+|---|---|
+| `main.rs` | El orden del arranque: idioma → hook de pánico → mutex de instancia única → ventana |
+| `install.rs` | Portable o instalada (MSIX): dónde están los recursos, dónde los datos, y la semilla del primer arranque |
+| `app.rs` | Cuatro barrios: `AppState` (toda mutación y todo guardado), la paleta de Windows 11, la geometría de ventana y el `App` de eframe |
+| `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
+| `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
+| `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
+| `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
+| `reload.rs` | Reiniciar espanso tras guardar en otro hilo: uno a la vez, y Pausa y Salir lo esperan |
+| `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
+| `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes |
+
+**Espanso**
+
+| Archivo | Qué manda |
+|---|---|
+| `espanso_ctl.rs` | Todo lo que se le dice a `espansod`. Todo bloquea el hilo de la interfaz: nada sin plazo |
+| `espanso_log.rs` · `support.rs` | El último error de espanso, guardado antes de cada arranque; el archivo de registros de Ajustes › Ayuda |
+| `config_patch.rs` | Retoques quirúrgicos al `default.yml` de espanso, que es archivo ajeno |
+| `exclusions.rs` | «No expandir en»: el único archivo propio en la carpeta `config` de espanso (`enable: false` por programa) y los programas abiertos para elegir |
+| `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
+| `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |
+| `paste.rs` | Pegar un texto en la ventana de enfrente como Win+V: portapapeles, Ctrl+V y devolverlo como estaba |
+| `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda para el siguiente fotograma de la lista |
+
+**Los datos del usuario**
+
+| Archivo | Qué manda |
+|---|---|
+| `yaml/model.rs` | La forma de `base.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
+| `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
+| `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
+| `yaml/form.rs` | Expansiones con campos por rellenar, y el ayudante que hace que espanso abra la ventana de Khipu |
+| `folders.rs` | Carpetas y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
+| `transfer.rs` | Exportar e importar entre máquinas |
+
+**Pantallas** (`ui/`, ninguna toca el disco: todas llaman a `AppState`)
+
+| Archivo | Qué manda |
+|---|---|
+| `list_view.rs` | La pantalla principal: virtualización, resaltado a un fotograma, clic que abre el editor, menú del clic derecho, arrastrar y soltar |
+| `edit_form.rs` · `date_blocks.rs` | Crear y editar una expansión; armar un formato de fecha por bloques |
+| `settings_view.rs` · `tips_view.rs` · `onboarding_view.rs` | Ajustes, consejos, primera vez |
+| `folder_view.rs` | Las opciones de una carpeta: renombrar, borrar |
+| `search_view.rs` · `controls.rs` | El launcher de expansiones; los controles compartidos |
+| `form_view.rs` | La ventana que abre un formulario (`Khipu.exe --form`): sus campos y el texto resultante |
+| `island.rs` | La píldora del pie: cada mensaje de Khipu, con Deshacer o con ✕; sale del «+» (que se queda al lado) o sube desde el borde de Ajustes |
+| `selection_island.rs` | La píldora de elegir varias: casilla con el número, y las acciones sobre lo elegido |
+| `drop_island.rs` | La píldora de soltar: al levantar una expansión sale del «+» con las carpetas como destinos |
+| `whats_new_view.rs` | «Novedades»: la tarjeta que sale una vez tras actualizar; no es el changelog |
+| `studio.rs` · `glide.rs` | Piezas compartidas (iconos dibujados, filtro de carpetas); el resaltado que se desliza entre controles |
+| `keys.rs` · `glyphs.rs` | Todos los atajos de teclado en una tabla; los iconos Segoe Fluent |
+
+## Reglas técnicas
+
+- **Alineación al píxel.** Toda la letra se dibuja `fonts::TEXT_LIFT` más arriba de donde egui la
+  coloca, para que quede al centro de su caja: lo que se centre en las letras (no en la caja) le
+  resta esa elevación. Dos tipos de letra en una línea (Cascadia Mono junto a Segoe UI) van sobre
+  la misma línea base con `controls::baseline_drop`, nunca centrados. Las pruebas
+  `capitals_stand_in_the_middle_of_their_line` y `code_beside_words_shares_their_baseline` lo
+  vigilan; no se apagan. En las capturas se mide con palabras de solo mayúsculas (la tinta de una
+  «H»), no a ojo.
+- **Ninguna versión sale sin su tarjeta de «Novedades» renovada.** El commit que publica pone
+  `RELEASE` (`ui/whats_new_view.rs`) en la versión nueva y cambia sus elementos por lo nuevo que
+  vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
+  `a_release_carries_its_own_card` falla si la versión deja de ser `-dev` y `RELEASE` no coincide;
+  nunca se apaga ni se esquiva.
+- Las fichas de la Store y su guía viven solo en `docs/store/`.
+
+## Flujo por cada cambio
+
+1. **Verificar** contra las fuentes reales de los crates (en Windows, en
+   `%USERPROFILE%\.cargo\registry\src\index.crates.io-*\`).
+2. En Windows: `cargo build --release` y `cargo test`, sin warnings. En la nube: `cargo wcheck`
+   sin warnings, y después la CI de la rama en verde.
+3. En Windows: **probarlo por medición sobre el binario real**, contra el build del commit anterior
+   (o el ZIP de la última versión en GitHub Releases), mismo escenario antes y después. Si toca la
+   interfaz, revisar con capturas ampliadas la alineación (línea base entre fuentes, iconos junto a
+   texto, márgenes y centrados, al píxel). En la nube no se puede: dejarlo anotado como pendiente.
+4. En Windows: actualizar Khipu Dev (`packaging/update-dev.ps1 -NoPull`).
+5. Commit con la sección *Unreleased* de `CHANGELOG.md` al día.
+6. Informar qué quedó sin probar y por qué.
+
+## Entorno de Windows
+
+- Rust estable con `rustup`, edición 2024.
+- Windows en español: Ctrl+A es *Abrir*, no *Seleccionar todo*.
+- Al probar con gestos sintéticos, re-enfocar la ventana antes de cada gesto y de cada captura:
+  `PrintWindow` devuelve un fotograma viejo si la ventana no está al frente.

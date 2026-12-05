@@ -1,13 +1,12 @@
 # Khipu en la Microsoft Store
 
-*Actualizada el 2026-12-02 para la actualización a la 0.0.11. Las pantallas son las que se comprobaron el 2026-10-07 (skill `subir-a-microsoft-store`); si alguna no coincide, mándame la captura.*
+*Actualizada el 2026-12-02 para la actualización a la 0.0.11. Las pantallas son las que se comprobaron el 2026-10-07.*
 
-*Esta guía y las fichas son solo estas, las de `docs/store/` del repo; no hay copias en
-`Khipu Archivos`. Las novedades de cada versión también te las da Claude en el chat.*
+*Esta guía y las fichas son solo estas, las de `docs/store/` del repo.*
 
 *Las imágenes y capturas que esta guía y las fichas (`ficha-<idioma>.md`) mencionan no están en el
-repo: viven en `Documentos\Vibecode Archivos\Khipu Archivos\marca\store\`. Las capturas vigentes
-(cuatro por idioma, con su `leyendas.txt`) están en `marca\campana-store\Store\Capturas\<idioma>\`.*
+repo: viven en la carpeta de material de marca, fuera de él (cuatro capturas por idioma, con su
+`leyendas.txt`).*
 
 Khipu está en la Store, **pública**, desde que se aprobó el envío 2 (0.0.6): Store ID
 `9NXXV15RJ94T`, `https://apps.microsoft.com/detail/9NXXV15RJ94T`. Todo lo que se hace en Partner
@@ -25,7 +24,7 @@ las características y el video se quedan como están.
 
 ### «Paquetes»
 
-- [ ] «Browse your files» (o arrastra el archivo) y sube `Documentos\Vibecode Archivos\Khipu Archivos\paquetes\Khipu 0.0.11.msix`.
+- [ ] «Browse your files» (o arrastra el archivo) y sube `Khipu 0.0.11.msix` (lo deja `packaging/build-msix.ps1` en `target\msix\out\`).
 - [ ] En la tabla debe salir «Khipu 0.0.11.msix · v0.0.11.0, X64» con «Windows 10/11 Desktop»
       marcado.
 - [ ] Partner Center tacha «Khipu 0.0.10.msix» y avisa de que lo quitará al guardar. Así tiene que
