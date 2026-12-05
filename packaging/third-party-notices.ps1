@@ -1,6 +1,6 @@
 <#
-  Writes packaging\THIRD-PARTY-NOTICES.txt: the licence notices of everything Khipu ships that
-  Alex did not write. Both editions carry it beside espanso (the portable ZIP in Program Files\,
+  Writes packaging\THIRD-PARTY-NOTICES.txt: the licence notices of everything Khipu ships
+  from third parties. Both editions carry it beside espanso (the portable ZIP in Program Files\,
   the MSIX at the root of its layout).
 
     powershell -ExecutionPolicy Bypass -File packaging\third-party-notices.ps1

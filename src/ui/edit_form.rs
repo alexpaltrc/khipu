@@ -45,9 +45,8 @@
 //! anybody may fill them in any order. A question and the date are a
 //! button each under the text, whose right-click menu cuts, copies and pastes.
 //! The star, the folder and the name change nothing about what an expansion does, so they are not
-//! questions: they wait as quiet buttons at the foot, opposite Guardar (decided by Alex,
-//! 2026-11-22). What the expansion will do is shown once, in the preview, and nothing on the form
-//! repeats it.
+//! questions: they wait as quiet buttons at the foot, opposite Guardar. What the expansion will do is shown once,
+//! in the preview, and nothing on the form repeats it.
 //!
 //! ## Leaving is asked about only when there is something to lose
 //!

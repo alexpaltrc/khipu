@@ -50,7 +50,7 @@ Los tamaños de bandeja son 16, 20, 24, 32, 40, 48 y 64 px, correspondientes a l
 
 ## Correspondencia MSIX
 
-Se inspeccionó el proyecto localizado en `C:\Users\aleks\Documents\Vibecode\Espanso Manager\espanso-portable\espanso-manager-src`. Es una app Win32 de Rust/egui con empaquetado MSIX. La ruta anterior del chat `Espanso-Win-Portable-x86_64` ya no existe.
+Khipu es una app de Windows con empaquetado MSIX.
 
 El manifiesto `packaging/AppxManifest.xml` apunta a estas cuatro entradas. Los nombres base se resuelven mediante sus variantes calificadas y un índice `resources.pri` generado en el proceso de empaquetado.
 

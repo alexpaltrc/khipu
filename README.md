@@ -4,8 +4,6 @@
 
 # Khipu
 
-*Formerly Espanso Manager.*
-
 **A small desktop window for your text expansions — [espanso](https://espanso.org) included.**
 
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)

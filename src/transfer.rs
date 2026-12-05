@@ -49,8 +49,7 @@ pub struct Export {
     /// is rejected before anything is imported, so pointing the importer at an arbitrary file gives
     /// a clear "this isn't one of ours" rather than a confusing parse error.
     ///
-    /// Files exported before the app was called Khipu carry `espanso_manager_export` instead, and
-    /// exporting from the old copy is how people bring their expansions over to this one.
+    /// Older exports carry a legacy key and can still be imported.
     #[serde(alias = "espanso_manager_export")]
     pub khipu_export: u32,
     #[serde(default)]
@@ -387,7 +386,7 @@ mod tests {
         assert_eq!(merged.skipped, 1);
     }
 
-    /// A file written by Espanso Manager, before the name changed, still reads as one of ours.
+    /// An export written before the rename can still be imported.
     #[test]
     fn an_export_from_before_the_rename_still_imports() {
         let old = "espanso_manager_export: 1\nexpansions:\n- trigger: ':hola'\n  replace: Hola\n";

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Khipu, called Espanso Manager until 0.0.5. Dates are the day the work was finished, not the day it
+All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
 ## Unreleased
@@ -656,7 +656,7 @@ was published.
 
 ### Changed
 
-- **Espanso Manager is now Khipu.** The name is Quechua, for the knotted cords the Incas kept
+- **The app adopts the name Khipu.** The name is Quechua, for the knotted cords the Incas kept
   their records in. It is the new name everywhere: the window, Start, the tray, the program
   file, `Khipu.exe`, and the ZIP and the folder inside it. A new copy does not take over an old
   one's folder, so to bring your expansions along: export them from the old copy (Settings ›
@@ -704,9 +704,9 @@ was published.
 - **The first run speaks Windows' language** — Spanish, Filipino or Hindi when Windows is in one
   of them, English otherwise. It used to be English for everyone until the language was changed
   in Settings.
-- **The name is written Espanso Manager, with a space**, everywhere it is shown: the window
+- **The app name is written consistently** everywhere it is shown: the window
   title, the welcome, the messages, the start-up switch and the program's description in the Task
-  Manager, and also the file itself, `Espanso Manager.exe`, the ZIP and the folder inside it. It
+  Manager, and also the file itself, the executable, the ZIP and the folder inside it. It
   is the same app; only the two words were separated. A computer that already started the app
   with Windows goes on doing so: the first time the new file opens in the same folder, it moves
   that entry to the new name and the new file. The recommended way to update, though, is a fresh

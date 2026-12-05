@@ -1,5 +1,5 @@
 <#
-  Updates Khipu Dev, the copy where every change lands and Alex tries it: brings in what is on
+  Updates Khipu Dev, the copy used to test each change: brings in what is on
   GitHub, builds Khipu Dev and installs it over the one installed. Expansions and settings live in
   the package's LocalState, which an update never touches. Never touches the stable Khipu from
   the Store. If Khipu Dev was open, Windows closes it to update it and this opens it again.

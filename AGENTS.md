@@ -1,8 +1,7 @@
 # Khipu
 
 GUI de escritorio (Rust + egui) para espanso en Windows. Convive con `espansod.exe`.
-Antes se llamaba *Espanso Manager*; desde el 2026-10-05 es **Khipu** en todo.
-El repo es `github.com/alexpaltrc/khipu` (GitHub redirige la dirección vieja `espanso-manager`).
+El repo es `github.com/alexpaltrc/khipu`.
 
 Estas son las reglas para trabajar en esta app. Las leen Claude Code (por `CLAUDE.md`, que solo
 importa este archivo) y Codex, en el equipo del autor y en la nube.
@@ -117,7 +116,7 @@ Khipu\                   este repo (solo código y documentos)
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.
-- Datos: `.khipu/` (era `.espanso-manager/` hasta 0.0.4; sin migración).
+- Datos: `.khipu/`.
 - **MSIX**: `packaging/build-msix.ps1` (`-Channel Store` por defecto, `-Channel Dev` para Khipu
   Dev). Sale en `target\msix\out\`. Toma espanso del ZIP portable de la última versión de GitHub
   Releases (se baja una vez a `target\msix\`), o de `-RuntimeZip`. La de la Store va sin firmar

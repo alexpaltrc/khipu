@@ -48,7 +48,7 @@ const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const APPROVED_KEY: &str =
     "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 const VALUE_NAME: &str = "Khipu";
-/// The name until 0.0.5, when the app became Khipu. See [`adopt_legacy`].
+/// Legacy Windows startup entry for older portable installations. See [`adopt_legacy`].
 const LEGACY_VALUE_NAME: &str = "Espanso Manager";
 
 /// The executable named by a Run command, as written by us (`"C:\...\x.exe" --tray`) or by hand

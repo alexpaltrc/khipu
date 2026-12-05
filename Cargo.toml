@@ -1,4 +1,4 @@
-# A workspace of crates, as Alex's standard asks. Its first member is the app itself, here at the
+# The workspace includes the app itself, here at the
 # root, so every path the scripts, CI and the cloud hook use (`target/release/Khipu.exe`, `src/`,
 # this file's `version`) stays where it was. A new crate goes in its own folder and into `members`.
 # `vendor/` is left out: those are patched copies of published crates, not ours to build or test.

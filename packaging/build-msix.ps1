@@ -8,12 +8,12 @@
   page); the Store accepts no package that carries other values. Left unsigned: the Store signs what
   is uploaded to it. Never install it on a PC that will get Khipu from the Store.
 
-  Dev: where every change lands and Alex tries it. Its own identity (AlexPalacios.Khipu.Dev, shown
+  Dev: the copy for testing each change. Its own identity (AlexPalacios.Khipu.Dev, shown
   as "Khipu Dev"), so it never meets a Store install in Windows' eyes and keeps its own LocalState.
   Signed with a
   development certificate made on this PC, trusted only here (trust-dev-cert.ps1, once, as
   administrator). Every build gets a higher fourth number than the installed one, so it installs
-  over it and LocalState, Alex's expansions, stays. Developer Mode is never needed.
+  over it and LocalState, including the saved expansions, is preserved. Developer Mode is never needed.
 
   espansod.exe, its DLLs and the starter .espanso/.espanso-runtime come from a portable ZIP: by
   default the one on the latest GitHub release, the same pristine copy every portable user gets,

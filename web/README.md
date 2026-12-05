@@ -15,7 +15,7 @@ Abrir `http://127.0.0.1:4319`. Para cambiar el puerto, definir `PORT` antes de i
 ## Contenido
 
 - Portada, demostración interactiva con cuatro ejemplos, funciones verificadas contra el README de la app, sección de instalación y preguntas frecuentes.
-- Enlaces reales a `https://github.com/alexpaltrc/espanso-manager` y sus issues. El repositorio conserva el nombre anterior.
+- Enlaces reales a `https://github.com/alexpaltrc/khipu` y sus issues.
 - Página de privacidad del sitio y página 404.
 - Íconos SVG de la identidad aprobada. No se alteran los recursos de la aplicación.
 - Diseño adaptable, controles accesibles por teclado y respeto a movimiento reducido.
