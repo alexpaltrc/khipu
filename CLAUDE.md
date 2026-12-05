@@ -5,9 +5,10 @@ Antes se llamaba *Espanso Manager*; desde el 2026-10-05 es **Khipu** en todo (de
 El repo es `github.com/alexpaltrc/khipu` (GitHub redirige la dirección vieja `espanso-manager`).
 
 Este archivo es la memoria del proyecto: lo leen las sesiones en el equipo de Alex y las de
-Claude Code en la nube. Sigue el estándar personal de Alex (skill `alex-vibecode`) en todo el
-proyecto y en cada conversación; cuando el skill cambia, manda su versión más reciente y el
-proyecto se revisa para seguirla. La nube no ve ese skill, así que lo esencial va aquí.
+Claude Code en la nube. Sigue la metodología de Alex (skill `mi-metodologia`) en todo el
+proyecto y en cada conversación; cuando cambia, manda su versión más reciente y el proyecto se
+revisa para seguirla. Solo existe en el equipo de Alex: la nube no la ve, así que lo esencial va
+aquí.
 
 ## Cómo trabajar con Alex
 
@@ -23,7 +24,7 @@ proyecto se revisa para seguirla. La nube no ve ese skill, así que lo esencial 
 - Cada pantalla se sigue empujando a ser **más agradable a la vista, más satisfactoria de usar y
   más fácil de entender de un vistazo**; proponer ideas por iniciativa propia, y arreglar un
   detalle en todos los sitios que muestran lo mismo, sin esperar a que Alex lo note.
-- **Que todo se sienta mágico** (el sello de Alex, skill `alex-vibecode` sección 2). La magia
+- **Que todo se sienta mágico** (el sello de Alex, skill `mi-metodologia` sección 2). La magia
   también es comportamiento, no solo animación:
   - Cero curva de aprendizaje, respuesta inmediata y un gesto discreto que confirma lo hecho.
   - Partir de la sensación; tocar la cosa real, no un símbolo; nada aparece de la nada ni se
@@ -105,9 +106,9 @@ Hay una conversación en el equipo de Alex y otra en la nube (celular). Para que
 
 - **Al empezar** (en el equipo de Alex), antes de cualquier otra cosa: `git pull`, unir a `main`
   las ramas de la nube cuya CI pasó, actualizar Khipu Dev, y decir en una línea qué llegó.
-- **Con cada mensaje** (en el equipo de Alex), `.claude/hooks/cloud-check.sh` baja en silencio lo
-  nuevo de GitHub (como mucho cada 10 minutos) y avisa si `origin/main` va por delante o hay ramas
-  de la nube sin unir. Cuando avisa, eso va primero, igual que al empezar.
+- **Antes de hacer cambios y antes de subirlos** (en el equipo de Alex): `git fetch` y mirar si
+  `origin/main` va por delante o hay ramas de la nube sin unir. Si las hay, eso va primero, igual
+  que al empezar.
 - **Al terminar**, subir el trabajo: en el equipo de Alex, `git push` a `main`; en la nube, a su
   rama propia con PR, sin tocar `main`.
 
@@ -236,7 +237,7 @@ solo el índice para saber cuál abrir.
 - **Si un cambio hace algo más feo, no lo hagas.** La interfaz está terminada y aprobada.
 - Animaciones al nivel de la isla de «Deshacer» (`ui/island.rs`): coreografiadas, con
   resortes, transformando en vez de reemplazar, revisadas cuadro a cuadro en claro y oscuro, e
-  iteradas hasta que cada fotograma se vea bien (skill `alex-vibecode`, sección 2).
+  iteradas hasta que cada fotograma se vea bien (skill `mi-metodologia`, sección 2).
 - El texto cortado en el borde de la ventana quita elegancia, prestigio y belleza.
 - **Alineación al píxel** (revisión del 2026-11-22). Toda la letra se dibuja `fonts::TEXT_LIFT`
   más arriba de donde egui la coloca, para que quede al centro de su caja: lo que se centre en las
