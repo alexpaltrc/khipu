@@ -107,7 +107,6 @@ Khipu\                   este repo (solo código y documentos)
 ├─ vendor/               eframe y epaint con un cambio cada uno (vendor/README.md)
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
 ├─ docs/                 capturas del README, roadmap, maquetas pendientes (docs/disenos/) y Store (docs/store/)
-├─ web/                  el sitio de presentación, estático (web/README.md)
 └─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`
 ```
 
