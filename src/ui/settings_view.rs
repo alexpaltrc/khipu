@@ -437,7 +437,7 @@ fn sections(ui: &mut egui::Ui, state: &mut AppState) {
     // Three steps down in weight: Khipu and its version, who made it, and — set a little apart,
     // smallest and quietest — the engine under it.
     ui.vertical_centered(|ui| {
-        let khipu = format!("Khipu {}", env!("CARGO_PKG_VERSION"));
+        let khipu = crate::install::version_label();
         ui.add(egui::Label::new(controls::muted(khipu, is_light)).wrap());
         ui.add(egui::Label::new(controls::small_muted(t.made_by, is_light)).wrap());
         if let Some(espanso) = &state.espanso_version {

@@ -1,5 +1,5 @@
 //! Dev launcher insertion. Bind each request to the original foreground window and focused
-//! edit control. Never transfer focus, synthesize keys, or borrow the user's clipboard here.
+//! control. Use direct insertion for native editors and a focus-checked paste for other apps.
 
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -33,6 +33,7 @@ pub struct Target {
     edit: isize,
     pid: u32,
     thread: u32,
+    direct: bool,
 }
 
 impl Target {
@@ -61,16 +62,14 @@ impl Target {
             return None;
         }
         let style = unsafe { GetWindowLongPtrW(info.hwndFocus, GWL_STYLE) };
-        if style & (ES_PASSWORD | ES_READONLY) as isize != 0 {
-            return None;
-        }
         let mut name = [0; 64];
         let count = unsafe { GetClassNameW(info.hwndFocus, &mut name) };
         let class = String::from_utf16_lossy(&name[..count as usize]).to_ascii_lowercase();
-        if !matches!(
+        let direct = matches!(
             class.as_str(),
             "edit" | "richedit20w" | "richedit50w" | "richeditd2dpt"
-        ) {
+        );
+        if count == 0 || (direct && style & (ES_PASSWORD | ES_READONLY) as isize != 0) {
             return None;
         }
         Some(Self {
@@ -78,6 +77,7 @@ impl Target {
             edit: info.hwndFocus.0 as isize,
             pid,
             thread,
+            direct,
         })
     }
 
@@ -87,7 +87,11 @@ impl Target {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
             if current == self.window {
                 if Self::capture() == Some(self) {
-                    replace_selection(HWND(self.edit as *mut _), text);
+                    if self.direct {
+                        replace_selection(HWND(self.edit as *mut _), text);
+                    } else if !text.is_empty() && !text.contains('\0') {
+                        crate::paste::paste_checked(text, self.pid, Some(self));
+                    }
                 }
                 return;
             }

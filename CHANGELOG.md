@@ -8,8 +8,10 @@ was published.
 ### Added
 
 - Khipu Dev resolves launcher text, dates and Khipu forms locally. Native edit controls
-  receive an undoable insertion addressed to the original focused control. The clipboard
-  stays untouched. Dev disables espansod commands and worker IPC.
+  receive an undoable insertion addressed to the original focused control. Other editors
+  use a clipboard paste after rechecking the foreground window and keyboard focus. Dev
+  skips the paste if the clipboard snapshot cannot preserve the available formats.
+  Settings displays the installed Dev package revision. Dev disables espansod commands and worker IPC.
 
 ### Fixed
 

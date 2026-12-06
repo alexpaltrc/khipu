@@ -166,6 +166,20 @@ pub fn app_name() -> &'static str {
     if is_dev() { "Khipu Dev" } else { "Khipu" }
 }
 
+pub fn version_label() -> &'static str {
+    static LABEL: OnceLock<String> = OnceLock::new();
+    LABEL.get_or_init(|| {
+        if is_dev() {
+            if let Ok(v) = windows::ApplicationModel::Package::Current()
+                .and_then(|package| package.Id()).and_then(|id| id.Version())
+            {
+                return format!("Khipu Dev {}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision);
+            }
+        }
+        format!("{} {}", app_name(), env!("CARGO_PKG_VERSION"))
+    })
+}
+
 fn package_family_name() -> Option<&'static str> {
     static FAMILY: OnceLock<Option<String>> = OnceLock::new();
     FAMILY

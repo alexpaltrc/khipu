@@ -12,8 +12,8 @@ Dev también puede resolver el texto, las fechas admitidas y los formularios cre
 Khipu. Para el primer destino se usa la inserción de Windows en un control de edición:
 respeta la selección, permite deshacer y deja disponible lo que se había copiado. La
 identidad del control se toma al recibir el atajo. Al cerrar el buscador, Windows debe
-devolver el foco a ese mismo control. Los editores web requieren una vía de inserción que
-permita comprobar el destino. La prueba de interacción en la instalación Dev sigue pendiente.
+devolver el foco a ese mismo control. En editores web, Dev comprueba otra vez la ventana y
+el foco justo antes de pegar y después restaura el portapapeles.
 
 ### Expansión al escribir (siguiente etapa)
 

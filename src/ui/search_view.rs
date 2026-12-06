@@ -388,7 +388,7 @@ impl SearchWindow {
         }
         if matches!(outcome, Outcome::Stay) {
             outcome = egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
+                .frame(egui::Frame::NONE.fill(crate::app::win_background_for(!ui.visuals().dark_mode)))
                 .show(ui, |ui| show(ui, &mut l))
                 .inner;
         }
@@ -637,8 +637,10 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     }
 
     if let Some(message) = l.notice {
-        ui.label(message);
-        return if ui.button(t.cancel).clicked() || enter { Outcome::Dismiss } else { Outcome::Stay };
+        return egui::Frame::default().inner_margin(PAD).show(ui, |ui| {
+            ui.label(message);
+            if ui.button(t.cancel).clicked() || enter { Outcome::Dismiss } else { Outcome::Stay }
+        }).inner;
     }
     if let Some((spec, answers, first)) = &mut l.form {
         return egui::Frame::default().inner_margin(PAD).show(ui, |ui| {

@@ -97,16 +97,20 @@ thread_local! {
 /// Blocks for as long as the paste takes, up to [`READ_TIMEOUT`]: call it off the interface
 /// thread. Returns whether the paste was sent. A `false` leaves the clipboard as it was.
 pub fn paste(text: &str, target_pid: u32) -> bool {
+    paste_checked(text, target_pid, None)
+}
+
+pub fn paste_checked(text: &str, target_pid: u32, target: Option<crate::native_insert::Target>) -> bool {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|poison| poison.into_inner());
     let Some(window) = (unsafe { create_window() }) else { return false };
-    let sent = unsafe { paste_with(window, text, target_pid) };
+    let sent = unsafe { paste_with(window, text, target_pid, target) };
     unsafe {
         let _ = DestroyWindow(window);
     }
     sent
 }
 
-unsafe fn paste_with(window: HWND, text: &str, target_pid: u32) -> bool {
+unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<crate::native_insert::Target>) -> bool {
     unsafe {
         // Windows wants CRLF on the clipboard; a bare LF arrives as nothing at all in some editors.
         let normalized = text.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -116,7 +120,14 @@ unsafe fn paste_with(window: HWND, text: &str, target_pid: u32) -> bool {
         if !open(window) {
             return false;
         }
-        let saved = snapshot();
+        let Some(saved) = snapshot(target.is_some()) else {
+            let _ = CloseClipboard();
+            return false;
+        };
+        if target.is_some() && crate::native_insert::Target::capture() != target {
+            let _ = CloseClipboard();
+            return false;
+        }
         // No data: Windows sends `WM_RENDERFORMAT` when somebody actually reads it. Its answer cannot
         // say whether that worked — success here *is* a null handle, which the binding reports as an
         // error — so the clipboard is asked instead.
@@ -133,7 +144,7 @@ unsafe fn paste_with(window: HWND, text: &str, target_pid: u32) -> bool {
             return false;
         }
 
-        if !send_ctrl_v() {
+        if (target.is_some() && crate::native_insert::Target::capture() != target) || !send_ctrl_v() {
             // Refused outright — the target runs elevated. Nothing will read the text.
             restore(window, &saved);
             return false;
@@ -226,23 +237,30 @@ fn skip(format: u32) -> bool {
 
 /// Copies every memory format on the open clipboard. Delayed formats are rendered by their owner
 /// as they are asked for, which is the same thing a paste of them would do.
-unsafe fn snapshot() -> Vec<(u32, Vec<u8>)> {
+unsafe fn snapshot(strict: bool) -> Option<Vec<(u32, Vec<u8>)>> {
     unsafe {
         let mut saved = Vec::new();
         let mut format = 0;
         loop {
             format = EnumClipboardFormats(format);
             if format == 0 {
-                return saved;
+                return Some(saved);
             }
             if skip(format) {
+                if strict && !(format == 2 && IsClipboardFormatAvailable(8).is_ok()) {
+                    return None;
+                }
                 continue;
             }
-            let Ok(handle) = GetClipboardData(format) else { continue };
+            let Ok(handle) = GetClipboardData(format) else {
+                if strict { return None; }
+                continue;
+            };
             let memory = HGLOBAL(handle.0);
             let size = GlobalSize(memory);
             let data = GlobalLock(memory);
             if data.is_null() {
+                if strict { return None; }
                 continue;
             }
             saved.push((format, std::slice::from_raw_parts(data as *const u8, size).to_vec()));
@@ -299,7 +317,7 @@ unsafe fn restore(window: HWND, saved: &[(u32, Vec<u8>)]) {
         if !open(window) {
             return;
         }
-        if EmptyClipboard().is_ok() {
+        if GetClipboardOwner().ok() == Some(window) && EmptyClipboard().is_ok() {
             for (format, bytes) in saved {
                 put(*format, bytes);
             }
