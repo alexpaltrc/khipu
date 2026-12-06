@@ -316,6 +316,7 @@ pub struct Strings {
     pub export_button: &'static str,
     pub import_button: &'static str,
     pub transfer_file_kind: &'static str,
+    pub export_filename_stem: &'static str,
     pub export_done: &'static str,
     pub export_error: &'static str,
     pub import_done: &'static str,
@@ -539,6 +540,7 @@ pub static EN: Strings = Strings {
     export_button: "Export my expansions",
     import_button: "Import expansions",
     transfer_file_kind: "Khipu export",
+    export_filename_stem: "Khipu expansions",
     export_done: "Exported: {n}.",
     export_error: "The file could not be written. {err}",
     import_done: "Added: {n}.",
@@ -741,6 +743,7 @@ pub static ES: Strings = Strings {
     export_button: "Exportar mis expansiones",
     import_button: "Importar expansiones",
     transfer_file_kind: "Exportación de Khipu",
+    export_filename_stem: "Expansiones de Khipu",
     export_done: "Exportadas: {n}.",
     export_error: "No se pudo escribir el archivo. {err}",
     import_done: "Añadidas: {n}.",
@@ -943,6 +946,7 @@ pub static FIL: Strings = Strings {
     export_button: "I-export ang aking mga expansion",
     import_button: "Mag-import ng mga expansion",
     transfer_file_kind: "Export ng Khipu",
+    export_filename_stem: "Mga expansion ng Khipu",
     export_done: "Na-export: {n}.",
     export_error: "Hindi maisulat ang file. {err}",
     import_done: "Naidagdag: {n}.",
@@ -1145,6 +1149,7 @@ pub static HI: Strings = Strings {
     export_button: "मेरे विस्तार निर्यात करें",
     import_button: "विस्तार आयात करें",
     transfer_file_kind: "Khipu निर्यात",
+    export_filename_stem: "Khipu के विस्तार",
     export_done: "निर्यात किए गए: {n}।",
     export_error: "फ़ाइल नहीं लिखी जा सकी। {err}",
     import_done: "जोड़े गए: {n}।",
@@ -1250,6 +1255,38 @@ pub static HI: Strings = Strings {
     hindi_font_missing: "हिन्दी चुनी गई, लेकिन इस कंप्यूटर पर देवनागरी का समर्थन करने वाला कोई फ़ॉन्ट नहीं मिला, इसलिए टेक्स्ट सही ढंग से नहीं दिख सकता। यदि आपको खाली बॉक्स दिखें तो कोई दूसरी भाषा चुनें।",
 };
 
+impl Strings {
+    /// Suggests a filename, not a path. The folder remains in its original language and only
+    /// characters that Windows forbids in filenames are replaced. The exported data is untouched.
+    pub fn export_filename(&self, folder: Option<&str>) -> String {
+        let mut name = self.export_filename_stem.to_owned();
+        const EXTENSION: &str = ".yml";
+        if let Some(folder) = folder.filter(|folder| !folder.is_empty()) {
+            const SEPARATOR: &str = " - ";
+            // A Windows filename component can hold 255 UTF-16 code units, including its extension.
+            let fixed_length = name.encode_utf16().count() + SEPARATOR.len() + EXTENSION.len();
+            let mut remaining = 255 - fixed_length;
+            name.push_str(SEPARATOR);
+            for ch in folder.chars() {
+                let ch = if ch <= '\u{001f}'
+                    || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+                {
+                    '_'
+                } else {
+                    ch
+                };
+                if ch.len_utf16() > remaining {
+                    break;
+                }
+                name.push(ch);
+                remaining -= ch.len_utf16();
+            }
+        }
+        name.push_str(EXTENSION);
+        name
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1257,6 +1294,37 @@ mod tests {
     /// This very file, read at compile time. Only in the test build, so the release binary does
     /// not carry a copy of its own source.
     const SOURCE: &str = include_str!("lib.rs");
+
+    #[test]
+    fn export_filename_tracks_the_app_language_but_not_the_folder_language() {
+        for (lang, expected) in [
+            (Lang::En, "Khipu expansions"),
+            (Lang::Es, "Expansiones de Khipu"),
+            (Lang::Fil, "Mga expansion ng Khipu"),
+            (Lang::Hi, "Khipu के विस्तार"),
+        ] {
+            assert_eq!(
+                lang.strings().export_filename(None),
+                format!("{expected}.yml")
+            );
+            assert_eq!(
+                lang.strings().export_filename(Some("Niñez 仕事 🧵")),
+                format!("{expected} - Niñez 仕事 🧵.yml")
+            );
+        }
+    }
+
+    #[test]
+    fn export_filename_keeps_the_folder_inside_one_windows_filename() {
+        let t = Lang::Es.strings();
+        assert_eq!(
+            t.export_filename(Some("Compras: día/noche?")),
+            "Expansiones de Khipu - Compras_ día_noche_.yml"
+        );
+        let long_name = t.export_filename(Some(&"🧵".repeat(255)));
+        assert!(long_name.encode_utf16().count() <= 255);
+        assert!(long_name.ends_with("🧵.yml"));
+    }
 
     #[test]
     fn windows_language_is_read_by_its_primary_part() {

@@ -333,11 +333,6 @@ pub fn merge(existing: &[MatchEntry], export: Export) -> Merged {
     }
 }
 
-/// A filename that says what the file is without the user having to type anything.
-pub fn suggested_filename() -> &'static str {
-    "expansiones-khipu.yml"
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

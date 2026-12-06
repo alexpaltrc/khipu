@@ -1643,7 +1643,9 @@ impl AppState {
             self.settings.folder_of(trigger).map(str::to_owned)
         }, |trigger| self.match_file.is_off(trigger), |trigger| self.settings.is_favorite(trigger));
         let export = crate::transfer::retain_folders(export, &[Some(folder.to_owned())]);
-        if !export.expansions.is_empty() { self.write_export(export); }
+        if !export.expansions.is_empty() {
+            self.write_export(export, Some(folder));
+        }
     }
 
     pub fn apply_folder_prefix(&mut self, folder: &str, prefix: &str) {
@@ -1697,7 +1699,7 @@ impl AppState {
 
         let groups = crate::transfer::groups(&export);
         if groups.len() < 2 {
-            self.write_export(export);
+            self.write_export(export, None);
             return;
         }
         self.pending_transfer = Some(PendingTransfer::new(
@@ -1709,17 +1711,16 @@ impl AppState {
 
     /// Asks for a file name and writes `export` to it.
     ///
-    /// Takes the document rather than building one, because it is reached from two places: the
-    /// button directly, when there was nothing to ask, and the picker, which has already thrown
-    /// away the folders the user left out.
-    fn write_export(&mut self, export: crate::transfer::Export) {
+    /// An explicitly selected single folder is named in the suggestion. A general export uses
+    /// the shorter name, even if the entire collection currently fits in one folder.
+    fn write_export(&mut self, export: crate::transfer::Export, folder: Option<&str>) {
         let t = self.t();
         let count = export.expansions.len();
 
         let Some(path) = rfd::FileDialog::new()
             .set_parent(&self.dialog_owner)
             .set_title(t.export_button)
-            .set_file_name(crate::transfer::suggested_filename())
+            .set_file_name(t.export_filename(folder))
             .add_filter(t.transfer_file_kind, &["yml", "yaml"])
             .save_file()
         else {
@@ -1887,7 +1888,13 @@ impl AppState {
 
         let export = crate::transfer::retain_folders(pending.export, &keep);
         match pending.direction {
-            TransferDirection::Export => self.write_export(export),
+            TransferDirection::Export => {
+                let folder = match keep.as_slice() {
+                    [Some(name)] => Some(name.as_str()),
+                    _ => None,
+                };
+                self.write_export(export, folder);
+            }
             TransferDirection::Import => self.merge_import(export, pending.left_out),
         }
     }

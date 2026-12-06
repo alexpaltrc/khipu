@@ -22,6 +22,9 @@ was published.
 
 ### Changed
 
+- **Exported expansions are named in the app's language.** Choose just one folder and its name
+  is included. You can still rename the file before saving, and old exports still import.
+
 - **Carrying several expansions shows all of them.** The held card used to turn into a «Moving
   N expansions» label while the others stayed put, so it looked like only one was moving. Now
   the held card follows the hand as when carried alone, every other chosen one leaves its place
