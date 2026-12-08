@@ -7,6 +7,9 @@ se elija.
 
 ## Motor propio en Dev
 
+El [relevo del motor para Claude Code](relevo-motor-dev.md) recoge la compilación instalada,
+las pruebas realizadas y el próximo experimento en Brave.
+
 El buscador, el editor, los respaldos y los archivos de expansiones ya son de Khipu.
 Dev también puede resolver el texto, las fechas admitidas y los formularios creados por
 Khipu. Para el primer destino se usa la inserción de Windows en un control de edición:

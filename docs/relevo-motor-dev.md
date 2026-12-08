@@ -1,0 +1,49 @@
+# Relevo para Claude Code · motor propio de Khipu
+
+**Punto de reanudación, 7 de diciembre de 2026.** Alt + Espacio funciona con el motor propio en Dev. El reconocimiento al escribir ya funciona dentro del campo de prueba de Ajustes. El próximo incremento es sustituir un atajo escrito directamente en un editor externo de Brave. En ese editor, el recorrido verificado hasta ahora empieza pulsando Alt + Espacio.
+
+## Qué abrir
+
+Trabaja en el checkout local de Windows `C:\Users\Alex\Documents\Vibecode\Khipu`, rama **`codex/dev-native-launcher`**. Lee primero [AGENTS.md](../AGENTS.md) y «Mi metodología», disponible en este PC en `%USERPROFILE%\.claude\skills\mi-metodologia\SKILL.md`. Los commits del motor solo están en este equipo.
+
+| Commit | Incremento |
+|---|---|
+| `db65f85` | Buscador Dev, fechas y campos resueltos por Khipu, inserción directa en controles de edición compatibles. Dev bloquea el lanzamiento de espansod y las peticiones a su proceso. |
+| `681d2f1` | Pegado en editores como Brave, comprobación del destino y versión completa de Dev en Ajustes. |
+| `9d1c880` | Reconocedor de atajos y campo de prueba en Ajustes. Es la compilación instalada como **Khipu Dev 0.0.12.6**. |
+
+Al entregar, comprobé la coincidencia SHA-256 entre el ejecutable instalado y el de la compilación. Había una instancia Dev y cero procesos `espansod`. Vuelve a consultar el estado al retomar: la estable puede volver a abrirse al iniciar Windows. Las pruebas se hacen con la MSIX Dev instalada y datos ficticios. Alex se ocupa de cerrar la estable si está abierta.
+
+**Decisión de Alex sobre Git.** Continuar el motor en esta rama por separado. Hay una edición local ajena en `web/Abrir-vista-previa.ps1`. El `origin/main` observado en `c4a7628` eliminó esa web. La integración se aplazó expresamente, incluida la rama `origin/codex/localize-export-filenames`, cuya CI pasó en `047f5f5`. Conserva esa edición. Publicar, subir cambios a GitHub, integrar ramas o preparar un envío a la Store requiere autorización separada.
+
+## Qué está probado
+
+| Dónde | Resultado observado |
+|---|---|
+| Alt + Espacio, Dev 0.0.12.5 y dos ventanas locales de Brave | El pedido con fecha y un campo llegó completo en un solo pegado a la ventana original. También llegó la expansión simple. Escape y el cambio de ventana descartaron el formulario. La lista de archivos que había en el portapapeles coincidía después de pegar. Alex confirmó fechas, campos y texto simple en su uso. |
+| Dev 0.0.12.6 instalada, Ajustes → Al escribir | Pulsando las teclas de `;date` en el campo nuevo apareció `2026-12-07`. Para repetirlo con otro teclado, escribe el prefijo configurado. Pegar la abreviatura la deja como texto. El campo se vacía al cerrar Ajustes. |
+| Pruebas locales de Windows del commit `9d1c880` | Compilación release sin warnings. Pasaron **164 pruebas**: 144 de la app, 9 de fechas, 8 de idiomas y 3 del reconocedor. Se probaron prefijos compartidos, acentos compuestos y descompuestos, colisiones equivalentes, reinicio del contexto, pausa, pegado y una sustitución larga con salto de línea y otra abreviatura dentro. |
+
+No hay CI remota de estos commits locales. Para repetir las comprobaciones usa `cargo test --workspace --locked` y `cargo build --release --locked`. El script `packaging/update-dev.ps1 -NoPull` incrementa la revisión instalada. En este PC, Windows también reabrió Dev con `--tray` tras actualizar y apareció un aviso de segunda instancia. Comprueba la identidad del proceso antes de volver a abrir Dev.
+
+## Código que conviene reutilizar
+
+- [Reconocimiento](../crates/typing/src/lib.rs). `Triggers::new` indexa los atajos. `Run::push` recibe caracteres confirmados y devuelve la identidad de la regla, la escritura original que hay que reemplazar y la longitud del separador. `Run::reset` corta la continuidad. Si un atajo es prefijo de otro, un espacio confirma el corto y se conserva en el documento. Los equivalentes Unicode duplicados se dejan escritos.
+- [Campo de prueba](../src/ui/typing_trial.rs). Es la primera integración con un editor. Reutiliza la biblioteca activa, comprueba que el texto original aún coincide antes de sustituirlo y deja intactos los datos importados. Solo resuelve texto simple y fechas admitidas. Los formularios ya funcionan en el buscador.
+- [Destino de Windows](../src/native_insert.rs) y [pegado](../src/paste.rs). El buscador recuerda la ventana y el control enfocado. Usa inserción directa para ciertos controles Win32 y pegado comprobado para otros. Un navegador puede compartir el mismo control nativo entre varios campos web: la identidad de ventana **no basta para borrar un atajo previamente escrito**.
+- [Estado y guardado](../src/app.rs), [pausa](../src/tray.rs) y [exclusiones](../src/exclusions.rs). `touch_list` invalida el índice actual. La pausa de bandeja ya se prueba en el campo de Ajustes. El futuro adaptador externo deberá comprobar las exclusiones por ejecutable antes de observar texto.
+
+## Próximo experimento en Brave
+
+1. Abre una página **local** con dos campos editables y una segunda ventana como destino alternativo. Alex pidió evitar Bloc de notas. Usa texto ficticio y un atajo corto junto a otro más largo.
+2. Comprueba primero si Windows permite identificar el **campo y el rango de texto confirmado** en Brave. Antes de cambiar el documento, verifica el foco, la selección y la escritura original devuelta por el reconocedor. Si el contexto cambió, conserva lo que la persona escribió. Evita borrar por número de pulsaciones.
+3. Text Services Framework es una opción por evaluar. La notificación `OnEndEdit` solo da acceso de lectura, y Microsoft recomienda que un servicio modifique el texto de su propia composición. Verifica esa restricción antes de elegir la arquitectura. [Sesiones de edición](https://learn.microsoft.com/en-us/windows/win32/tsf/edit-sessions) · [OnEndEdit](https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itftexteditsink-onendedit).
+4. Para dar el experimento por comprobado, el atajo debe sustituirse una sola vez y Deshacer debe recuperar el texto. Repite con pausa, exclusión, cambio de campo en la misma ventana, cambio de ventana, acentos y texto largo. Mantén el contenido escrito, copiado y pegado fuera de los registros. Teams y Outlook quedan para después de Brave.
+
+## Beneficios que interesa seguir midiendo
+
+Alex quiere conocer el beneficio de cada incremento. Informa qué puede usar ya, dónde se probó y qué cifra sigue siendo una estimación. El buscador ya resuelve fechas y campos con Espanso detenido. El campo nuevo permite ensayar los atajos sin arriesgar un documento.
+
+El MSIX Dev pasó de **11.805.688** a **11.867.511 bytes** entre las revisiones 5 y 6 (+61.823 bytes). El ejecutable de Espanso y sus nueve DLL representaban **7.671.393 bytes comprimidos**, el 65 % del paquete de referencia. Es una oportunidad futura. Queda medir el ahorro neto después de verificar la migración, además de latencia, memoria y consumo en reposo en condiciones comparables. [Registro de beneficios](roadmap.md#beneficios-y-medidas-de-referencia).
+
+**Antes de distribuir:** comprobar importación con copias ficticias, conservar originales avanzados y explicar por entrada cualquier incompatibilidad. Los comandos importados requieren autorización. Mantener Espanso en el paquete distribuible hasta verificar el motor y la migración. La estable del PC de Alex solo se actualizará desde Microsoft Store después de la certificación.
