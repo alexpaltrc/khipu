@@ -1,6 +1,15 @@
 # Relevo para Claude Code · motor propio de Khipu
 
-**Punto de reanudación, 7 de diciembre de 2026 (tarde).** Alt + Espacio funciona con el motor propio en Dev, y el reconocimiento al escribir funciona en el campo de prueba de Ajustes. En Brave ya se comprobó, con una sonda fuera de la app, la mitad de la sustitución: encontrar el campo, verificar el atajo antes del cursor, seleccionarlo y reemplazarlo. Ver «Experimento en Brave: resultados». Faltan dos piezas: sustituir texto largo de una vez y observar lo que se escribe fuera de Khipu.
+**Punto de reanudación, 8 de diciembre de 2026.** Khipu Dev **0.0.12.8** ya expande al escribir en otros programas ([`src/typing_watch.rs`](../src/typing_watch.rs)), sin espansod, con el diseño comprobado en Brave (resumen abajo). Alex pidió **dejar para más adelante su prueba manual escribiendo en Brave**. Las pulsaciones sintéticas no sirven para probarlo: el gancho ignora a propósito las teclas inyectadas. Pasaron 165 pruebas y la compilación release salió sin warnings. En reposo, los hilos `typing-hook` y `typing-watch` gastaron 0 ms de CPU en 20 s.
+
+**Hallazgo por revisar, ajeno a este cambio.** Con Dev oculta en la bandeja y sin teclado ni ratón durante más de 30 minutos, el proceso gastó unos 300–400 ms de CPU cada 30 s, casi todo en el hilo `main` y en otro sin nombre. La referencia de `tray.rs` es de unos 50 ms en diez minutos. No se midió la 0.0.12.6 en las mismas condiciones, así que no se sabe desde qué cambio pasa.
+
+**Pendientes para el final del proyecto** (decisión de Alex del 8 de diciembre):
+- Sus pruebas manuales en Brave y en otros programas.
+- Comprobar que una expansión deshecha con Ctrl + Z no se vuelve a expandir sola. La idea se rechazó porque debería funcionar ya así, pero hay que verificarlo.
+- La idea de heredar la sangría o la viñeta de la línea queda en espera hasta entonces.
+
+**Antes, 7 de diciembre de 2026 (tarde).** Alt + Espacio funciona con el motor propio en Dev, y el reconocimiento al escribir funciona en el campo de prueba de Ajustes. En Brave ya se comprobó, con una sonda fuera de la app, la mitad de la sustitución: encontrar el campo, verificar el atajo antes del cursor, seleccionarlo y reemplazarlo. Ver «Experimento en Brave: resultados». Faltan dos piezas: sustituir texto largo de una vez y observar lo que se escribe fuera de Khipu.
 
 Alex autorizó usar su Brave y su perfil para estas pruebas, con páginas locales en tema oscuro y datos ficticios.
 

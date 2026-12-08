@@ -548,6 +548,8 @@ pub struct AppState {
     pub shortcut_taken: Option<crate::hotkey::Shortcut>,
     /// Bumped by every change to the expansions or their folders; see [`AppState::touch_list`].
     list_revision: u64,
+    /// The revision Dev's typing watch was last given. See [`AppState::publish_typing`].
+    typing_published: u64,
     list_cache: Option<Rc<ListCache>>,
     list_cache_key: Option<ListCacheKey>,
     /// [`MatchFile::wants_devanagari`] for the list as it was at this revision and length, so the
@@ -780,6 +782,9 @@ impl AppState {
     /// Saves the list both where Khipu keeps it and where espanso reads it, and restarts espanso
     /// when the second changed.
     fn write_exclusions(&mut self, done: String) {
+        if crate::install::is_dev() {
+            crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
+        }
         if let Err(e) = self.settings_store.save(&self.settings) {
             let msg = fill(ui::studio::text(
                 self,
@@ -840,6 +845,15 @@ impl AppState {
     fn touch_list(&mut self) {
         self.typing_trial.invalidate();
         self.list_revision = self.list_revision.wrapping_add(1);
+    }
+
+    /// Hands Dev's typing watch the expansions, once per change to them. Called every frame with a
+    /// window; with none, nothing can change them.
+    pub fn publish_typing(&mut self) {
+        if self.typing_published != self.list_revision && crate::install::is_dev() {
+            self.typing_published = self.list_revision;
+            crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
+        }
     }
 
     /// Whether something on screen needs the Devanagari face although the interface is not in
@@ -3331,6 +3345,7 @@ impl KhipuApp {
             shortcut_capture: None,
             shortcut_taken: None,
             list_revision: 0,
+            typing_published: 0,
             list_cache: None,
             list_cache_key: None,
             devanagari_cache: Default::default(),
@@ -4274,6 +4289,7 @@ impl eframe::App for KhipuApp {
         // frame is drawn and the request read back after, so a view never holds the tray and never
         // runs `espanso` itself. See [`AppState::paused`].
         self.state.paused = self.tray.is_paused();
+        self.state.publish_typing();
 
         // The gutter is the first thing that gives on a narrow window — before any control is
         // allowed to shrink. See [`ui::controls::page_margin`].

@@ -81,6 +81,25 @@ impl Target {
         })
     }
 
+    /// Replaces the selection in this target, which must still be the window in front. Native
+    /// edit controls take the text directly; everything else gets a paste that restores the
+    /// clipboard.
+    pub fn insert_now(self, text: &str) -> bool {
+        if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') {
+            return false;
+        }
+        if self.direct {
+            replace_selection(HWND(self.edit as *mut _), text);
+            true
+        } else {
+            crate::paste::paste_checked(text, self.pid, Some(self))
+        }
+    }
+
+    pub fn pid(self) -> u32 {
+        self.pid
+    }
+
     pub fn insert_after_launcher(self, launcher: isize, text: &str) {
         let until = Instant::now() + Duration::from_millis(600);
         loop {

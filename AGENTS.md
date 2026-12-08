@@ -158,6 +158,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |
 | `paste.rs` | Pegar un texto en la ventana de enfrente como Win+V: portapapeles, Ctrl+V y devolverlo como estaba |
+| `typing_watch.rs` | Solo en Dev: expandir al escribir en otros programas sin espanso. El gancho solo avisa; el texto se lee con UI Automation y nada se reemplaza sin comprobarlo |
 | `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda para el siguiente fotograma de la lista |
 
 **Los datos del usuario**

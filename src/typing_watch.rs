@@ -1,0 +1,432 @@
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+//! Dev's expansions as you type in other programs, with no espanso process.
+//!
+//! **Keys only say *when* to look, never *what* was typed.** A low-level keyboard hook notices a
+//! key went down and wakes a worker; the worker reads the real text before the caret through UI
+//! Automation. Translating keys into characters ourselves would break dead keys and IME input in
+//! the target app; reading the document gets accents, AltGr and composed text exactly as they
+//! landed. Only what was added since the last look, at the same caret, reaches the matcher, so a
+//! shortcut that was already in the document never fires by being clicked next to.
+//!
+//! **Nothing is replaced on a guess.** Before touching the document: the window is still in front,
+//! the focused element is still the one that was watched, the caret is empty and the shortcut (and
+//! its separator) is exactly what sits before it. The shortcut is then selected through UI
+//! Automation, and only once the application reports that selection is the replacement put in —
+//! directly in a native edit control, or pasted with the clipboard handed back (`paste`). One
+//! paste is one step of the app's own Undo. Nothing is ever erased by counting key presses.
+//!
+//! **Respected before reading anything:** the tray's pause, the «No expandir en» list, password
+//! fields and Khipu's own windows. Nothing typed is logged or kept beyond the few characters the
+//! matcher needs.
+//!
+//! Not here: forms (the launcher answers them), and the matching rules themselves
+//! (`crates/typing`).
+
+use khipu_typing::{Run, Triggers};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange,
+    TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, TextUnit_Character, UIA_TextPatternId,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE,
+    VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR,
+    VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
+    MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN,
+};
+
+/// How long a key gets to land in the target before its text is read, and how long a second look
+/// waits when the first saw nothing new yet.
+const SETTLE: Duration = Duration::from_millis(25);
+const RETRY: Duration = Duration::from_millis(60);
+/// How long the application has to report the shortcut as selected before nothing is done.
+const SELECT_TIMEOUT: Duration = Duration::from_millis(300);
+/// More than this many characters added between two looks is not typing: a paste, or a caret
+/// that jumped. The watch starts over instead of matching across it.
+const MAX_ADDED: usize = 16;
+
+/// The expansions the watcher may use, rebuilt by the window whenever they change.
+struct Library {
+    triggers: Triggers,
+    /// Each rule number's trigger, to look its expansion up in `file` when it fires.
+    names: Vec<String>,
+    /// Kept whole so a date is worked out at the moment its shortcut fires.
+    file: crate::yaml::model::MatchFile,
+    excluded: Vec<String>,
+}
+
+impl Library {
+    fn value(&self, rule: usize) -> Option<String> {
+        use crate::yaml::model::MatchEntry;
+        let name = self.names.get(rule)?;
+        self.file.entries.iter().find_map(|e| match e {
+            MatchEntry::Simple(m) if &m.trigger == name => m.literal_text(),
+            _ => None,
+        })
+    }
+}
+
+static LIBRARY: Mutex<Option<Arc<Library>>> = Mutex::new(None);
+/// The tray's pause, mirrored by [`crate::tray::Tray`] whenever it changes.
+pub static PAUSED: AtomicBool = AtomicBool::new(false);
+static KEYS: OnceLock<Mutex<Sender<Key>>> = OnceLock::new();
+
+/// Called by `AppState` with the expansions and «No expandir en» as they are now. Only expansions
+/// Khipu can write by itself take part: forms are answered in the launcher.
+pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusions::ExcludedApp]) {
+    use crate::yaml::model::MatchEntry;
+    let names: Vec<String> = file
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            MatchEntry::Simple(m) if !file.is_off(&m.trigger) && m.literal_text().is_some() => Some(m.trigger.clone()),
+            _ => None,
+        })
+        .collect();
+    let library = Library {
+        triggers: Triggers::new(names.iter().enumerate().map(|(i, t)| (i, t.as_str()))),
+        names,
+        file: file.clone(),
+        excluded: excluded.iter().map(|a| a.exe.to_lowercase()).collect(),
+    };
+    *LIBRARY.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(library));
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    /// Something that may have written text: look at the document.
+    Text,
+    /// The caret moved, text was deleted or a shortcut was used: start over.
+    Reset,
+}
+
+/// What a key press means for the watch. `None` for keys that only modify others.
+fn classify(vk: VIRTUAL_KEY, ctrl: bool, alt: bool, win: bool) -> Option<Key> {
+    const MODIFIERS: [VIRTUAL_KEY; 12] = [
+        VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_MENU, VK_LMENU,
+        VK_RMENU, VK_LWIN, VK_RWIN, VK_CAPITAL,
+    ];
+    const MOVES: [VIRTUAL_KEY; 14] = [
+        VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_BACK, VK_DELETE,
+        VK_ESCAPE, VK_TAB, VK_RETURN, VK_INSERT,
+    ];
+    if MODIFIERS.contains(&vk) {
+        return None;
+    }
+    // Ctrl + Alt together is AltGr, which writes characters (`@` on a Spanish keyboard).
+    let shortcut = win || (ctrl != alt);
+    if shortcut || MOVES.contains(&vk) || (0x70..=0x87).contains(&vk.0) {
+        return Some(Key::Reset);
+    }
+    Some(Key::Text)
+}
+
+fn held(vk: VIRTUAL_KEY) -> bool {
+    (unsafe { GetAsyncKeyState(vk.0 as i32) }) < 0
+}
+
+unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
+        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        // Our own Ctrl+V, and any other program's synthetic keys, are not someone typing.
+        if info.flags.0 & LLKHF_INJECTED.0 == 0
+            && let Some(key) = classify(
+                VIRTUAL_KEY(info.vkCode as u16),
+                held(VK_CONTROL),
+                held(VK_MENU),
+                held(VK_LWIN) || held(VK_RWIN),
+            )
+            && let Some(keys) = KEYS.get()
+        {
+            let _ = keys.lock().unwrap_or_else(|p| p.into_inner()).send(key);
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Starts the watch: one thread parked in `GetMessageW` for the hook, one parked on its channel
+/// for the reading. Both cost nothing while nobody types.
+pub fn start() {
+    let (send, receive) = channel();
+    if KEYS.set(Mutex::new(send)).is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("typing-hook".into())
+        .spawn(|| unsafe {
+            let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok();
+            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0).is_err() {
+                return;
+            }
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+        });
+    let _ = std::thread::Builder::new()
+        .name("typing-watch".into())
+        .spawn(move || watch(receive));
+}
+
+/// Where the watch is: the element being typed into and the caret it was last seen at.
+struct Seen {
+    element: IUIAutomationElement,
+    caret: IUIAutomationTextRange,
+}
+
+fn watch(keys: Receiver<Key>) {
+    unsafe {
+        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+            return;
+        }
+    }
+    let Ok(uia) = (unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) })
+    else {
+        return;
+    };
+    let mut run = Run::default();
+    let mut seen: Option<Seen> = None;
+    let own = std::process::id();
+    while let Ok(first) = keys.recv() {
+        let mut reset = first == Key::Reset;
+        std::thread::sleep(SETTLE);
+        // Keys that arrived meanwhile are folded into this look.
+        for key in keys.try_iter() {
+            reset |= key == Key::Reset;
+        }
+        if reset {
+            run.reset();
+            seen = None;
+            continue;
+        }
+        let Some(library) = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone() else { continue };
+        if PAUSED.load(Ordering::Relaxed) {
+            run.reset();
+            seen = None;
+            continue;
+        }
+        let mut outcome = look(&uia, &library, &mut run, &mut seen, own);
+        if outcome == Look::Unchanged {
+            std::thread::sleep(RETRY);
+            outcome = look(&uia, &library, &mut run, &mut seen, own);
+        }
+        if let Look::Fire { rule, original, window } = outcome {
+            if let Some(value) = library.value(rule) {
+                fire(&uia, &value, &original, window);
+            }
+            run.reset();
+            seen = None;
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Look {
+    Nothing,
+    Unchanged,
+    Fire { rule: usize, original: String, window: isize },
+}
+
+/// The window in front, if it is one the watch may read: not Khipu's, not excluded.
+fn foreground(library: &Library, own: u32) -> Option<(HWND, u32)> {
+    let window = unsafe { GetForegroundWindow() };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    if pid == 0 || pid == own {
+        return None;
+    }
+    if !library.excluded.is_empty() {
+        let exe = exe_name(pid)?.to_lowercase();
+        if library.excluded.contains(&exe) {
+            return None;
+        }
+    }
+    Some((window, pid))
+}
+
+fn exe_name(pid: u32) -> Option<String> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let got = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(buffer.as_mut_ptr()),
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        got.ok()?;
+        let path = String::from_utf16_lossy(&buffer[..size as usize]);
+        Some(path.rsplit('\\').next()?.to_owned())
+    }
+}
+
+/// The focused element's text pattern and empty caret, in the window in front.
+fn focused(uia: &IUIAutomation, pid: u32) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
+    unsafe {
+        let element = uia.GetFocusedElement().ok()?;
+        if element.CurrentProcessId().ok()? as u32 != pid || element.CurrentIsPassword().ok()?.as_bool() {
+            return None;
+        }
+        let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        let selection = text.GetSelection().ok()?;
+        if selection.Length().ok()? != 1 {
+            return None;
+        }
+        let caret = selection.GetElement(0).ok()?;
+        if !caret.GetText(-1).ok()?.is_empty() {
+            return None;
+        }
+        Some((element, text, caret))
+    }
+}
+
+fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, own: u32) -> Look {
+    let Some((window, pid)) = foreground(library, own) else {
+        run.reset();
+        *seen = None;
+        return Look::Nothing;
+    };
+    let Some((element, _text, caret)) = focused(uia, pid) else {
+        run.reset();
+        *seen = None;
+        return Look::Nothing;
+    };
+    let added = seen.as_ref().and_then(|s| unsafe {
+        if !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
+            return None;
+        }
+        // From where the caret was to where it is: exactly what was typed in between.
+        let between = caret.Clone().ok()?;
+        if between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()? < 0 {
+            return None;
+        }
+        between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
+        Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
+    });
+    *seen = Some(Seen { element, caret });
+    let Some(added) = added else {
+        run.reset();
+        return Look::Nothing;
+    };
+    if added.is_empty() {
+        return Look::Unchanged;
+    }
+    if added.chars().count() > MAX_ADDED {
+        run.reset();
+        return Look::Nothing;
+    }
+    let count = added.chars().count();
+    for (i, c) in added.chars().enumerate() {
+        let Some(hit) = run.push(c, &library.triggers) else { continue };
+        // A shortcut is replaced only while it still sits at the caret.
+        if i + 1 != count {
+            run.reset();
+            continue;
+        }
+        let separator = if hit.separator_bytes > 0 { c.to_string() } else { String::new() };
+        return Look::Fire {
+            rule: hit.rule,
+            original: format!("{}{separator}", hit.original),
+            window: window.0 as isize,
+        };
+    }
+    Look::Nothing
+}
+
+/// Selects `original` before the caret, checks it is still there, and writes `value` over it.
+fn fire(uia: &IUIAutomation, value: &str, original: &str, window: isize) {
+    let front = unsafe { GetForegroundWindow() };
+    if front.0 as isize != window {
+        return;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(front, Some(&mut pid)) };
+    let Some((_, text, caret)) = focused(uia, pid) else { return };
+    let separator: String = original.chars().last().filter(|c| c.is_whitespace()).map(String::from).unwrap_or_default();
+    unsafe {
+        let Ok(range) = caret.Clone() else { return };
+        let units = original.encode_utf16().count() as i32;
+        if range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -units).is_err() {
+            return;
+        }
+        if range.GetText(-1).map(|t| t.to_string()).ok().as_deref() != Some(original) {
+            return;
+        }
+        if range.Select().is_err() {
+            return;
+        }
+        let start = Instant::now();
+        let mut selected = false;
+        while start.elapsed() < SELECT_TIMEOUT {
+            let now = text
+                .GetSelection()
+                .and_then(|s| s.GetElement(0))
+                .and_then(|r| r.GetText(-1))
+                .map(|t| t.to_string());
+            if now.as_deref() == Ok(original) {
+                selected = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if !selected || GetForegroundWindow().0 as isize != window {
+            // Leave what was typed as it was: put the caret back where it stood.
+            let _ = range.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &range, TextPatternRangeEndpoint_End);
+            let _ = range.Select();
+            return;
+        }
+    }
+    if let Some(target) = crate::native_insert::Target::capture()
+        && target.pid() == pid
+    {
+        target.insert_now(&format!("{value}{separator}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_that_write_are_looked_at_and_moves_start_over() {
+        let a = VIRTUAL_KEY(0x41);
+        assert_eq!(classify(a, false, false, false), Some(Key::Text));
+        // AltGr writes characters; Ctrl or Alt alone, or Win, are shortcuts.
+        assert_eq!(classify(VIRTUAL_KEY(0x32), true, true, false), Some(Key::Text));
+        assert_eq!(classify(a, true, false, false), Some(Key::Reset));
+        assert_eq!(classify(a, false, true, false), Some(Key::Reset));
+        assert_eq!(classify(a, false, false, true), Some(Key::Reset));
+        assert_eq!(classify(VK_BACK, false, false, false), Some(Key::Reset));
+        assert_eq!(classify(VK_LEFT, false, false, false), Some(Key::Reset));
+        assert_eq!(classify(VIRTUAL_KEY(0x74), false, false, false), Some(Key::Reset));
+        assert_eq!(classify(VK_LSHIFT, false, false, false), None);
+    }
+}

@@ -59,9 +59,13 @@ el foco justo antes de pegar y después restaura el portapapeles.
   Rechazó la ventana de atrás, otro campo y un texto distinto sin tocarlos. Un texto largo
   con saltos de línea, pegado de una vez, llegó completo en unos 0,3 s. Un solo Ctrl + Z lo
   recuperó, y el portapapeles quedó igual.
-- **Por medir.** Observar lo que se escribe en otros programas, respetando la pausa y «No
-  expandir en». También, cuándo aparece el texto pegado, y la memoria y el consumo en reposo
-  comparados con Espanso.
+- **En Dev desde la 0.0.12.8, sin probar todavía escribiendo** (8 de diciembre). Las
+  expansiones de texto y fecha funcionan al escribir en otros programas sin Espanso,
+  respetando la pausa y «No expandir en». Lo nuevo no gasta nada en reposo: 0 ms de CPU.
+- **Por medir.** La prueba escribiendo en Brave y en otros programas. También cuánto tarda
+  en aparecer la expansión, cuánto gasta Brave con su accesibilidad encendida, y la memoria
+  y el consumo en reposo comparados con Espanso. En reposo, Dev oculta gasta más CPU de la
+  esperada en su hilo principal, por un motivo ajeno a este cambio; falta saber desde cuándo.
 - **Al distribuir.** En el MSIX Dev 0.0.12.5, de 11.805.688 bytes, el ejecutable de
   Espanso y sus nueve DLL ocupaban 7.671.393 bytes
   comprimidos (65 %). Esa cifra describe el paquete actual. El ahorro efectivo se

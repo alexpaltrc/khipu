@@ -15,6 +15,24 @@ was published.
   use a clipboard paste after rechecking the foreground window and keyboard focus. Dev
   skips the paste if the clipboard snapshot cannot preserve the available formats.
   Settings displays the installed Dev package revision. Dev disables espansod commands and worker IPC.
+- Khipu Dev expands text and date triggers typed in other programs, without espansod
+  (`typing_watch`). A low-level keyboard hook only signals that a key went down. A worker
+  then reads, through UI Automation, the text added between the previous and current caret
+  of the focused element, and feeds the existing matcher. Before replacing anything it
+  checks that the window is still in front, the element still has focus, the caret is
+  empty and the trigger (with its separator) sits before it. It then selects that range
+  and waits until the app reports the selection. Native edit controls receive the text
+  directly; other apps get a paste that restores the clipboard. Injected keys, the tray
+  pause, «Don't expand in», password fields and Khipu's own windows are left alone. Forms
+  stay in the launcher. Verified in Brave with a probe: one Undo restores the trigger and
+  the clipboard comes back format by format. Not yet tried by typing in the installed
+  Dev.
+
+### Fixed (Dev tooling)
+
+- `update-dev.ps1` no longer opens a second Khipu Dev when Windows has already restarted
+  it in the tray. Opening it again only produced the single-instance notice. The script now
+  waits up to 5 s for Windows before opening Dev itself.
 
 ### Fixed
 

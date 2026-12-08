@@ -65,6 +65,7 @@ mod textdrop;
 mod theme;
 mod transfer;
 mod tray;
+mod typing_watch;
 mod ui;
 mod yaml;
 
@@ -407,6 +408,12 @@ fn main() {
         glow_options: eframe::egui_glow::GlowConfiguration { vsync: false, ..Default::default() },
         ..Default::default()
     };
+
+    // Dev expands as you type in other programs by itself, with no espanso process.
+    if install::is_dev() {
+        typing_watch::publish(&match_file, &settings.excluded_apps);
+        typing_watch::start();
+    }
 
     let startup_ctx = StartupContext {
         match_file,

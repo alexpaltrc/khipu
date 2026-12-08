@@ -20,8 +20,19 @@ try {
         Where-Object { $_.Path -like "*\AlexPalacios.Khipu.Dev_*" }
     & (Join-Path $PSScriptRoot "build-msix.ps1") -Channel Dev
     $package = Get-AppxPackage -Name "AlexPalacios.Khipu.Dev"
-    if ($wasOpen) { Start-Process "explorer.exe" "shell:AppsFolder\$($package.PackageFamilyName)!App" }
-    Write-Host "Khipu Dev $($package.Version)$(if ($wasOpen) { ', reopened' })"
+    # Khipu registers itself for restart, so Windows usually reopens it in the tray on its own.
+    # Opening it again then only shows the single-instance notice: wait for Windows first.
+    $reopened = $false
+    if ($wasOpen) {
+        $until = (Get-Date).AddSeconds(5)
+        while (-not $reopened -and (Get-Date) -lt $until) {
+            $reopened = [bool](Get-Process Khipu -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -like "*\AlexPalacios.Khipu.Dev_$($package.Version)_*" })
+            if (-not $reopened) { Start-Sleep -Milliseconds 250 }
+        }
+        if (-not $reopened) { Start-Process "explorer.exe" "shell:AppsFolder\$($package.PackageFamilyName)!App" }
+    }
+    Write-Host "Khipu Dev $($package.Version)$(if ($wasOpen) { if ($reopened) { ', reopened by Windows' } else { ', reopened' } })"
 } finally {
     Pop-Location
 }

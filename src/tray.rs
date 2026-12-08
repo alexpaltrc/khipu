@@ -301,6 +301,7 @@ impl Tray {
 
     fn sync_visuals(&self, t: &'static Strings) {
         let paused = self.state != PauseState::Active;
+        crate::typing_watch::PAUSED.store(paused, std::sync::atomic::Ordering::Relaxed);
         let (label, icon) = if paused { (t.tray_resume, &self.icon_paused) } else { (t.tray_pause, &self.icon_active) };
         self.toggle_item.set_text(label);
         // The dot is drawn only while there is news, once per update and for as long as the window
