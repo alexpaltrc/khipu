@@ -54,14 +54,20 @@ Se hizo con una sonda de UI Automation de unas 150 líneas, que usaba solo la cr
 | Rechazos | Atajo distinto, campo sin foco y ventana de atrás: no se tocó nada. Un error al leer cuenta como «no apto». |
 | Seleccionar el atajo | `Select()` se aplica un momento después. Se espera, como mucho 300 ms, a que la selección sea exactamente el atajo; llegó en unos 6 ms. |
 | Atajo corto | Pulsaciones Unicode (`SendInput` + `KEYEVENTF_UNICODE`) sobre la selección: `;fe` → `2026-12-07` en unos 18 ms. **Un Ctrl + Z devolvió `;fe`**, seleccionado. |
-| Texto largo (≈600 caracteres, acentos, ñ, emoji y saltos) | Acentos, ñ y emoji llegaron bien. **Falló**: tardó más de 1 s, los saltos de línea no entraron y Ctrl + Z solo quitó el último trozo. |
+| Texto largo tecleado (≈600 caracteres, acentos, ñ, emoji y saltos) | Acentos, ñ y emoji llegaron bien. **Falló**: tardó más de 1 s, los saltos de línea no entraron y Ctrl + Z solo quitó el último trozo. |
+| Texto largo pegado con `paste.rs` (659 caracteres, 3 saltos) | Con autorización de Alex para usar su portapapeles. La sonda incluyó el `src/paste.rs` real con `#[path]`, sin cambios. **Funcionó**: llegó completo con sus saltos, y **un Ctrl + Z devolvió `;fe`**. `paste()` tarda unos 314 ms, porque espera a que Brave lea y luego deja 300 ms de margen antes de restaurar. No se midió aparte cuándo aparece el texto. |
+| Portapapeles de Alex | En la segunda vuelta, las 11 huellas por formato (SHA-256, sin leer contenidos) quedaron idénticas antes y después. La primera vuelta pasó de 8 a 11 formatos. Los 3 nuevos son las marcas que `paste.rs` añade a propósito al restaurar (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` y `CanUploadToCloudClipboard`), para que lo restaurado no vuelva a entrar en el historial de Win + V. No quedó constancia de las 8 huellas originales de esa primera vuelta. |
 
-**Conclusión de arquitectura.** El atajo se verifica y se selecciona con UI Automation, y después se sustituye **de una vez**. La forma ya probada de hacerlo es el pegado con el portapapeles preservado de `paste.rs`: un solo paso de Deshacer y saltos de línea intactos. Las pulsaciones Unicode solo sirven para un reemplazo sin espacios ni saltos. Text Services Framework queda descartado de momento, porque UI Automation ya basta para leer y seleccionar.
+**Conclusión de arquitectura, ya comprobada en Brave.** El atajo se verifica y se selecciona con UI Automation, y después se pega **de una vez** con `paste.rs`: un solo paso de Deshacer, saltos intactos y el portapapeles devuelto. Las pulsaciones Unicode quedan solo como opción para un reemplazo corto sin espacios. Text Services Framework queda descartado de momento.
 
 **Siguiente:**
-1. Repetir la sustitución con `paste.rs` en lugar de pulsaciones. Usa el portapapeles de Alex: pedirle permiso antes, aunque lo guarde y lo restaure.
+1. Llevar la sonda a la app. Habría que añadir a `native_insert.rs` la verificación y la selección por UI Automation. La sonda trabajaba con el `id` HTML de la página de prueba; la app debe partir del elemento enfocado, con `GetFocusedElement`.
 2. Elegir cómo observar lo que se escribe fuera de Khipu. Hay dos opciones: un gancho de teclado de bajo nivel que alimente `Run::push`, o leer el texto con UI Automation al cambiar. Hay que respetar la pausa y las exclusiones antes de observar.
 3. Repetir los casos de cambio de campo, de ventana y de acentos ya dentro de Dev.
+
+**Ideas pendientes de decisión del autor** (no construir hasta que se elijan):
+- *El atajo se ilumina antes de transformarse*: durante una fracción de segundo se ve el atajo seleccionado y el texto aparece en su lugar, para que se note qué cambió y que Ctrl + Z lo devuelve.
+- *Nunca escribe sobre lo que no es suyo*: si el texto antes del cursor ya no coincide exactamente, no se hace nada. La sonda ya lo cumple; falta decidir si se presenta como promesa de la app.
 
 ## Beneficios que interesa seguir midiendo
 

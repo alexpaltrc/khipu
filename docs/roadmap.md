@@ -56,10 +56,12 @@ el foco justo antes de pegar y después restaura el portapapeles.
   reconocer el campo donde se escribe y leer el texto justo antes del cursor, en unos
   14 ms. Solo actúa si el atajo sigue ahí. Un atajo corto se sustituyó en unos 40 ms, y un
   solo Ctrl + Z lo recuperó. Por esta vía no hace falta contar pulsaciones para borrar.
-  Rechazó la ventana de atrás, otro campo y un texto distinto sin tocarlos.
-- **Por medir.** Sustituir texto largo de una vez para que Deshacer lo recupere entero.
-  También falta observar lo que se escribe en otros programas y comparar memoria y consumo
-  en reposo con Espanso.
+  Rechazó la ventana de atrás, otro campo y un texto distinto sin tocarlos. Un texto largo
+  con saltos de línea, pegado de una vez, llegó completo en unos 0,3 s. Un solo Ctrl + Z lo
+  recuperó, y el portapapeles quedó igual.
+- **Por medir.** Observar lo que se escribe en otros programas, respetando la pausa y «No
+  expandir en». También, cuándo aparece el texto pegado, y la memoria y el consumo en reposo
+  comparados con Espanso.
 - **Al distribuir.** En el MSIX Dev 0.0.12.5, de 11.805.688 bytes, el ejecutable de
   Espanso y sus nueve DLL ocupaban 7.671.393 bytes
   comprimidos (65 %). Esa cifra describe el paquete actual. El ahorro efectivo se
