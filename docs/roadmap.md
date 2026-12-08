@@ -17,8 +17,11 @@ el foco justo antes de pegar y después restaura el portapapeles.
 
 ### Expansión al escribir (siguiente etapa)
 
-- Probar primero en Bloc de notas con disparadores ficticios, en una sesión aislada de la
-  estable. Después comprobar en Teams, Outlook y Brave la selección, el texto multilínea
+- En Dev, Ajustes → Al escribir permite probar atajos de texto y fecha con la biblioteca
+  actual. El texto del campo se descarta al cerrar Ajustes. Un espacio confirma un atajo
+  que también inicia otro más largo. La conexión a editores externos sigue pendiente.
+- Probar primero en Brave con disparadores ficticios, en una sesión aislada de la
+  estable. Después comprobar en Teams y Outlook la selección, el texto multilínea
   largo, deshacer y el cambio de ventana justo antes de insertar.
 - Evaluar Text Services Framework para observar texto confirmado, incluidas vocales con
   acento y composición, y sustituir el rango exacto del atajo en una sola edición.
@@ -37,6 +40,20 @@ el foco justo antes de pegar y después restaura el portapapeles.
   Informar por entrada qué se admite y qué exige un formato, variable o comando pendiente.
   Conservar íntegros los originales. Ninguna prueba de importación debe ejecutar comandos.
   La retirada del runtime del paquete depende de verificar esa migración y las aplicaciones.
+
+### Beneficios y medidas de referencia
+
+- **En uso.** En Dev, Alt + Espacio permite responder campos, resolver fechas y pegar
+  en Brave sin un proceso de Espanso. En las pruebas de dos ventanas, cancelar o cambiar
+  de ventana dejó ambos editores intactos. La lista de archivos copiados se conservó.
+- **A corto plazo.** Un mismo conjunto de pruebas puede definir cuándo disparar atajos
+  parecidos y cómo contar acentos antes de conectar cada editor. El campo de Ajustes
+  permite ensayar estos comportamientos sin escribir en un documento de trabajo.
+- **Al distribuir.** En el MSIX Dev 0.0.12.5, de 11.805.688 bytes, el ejecutable de
+  Espanso y sus nueve DLL ocupaban 7.671.393 bytes
+  comprimidos (65 %). Esa cifra describe el paquete actual. El ahorro efectivo se
+  medirá en dos paquetes comparables después de validar la migración. También faltan
+  mediciones comparables de memoria, latencia y consumo en reposo.
 
 ## Estado de la propuesta de octubre
 

@@ -28,7 +28,7 @@ $espansoVersion = "2.4.1"
 
 Push-Location $repo
 try {
-    $tree = cargo tree -e normal,no-proc-macro --target x86_64-pc-windows-msvc --prefix none -f "{p}|{l}"
+    $tree = cargo tree -p khipu -e normal,no-proc-macro --target x86_64-pc-windows-msvc --prefix none -f "{p}|{l}"
     if ($LASTEXITCODE -ne 0) { throw "cargo tree failed" }
 } finally { Pop-Location }
 

@@ -37,4 +37,5 @@ pub mod search_view;
 pub mod selection_island;
 pub mod settings_view;
 pub mod tips_view;
+pub mod typing_trial;
 pub mod whats_new_view;

@@ -7,6 +7,9 @@ was published.
 
 ### Added
 
+- Dev Settings now has a scratch field for typing saved text and date triggers. The
+  matcher compares canonically equivalent Unicode and replaces the original spelling.
+  A space confirms a trigger that could still become a longer one.
 - Khipu Dev resolves launcher text, dates and Khipu forms locally. Native edit controls
   receive an undoable insertion addressed to the original focused control. Other editors
   use a clipboard paste after rechecking the foreground window and keyboard focus. Dev

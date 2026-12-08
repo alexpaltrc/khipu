@@ -55,6 +55,7 @@ eframe = { version = "0.36.1", default-features = false, features = ["accesskit"
 egui = "0.36.1"
 khipu-datefmt = { path = "crates/datefmt" }
 khipu-i18n = { path = "crates/i18n" }
+khipu-typing = { path = "crates/typing" }
 raw-window-handle = "0.6.2"
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -456,6 +456,7 @@ pub struct AppState {
     /// What was said while Ajustes was open. It is shown inside the dialog, because the banner
     /// behind it is under the dimmed backdrop, and it is dropped when the dialog closes.
     pub settings_note: Option<Banner>,
+    pub typing_trial: ui::typing_trial::Trial,
     /// «Novedades», over the list after an update. See [crate::ui::whats_new_view].
     pub whats_new_open: bool,
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
@@ -585,6 +586,7 @@ impl AppState {
     }
 
     pub fn close_settings(&mut self) {
+        self.typing_trial = Default::default();
         self.settings_open = false;
         self.settings_note = None;
         self.khipu_spotlight = None;
@@ -836,6 +838,7 @@ impl AppState {
     /// Call this from anywhere that changes an expansion or a folder assignment. The search box and
     /// the interface language are watched by the cache key itself and need no call.
     fn touch_list(&mut self) {
+        self.typing_trial.invalidate();
         self.list_revision = self.list_revision.wrapping_add(1);
     }
 
@@ -3294,6 +3297,7 @@ impl KhipuApp {
             whats_new_open: false,
             prefix_before: None,
             settings_note: None,
+            typing_trial: Default::default(),
             search: String::new(),
             banner: None,
             load_error: ctx.load_error,
