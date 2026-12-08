@@ -1,6 +1,8 @@
 # Relevo para Claude Code · motor propio de Khipu
 
-**Punto de reanudación, 7 de diciembre de 2026.** Alt + Espacio funciona con el motor propio en Dev. El reconocimiento al escribir ya funciona dentro del campo de prueba de Ajustes. El próximo incremento es sustituir un atajo escrito directamente en un editor externo de Brave. En ese editor, el recorrido verificado hasta ahora empieza pulsando Alt + Espacio.
+**Punto de reanudación, 7 de diciembre de 2026 (tarde).** Alt + Espacio funciona con el motor propio en Dev, y el reconocimiento al escribir funciona en el campo de prueba de Ajustes. En Brave ya se comprobó, con una sonda fuera de la app, la mitad de la sustitución: encontrar el campo, verificar el atajo antes del cursor, seleccionarlo y reemplazarlo. Ver «Experimento en Brave: resultados». Faltan dos piezas: sustituir texto largo de una vez y observar lo que se escribe fuera de Khipu.
+
+Alex autorizó usar su Brave y su perfil para estas pruebas, con páginas locales en tema oscuro y datos ficticios.
 
 ## Qué abrir
 
@@ -39,6 +41,27 @@ No hay CI remota de estos commits locales. Para repetir las comprobaciones usa `
 2. Comprueba primero si Windows permite identificar el **campo y el rango de texto confirmado** en Brave. Antes de cambiar el documento, verifica el foco, la selección y la escritura original devuelta por el reconocedor. Si el contexto cambió, conserva lo que la persona escribió. Evita borrar por número de pulsaciones.
 3. Text Services Framework es una opción por evaluar. La notificación `OnEndEdit` solo da acceso de lectura, y Microsoft recomienda que un servicio modifique el texto de su propia composición. Verifica esa restricción antes de elegir la arquitectura. [Sesiones de edición](https://learn.microsoft.com/en-us/windows/win32/tsf/edit-sessions) · [OnEndEdit](https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itftexteditsink-onendedit).
 4. Para dar el experimento por comprobado, el atajo debe sustituirse una sola vez y Deshacer debe recuperar el texto. Repite con pausa, exclusión, cambio de campo en la misma ventana, cambio de ventana, acentos y texto largo. Mantén el contenido escrito, copiado y pegado fuera de los registros. Teams y Outlook quedan para después de Brave.
+
+## Experimento en Brave: resultados (7 de diciembre)
+
+Se hizo con una sonda de UI Automation de unas 150 líneas, que usaba solo la crate `windows` 0.62.2 con las mismas características que la app más `Win32_UI_Input_KeyboardAndMouse`. Vivía en la carpeta temporal de la sesión, no en el repo. Trabajó con dos páginas locales: una con un `textarea` y un `input`, y otra en una segunda ventana. La sonda nunca tomó el foco ni usó el portapapeles.
+
+| Caso | Resultado |
+|---|---|
+| Encontrar el campo | `ElementFromHandle` de la ventana y luego el campo con su `id` HTML, en unos 10 ms. Brave enciende su árbol accesible con la primera consulta, que puede tardar unos segundos. |
+| Ventana de atrás | Una ventana tapada **no expone la página**: no hay documento ni selección. Hay que trabajar solo con la ventana de delante, que es donde se escribe. |
+| Comprobar antes de tocar | Tres condiciones: la ventana está delante, `GetFocusedElement` es el campo y el cursor está vacío. Después, `GetSelection` → `Clone` → `MoveEndpointByUnit(Start, Character, -n)` devuelve el texto antes del cursor, unos 14 ms en total. La selección es del documento, no del campo: sin comparar con el elemento enfocado, otro campo devuelve el texto equivocado. |
+| Rechazos | Atajo distinto, campo sin foco y ventana de atrás: no se tocó nada. Un error al leer cuenta como «no apto». |
+| Seleccionar el atajo | `Select()` se aplica un momento después. Se espera, como mucho 300 ms, a que la selección sea exactamente el atajo; llegó en unos 6 ms. |
+| Atajo corto | Pulsaciones Unicode (`SendInput` + `KEYEVENTF_UNICODE`) sobre la selección: `;fe` → `2026-12-07` en unos 18 ms. **Un Ctrl + Z devolvió `;fe`**, seleccionado. |
+| Texto largo (≈600 caracteres, acentos, ñ, emoji y saltos) | Acentos, ñ y emoji llegaron bien. **Falló**: tardó más de 1 s, los saltos de línea no entraron y Ctrl + Z solo quitó el último trozo. |
+
+**Conclusión de arquitectura.** El atajo se verifica y se selecciona con UI Automation, y después se sustituye **de una vez**. La forma ya probada de hacerlo es el pegado con el portapapeles preservado de `paste.rs`: un solo paso de Deshacer y saltos de línea intactos. Las pulsaciones Unicode solo sirven para un reemplazo sin espacios ni saltos. Text Services Framework queda descartado de momento, porque UI Automation ya basta para leer y seleccionar.
+
+**Siguiente:**
+1. Repetir la sustitución con `paste.rs` en lugar de pulsaciones. Usa el portapapeles de Alex: pedirle permiso antes, aunque lo guarde y lo restaure.
+2. Elegir cómo observar lo que se escribe fuera de Khipu. Hay dos opciones: un gancho de teclado de bajo nivel que alimente `Run::push`, o leer el texto con UI Automation al cambiar. Hay que respetar la pausa y las exclusiones antes de observar.
+3. Repetir los casos de cambio de campo, de ventana y de acentos ya dentro de Dev.
 
 ## Beneficios que interesa seguir midiendo
 
