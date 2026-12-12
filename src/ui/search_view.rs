@@ -107,6 +107,8 @@ struct Launcher {
     lang: crate::i18n::Lang,
     target: Option<crate::native_insert::Target>,
     form: Option<(crate::yaml::form::FormSpec, Vec<String>, bool)>,
+    form_title: String,
+    typed: Option<(usize, std::sync::mpsc::Sender<(String, isize)>)>,
     notice: Option<&'static str>,
     query: String,
     selected: usize,
@@ -206,6 +208,18 @@ impl SearchWindow {
         self.lock().open
     }
 
+    /// A typed trigger stays in the document until the worker confirms the original
+    /// caret again. Dropping the reply channel cancels without selecting any text.
+    pub fn ask(&self, ctx: &egui::Context, request: crate::typing_watch::Questions, lang: crate::i18n::Lang) {
+        if self.is_open() || !crate::typing_watch::still_active(request.revision)
+            || crate::native_insert::Target::capture() != Some(request.target)
+        {
+            return;
+        }
+        self.prepare_native(Some(request.target), lang);
+        self.put_up(ctx, vec![], lang.strings(), "", request.target.window(), None, Some(request));
+    }
+
     /// Whether what is typed in the box is Hindi, so its letters show although no expansion is.
     pub fn query_has_devanagari(&self) -> bool {
         let launcher = self.lock();
@@ -221,7 +235,7 @@ impl SearchWindow {
         prefix: &str,
         over: windows::Win32::Foundation::HWND,
     ) {
-        self.put_up(ctx, entries, t, prefix, over, None);
+        self.put_up(ctx, entries, t, prefix, over, None, None);
     }
 
     /// The preview build's way in, for the Store's screenshots: the same window with `query`
@@ -240,7 +254,7 @@ impl SearchWindow {
         enter: bool,
     ) {
         let over = windows::Win32::Foundation::HWND::default();
-        self.put_up(ctx, entries, t, prefix, over, Some((query, at)));
+        self.put_up(ctx, entries, t, prefix, over, Some((query, at)), None);
         self.lock().press_enter = enter;
     }
 
@@ -252,6 +266,7 @@ impl SearchWindow {
         prefix: &str,
         over: windows::Win32::Foundation::HWND,
         studio: Option<(&str, egui::Pos2)>,
+        questions: Option<crate::typing_watch::Questions>,
     ) {
         let mut l = self.lock();
         l.entries = entries;
@@ -264,12 +279,23 @@ impl SearchWindow {
         l.had_focus = false;
         l.chosen = None;
         l.form = None;
+        l.form_title.clear();
+        l.typed = None;
         l.notice = None;
         l.trigger_width = 0.0;
         l.jump = true;
         l.shown_at = None;
         l.open = true;
-        let size = window_size(ctx, l.field_height, hits(&l.entries, &l.query).len());
+        let size = if let Some(request) = questions {
+            let size = question_size(&request.spec);
+            let answers = super::form_view::initial_answers(&request.spec);
+            l.form_title = request.title;
+            l.typed = Some((request.revision, request.reply));
+            l.form = Some((request.spec, answers, true));
+            size
+        } else {
+            window_size(ctx, l.field_height, hits(&l.entries, &l.query).len())
+        };
         l.size = size;
 
         // Centred on the screen the person is actually working on, not on the primary one, a
@@ -311,6 +337,8 @@ impl SearchWindow {
             l.open = false;
             l.query.clear();
             l.form = None;
+            l.typed = None;
+            l.form_title.clear();
             l.target = None;
             ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Visible(false));
         }
@@ -372,6 +400,18 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             outcome = Outcome::Dismiss;
         }
+        if let Some((revision, _)) = &l.typed {
+            if !crate::typing_watch::still_active(*revision) {
+                outcome = Outcome::Dismiss;
+            } else if !focused && !l.had_focus {
+                let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+                if front.0 as isize != l.hwnd && crate::native_insert::Target::capture() != l.target {
+                    outcome = Outcome::Dismiss;
+                } else if l.passes == 2 && l.hwnd != 0 && front.0 as isize != l.hwnd {
+                    crate::display::bring_to_front(windows::Win32::Foundation::HWND(l.hwnd as *mut _));
+                }
+            }
+        }
         // The preview build presses Enter here, as `open_for_studio` was asked to: this window
         // never has the keyboard there, so nothing else can.
         #[cfg(feature = "preview")]
@@ -399,8 +439,11 @@ impl SearchWindow {
                     .and_then(|hit| hit.native.as_ref());
                 if let Some(spec) = entry.and_then(crate::native_insert::form) {
                     let answers = super::form_view::initial_answers(&spec);
+                    let size = question_size(&spec);
+                    l.form_title = entry.and_then(|m| m.label.clone()).filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| trigger.clone());
                     l.form = Some((spec, answers, true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(WINDOW_WIDTH, 340.0)));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
                     outcome = Outcome::Stay;
                     ctx.request_repaint();
                 } else if let Some(text) = entry.and_then(|m| m.literal_text()) {
@@ -433,12 +476,18 @@ impl SearchWindow {
                 l.open = false;
                 l.query.clear();
                 l.form = None;
-                l.chosen = match outcome {
-                    Outcome::Insert(text) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd)),
-                    Outcome::Pick(trigger) => Some(Chosen::Expand(trigger)),
-                    Outcome::Create(trigger) => Some(Chosen::Create(trigger)),
+                l.form_title.clear();
+                l.chosen = match (l.typed.take(), outcome) {
+                    (Some((_, reply)), Outcome::Insert(text)) => {
+                        let _ = reply.send((text, l.hwnd));
+                        None
+                    }
+                    (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd)),
+                    (None, Outcome::Pick(trigger)) => Some(Chosen::Expand(trigger)),
+                    (None, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
                     _ => None,
                 };
+                l.target = None;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 // The main window may well be asleep in the tray; this is what wakes its logic to
                 // collect the pick.
@@ -616,6 +665,10 @@ fn trigger_width(ui: &egui::Ui, entries: &[Hit]) -> f32 {
 }
 
 /// Draws the window's contents and reads its keys.
+fn question_size(spec: &crate::yaml::form::FormSpec) -> egui::Vec2 {
+    egui::vec2(WINDOW_WIDTH, (218.0 + 88.0 * spec.fields.len() as f32).clamp(306.0, 520.0))
+}
+
 fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     let Some(t) = l.t else {
         return Outcome::Dismiss;
@@ -643,20 +696,30 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
         }).inner;
     }
     if let Some((spec, answers, first)) = &mut l.form {
-        return egui::Frame::default().inner_margin(PAD).show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let submit = super::form_view::fields(ui, "native-launcher", spec, answers, std::mem::take(first));
-                super::form_view::result_preview(ui, spec, answers);
-                ui.horizontal(|ui| {
-                    if ui.button(super::form_view::insert_label(l.lang)).clicked() || submit {
-                        Outcome::Insert(super::form_view::filled(spec, answers))
-                    } else if ui.button(t.cancel).clicked() {
-                        Outcome::Dismiss
-                    } else {
-                        Outcome::Stay
-                    }
-                }).inner
-            }).inner
+        return egui::Frame::default().inner_margin(18).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(controls::h3(&l.form_title)).truncate());
+            ui.add_space(controls::GAP);
+            let height = (ui.available_height() - controls::FIELD_HEIGHT - controls::GAP_SECTION).max(40.0);
+            let mut submit = egui::ScrollArea::vertical().id_salt("questions")
+                .max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                    let submit = super::form_view::fields(ui, "native-launcher", spec, answers, std::mem::take(first));
+                    ui.add_space(controls::GAP_SECTION);
+                    ui.label(controls::small_muted(super::form_view::preview_label(l.lang), is_light));
+                    ui.add_space(controls::GAP_TIGHT);
+                    super::form_view::result_preview(ui, spec, answers);
+                    submit
+                }).inner;
+            ui.add_space(controls::GAP);
+            let mut cancel = false;
+            controls::dialog_buttons(ui, |ui| {
+                cancel = controls::button(ui, t.cancel, controls::Tone::Normal, true).clicked();
+                ui.add_space(controls::GAP);
+                submit |= controls::primary_button(ui, super::form_view::insert_label(l.lang)).clicked();
+            });
+            if cancel { Outcome::Dismiss }
+            else if submit { Outcome::Insert(super::form_view::filled(spec, answers)) }
+            else { Outcome::Stay }
         }).inner;
     }
     let count = hits(&l.entries, &l.query).len();
@@ -938,8 +1001,10 @@ mod tests {
     fn cancelling_or_leaving_a_form_discards_its_answers() {
         for escape in [true, false] {
             let search = SearchWindow::default();
+            let (reply, receive) = std::sync::mpsc::channel();
             {
                 let mut l = search.lock();
+                l.typed = Some((0, reply));
                 l.native = true;
                 l.open = true;
                 l.had_focus = true;
@@ -959,6 +1024,7 @@ mod tests {
             assert!(!search.is_open());
             assert!(search.take_chosen().is_none());
             assert!(search.lock().form.is_none());
+            assert!(matches!(receive.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
         }
     }
 

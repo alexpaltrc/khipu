@@ -533,6 +533,46 @@ mod tests {
         assert_eq!(initial, ["", "Te escribo por", "Cercano"]);
     }
 
+    #[test]
+    fn native_engine_reads_an_existing_library_and_an_older_export_without_recreation() {
+        use crate::{native_insert, transfer};
+        use crate::yaml::presets::DatePreset;
+        let mut old = form_match(";questions");
+        old.vars[0].inject_vars = None;
+        let mut library = MatchFile::default();
+        library.entries = vec![
+            MatchEntry::Simple(SimpleMatch {
+                trigger: ";text".into(), label: Some("Texto".into()),
+                replace: "Línea uno\n\nLínea dos".into(), vars: vec![],
+            }),
+            MatchEntry::Simple(SimpleMatch {
+                trigger: ";day".into(), label: None, replace: "{{day}}".into(),
+                vars: vec![DatePreset::IsoDateOnly.build_var("day", crate::i18n::Lang::Es)],
+            }),
+            MatchEntry::Simple(old.clone()),
+        ];
+        let export = transfer::build_export(&library.entries, |_| Some("Demo".into()),
+            |t| t == ";day", |t| t == ";questions");
+        let original = serde_norway::to_string(&export).unwrap();
+        let imported = transfer::merge(&[], serde_norway::from_str(&original).unwrap());
+        assert_eq!(imported.skipped, 0);
+        assert_eq!(imported.off, [";day"]);
+        assert_eq!(imported.favorites, [";questions"]);
+        assert_eq!(imported.folders.len(), 3);
+        assert!(imported.folders.iter().all(|(_, f)| f.as_deref() == Some("Demo")));
+        let base = MatchFile::from_str(&library.to_string_with_banner().unwrap()).unwrap();
+        for entries in [&base.entries, &imported.added] {
+            let [MatchEntry::Simple(text), MatchEntry::Simple(day), MatchEntry::Simple(questions)] =
+                entries.as_slice() else { panic!("lost a Khipu expansion") };
+            assert_eq!(text.literal_text().as_deref(), Some("Línea uno\n\nLínea dos"));
+            assert_eq!(day.literal_text().unwrap().len(), 10);
+            assert_eq!(native_insert::form(questions).unwrap(), old.as_form().unwrap());
+            assert_eq!(questions.label, old.label);
+        }
+        old.vars[0].inject_vars = Some(true);
+        assert!(native_insert::form(&old).is_none());
+    }
+
     /// A form saved before `inject_vars` was written still opens as one, and a variable with a key
     /// Khipu does not know keeps the whole expansion out of the editor, and the key in the file.
     #[test]

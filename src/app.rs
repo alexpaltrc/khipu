@@ -3088,6 +3088,7 @@ pub struct KhipuApp {
     theme_watch: Option<crate::sysevents::ThemeWatch>,
     /// The search window Alt+Space opens. See [`crate::ui::search_view`].
     search: crate::ui::search_view::SearchWindow,
+    questions: Option<std::sync::mpsc::Receiver<crate::typing_watch::Questions>>,
     /// The window that had the keyboard when the search window opened, which is where the
     /// expansion has to go back to.
     search_return_to: isize,
@@ -3412,6 +3413,7 @@ impl KhipuApp {
             last_theme_check: Instant::now(),
             theme_watch: crate::sysevents::ThemeWatch::start(cc.egui_ctx.clone()),
             search: Default::default(),
+            questions: crate::install::is_dev().then(|| crate::typing_watch::start(cc.egui_ctx.clone())),
             search_return_to: 0,
             theme_recheck_until: Instant::now(),
             is_light,
@@ -3568,10 +3570,15 @@ impl KhipuApp {
     fn show_search_window(&mut self, ctx: &egui::Context) {
         // Without the shortcut nothing can open it, and a window that cannot open is not worth
         // its GL surface.
-        if self.state.hotkey.is_none() {
+        if self.state.hotkey.is_none() && self.questions.is_none() {
             return;
         }
         self.search.keep_alive(ctx);
+        if let Some(questions) = &self.questions {
+            if let Ok(request) = questions.try_recv() {
+                self.search.ask(ctx, request, self.state.settings.lang);
+            }
+        }
         match self.search.take_chosen() {
             Some(crate::ui::search_view::Chosen::Native(target, text, launcher)) => {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text));

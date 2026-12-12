@@ -412,7 +412,6 @@ fn main() {
     // Dev expands as you type in other programs by itself, with no espanso process.
     if install::is_dev() {
         typing_watch::publish(&match_file, &settings.excluded_apps);
-        typing_watch::start();
     }
 
     let startup_ctx = StartupContext {

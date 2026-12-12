@@ -37,12 +37,12 @@
 //! fields and Khipu's own windows. Nothing typed is logged or kept beyond the few characters the
 //! matcher needs.
 //!
-//! Not here: forms (the launcher answers them), and the matching rules themselves
+//! Not here: drawing questions (the launcher answers them), and the matching rules themselves
 //! (`crates/typing`).
 
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
@@ -79,21 +79,67 @@ const MAX_ADDED: usize = 16;
 /// The expansions the watcher may use, rebuilt by the window whenever they change.
 struct Library {
     triggers: Triggers,
-    /// Each rule number's trigger, to look its expansion up in `file` when it fires.
-    names: Vec<String>,
     /// Kept whole so a date is worked out at the moment its shortcut fires.
     file: crate::yaml::model::MatchFile,
     excluded: Vec<String>,
 }
 
+pub fn supported(entry: &crate::yaml::model::MatchEntry) -> bool {
+    matches!(entry, crate::yaml::model::MatchEntry::Simple(m)
+        if m.literal_text().is_some() || crate::native_insert::form(m).is_some())
+}
+
 impl Library {
-    fn value(&self, rule: usize) -> Option<String> {
+    fn new(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusions::ExcludedApp]) -> Self {
         use crate::yaml::model::MatchEntry;
-        let name = self.names.get(rule)?;
-        self.file.entries.iter().find_map(|e| match e {
-            MatchEntry::Simple(m) if &m.trigger == name => m.literal_text(),
+        let triggers = Triggers::new(file.entries.iter().enumerate().filter_map(|(i, e)| match e {
+            MatchEntry::Simple(m) if !file.is_off(&m.trigger) && supported(e) =>
+                Some((i, m.trigger.as_str())),
             _ => None,
-        })
+        }));
+        Self {
+            triggers,
+            file: file.clone(),
+            excluded: excluded.iter().map(|a| a.exe.to_lowercase()).collect(),
+        }
+    }
+}
+
+/// Only the form crosses threads. The worker retains the original UIA element and caret.
+pub struct Questions {
+    pub target: crate::native_insert::Target,
+    pub spec: crate::yaml::form::FormSpec,
+    pub title: String,
+    pub reply: Sender<(String, isize)>,
+    pub revision: usize,
+}
+
+pub fn still_active(revision: usize) -> bool {
+    REVISION.active() == Some(revision)
+}
+
+struct Prompts {
+    ctx: egui::Context,
+    send: Sender<Questions>,
+}
+
+impl Prompts {
+    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, source: &Seen, uia: &IUIAutomation) -> Option<String> {
+        if let Some(text) = entry.literal_text() {
+            return Some(text);
+        }
+        let spec = crate::native_insert::form(entry)?;
+        let target = crate::native_insert::Target::capture()?;
+        if target.window() != source.window || !source.current(uia, revision) {
+            return None;
+        }
+        let (reply, receive) = channel();
+        let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
+        self.send.send(Questions { target, spec, title, reply, revision }).ok()?;
+        self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+        // Closing the form drops its sender. No answers ever go to the ordinary paste path.
+        let (value, launcher) = receive.recv().ok()?;
+        (still_active(revision) && target.wait_for_return(launcher)).then_some(value)
     }
 }
 
@@ -124,26 +170,13 @@ static REVISION: Revision = Revision(AtomicUsize::new(0));
 pub fn set_paused(paused: bool) {
     REVISION.pause(paused);
 }
-static KEYS: OnceLock<Mutex<Sender<Key>>> = OnceLock::new();
+// Questions can stay open indefinitely. Cap the queue and never block the input thread.
+static KEYS: OnceLock<SyncSender<Key>> = OnceLock::new();
 
 /// Called by `AppState` with the expansions and «No expandir en» as they are now. Only expansions
 /// Khipu can write by itself take part: forms are answered in the launcher.
 pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusions::ExcludedApp]) {
-    use crate::yaml::model::MatchEntry;
-    let names: Vec<String> = file
-        .entries
-        .iter()
-        .filter_map(|entry| match entry {
-            MatchEntry::Simple(m) if !file.is_off(&m.trigger) && m.literal_text().is_some() => Some(m.trigger.clone()),
-            _ => None,
-        })
-        .collect();
-    let library = Library {
-        triggers: Triggers::new(names.iter().enumerate().map(|(i, t)| (i, t.as_str()))),
-        names,
-        file: file.clone(),
-        excluded: excluded.iter().map(|a| a.exe.to_lowercase()).collect(),
-    };
+    let library = Library::new(file, excluded);
     let mut current = LIBRARY.lock().unwrap_or_else(|p| p.into_inner());
     REVISION.changed();
     *current = Some(Arc::new(library));
@@ -194,7 +227,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
             )
             && let Some(keys) = KEYS.get()
         {
-            let _ = keys.lock().unwrap_or_else(|p| p.into_inner()).send(key);
+            let _ = keys.try_send(key);
         }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
@@ -205,16 +238,17 @@ unsafe extern "system" fn focus_changed(
     _: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32,
 ) {
     if let Some(keys) = KEYS.get() {
-        let _ = keys.lock().unwrap_or_else(|p| p.into_inner()).send(Key::Reset);
+        let _ = keys.try_send(Key::Reset);
     }
 }
 
 /// Starts the watch: one thread parked in `GetMessageW` for the hook, one parked on its channel
 /// for the reading. Both cost nothing while nobody types.
-pub fn start() {
-    let (send, receive) = channel();
-    if KEYS.set(Mutex::new(send)).is_err() {
-        return;
+pub fn start(ctx: egui::Context) -> Receiver<Questions> {
+    let (requests, inbox) = channel();
+    let (send, receive) = sync_channel(64);
+    if KEYS.set(send).is_err() {
+        return inbox;
     }
     let _ = std::thread::Builder::new()
         .name("typing-hook".into())
@@ -234,7 +268,8 @@ pub fn start() {
         });
     let _ = std::thread::Builder::new()
         .name("typing-watch".into())
-        .spawn(move || watch(receive));
+        .spawn(move || watch(receive, Prompts { ctx, send: requests }));
+    inbox
 }
 
 /// Where the watch is: the element being typed into and the caret it was last seen at.
@@ -244,7 +279,7 @@ struct Seen {
     caret: IUIAutomationTextRange,
 }
 
-fn watch(keys: Receiver<Key>) {
+fn watch(keys: Receiver<Key>, prompts: Prompts) {
     unsafe {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
             return;
@@ -291,7 +326,10 @@ fn watch(keys: Receiver<Key>) {
             outcome = look(&uia, &library, &mut run, &mut seen, own);
         }
         if let Look::Fire { rule, original, separator } = outcome {
-            if let (Some(value), Some(source)) = (library.value(rule), seen.as_ref()) {
+            if let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule)
+                && let Some(source) = seen.as_ref()
+                && let Some(value) = prompts.resolve(entry, revision, source, &uia)
+            {
                 let mut value = crate::native_insert::expansion_lines(&value);
                 if let Some(c) = separator {
                     if !value.is_empty() {
@@ -300,6 +338,8 @@ fn watch(keys: Receiver<Key>) {
                 }
                 fire(&uia, &value, &original, source, revision);
             }
+            // Ignore input from the answer window, including the key that closed it.
+            for _ in keys.try_iter() {}
             run.reset();
             seen = if REVISION.active() == Some(revision) {
                 baseline(&uia, &library, own)
@@ -505,7 +545,8 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
             match check() {
                 Some(Selection::Waiting) => std::thread::sleep(Duration::from_millis(5)),
                 Some(Selection::Confirmed) => {
-                    let valid = || check() == Some(Selection::Confirmed) && current();
+                    // insert_now independently rechecks the Win32 target after this callback.
+                    let valid = || check() == Some(Selection::Confirmed) && source.current(uia, revision);
                     if !target.insert_now(value, &valid) && valid() {
                         // A refused paste must not leave the trigger selected for the next key.
                         let _ = caret.Select();
@@ -522,6 +563,44 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_questions_are_indexed_but_disabled_and_untrusted_entries_stay_out() {
+        use crate::yaml::form::{FormField, FormSpec};
+        use crate::yaml::model::{MatchEntry, MatchFile, SimpleMatch};
+        let spec = FormSpec {
+            template: "Hola [[nombre]]".into(),
+            fields: vec![FormField { name: "nombre".into(), ..Default::default() }],
+            date: None,
+        };
+        let mut file = MatchFile::default();
+        for name in [";testformat", ";off", ";external"] {
+            let mut var = spec.to_var(name);
+            if name == ";external" {
+                var.params.get_mut("args").unwrap().as_sequence_mut().unwrap()[0] =
+                    serde_norway::Value::String("unknown.cmd".into());
+            }
+            file.entries.push(MatchEntry::Simple(SimpleMatch {
+                trigger: name.into(), replace: "{{khipu}}".into(), label: None, vars: vec![var],
+            }));
+        }
+        file.off.insert(";off".into());
+        file.entries.push(MatchEntry::Simple(SimpleMatch {
+            trigger: ";test".into(), replace: "demo".into(), label: None, vars: vec![],
+        }));
+        let lib = Library::new(&file, &[]);
+        let mut run = Run::default();
+        assert_eq!(match_added(&mut run, &lib.triggers, ";test"), Look::Nothing);
+        assert_eq!(match_added(&mut run, &lib.triggers, "format"), Look::Fire {
+            rule: 0, original: ";testformat".into(), separator: None,
+        });
+        assert_eq!(match_added(&mut run, &lib.triggers, ";test "), Look::Fire {
+            rule: 3, original: ";test ".into(), separator: Some(' '),
+        });
+        for name in [";off", ";external"] {
+            assert_eq!(match_added(&mut run, &lib.triggers, name), Look::Nothing);
+        }
+    }
 
     #[test]
     fn a_fast_space_in_the_same_update_is_preserved_but_more_letters_cancel() {

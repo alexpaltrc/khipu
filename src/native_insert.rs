@@ -19,7 +19,12 @@ pub fn expansion_lines(text: &str) -> String {
 /// Interpret only a form Khipu could have written, including the exact helper arguments.
 pub fn form(entry: &crate::yaml::model::SimpleMatch) -> Option<crate::yaml::form::FormSpec> {
     let spec = entry.as_form()?;
-    if entry.vars.first()? != &spec.to_var(&entry.trigger) {
+    let mut canonical = spec.to_var(&entry.trigger);
+    // Early Khipu forms predate this flag. Still require the exact helper and arguments.
+    if entry.vars.first()?.inject_vars.is_none() {
+        canonical.inject_vars = None;
+    }
+    if entry.vars.first()? != &canonical {
         return None;
     }
     if let Some(date) = &spec.date {
@@ -116,21 +121,24 @@ impl Target {
         if text.is_empty() || text.contains('\0') {
             return;
         }
+        if self.wait_for_return(launcher) {
+            self.insert_now(text, &|| true);
+        }
+    }
+
+    pub fn window(self) -> HWND {
+        HWND(self.window as *mut _)
+    }
+
+    pub fn wait_for_return(self, launcher: isize) -> bool {
         let until = Instant::now() + Duration::from_millis(600);
         loop {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
             if current == self.window {
-                if Self::capture() == Some(self) {
-                    if self.direct {
-                        replace_selection(HWND(self.edit as *mut _), text);
-                    } else {
-                        crate::paste::paste_checked(text, self.pid, Some(self), &|| true);
-                    }
-                }
-                return;
+                return Self::capture() == Some(self);
             }
             if (current != launcher && current != 0) || Instant::now() >= until {
-                return;
+                return false;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
