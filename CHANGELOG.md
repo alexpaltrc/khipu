@@ -5,6 +5,19 @@ was published.
 
 ## Unreleased
 
+### Changed
+
+- The Dev MSIX builds without fetching or unpacking a portable release. It contains
+  Khipu alone, its assets and applicable notices. New Dev profiles start with an empty
+  YAML library. Existing libraries keep their paths. Store packaging retains its runtime.
+- View sits at the top of the library menu, outside the sequence of commands. Shared
+  hover springs shed momentum on reversal and settle exactly on the target rectangle.
+
+### Fixed in Dev
+
+- Normalize doubled carriage returns, mixed line endings and trailing line breaks
+  before insertion, retaining blank lines between paragraphs and trailing spaces.
+
 ### Fixed
 
 - Dev now checks the original UI Automation element, caret and selection endpoints

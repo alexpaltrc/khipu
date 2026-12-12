@@ -1,5 +1,24 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**12 de diciembre de 2026 · Dev 0.0.12.10 instalada.** La compilación de Dev
+ya no consulta GitHub para obtener el ZIP ni incluye espansod, DLL o configuración
+inicial de Espanso. El MSIX contiene un único ejecutable. Se comprobó su SHA-256
+contra release y no había procesos espansod. El paquete pasó de 11.878.579 a
+3.995.970 bytes. La estable y su empaquetado conservan el motor anterior.
+
+Pasaron 172 pruebas. El arranque con biblioteca vacía y la conservación de un
+archivo preexistente se probaron en un directorio temporal. En este equipo se
+actualizó Dev sobre la versión anterior, sin borrar su perfil. Siguen las rutas
+compatibles con YAML y el código de integración para otros canales. Falta auditar
+la importación sin pérdidas, sobre todo las reglas avanzadas. No ejecutar comandos
+importados. Los formularios se resuelven desde Alt + Espacio.
+
+Se probó Alt + Espacio con una fecha en un editor local de Brave y en el cuerpo
+HTML de un correo de Outlook Classic sin destinatarios. En Teams se abrió un
+formulario con fecha y se canceló sin insertar. Pendientes el pegado en Teams,
+los párrafos en los tres editores y la escritura física. La prueba de saltos
+usó un control EDIT de Windows, con CR duplicado y una línea en blanco intencional.
+
 **12 de diciembre de 2026. Dev 0.0.12.9 instalada y reabierta por Windows.**
 SHA-256 del ejecutable idéntico al de release, sin procesos espansod. El binario
 pasó de 7.323.136 a 7.326.208 bytes. CPU del proceso en ventanas de 10 segundos

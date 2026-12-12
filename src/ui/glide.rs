@@ -45,9 +45,9 @@
 use std::collections::HashMap;
 
 /// How quickly a wash reaches its target: a critically damped spring, so it arrives without
-/// bouncing. At 34 it covers nine tenths of the way in about 0.11 s. The shape keeps its size on the
+/// bouncing. At 40 it covers nine tenths of the way in about 0.097 s. The shape keeps its size on the
 /// way — it slides, it does not stretch — and only grows or shrinks when the controls differ.
-const OMEGA: f32 = 34.0;
+const OMEGA: f32 = 40.0;
 /// How far behind the control it is heading for a wash may fall, in that control's own heights (or
 /// widths, for a row of buttons): one. A slow hop to the next row is a short glide. A fast sweep
 /// down a long menu does not leave the wash rows behind, to come chasing after the pointer has
@@ -72,6 +72,13 @@ const LAND_BELOW: f32 = 0.35;
 /// straight in and slowing down, with neither a start from rest that would read as hesitation nor
 /// a run-up that would carry it past the goal.
 pub fn chase(x: f32, v: f32, reach: f32, dt: f32) -> (f32, f32) {
+    // A reversal must head back on the first frame. Retain only momentum towards
+    // the new target, bounded by the fastest exponential that cannot cross it.
+    if x == 0.0 {
+        return (0.0, 0.0);
+    }
+    let limit = -OMEGA * x;
+    let v = v.clamp(limit.min(0.0), limit.max(0.0));
     let decay = (-OMEGA * dt).exp();
     let b = v + OMEGA * x;
     let (x, v) = ((x + b * dt) * decay, (v - OMEGA * b * dt) * decay);
@@ -129,6 +136,10 @@ impl Wash {
                 let moving = (self.rect.min - to.min).length() > 0.1
                     || (self.rect.max - to.max).length() > 0.1
                     || self.speed.iter().any(|s| s.abs() > 0.5);
+                if !moving {
+                    self.rect = to;
+                    self.speed = [0.0; 4];
+                }
                 moving || self.alpha < 1.0
             }
             None if animate && self.alpha > 0.0 && self.lingered < LINGER => {
@@ -307,6 +318,19 @@ mod tests {
             out.push((to + x, to));
         }
         out
+    }
+
+    #[test]
+    fn reversing_direction_moves_back_immediately_without_overshoot() {
+        for hz in [60.0, 90.0, 120.0, 144.0, 240.0] {
+            for x in [-ROW, -0.25, 0.25, ROW] {
+                for speed in [-2000.0, 2000.0] {
+                    let (next, _) = chase(x, speed, ROW, 1.0 / hz);
+                    assert!(next.abs() < x.abs() && x * next >= 0.0);
+                }
+            }
+        }
+        assert_eq!(chase(0.0, 1300.0, ROW, DT), (0.0, 0.0));
     }
 
     #[test]

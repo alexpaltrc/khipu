@@ -1035,6 +1035,13 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
     let mut step: Option<bool> = None;
     let mut settings = false;
     menu(&more, width, |ui| {
+        // A separate horizontal track at the edge keeps the vertical commands contiguous.
+        if let Some(picked) =
+            controls::menu_choice_icons(ui, Some(Glyph::View), t.view_label, "list-view", &views, Some(shown))
+        {
+            pick_view = Some(picked);
+        }
+        controls::menu_separator(ui);
         let lang = state.settings.lang;
         let undo_keys = keys::text(keys::UNDO, lang);
         if controls::menu_item(ui, Some(Glyph::Undo), t.undo, Some(&undo_keys), Tone::Normal, state.can_undo()).clicked() {
@@ -1052,12 +1059,6 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
         };
         if controls::menu_item(ui, Some(Glyph::MultiSelect), label, None, Tone::Normal, true).clicked() {
             toggle_picking = true;
-        }
-        controls::menu_separator(ui);
-        if let Some(picked) =
-            controls::menu_choice_icons(ui, Some(Glyph::View), t.view_label, "list-view", &views, Some(shown))
-        {
-            pick_view = Some(picked);
         }
         controls::menu_separator(ui);
         let guide = t.tips_button_tip;
