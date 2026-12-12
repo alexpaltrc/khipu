@@ -51,7 +51,8 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange,
+    CUIAutomation, HWINEVENTHOOK, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange,
+    SetWinEventHook,
     TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, TextUnit_Character, UIA_TextPatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -61,7 +62,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
-    MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN,
+    EVENT_OBJECT_FOCUS, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
+    WM_KEYDOWN, WM_SYSKEYDOWN,
 };
 
 /// How long a key gets to land in the target before its text is read, and how long a second look
@@ -198,6 +200,15 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+// The notification has no document content. Even focus in our own window breaks continuity.
+unsafe extern "system" fn focus_changed(
+    _: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32,
+) {
+    if let Some(keys) = KEYS.get() {
+        let _ = keys.lock().unwrap_or_else(|p| p.into_inner()).send(Key::Reset);
+    }
+}
+
 /// Starts the watch: one thread parked in `GetMessageW` for the hook, one parked on its channel
 /// for the reading. Both cost nothing while nobody types.
 pub fn start() {
@@ -212,6 +223,12 @@ pub fn start() {
             if SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0).is_err() {
                 return;
             }
+            // Same message loop, out of process. Without focus notifications the safe
+            // fallback remains to establish a baseline on the first observation.
+            let _focus = SetWinEventHook(
+                EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, None, Some(focus_changed),
+                0, 0, WINEVENT_OUTOFCONTEXT,
+            );
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
         });
@@ -256,7 +273,13 @@ fn watch(keys: Receiver<Key>) {
         previous = revision;
         let Some(revision) = revision else { continue };
         let Some(library) = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone() else { continue };
-        if reset || REVISION.active() != Some(revision) {
+        if REVISION.active() != Some(revision) {
+            continue;
+        }
+        // After focus or navigation, sample only the empty caret. Never interpret
+        // existing text or an edit batched with a reset as a newly typed shortcut.
+        if reset {
+            seen = baseline(&uia, &library, own);
             continue;
         }
         let mut outcome = look(&uia, &library, &mut run, &mut seen, own);
@@ -278,7 +301,11 @@ fn watch(keys: Receiver<Key>) {
                 fire(&uia, &value, &original, source, revision);
             }
             run.reset();
-            seen = None;
+            seen = if REVISION.active() == Some(revision) {
+                baseline(&uia, &library, own)
+            } else {
+                None
+            };
         }
     }
 }
@@ -345,13 +372,14 @@ fn focused(uia: &IUIAutomation, pid: u32) -> Option<(IUIAutomationElement, IUIAu
     }
 }
 
+fn baseline(uia: &IUIAutomation, library: &Library, own: u32) -> Option<Seen> {
+    let (window, pid) = foreground(library, own)?;
+    let (element, _, caret) = focused(uia, pid)?;
+    (unsafe { GetForegroundWindow() } == window).then_some(Seen { window, element, caret })
+}
+
 fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, own: u32) -> Look {
-    let Some((window, pid)) = foreground(library, own) else {
-        run.reset();
-        *seen = None;
-        return Look::Nothing;
-    };
-    let Some((element, _text, caret)) = focused(uia, pid) else {
+    let Some(Seen { window, element, caret }) = baseline(uia, library, own) else {
         run.reset();
         *seen = None;
         return Look::Nothing;
@@ -384,15 +412,16 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
 }
 
 fn match_added(run: &mut Run, triggers: &Triggers, added: &str) -> Look {
-    let count = added.chars().count();
-    for (i, c) in added.chars().enumerate() {
+    let mut chars = added.chars().peekable();
+    while let Some(c) = chars.next() {
         let Some(hit) = run.push(c, triggers) else { continue };
-        // A shortcut is replaced only while it still sits at the caret.
-        if i + 1 != count {
-            run.reset();
-            continue;
-        }
-        let separator = (hit.separator_bytes > 0).then_some(c);
+        // A fast space may arrive in the same editor update as the final letter.
+        // Keep it in both the verified selection and the replacement.
+        let separator = match chars.peek().copied() {
+            None => (hit.separator_bytes > 0).then_some(c),
+            Some(' ') if hit.separator_bytes == 0 && chars.clone().nth(1).is_none() => Some(' '),
+            _ => continue,
+        };
         let mut original = hit.original;
         original.extend(separator);
         return Look::Fire { rule: hit.rule, original, separator };
@@ -493,6 +522,17 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fast_space_in_the_same_update_is_preserved_but_more_letters_cancel() {
+        let index = Triggers::new([(0, ";demo")]);
+        let mut run = Run::default();
+        assert_eq!(match_added(&mut run, &index, ";de"), Look::Nothing);
+        assert_eq!(match_added(&mut run, &index, "mo "), Look::Fire {
+            rule: 0, original: ";demo ".into(), separator: Some(' '),
+        });
+        assert_eq!(match_added(&mut run, &index, ";demoX"), Look::Nothing);
+    }
 
     #[test]
     fn only_a_confirmation_space_survives_replacement() {

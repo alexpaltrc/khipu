@@ -20,6 +20,13 @@ el foco justo antes de pegar y después restaura el portapapeles.
 
 ### Expansión al escribir en Dev
 
+Al recibir [un aviso de foco de Windows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook),
+Dev busca el cursor vacío del campo permitido. No lee el texto que ya estaba ahí.
+Si el primer carácter llega antes de ubicar el cursor, se descarta esa observación
+para evitar sustituir contenido anterior. El espacio que llega junto con la última
+letra se conserva. Probar ambos casos con teclado físico, también tras cambiar de
+campo dentro de una ventana y después de deshacer.
+
 - En Dev, Ajustes → Al escribir permite probar atajos de texto y fecha con la biblioteca
   actual. El texto del campo se descarta al cerrar Ajustes. Un espacio confirma un atajo
   que también inicia otro más largo. La conexión a editores externos está en pruebas.
