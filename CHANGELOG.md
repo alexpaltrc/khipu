@@ -7,6 +7,10 @@ was published.
 
 ### Typed questions in Dev
 
+- Check Dev imports against the native engine before choosing folders. Identify
+  unsupported entries separately from duplicates, allow cancellation and convert
+  validated legacy questions in memory. Leave the original file intact.
+
 - Open Khipu questions from typed triggers. Keep the original trigger intact while
   answering and recheck the window, field, caret and exact text before replacing it.
   The launcher shares the preview, scrollable fields and fixed action row.

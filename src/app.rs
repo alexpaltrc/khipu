@@ -698,15 +698,17 @@ impl AppState {
     /// its equals without beating a trigger typed out in full.
     pub fn list_all(&self) -> Vec<crate::ui::search_view::Hit> {
         let t = self.t();
+        let native = crate::install::is_dev();
         let mut hits: Vec<_> = self
             .match_file
             .entries
             .iter()
             .filter_map(|entry| match entry {
-                MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger) => {
+                MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger)
+                    && (!native || entry.is_safely_editable()) => {
                     Some(crate::ui::search_view::Hit {
                         trigger: m.trigger.clone(),
-                        native: crate::install::is_dev().then(|| m.clone()),
+                        native: native.then(|| m.clone()),
                         name: entry.name().map(str::to_owned),
                         // A form reads as the message it writes, its questions drawn as pills
                         // the way the editor and the list draw them.
@@ -1805,7 +1807,7 @@ impl AppState {
             return;
         };
 
-        let export = match crate::transfer::read(&path) {
+        let mut export = match crate::transfer::read(&path) {
             Ok(export) => export,
             Err(crate::transfer::TransferError::Io(e)) => {
                 self.set_error_banner(fill(t.import_error, &[("err", &crate::i18n::explain_io(t, &e))]));
@@ -1818,6 +1820,37 @@ impl AppState {
                 return;
             }
         };
+
+        if crate::install::is_dev() {
+            use crate::transfer::ImportIssue;
+            let rejected = crate::transfer::prepare_native(&mut export);
+            let empty = export.expansions.is_empty();
+            for page in rejected.chunks(8) {
+                let mut message = String::from(if empty { t.import_blocked } else { t.import_partial });
+                message.push('\n');
+                for (index, trigger, issue) in page {
+                    let reason = match issue {
+                        ImportIssue::Trigger => t.import_bad_trigger,
+                        ImportIssue::Command => t.import_command,
+                        ImportIssue::Format => t.import_format,
+                    };
+                    message.push_str(&format!("\n#{index}  {trigger} — {reason}"));
+                }
+                let result = rfd::MessageDialog::new()
+                    .set_parent(&self.dialog_owner)
+                    .set_title(t.import_button)
+                    .set_level(rfd::MessageLevel::Warning)
+                    .set_description(message)
+                    .set_buttons(if empty { rfd::MessageButtons::Ok } else { rfd::MessageButtons::OkCancel })
+                    .show();
+                if result != rfd::MessageDialogResult::Ok {
+                    return;
+                }
+            }
+            if empty {
+                return;
+            }
+        }
 
         // Counted against what is already here, so each folder offers what it will really add.
         let (groups, left_out) = crate::transfer::import_groups(&self.match_file.entries, &export);

@@ -1,5 +1,13 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Control de importación en Dev.** Se comprueban las entradas del archivo v1 en
+memoria antes de contar los duplicados o de mostrar las carpetas. Los comandos,
+activadores no válidos y formatos incompatibles se muestran por separado.
+El número corresponde a la posición en el archivo. Cancelar descarta la copia.
+Una versión de archivo desconocida o una propiedad desconocida en una entrada
+rechazan el archivo completo. Esta comprobación no examina la biblioteca de
+la Store. El buscador de Dev también comprueba la visibilidad de cada entrada.
+
 **Dev 0.0.12.13.** Las Preguntas creadas o editadas en Dev se guardan como
 `khipu.questions`. Las anteriores se leen donde están sin convertir la biblioteca
 al iniciar. La exportación v1 conserva la compatibilidad con Khipu anterior.

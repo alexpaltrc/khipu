@@ -554,10 +554,12 @@ mod tests {
         let back = MatchFile::from_str(&raw).unwrap();
         let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
         assert_eq!(native_insert::form(saved).as_ref(), Some(&spec));
-        let export = transfer::build_export(&back.entries, |_| None, |_| false, |_| true);
+        let mut export = transfer::build_export(&back.entries, |_| None, |_| false, |_| true);
+        assert_eq!(export.expansions[0].vars, vec![spec.to_var(";ñuevo")]);
+        assert!(transfer::prepare_native(&mut export).is_empty());
         let imported = transfer::merge(&[], export);
         let [MatchEntry::Simple(old)] = imported.added.as_slice() else { panic!() };
-        assert_eq!(old.vars, vec![spec.to_var(";ñuevo")]);
+        assert_eq!(old.vars, vec![spec.questions()]);
         assert_eq!(native_insert::form(old), Some(spec));
     }
 

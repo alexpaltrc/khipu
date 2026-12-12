@@ -57,6 +57,7 @@ pub struct Export {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExportEntry {
     pub trigger: String,
     pub replace: String,
@@ -82,6 +83,48 @@ pub struct ExportEntry {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ImportIssue {
+    Trigger,
+    Command,
+    Format,
+}
+
+/// Work only on the in-memory copy. Check compatibility before claiming triggers
+/// or counting folders, so a rejected rule cannot shadow a working one.
+pub fn prepare_native(export: &mut Export) -> Vec<(usize, String, ImportIssue)> {
+    let mut rejected = Vec::new();
+    let mut index = 0;
+    export.expansions.retain_mut(|entry| {
+        index += 1;
+        let trigger = entry.trigger.trim();
+        let candidate = SimpleMatch {
+            trigger: trigger.into(),
+            replace: entry.replace.clone(),
+            vars: entry.vars.clone(),
+            label: None,
+        };
+        let reason = if trigger.is_empty() || trigger.chars().any(char::is_control) {
+            ImportIssue::Trigger
+        } else if let Some(spec) = crate::native_insert::form(&candidate) {
+            entry.vars = vec![spec.questions()];
+            return true;
+        } else if candidate.literal_text().is_some() && !candidate.replace.contains('\0') {
+            return true;
+        } else if candidate.as_form().is_none()
+            && entry.vars.iter().any(|v| matches!(v.var_type.as_str(), "shell" | "script"))
+        {
+            ImportIssue::Command
+        } else {
+            ImportIssue::Format
+        };
+        let label = trigger.chars().filter(|c| !c.is_control()).take(48).collect();
+        rejected.push((index, label, reason));
+        false
+    });
+    rejected
 }
 
 /// What went wrong, in terms the caller can turn into a sentence for the user.
@@ -253,7 +296,7 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
         _ => TransferError::Io(e),
     })?;
     let export: Export = serde_norway::from_str(&text).map_err(|_| TransferError::NotOurs)?;
-    if export.khipu_export == 0 {
+    if export.khipu_export != FORMAT_VERSION {
         return Err(TransferError::NotOurs);
     }
     if export.expansions.is_empty() {
@@ -358,6 +401,28 @@ mod tests {
             off: false,
             favorite: false,
         }
+    }
+
+    #[test]
+    fn preview_separates_unsupported_entries_from_collisions_without_changing_the_source() {
+        let mut file = Export {
+            khipu_export: FORMAT_VERSION,
+            expansions: vec![
+                entry(";same", vec![shell_var()]),
+                entry(";same", vec![]),
+                entry(" ", vec![]),
+                ExportEntry { replace: "$|$".into(), ..entry(";cursor", vec![]) },
+            ],
+        };
+        let source = serde_norway::to_string(&file).unwrap();
+        assert_eq!(prepare_native(&mut file), [
+            (1, ";same".into(), ImportIssue::Command),
+            (3, String::new(), ImportIssue::Trigger),
+            (4, ";cursor".into(), ImportIssue::Format),
+        ]);
+        assert_eq!(import_groups(&[], &file).1, 0);
+        assert_eq!(merge(&[], file).added.len(), 1);
+        assert_eq!(serde_norway::from_str::<Export>(&source).unwrap().expansions.len(), 4);
     }
 
     /// A `shell` var is the canonical thing the form cannot model: the export side refuses it, so
