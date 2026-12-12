@@ -15,7 +15,7 @@
   administrator). Every build gets a higher fourth number than the installed one, so it installs
   over it and LocalState, including the saved expansions, is preserved. Developer Mode is never needed.
 
-  espansod.exe, its DLLs and the starter .espanso/.espanso-runtime come from a portable ZIP: by
+  Store only: espansod.exe, its DLLs and the starter .espanso/.espanso-runtime come from a portable ZIP: by
   default the one on the latest GitHub release, the same pristine copy every portable user gets,
   downloaded once into target\msix\. -RuntimeZip names another.
 
@@ -68,33 +68,43 @@ $stage = Join-Path $work "layout"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $res = Join-Path $stage "Program Files"
 $seed = Join-Path $res "seed"
-New-Item -ItemType Directory -Force $res, $seed, (Join-Path $stage "Assets") | Out-Null
+New-Item -ItemType Directory -Force $res, (Join-Path $stage "Assets") | Out-Null
 Copy-Item (Join-Path $repo "target\release\Khipu.exe") (Join-Path $stage $exeName)
 
-# --- espanso, from the portable ZIP.
-if ($RuntimeZip -eq "") {
-    $release = Invoke-RestMethod "https://api.github.com/repos/alexpaltrc/khipu/releases/latest"
-    $asset = $release.assets | Where-Object { $_.name -like "Khipu-Portable-*.zip" } | Select-Object -First 1
-    if (-not $asset) { throw "the latest release has no Khipu-Portable ZIP" }
-    $RuntimeZip = Join-Path $work $asset.name
-    if (-not (Test-Path $RuntimeZip)) {
-        New-Item -ItemType Directory -Force $work | Out-Null
-        Invoke-WebRequest $asset.browser_download_url -OutFile $RuntimeZip
+if ($Channel -eq "Dev") {
+    Copy-Item (Join-Path $repo "LICENSE") (Join-Path $res "LICENSE.txt")
+    # Preserve the complete Rust notices, omitting the two unbundled runtime entries.
+    $notices = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt"))
+    $devNotices = $notices -creplace '(?ms)^espanso 2\.4\.1\r?\n.*?(?=^Rust libraries linked into Khipu\.exe)', ''
+    if ($notices -eq $devNotices) { throw "Review the Dev third-party notices" }
+    [IO.File]::WriteAllText((Join-Path $res "THIRD-PARTY-NOTICES.txt"), $devNotices)
+} else {
+    New-Item -ItemType Directory -Force $seed | Out-Null
+    # --- Store runtime, from the portable ZIP.
+    if ($RuntimeZip -eq "") {
+        $release = Invoke-RestMethod "https://api.github.com/repos/alexpaltrc/khipu/releases/latest"
+        $asset = $release.assets | Where-Object { $_.name -like "Khipu-Portable-*.zip" } | Select-Object -First 1
+        if (-not $asset) { throw "the latest release has no Khipu-Portable ZIP" }
+        $RuntimeZip = Join-Path $work $asset.name
+        if (-not (Test-Path $RuntimeZip)) {
+            New-Item -ItemType Directory -Force $work | Out-Null
+            Invoke-WebRequest $asset.browser_download_url -OutFile $RuntimeZip
+        }
     }
+    Write-Host "espanso from: $RuntimeZip"
+    $unzip = Join-Path $work "portable"
+    if (Test-Path $unzip) { Remove-Item -Recurse -Force $unzip }
+    Expand-Archive $RuntimeZip $unzip
+    $pf = Get-ChildItem $unzip -Directory | ForEach-Object { Join-Path $_.FullName "Program Files" } | Select-Object -First 1
+    Copy-Item (Join-Path $pf "espansod.exe"), (Join-Path $pf "LICENSE.txt") $res
+    Copy-Item (Join-Path $pf "*.dll") $res
+    # Whose work is in the package, under which licence, and where espanso's source is
+    # (third-party-notices.ps1). Beside LICENSE.txt, the GPL text Khipu and espanso share.
+    Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
+    # The seed: copied into the user's LocalState on first start (install.rs). Not the portable's
+    # README or .bat files: they describe a folder this edition does not have.
+    Copy-Item -Recurse (Join-Path $pf ".espanso"), (Join-Path $pf ".espanso-runtime") $seed
 }
-Write-Host "espanso from: $RuntimeZip"
-$unzip = Join-Path $work "portable"
-if (Test-Path $unzip) { Remove-Item -Recurse -Force $unzip }
-Expand-Archive $RuntimeZip $unzip
-$pf = Get-ChildItem $unzip -Directory | ForEach-Object { Join-Path $_.FullName "Program Files" } | Select-Object -First 1
-Copy-Item (Join-Path $pf "espansod.exe"), (Join-Path $pf "LICENSE.txt") $res
-Copy-Item (Join-Path $pf "*.dll") $res
-# Whose work is in the package, under which licence, and where espanso's source is
-# (third-party-notices.ps1). Beside LICENSE.txt, the GPL text Khipu and espanso share.
-Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
-# The seed: copied into the user's LocalState on first start (install.rs). Not the portable's
-# README or .bat files: they describe a folder this edition does not have.
-Copy-Item -Recurse (Join-Path $pf ".espanso"), (Join-Path $pf ".espanso-runtime") $seed
 
 # --- Logos: the identity pack's own, as delivered (assets\khipu\msix\Assets). Each one is drawn
 # from the vector at its exact size, every scale and every size the taskbar, Start's search and

@@ -107,9 +107,27 @@ impl Layout {
         if !self.packaged {
             return Ok(());
         }
+        if is_dev() {
+            return self.seed_native();
+        }
         std::fs::create_dir_all(self.espanso_config())?;
         std::fs::create_dir_all(self.espanso_runtime())?;
         copy_missing(&self.resources.join(SEED_DIR), &self.data)
+    }
+
+    /// Keep the existing library location across Dev upgrades. A fresh Dev install
+    /// needs neither a portable archive nor a copy of the user's Store library.
+    fn seed_native(&self) -> std::io::Result<()> {
+        use std::io::{ErrorKind, Write};
+        let config = self.espanso_config();
+        let matches = config.join("match");
+        std::fs::create_dir_all(&matches)?;
+        std::fs::create_dir_all(config.join("config"))?;
+        match std::fs::File::create_new(matches.join("base.yml")) {
+            Ok(mut file) => file.write_all(b"matches: []\n"),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -258,6 +276,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn native_dev_starts_empty_and_never_overwrites_an_existing_library() {
+        let root = scratch("native-dev");
+        let layout = Layout {
+            resources: root.join("missing"),
+            data: root.join("data"),
+            packaged: true,
+        };
+        layout.seed_native().unwrap();
+        let path = layout.espanso_config().join("match/base.yml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(crate::yaml::model::MatchFile::from_str(&text).unwrap().entries.is_empty());
+        assert!(!layout.espanso_runtime().exists());
+        std::fs::write(&path, b"existing data").unwrap();
+        layout.seed_native().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"existing data");
     }
 
     #[test]

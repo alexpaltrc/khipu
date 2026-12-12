@@ -1,6 +1,6 @@
 # Khipu · Roadmap
 
-Puesto al día el 4 de diciembre de 2026, sobre `0.0.12-dev`. La propuesta original (7 de octubre,
+Puesto al día el 12 de diciembre de 2026, sobre `0.0.12-dev`. La propuesta original (7 de octubre,
 sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro camino. Aquí queda
 qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
 se elija.
@@ -18,11 +18,11 @@ identidad del control se toma al recibir el atajo. Al cerrar el buscador, Window
 devolver el foco a ese mismo control. En editores web, Dev comprueba otra vez la ventana y
 el foco justo antes de pegar y después restaura el portapapeles.
 
-### Expansión al escribir (siguiente etapa)
+### Expansión al escribir en Dev
 
 - En Dev, Ajustes → Al escribir permite probar atajos de texto y fecha con la biblioteca
   actual. El texto del campo se descarta al cerrar Ajustes. Un espacio confirma un atajo
-  que también inicia otro más largo. La conexión a editores externos sigue pendiente.
+  que también inicia otro más largo. La conexión a editores externos está en pruebas.
 - Probar primero en Brave con disparadores ficticios, en una sesión aislada de la
   estable. Después comprobar en Teams y Outlook la selección, el texto multilínea
   largo, deshacer y el cambio de ventana justo antes de insertar.
@@ -69,10 +69,9 @@ el foco justo antes de pegar y después restaura el portapapeles.
   en aparecer la expansión, cuánto gasta Brave con su accesibilidad encendida, y la memoria
   y el consumo en reposo comparados con Espanso. En reposo, Dev oculta gasta más CPU de la
   esperada en su hilo principal, por un motivo ajeno a este cambio; falta saber desde cuándo.
-- **Al distribuir.** En el MSIX Dev 0.0.12.5, de 11.805.688 bytes, el ejecutable de
-  Espanso y sus nueve DLL ocupaban 7.671.393 bytes
-  comprimidos (65 %). Esa cifra describe el paquete actual. El ahorro efectivo se
-  medirá en dos paquetes comparables después de validar la migración. También faltan
+- **Paquete Dev.** De la 0.0.12.9 a la 0.0.12.10 pasó de 11.878.579 a
+  3.995.970 bytes (66,4 % menos). La nueva Dev ya se construye sin el ZIP
+  portable. La Store conserva el motor anterior hasta validar la migración. Faltan
   mediciones comparables de memoria, latencia y consumo en reposo.
 
 ## Estado de la propuesta de octubre
