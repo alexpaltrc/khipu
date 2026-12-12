@@ -19,7 +19,7 @@
 
 //! The library: everything you have, in one flat list. A click on a row opens it in the editor.
 //!
-//! The screen reads top to bottom — the real state of espanso on the left of the title, the two
+//! The screen reads top to bottom — the real state of espanso on the left of the title, the three
 //! borderless commands on its right; then the search and the folder picker, short and centred;
 //! then the list, trigger and a one-line preview per row, with the round «+» floating over its
 //! foot. A click on a row opens the editor; a right click, everything else that can be done to it.
@@ -950,12 +950,12 @@ fn status(ui: &mut egui::Ui, state: &AppState, is_light: bool) {
     }
 }
 
-/// How wide the two command buttons are together.
+/// How wide the three command buttons are together.
 fn commands_width() -> f32 {
-    2.0 * controls::FIELD_HEIGHT + controls::GAP_TIGHT
+    3.0 * controls::FIELD_HEIGHT + 2.0 * controls::GAP_TIGHT
 }
 
-/// The state of espanso on the left, the title in the middle, the two commands on the right. On a
+/// The state of espanso on the left, the title in the middle, three commands on the right. On a
 /// window too narrow for the three on one line, the title moves to a line of its own below them —
 /// it is never cut short.
 fn header(ui: &mut egui::Ui, state: &mut AppState, is_light: bool) {
@@ -1002,10 +1002,42 @@ fn header(ui: &mut egui::Ui, state: &mut AppState, is_light: bool) {
     }
 }
 
-/// Pause or resume, and the rest behind «…». A new expansion has a button of its own, floating
+fn next_layout(compact: bool, grid: bool) -> (bool, bool) {
+    match (compact, grid) {
+        (_, true) => (false, false),
+        (false, false) => (true, false),
+        (true, false) => (true, true),
+    }
+}
+
+#[test]
+fn cycling_views_returns_to_comfortable_from_either_saved_grid_density() {
+    let comfortable = (false, false);
+    let compact = next_layout(false, false);
+    assert_eq!(compact, (true, false));
+    let grid = next_layout(compact.0, compact.1);
+    assert_eq!(grid, (true, true));
+    assert_eq!(next_layout(grid.0, grid.1), comfortable);
+    assert_eq!(next_layout(false, true), comfortable);
+}
+
+/// Cycle the view, pause or resume, and the rest behind «…». A new expansion has a button of its own, floating
 /// over the list: [`new_button`].
 fn commands(ui: &mut egui::Ui, state: &mut AppState) {
     let t = state.t();
+    let views = [
+        (Glyph::ViewComfortable, t.view_comfortable),
+        (Glyph::ViewCompact, t.view_compact),
+        (Glyph::ViewGrid, t.view_grid),
+    ];
+    let index = |compact, grid| if grid { 2 } else { usize::from(compact) };
+    let shown = index(state.settings.compact_view, state.settings.grid_view);
+    let (compact, grid) = next_layout(state.settings.compact_view, state.settings.grid_view);
+    let next = index(compact, grid);
+    let tip = format!("{} · {} → {}", t.view_label, views[shown].1, views[next].1);
+    if controls::cycle_button(ui, views[shown].0, views[next].0, &tip).clicked() {
+        state.set_list_view(compact, grid);
+    }
     let (glyph, tip) = if state.paused {
         (Glyph::Play, t.tray_resume)
     } else {
@@ -1022,26 +1054,11 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
         true,
     );
     let picking = select_mode(ui.ctx());
-    let shown = if state.settings.grid_view { 2 } else { usize::from(state.settings.compact_view) };
-    let views = [
-        (Glyph::ViewComfortable, t.view_comfortable),
-        (Glyph::ViewCompact, t.view_compact),
-        (Glyph::ViewGrid, t.view_grid),
-    ];
-    let width = MENU_WIDTH.max(controls::menu_choice_icons_width(ui, t.view_label, views.len()));
     let mut toggle_picking = false;
-    let mut pick_view: Option<usize> = None;
     let mut go: Option<View> = None;
     let mut step: Option<bool> = None;
     let mut settings = false;
-    menu(&more, width, |ui| {
-        // A separate horizontal track at the edge keeps the vertical commands contiguous.
-        if let Some(picked) =
-            controls::menu_choice_icons(ui, Some(Glyph::View), t.view_label, "list-view", &views, Some(shown))
-        {
-            pick_view = Some(picked);
-        }
-        controls::menu_separator(ui);
+    menu(&more, MENU_WIDTH, |ui| {
         let lang = state.settings.lang;
         let undo_keys = keys::text(keys::UNDO, lang);
         if controls::menu_item(ui, Some(Glyph::Undo), t.undo, Some(&undo_keys), Tone::Normal, state.can_undo()).clicked() {
@@ -1086,12 +1103,6 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
             state.clear_selection();
         }
         set_open_row(ui.ctx(), None);
-    }
-    // The grid leaves the density of the rows as it was, so coming back to them finds them unchanged.
-    match pick_view {
-        Some(2) => state.set_list_view(state.settings.compact_view, true),
-        Some(picked) => state.set_list_view(picked == 1, false),
-        None => {}
     }
     if let Some(view) = go {
         state.view = view;

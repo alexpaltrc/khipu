@@ -191,10 +191,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 lead(ui, state);
                 ui.add_space(28.0);
                 tasks(ui, state);
-                // Where the work underneath comes from, once, at the end of the page that explains it.
-                ui.add_space(28.0);
-                let is_light = !ui.visuals().dark_mode;
-                ui.add(egui::Label::new(controls::small_muted(t.credits_espanso, is_light)).wrap());
                 // The window's own gutter is drawn around the scroll area, not inside it.
                 ui.add_space(controls::GAP_STACK);
             });
