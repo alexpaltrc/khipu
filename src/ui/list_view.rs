@@ -1288,18 +1288,19 @@ fn folder_menu(
             let new_folder = t.new_folder;
             let rename_keys = keys::text(keys::RENAME, lang);
             ui.spacing_mut().item_spacing.y = 0.0;
-            let first = ui.next_auto_id();
-            let total = list.rows.len().to_string();
-            if controls::menu_check_item(ui, all, Some(&total), active.is_none()).clicked() {
-                pick = Some(None);
-            }
-            if by_keyboard {
-                ui.memory_mut(|m| m.request_focus(first));
-            }
+            // All filters share one scrolling coordinate space and one hover wash.
             egui::ScrollArea::vertical()
                 .id_salt("library-folder-menu")
                 .max_height(room.clamp(controls::FIELD_HEIGHT * 3.0, MENU_FOLDERS_MAX_HEIGHT))
                 .show(ui, |ui| {
+                    let total = list.rows.len().to_string();
+                    let first = controls::menu_check_item(ui, all, Some(&total), active.is_none());
+                    if first.clicked() {
+                        pick = Some(None);
+                    }
+                    if by_keyboard {
+                        first.request_focus();
+                    }
                     for (folder, count) in list.folder_names.iter().zip(&counts) {
                         let count = count.to_string();
                         let chosen = active == Some(folder.as_str());
@@ -1309,14 +1310,13 @@ fn folder_menu(
                             pick = Some(Some(folder.clone()));
                         }
                     }
+                    if !list.ungrouped.is_empty() || active == Some("") {
+                        let loose = list.ungrouped.len().to_string();
+                        if controls::menu_check_item(ui, t.no_folder, Some(&loose), active == Some("")).clicked() {
+                            pick = Some(Some(String::new()));
+                        }
+                    }
                 });
-            // Only when something is loose, or when it is the filter in use, so it can be left.
-            if !list.ungrouped.is_empty() || active == Some("") {
-                let loose = list.ungrouped.len().to_string();
-                if controls::menu_check_item(ui, t.no_folder, Some(&loose), active == Some("")).clicked() {
-                    pick = Some(Some(String::new()));
-                }
-            }
             controls::menu_separator(ui);
             if controls::menu_item(ui, Some(Glyph::Add), &new_folder, None, Tone::Normal, true).clicked() {
                 create = true;

@@ -5,6 +5,18 @@ was published.
 
 ## Unreleased
 
+### Typed questions in Dev
+
+- Open Khipu questions from typed triggers. Keep the original trigger intact while
+  answering and recheck the window, field, caret and exact text before replacing it.
+  The launcher shares the preview, scrollable fields and fixed action row.
+- Read earlier Khipu forms that omit the variable injection flag while checking
+  the expected helper arguments. No imported command is run.
+- Ignore inactive and unsupported rules in Dev prefix hints. Exact collisions with
+  hidden formats explain why the original trigger is reserved.
+- Use one scrolling highlight across folder filters. Tips headings now have continuous
+  hit areas, with separators drawn inside the row rather than between controls.
+
 ### Fixed
 
 - Extend the Windows backdrop into the client area and tint the page for legibility

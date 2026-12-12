@@ -44,23 +44,24 @@ use super::glyphs::{self, Glyph};
 /// The rule goes *between* topics, never above the first or below the last: a line with nothing
 /// under it reads as an item that failed to draw.
 fn topic(ui: &mut egui::Ui, first: bool, title: &str, contents: impl FnOnce(&mut egui::Ui)) {
-    if !first {
-        // The separator brings its own few pixels either side; adding a full gap on top made eight
-        // closed headings take a screen and a half.
-        ui.add_space(controls::GAP_TIGHT);
-        ui.separator();
-        ui.add_space(controls::GAP_TIGHT);
-    }
     // Drawn here rather than by egui's CollapsingHeader, whose triangle is nobody's icon family: the
     // chevron is the one Windows puts on an expander, pointing where the answer will open.
     let id = ui.make_persistent_id(("topic", title));
     let mut open = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), controls::FIELD_HEIGHT),
+        egui::vec2(ui.available_width(), controls::FIELD_HEIGHT + 10.0),
         egui::Sense::click(),
     );
     controls::subtle_wash(ui, &response, true);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     if ui.is_rect_visible(rect) {
+        if !first {
+            let x = rect.left() + controls::GAP + CHEVRON + controls::GAP_ROW;
+            ui.painter().hline(x..=rect.right() - controls::GAP, rect.top(),
+                egui::Stroke::new(1.0, crate::app::hairline(!ui.visuals().dark_mode)));
+        }
         let ink = ui.visuals().text_color();
         let icon = egui::Rect::from_min_size(
             egui::pos2(rect.left() + controls::GAP, rect.center().y - CHEVRON * 0.5),
@@ -79,6 +80,7 @@ fn topic(ui: &mut egui::Ui, first: bool, title: &str, contents: impl FnOnce(&mut
         open.toggle(ui);
     }
     open.show_body_unindented(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = controls::GAP_TIGHT;
         ui.add_space(controls::GAP);
         ui.horizontal_top(|ui| {
             ui.add_space(controls::GAP + CHEVRON + controls::GAP_ROW);
@@ -297,6 +299,7 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
     let t = state.t();
     let keys = state.search_shortcut.label(state.settings.lang);
     ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
         // Settings has no box for it on purpose: Windows already keeps one list of what starts at
         // sign-in, and a second switch here could only disagree with it. So the guide says why it
         // is on and where Windows lets you turn it off. First, because it shapes every day with Khipu

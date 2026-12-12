@@ -1,5 +1,32 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.12 · Preguntas al escribir.** Alex confirmó con teclado físico en
+Brave, Teams, Outlook y ChatGPT que la versión anterior resolvía texto y fechas.
+La .12 incorpora las preguntas al mismo índice. El activador queda intacto
+mientras se responde. Al volver se comprueban ventana, control, posición y texto
+antes de sustituirlo. Si se cancela, el canal se cierra sin enviar una respuesta.
+No usar las pulsaciones simuladas como evidencia de escritura física.
+
+El archivo de expansiones de Dev conservó la misma huella SHA-256 tras instalar
+la .12. El ejecutable instalado coincidió con release y no había espansod.
+Pasaron 180 pruebas locales, entre ellas la lectura de preguntas antiguas sin
+la marca de inyección y la importación de una biblioteca ficticia con carpetas,
+favoritos, texto, fecha y reglas apagadas. No se ejecutaron comandos. En Brave,
+desde Alt + Espacio, una pregunta con dos líneas cambió su vista previa, llegó al
+campo local sin línea extra y se deshizo con un solo Ctrl + Z.
+
+Alex probó además el activador de pedido en Brave con el **teclado físico**
+y confirmó que se abren las preguntas y el resultado sustituye al activador.
+En la .12 se revisaron Todas las carpetas, el desplazamiento de Consejos y
+abrir y cerrar una respuesta. El paso entre títulos pasó de 62 a 42 píxeles
+en la misma ventana. Quedan por probar preguntas al escribir en Teams y
+Outlook, y el cambio de campo mientras se responde con el teclado físico.
+
+Una regla Markdown oculta en Dev disparaba una advertencia al escribir un
+prefijo más corto. Se conserva sin activarla ni contarla en los avisos de
+prefijo. Si se repite exactamente su activador se explica la reserva para
+proteger el original. Sin inspeccionar datos de la estable.
+
 **12 de diciembre de 2026 · Dev 0.0.12.11.** La 0.0.12.10 reprodujo el fondo
 negro con texto oscuro. En la .11 se verificaron la huella SHA-256, la ausencia
 de procesos espansod y el fondo claro después de pasar por oscuro, ultra oscuro,
