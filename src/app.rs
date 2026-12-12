@@ -27,7 +27,7 @@
 //! method here, and that method is what validates, saves, reloads and sets the banner. If a change
 //! has to reach the disk, it belongs on this side of the file, not in a view.
 //!
-//! **2. The palette** — `win        MICA_READY.load(std::sync::atomic::Ordering::Relaxed) && !own_colours,background` through `caution`, plus `tuned_visuals` and
+//! **2. The palette** — `win_background` through `caution`, plus `tuned_visuals` and
 //! `apply_layout_style`. These are Windows 11's own colours and type sizes rather than invented
 //! ones, which is why they are written as literals with the Fluent name beside them. Every one of
 //! them takes `is_light` as an argument instead of reading the theme itself, so a single frame can
@@ -2340,13 +2340,13 @@ pub fn mica() -> bool {
     MICA.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// What the page is painted with: nothing over Mica, the window's grey otherwise.
+/// Keep a legible base even if a driver presents the transparent surface over black.
 pub fn page_fill(is_light: bool) -> egui::Color32 {
-    if mica() {
-        egui::Color32::TRANSPARENT
-    } else {
-        win_background(is_light)
-    }
+    page_surface(win_background(is_light), mica())
+}
+
+fn page_surface(base: egui::Color32, backdrop: bool) -> egui::Color32 {
+    if backdrop { base.gamma_multiply(0.90) } else { base }
 }
 
 /// Puts on the palette `mode` asks for, over light or dark. Takes effect at the next
@@ -2794,7 +2794,8 @@ pub fn apply_theme(
 
 /// Asks Windows to draw Mica behind the window. `false` on a Windows without it.
 fn stand_on_mica(window: &winit::window::Window) -> bool {
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE};
+    use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE};
+    use windows::Win32::UI::Controls::MARGINS;
     let Some(hwnd) = hwnd_of(window) else {
         return false;
     };
@@ -2805,7 +2806,9 @@ fn stand_on_mica(window: &winit::window::Window) -> bool {
             (&DWMSBT_MAINWINDOW as *const windows::Win32::Graphics::Dwm::DWM_SYSTEMBACKDROP_TYPE).cast(),
             std::mem::size_of::<windows::Win32::Graphics::Dwm::DWM_SYSTEMBACKDROP_TYPE>() as u32,
         )
-        .is_ok()
+        .is_ok() && DwmExtendFrameIntoClientArea(hwnd, &MARGINS {
+            cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1,
+        }).is_ok()
     }
 }
 
@@ -3814,15 +3817,10 @@ impl KhipuApp {
         }
 
         let mode = self.state.settings.theme_mode;
-        let is_light = if mode.follows_system() {
-            mode.is_light()
-        } else {
-            self.is_light
-        };
         // A contrast theme switched on or off (or swapped for another) changes every colour at once,
         // and says nothing about light or dark through the flag read above.
         let contrast_changed = refresh_contrast();
-        let is_light = contrast_is_light().unwrap_or(is_light);
+        let is_light = contrast_is_light().unwrap_or_else(|| mode.is_light());
         let accent_now = read_system_accent(is_light);
         if contrast_changed || is_light != self.is_light || accent_now != self.last_accent {
             self.is_light = is_light;
@@ -4035,7 +4033,7 @@ pub(crate) fn studio_clicks(ctx: &egui::Context, raw_input: &mut egui::RawInput)
 impl eframe::App for KhipuApp {
     /// What is under the page: nothing over Mica, so the backdrop shows; the window's grey otherwise.
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        page_fill(self.is_light).to_normalized_gamma_f32()
+        if mica() { [0.0; 4] } else { win_background(self.is_light).to_normalized_gamma_f32() }
     }
 
     /// eframe's half-minute, except for the frame that puts the window away: see `save_now`.
@@ -4338,6 +4336,18 @@ impl eframe::App for KhipuApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_remains_legible_even_over_a_black_or_white_backdrop() {
+        let light = egui::Color32::from_gray(243);
+        let dark = egui::Color32::from_gray(32);
+        let over_black = page_surface(light, true);
+        let over_white = page_surface(dark, true);
+        assert!(over_black.r() >= 215);
+        assert!(over_white.r() + (255 - over_white.a()) <= 60);
+        assert_eq!(page_surface(light, false), light);
+        assert_eq!(page_surface(dark, false), dark);
+    }
 
     /// A box given the focus before it is drawn — what «+» does for the new folder's name — still
     /// leaves the focused node in AccessKit's update; without it, a screen reader crashed the app.

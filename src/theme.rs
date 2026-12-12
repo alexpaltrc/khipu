@@ -21,8 +21,7 @@
 //! on, and whether things on screen may move.
 //!
 //! A few registry reads and a preference. `ThemeMode` is the user's choice — follow the system, or
-//! pin one appearance — and `follows_system` is what lets a pinned theme skip the watch in
-//! [`crate::sysevents`] entirely, since a pinned theme cannot change underneath us.
+//! pin one appearance. Only System needs the Windows light/dark preference.
 //!
 //! Every read falls back rather than failing: a missing `AppsUseLightTheme` means light, which is
 //! Windows' own default on a fresh install, and a missing accent palette means Windows' default
@@ -64,17 +63,30 @@ impl ThemeMode {
 
     /// Resolves to the appearance that should actually be drawn right now.
     pub fn is_light(self) -> bool {
+        self.resolve(is_light_theme)
+    }
+
+    fn resolve(self, system: impl FnOnce() -> bool) -> bool {
         match self {
-            ThemeMode::System => is_light_theme(),
+            ThemeMode::System => system(),
             ThemeMode::Light | ThemeMode::Khipu => true,
             ThemeMode::Dark | ThemeMode::UltraDark => false,
         }
     }
 
-    /// Only the automatic mode has to keep watching the registry; a pinned theme never changes on
-    /// its own, so the poll can be skipped entirely.
-    pub fn follows_system(self) -> bool {
-        matches!(self, ThemeMode::System)
+}
+
+#[test]
+fn only_system_follows_windows_and_pinned_modes_survive_contrast_changes() {
+    for light in [false, true, false] {
+        assert_eq!(ThemeMode::System.resolve(|| light), light);
+        for mode in [ThemeMode::Light, ThemeMode::Khipu, ThemeMode::Dark, ThemeMode::UltraDark] {
+            let pinned = matches!(mode, ThemeMode::Light | ThemeMode::Khipu);
+            for contrast in [None, Some(!pinned), None] {
+                let active = contrast.unwrap_or_else(|| mode.resolve(|| unreachable!()));
+                assert_eq!(active, contrast.unwrap_or(pinned));
+            }
+        }
     }
 }
 
