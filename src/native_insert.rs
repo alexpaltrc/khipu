@@ -9,6 +9,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW,
 };
 
+/// Normalize at the Dev output boundary, never by rewriting the stored expansion.
+/// A second CR before CRLF is a common artifact of converting Windows text twice.
+pub fn expansion_lines(text: &str) -> String {
+    let text = text.trim_end_matches(['\r', '\n']);
+    text.replace("\r\r\n", "\n").replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// Interpret only a form Khipu could have written, including the exact helper arguments.
 pub fn form(entry: &crate::yaml::model::SimpleMatch) -> Option<crate::yaml::form::FormSpec> {
     let spec = entry.as_form()?;
@@ -104,6 +111,11 @@ impl Target {
     }
 
     pub fn insert_after_launcher(self, launcher: isize, text: &str) {
+        let normalized = expansion_lines(text);
+        let text = normalized.as_str();
+        if text.is_empty() || text.contains('\0') {
+            return;
+        }
         let until = Instant::now() + Duration::from_millis(600);
         loop {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
@@ -111,7 +123,7 @@ impl Target {
                 if Self::capture() == Some(self) {
                     if self.direct {
                         replace_selection(HWND(self.edit as *mut _), text);
-                    } else if !text.is_empty() && !text.contains('\0') {
+                    } else {
                         crate::paste::paste_checked(text, self.pid, Some(self), &|| true);
                     }
                 }
@@ -157,6 +169,20 @@ mod tests {
         CreateWindowExW, DestroyWindow, GetWindowTextW, WS_CHILD, WS_POPUP,
     };
     use windows::core::w;
+
+    #[test]
+    fn normalize_only_line_endings_and_keep_deliberate_blank_lines() {
+        for (input, expected) in [
+            ("A\r\r\nB\r\n", "A\nB"),
+            ("A\n\nB\n", "A\n\nB"),
+            ("A\r\n\r\nB ", "A\n\nB "),
+            ("A\rB\rC", "A\nB\nC"),
+            ("Á🦜\nB\r\nC\n\n", "Á🦜\nB\nC"),
+        ] {
+            assert_eq!(expansion_lines(input), expected);
+            assert_eq!(expansion_lines(expected), expected);
+        }
+    }
 
     #[test]
     fn date_and_answers_reach_a_windows_edit_without_writing_the_clipboard() {
@@ -223,13 +249,14 @@ mod tests {
             let before = GetClipboardSequenceNumber();
             replace_selection(edit, "Demo ");
             replace_selection(edit, &output);
+            replace_selection(edit, &expansion_lines("\r\r\nA\r\n\r\nB\r\n"));
             let mut buffer = [0; 128];
             let count = GetWindowTextW(edit, &mut buffer) as usize;
             let unchanged = before == GetClipboardSequenceNumber();
             DestroyWindow(parent).unwrap();
             assert_eq!(
                 String::from_utf16_lossy(&buffer[..count]),
-                format!("Demo {output}")
+                format!("Demo {output}\r\nA\r\n\r\nB")
             );
             assert!(unchanged);
         }

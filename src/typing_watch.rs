@@ -268,9 +268,12 @@ fn watch(keys: Receiver<Key>) {
             outcome = look(&uia, &library, &mut run, &mut seen, own);
         }
         if let Look::Fire { rule, original, separator } = outcome {
-            if let (Some(mut value), Some(source)) = (library.value(rule), seen.as_ref()) {
+            if let (Some(value), Some(source)) = (library.value(rule), seen.as_ref()) {
+                let mut value = crate::native_insert::expansion_lines(&value);
                 if let Some(c) = separator {
-                    value.push(c);
+                    if !value.is_empty() {
+                        value.push(c);
+                    }
                 }
                 fire(&uia, &value, &original, source, revision);
             }

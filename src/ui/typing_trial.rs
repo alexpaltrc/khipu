@@ -124,6 +124,10 @@ impl Trial {
             let Some(value) = m.literal_text() else {
                 continue;
             };
+            let value = crate::native_insert::expansion_lines(&value);
+            if value.is_empty() {
+                continue;
+            }
             let stop = at - hit.separator_bytes;
             let Some(prefix) = self.text[..stop].strip_suffix(&hit.original) else {
                 continue;
