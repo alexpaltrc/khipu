@@ -1,5 +1,15 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Pruebas con teclado físico.** Alex confirmó Preguntas en Outlook clásico.
+En Teams no se abrió la ventana al escribir el activador. Dev comprueba ahora
+el foco de la ventana principal y del editor integrado cuando pertenecen a
+hilos diferentes. La prueba de ventanas ocultas cubre el rechazo de un foco
+incorrecto. Hace falta verificar la aceptación del editor real en Teams.
+
+En la .14 se abrió un archivo ficticio con una expansión normal, un formato
+incompatible y un comando sin contenido. El aviso identificó las dos últimas.
+Tras cancelar, la huella SHA-256 de la biblioteca de Dev seguía idéntica.
+
 **Control de importación en Dev.** Se comprueban las entradas del archivo v1 en
 memoria antes de contar los duplicados o de mostrar las carpetas. Los comandos,
 activadores no válidos y formatos incompatibles se muestran por separado.

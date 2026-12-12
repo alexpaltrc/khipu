@@ -45,7 +45,33 @@ pub struct Target {
     edit: isize,
     pid: u32,
     thread: u32,
+    edit_pid: u32,
+    edit_thread: u32,
     direct: bool,
+}
+
+fn thread_focus(thread: u32) -> Option<(HWND, HWND)> {
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
+    Some((info.hwndActive, info.hwndFocus))
+}
+
+// An embedded editor can have a separate UI thread. Require its input queue
+// to confirm the exact same active window and keyboard focus as the host.
+fn verified_editor(window: HWND, edit: HWND, host_thread: u32) -> Option<(u32, u32)> {
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+    if edit.is_invalid() || window.is_invalid() || unsafe { GetAncestor(edit, GA_ROOT) } != window {
+        return None;
+    }
+    let mut pid = 0;
+    let thread = unsafe { GetWindowThreadProcessId(edit, Some(&mut pid)) };
+    if thread == 0 || pid == 0 || (thread != host_thread && thread_focus(thread)? != (window, edit)) {
+        return None;
+    }
+    Some((pid, thread))
 }
 
 impl Target {
@@ -56,26 +82,20 @@ impl Target {
         if thread == 0 || pid == 0 || pid == std::process::id() {
             return None;
         }
-        let mut info = GUITHREADINFO {
-            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
-            ..Default::default()
-        };
-        unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
-        if info.hwndActive != window
-            || info.hwndFocus.is_invalid()
-            || unsafe { GetWindowThreadProcessId(info.hwndFocus, None) } != thread
-        {
+        let (active, edit) = thread_focus(thread)?;
+        if active != window {
             return None;
         }
+        let (edit_pid, edit_thread) = verified_editor(window, edit, thread)?;
         use windows::Win32::UI::WindowsAndMessaging::{
-            ES_PASSWORD, ES_READONLY, GA_ROOT, GWL_STYLE, GetAncestor, GetWindowLongPtrW,
+            ES_PASSWORD, ES_READONLY, GWL_STYLE, GetWindowLongPtrW,
         };
-        if unsafe { GetAncestor(info.hwndFocus, GA_ROOT) } != window {
+        if edit_pid == std::process::id() || unsafe { GetForegroundWindow() } != window {
             return None;
         }
-        let style = unsafe { GetWindowLongPtrW(info.hwndFocus, GWL_STYLE) };
+        let style = unsafe { GetWindowLongPtrW(edit, GWL_STYLE) };
         let mut name = [0; 64];
-        let count = unsafe { GetClassNameW(info.hwndFocus, &mut name) };
+        let count = unsafe { GetClassNameW(edit, &mut name) };
         let class = String::from_utf16_lossy(&name[..count as usize]).to_ascii_lowercase();
         let direct = matches!(
             class.as_str(),
@@ -86,9 +106,11 @@ impl Target {
         }
         Some(Self {
             window: window.0 as isize,
-            edit: info.hwndFocus.0 as isize,
+            edit: edit.0 as isize,
             pid,
             thread,
+            edit_pid,
+            edit_thread,
             direct,
         })
     }
@@ -113,6 +135,10 @@ impl Target {
 
     pub fn pid(self) -> u32 {
         self.pid
+    }
+
+    pub fn edit_pid(self) -> u32 {
+        self.edit_pid
     }
 
     pub fn insert_after_launcher(self, launcher: isize, text: &str) {
@@ -255,6 +281,12 @@ mod tests {
             )
             .unwrap();
             let before = GetClipboardSequenceNumber();
+            let thread = GetWindowThreadProcessId(parent, None);
+            assert_eq!(verified_editor(parent, edit, thread), Some((std::process::id(), thread)));
+            assert_eq!(verified_editor(edit, parent, thread), None);
+            assert_eq!(verified_editor(parent, HWND::default(), thread), None);
+            // A hidden window cannot claim keyboard focus from a different input queue.
+            assert_eq!(verified_editor(parent, edit, thread.wrapping_add(1)), None);
             replace_selection(edit, "Demo ");
             replace_selection(edit, &output);
             replace_selection(edit, &expansion_lines("\r\r\nA\r\n\r\nB\r\n"));

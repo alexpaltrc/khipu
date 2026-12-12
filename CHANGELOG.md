@@ -7,6 +7,10 @@ was published.
 
 ### Typed questions in Dev
 
+- Bind the typing baseline to both the host and the focused Win32 editor.
+  Accept a separate editor thread only when both queues agree on the active
+  window and focus, check both exclusions and revalidate both identities.
+
 - Check Dev imports against the native engine before choosing folders. Identify
   unsupported entries separately from duplicates, allow cancellation and convert
   validated legacy questions in memory. Leave the original file intact.

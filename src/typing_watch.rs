@@ -40,6 +40,7 @@
 //! Not here: drawing questions (the launcher answers them), and the matching rules themselves
 //! (`crates/typing`).
 
+use crate::native_insert::Target;
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
@@ -61,7 +62,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
+    CallNextHookEx, GetForegroundWindow, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
     EVENT_OBJECT_FOCUS, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
     WM_KEYDOWN, WM_SYSKEYDOWN,
 };
@@ -129,8 +130,8 @@ impl Prompts {
             return Some(text);
         }
         let spec = crate::native_insert::form(entry)?;
-        let target = crate::native_insert::Target::capture()?;
-        if target.window() != source.window || !source.current(uia, revision) {
+        let target = source.target;
+        if !source.current(uia, revision) {
             return None;
         }
         let (reply, receive) = channel();
@@ -274,7 +275,7 @@ pub fn start(ctx: egui::Context) -> Receiver<Questions> {
 
 /// Where the watch is: the element being typed into and the caret it was last seen at.
 struct Seen {
-    window: HWND,
+    target: Target,
     element: IUIAutomationElement,
     caret: IUIAutomationTextRange,
 }
@@ -291,7 +292,6 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     };
     let mut run = Run::default();
     let mut seen: Option<Seen> = None;
-    let own = std::process::id();
     let mut previous = None;
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
@@ -314,16 +314,16 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
         // After focus or navigation, sample only the empty caret. Never interpret
         // existing text or an edit batched with a reset as a newly typed shortcut.
         if reset {
-            seen = baseline(&uia, &library, own);
+            seen = baseline(&uia, &library);
             continue;
         }
-        let mut outcome = look(&uia, &library, &mut run, &mut seen, own);
+        let mut outcome = look(&uia, &library, &mut run, &mut seen);
         if outcome == Look::Unchanged {
             std::thread::sleep(RETRY);
             if REVISION.active() != Some(revision) {
                 continue;
             }
-            outcome = look(&uia, &library, &mut run, &mut seen, own);
+            outcome = look(&uia, &library, &mut run, &mut seen);
         }
         if let Look::Fire { rule, original, separator } = outcome {
             if let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule)
@@ -342,7 +342,7 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             for _ in keys.try_iter() {}
             run.reset();
             seen = if REVISION.active() == Some(revision) {
-                baseline(&uia, &library, own)
+                baseline(&uia, &library)
             } else {
                 None
             };
@@ -357,21 +357,10 @@ enum Look {
     Fire { rule: usize, original: String, separator: Option<char> },
 }
 
-/// The window in front, if it is one the watch may read: not Khipu's, not excluded.
-fn foreground(library: &Library, own: u32) -> Option<(HWND, u32)> {
-    let window = unsafe { GetForegroundWindow() };
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    if pid == 0 || pid == own {
-        return None;
-    }
-    if !library.excluded.is_empty() {
-        let exe = exe_name(pid)?.to_lowercase();
-        if library.excluded.contains(&exe) {
-            return None;
-        }
-    }
-    Some((window, pid))
+/// A host exclusion applies to its embedded editor and vice versa.
+fn allowed(host: u32, editor: u32, excluded: &[String], mut name: impl FnMut(u32) -> Option<String>) -> bool {
+    let mut included = |pid| name(pid).is_some_and(|exe| !excluded.contains(&exe.to_lowercase()));
+    excluded.is_empty() || (included(host) && (editor == host || included(editor)))
 }
 
 fn exe_name(pid: u32) -> Option<String> {
@@ -393,10 +382,11 @@ fn exe_name(pid: u32) -> Option<String> {
 }
 
 /// The focused element's text pattern and empty caret, in the window in front.
-fn focused(uia: &IUIAutomation, pid: u32) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
+fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
     unsafe {
         let element = uia.GetFocusedElement().ok()?;
-        if element.CurrentProcessId().ok()? as u32 != pid || element.CurrentIsPassword().ok()?.as_bool() {
+        let provider = element.CurrentProcessId().ok()? as u32;
+        if (provider != target.pid() && provider != target.edit_pid()) || element.CurrentIsPassword().ok()?.as_bool() {
             return None;
         }
         let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
@@ -412,20 +402,23 @@ fn focused(uia: &IUIAutomation, pid: u32) -> Option<(IUIAutomationElement, IUIAu
     }
 }
 
-fn baseline(uia: &IUIAutomation, library: &Library, own: u32) -> Option<Seen> {
-    let (window, pid) = foreground(library, own)?;
-    let (element, _, caret) = focused(uia, pid)?;
-    (unsafe { GetForegroundWindow() } == window).then_some(Seen { window, element, caret })
+fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
+    let target = Target::capture()?;
+    if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
+        return None;
+    }
+    let (element, _, caret) = focused(uia, target)?;
+    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen { target, element, caret })
 }
 
-fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, own: u32) -> Look {
-    let Some(Seen { window, element, caret }) = baseline(uia, library, own) else {
+fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>) -> Look {
+    let Some(Seen { target, element, caret }) = baseline(uia, library) else {
         run.reset();
         *seen = None;
         return Look::Nothing;
     };
     let added = seen.as_ref().and_then(|s| unsafe {
-        if s.window != window || !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
+        if s.target != target || !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
             return None;
         }
         // From where the caret was to where it is: exactly what was typed in between.
@@ -436,7 +429,7 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
         Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
     });
-    *seen = Some(Seen { window, element, caret });
+    *seen = Some(Seen { target, element, caret });
     let Some(added) = added else {
         run.reset();
         return Look::Nothing;
@@ -491,7 +484,7 @@ impl Seen {
     fn current(&self, uia: &IUIAutomation, revision: usize) -> bool {
         unsafe {
             REVISION.active() == Some(revision)
-                && GetForegroundWindow() == self.window
+                && Target::capture() == Some(self.target)
                 && uia.GetFocusedElement().is_ok_and(|now| {
                     uia.CompareElements(&self.element, &now).is_ok_and(|same| same.as_bool())
                         && now.CurrentIsPassword().is_ok_and(|password| !password.as_bool())
@@ -502,12 +495,11 @@ impl Seen {
 
 /// Select only at the original caret. A different field can share both HWND and process.
 fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revision: usize) {
-    use crate::native_insert::Target;
     if value.is_empty() || value.contains('\0') || !source.current(uia, revision) {
         return;
     }
-    let Some(target) = Target::capture() else { return };
-    let Some((element, text, caret)) = focused(uia, target.pid()) else { return };
+    let target = source.target;
+    let Some((element, text, caret)) = focused(uia, target) else { return };
     unsafe {
         if !uia.CompareElements(&source.element, &element).is_ok_and(|same| same.as_bool())
             || !caret.Compare(&source.caret).is_ok_and(|same| same.as_bool())
@@ -563,6 +555,20 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_editors_obey_both_exclusions_before_reading() {
+        let name = |pid| match pid {
+            1 => Some("Host.exe".to_owned()),
+            2 => Some("Editor.exe".to_owned()),
+            _ => None,
+        };
+        assert!(allowed(1, 2, &[], |_| panic!("unnecessary lookup")));
+        assert!(allowed(1, 2, &["other.exe".into()], name));
+        assert!(!allowed(1, 2, &["host.exe".into()], name));
+        assert!(!allowed(1, 2, &["editor.exe".into()], name));
+        assert!(!allowed(1, 3, &["other.exe".into()], name));
+    }
 
     #[test]
     fn saved_questions_are_indexed_but_disabled_and_untrusted_entries_stay_out() {
