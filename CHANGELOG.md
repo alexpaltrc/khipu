@@ -5,6 +5,20 @@ was published.
 
 ## Unreleased
 
+### Fixed
+
+- Extend the Windows backdrop into the client area and tint the page for legibility
+  when the compositor returns black. Restore the selected appearance after contrast mode.
+- Dev establishes an empty caret on focus and navigation before matching typed text.
+  A space delivered with the last letter survives the replacement.
+- Preserve line endings in opaque external variables and omit malformed input values
+  from YAML shape errors.
+
+### Library
+
+- Cycle comfortable, compact and grid layouts from a single toolbar button with
+  reduced-motion support. Remove the obsolete engine credit from Tips.
+
 ### Changed
 
 - The Dev MSIX builds without fetching or unpacking a portable release. It contains

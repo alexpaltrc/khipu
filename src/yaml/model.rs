@@ -243,12 +243,18 @@ struct SimpleMatchRaw {
 fn classify(value: &Value) -> MatchEntry {
     if let Ok(raw) = serde_norway::from_value::<SimpleMatchRaw>(value.clone()) {
         if raw.extra.is_empty() {
-            return MatchEntry::Simple(SimpleMatch {
+            let mut m = SimpleMatch {
                 trigger: raw.trigger,
-                replace: raw.replace.replace("\r\n", "\n"),
+                replace: raw.replace,
                 vars: raw.vars,
                 label: raw.label,
-            });
+            };
+            // A command or external variable is opaque. Even its trailing line endings
+            // may carry meaning, so leave those bytes alone when editing another rule.
+            if m.text_vars().is_some() || m.as_form().is_some() {
+                m.replace = m.replace.replace("\r\n", "\n");
+            }
+            return MatchEntry::Simple(m);
         }
     }
     MatchEntry::Advanced(value.clone())
@@ -274,6 +280,9 @@ pub fn windows_lines(text: &str) -> String {
 
 fn to_value(entry: &MatchEntry) -> Value {
     match entry {
+        MatchEntry::Simple(m) if !entry.is_safely_editable() => {
+            serde_norway::to_value(m).expect("SimpleMatch always serializes")
+        }
         MatchEntry::Simple(m) => {
             // A form's argument is re-derived from its trigger here, the one door every match
             // leaves by. See [`super::form`].
@@ -356,12 +365,10 @@ impl MatchFile {
         let mut top = match root {
             Value::Mapping(m) => m,
             Value::Null => Mapping::new(),
-            other => {
+            _ => {
                 // Not a mapping at all: treat the whole thing as unparseable rather than guessing.
                 use serde::de::Error as _;
-                return Err(serde_norway::Error::custom(format!(
-                    "unexpected top-level shape in match file: {other:?}"
-                )));
+                return Err(serde_norway::Error::custom("unexpected top-level shape in match file"));
             }
         };
 
@@ -381,11 +388,9 @@ impl MatchFile {
             //
             // to turn every expansion in the file into a mapping — and the banner this very module
             // writes promises that anything it cannot show is preserved.
-            Some(other) => {
+            Some(_) => {
                 use serde::de::Error as _;
-                return Err(serde_norway::Error::custom(format!(
-                    "`matches:` is not a list: {other:?}"
-                )));
+                return Err(serde_norway::Error::custom("`matches:` is not a list"));
             }
         };
 
@@ -486,9 +491,7 @@ impl MatchFile {
     pub fn to_string_as_off_file(&self) -> Result<String, serde_norway::Error> {
         let body = self.body()?;
         Ok(format!(
-            "# Expansions switched off in Khipu. Espanso does not load files whose name\n\
-             # starts with an underscore, so none of these fire. Turn them back on in the app.\n\
-             # https://espanso.org/docs/\n\n{body}"
+            "# Expansions switched off in Khipu. Turn them back on in the app.\n\n{body}"
         ))
     }
 
@@ -508,8 +511,7 @@ impl MatchFile {
             // Kept in English regardless of interface language: this is a comment inside a shared
             // config file that a colleague or a support engineer may open on any machine.
             "# Managed by Khipu — you can still edit this file by hand;\n\
-             # Khipu preserves any match it cannot show in its interface.\n\
-             # https://espanso.org/docs/\n\n{body}"
+             # Khipu preserves any match it cannot show in its interface.\n\n{body}"
         ))
     }
 }
@@ -517,6 +519,28 @@ impl MatchFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsupported_rules_keep_their_data_and_are_never_rendered() {
+        let source = r#"imports: [other.yml]
+matches:
+  - trigger: ";external"
+    replace: "{{external}}\r\n\n"
+    vars:
+      - name: external
+        type: shell
+        params: {cmd: dummy}
+  - regex: "example"
+    replace: "demo\n"
+"#;
+        let file = MatchFile::from_str(source).unwrap();
+        let MatchEntry::Simple(m) = &file.entries[0] else { panic!() };
+        assert!(m.literal_text().is_none() && crate::native_insert::form(m).is_none());
+        assert!(file.entries.iter().all(|e| !e.is_safely_editable()));
+        let before: Value = serde_norway::from_str(source).unwrap();
+        let after: Value = serde_norway::from_str(&file.to_string_with_banner().unwrap()).unwrap();
+        assert_eq!(before, after);
+    }
 
     fn literal(yaml: &str) -> Option<String> {
         let mf = MatchFile::from_str(yaml).expect("loads");

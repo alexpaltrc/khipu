@@ -1,5 +1,27 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**12 de diciembre de 2026 · Dev 0.0.12.11.** La 0.0.12.10 reprodujo el fondo
+negro con texto oscuro. En la .11 se verificaron la huella SHA-256, la ausencia
+de procesos espansod y el fondo claro después de pasar por oscuro, ultra oscuro,
+violeta y sistema. Se recorrieron las tres vistas con el botón junto a Pausa
+y se dejó Compacta y Claro. No se cambiaron los ajustes globales de Windows.
+El cambio de preferencia del sistema y el contraste se cubrieron con valores
+simulados. Falta el cambio real de Windows con Dev abierta.
+
+177 pruebas locales. El campo de Ajustes sustituyó el atajo de fecha al llegar la
+última tecla. La ruta externa ahora fija el cursor al recibir el foco y conserva
+un espacio recibido junto a la última letra. No confundir la prueba de Ajustes
+con el teclado físico en una aplicación externa. Probar el primer atajo en un
+campo nuevo, otro inmediatamente después, cambio de foco, pausa, exclusiones y
+Deshacer. No habilitar teclas inyectadas para simular la prueba.
+
+Se verificó la conservación semántica de un YAML ficticio con importación,
+expresión regular y variable de comando, incluidos sus saltos finales. Ningún
+comando se ejecutó. Esto no cubre la migración completa ni promete conservar
+comentarios o formato al serializar. Quedan la evaluación por entrada, los
+formularios al escribir, las pruebas externas y el retiro de las integraciones
+heredadas. No cambiar el paquete de distribución hasta verificar la migración.
+
 **12 de diciembre de 2026 · Dev 0.0.12.10 instalada.** La compilación de Dev
 ya no consulta GitHub para obtener el ZIP ni incluye espansod, DLL o configuración
 inicial de Espanso. El MSIX contiene un único ejecutable. Se comprobó su SHA-256
