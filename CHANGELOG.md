@@ -5,6 +5,14 @@ was published.
 
 ## Unreleased
 
+### Fixed
+
+- Dev now checks the original UI Automation element, caret and selection endpoints
+  for typed expansions. Matching text elsewhere cannot confirm a replacement.
+  Pause, resume and library updates invalidate pending work. Only a confirmation
+  separator is carried into the output. The paste worker releases its temporary
+  text buffer after each attempt and checks clipboard ownership before sending.
+
 ### Added
 
 - Dev Settings now has a scratch field for typing saved text and date triggers. The

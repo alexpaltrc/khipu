@@ -41,7 +41,7 @@
 //! (`crates/typing`).
 
 use khipu_typing::{Run, Triggers};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -96,8 +96,32 @@ impl Library {
 }
 
 static LIBRARY: Mutex<Option<Arc<Library>>> = Mutex::new(None);
-/// The tray's pause, mirrored by [`crate::tray::Tray`] whenever it changes.
-pub static PAUSED: AtomicBool = AtomicBool::new(false);
+// Odd revisions mean paused. Resuming must not revive work started before the pause.
+#[derive(Default)]
+struct Revision(AtomicUsize);
+
+impl Revision {
+    fn active(&self) -> Option<usize> {
+        let n = self.0.load(Ordering::Acquire);
+        (n & 1 == 0).then_some(n)
+    }
+
+    fn pause(&self, paused: bool) {
+        let _ = self.0.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            ((n & 1 != 0) != paused).then(|| n.wrapping_add(1))
+        });
+    }
+
+    fn changed(&self) {
+        self.0.fetch_add(2, Ordering::Release);
+    }
+}
+
+static REVISION: Revision = Revision(AtomicUsize::new(0));
+
+pub fn set_paused(paused: bool) {
+    REVISION.pause(paused);
+}
 static KEYS: OnceLock<Mutex<Sender<Key>>> = OnceLock::new();
 
 /// Called by `AppState` with the expansions and «No expandir en» as they are now. Only expansions
@@ -118,7 +142,9 @@ pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusio
         file: file.clone(),
         excluded: excluded.iter().map(|a| a.exe.to_lowercase()).collect(),
     };
-    *LIBRARY.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(library));
+    let mut current = LIBRARY.lock().unwrap_or_else(|p| p.into_inner());
+    REVISION.changed();
+    *current = Some(Arc::new(library));
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key {
@@ -196,6 +222,7 @@ pub fn start() {
 
 /// Where the watch is: the element being typed into and the caret it was last seen at.
 struct Seen {
+    window: HWND,
     element: IUIAutomationElement,
     caret: IUIAutomationTextRange,
 }
@@ -213,32 +240,39 @@ fn watch(keys: Receiver<Key>) {
     let mut run = Run::default();
     let mut seen: Option<Seen> = None;
     let own = std::process::id();
+    let mut previous = None;
     while let Ok(first) = keys.recv() {
+        let revision = REVISION.active();
         let mut reset = first == Key::Reset;
         std::thread::sleep(SETTLE);
         // Keys that arrived meanwhile are folded into this look.
         for key in keys.try_iter() {
             reset |= key == Key::Reset;
         }
-        if reset {
+        if reset || revision != previous {
             run.reset();
             seen = None;
-            continue;
         }
+        previous = revision;
+        let Some(revision) = revision else { continue };
         let Some(library) = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone() else { continue };
-        if PAUSED.load(Ordering::Relaxed) {
-            run.reset();
-            seen = None;
+        if reset || REVISION.active() != Some(revision) {
             continue;
         }
         let mut outcome = look(&uia, &library, &mut run, &mut seen, own);
         if outcome == Look::Unchanged {
             std::thread::sleep(RETRY);
+            if REVISION.active() != Some(revision) {
+                continue;
+            }
             outcome = look(&uia, &library, &mut run, &mut seen, own);
         }
-        if let Look::Fire { rule, original, window } = outcome {
-            if let Some(value) = library.value(rule) {
-                fire(&uia, &value, &original, window);
+        if let Look::Fire { rule, original, separator } = outcome {
+            if let (Some(mut value), Some(source)) = (library.value(rule), seen.as_ref()) {
+                if let Some(c) = separator {
+                    value.push(c);
+                }
+                fire(&uia, &value, &original, source, revision);
             }
             run.reset();
             seen = None;
@@ -250,7 +284,7 @@ fn watch(keys: Receiver<Key>) {
 enum Look {
     Nothing,
     Unchanged,
-    Fire { rule: usize, original: String, window: isize },
+    Fire { rule: usize, original: String, separator: Option<char> },
 }
 
 /// The window in front, if it is one the watch may read: not Khipu's, not excluded.
@@ -301,7 +335,7 @@ fn focused(uia: &IUIAutomation, pid: u32) -> Option<(IUIAutomationElement, IUIAu
             return None;
         }
         let caret = selection.GetElement(0).ok()?;
-        if !caret.GetText(-1).ok()?.is_empty() {
+        if caret.CompareEndpoints(TextPatternRangeEndpoint_Start, &caret, TextPatternRangeEndpoint_End).ok()? != 0 {
             return None;
         }
         Some((element, text, caret))
@@ -320,7 +354,7 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         return Look::Nothing;
     };
     let added = seen.as_ref().and_then(|s| unsafe {
-        if !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
+        if s.window != window || !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
             return None;
         }
         // From where the caret was to where it is: exactly what was typed in between.
@@ -331,7 +365,7 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
         Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
     });
-    *seen = Some(Seen { element, caret });
+    *seen = Some(Seen { window, element, caret });
     let Some(added) = added else {
         run.reset();
         return Look::Nothing;
@@ -343,77 +377,164 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         run.reset();
         return Look::Nothing;
     }
+    match_added(run, &library.triggers, &added)
+}
+
+fn match_added(run: &mut Run, triggers: &Triggers, added: &str) -> Look {
     let count = added.chars().count();
     for (i, c) in added.chars().enumerate() {
-        let Some(hit) = run.push(c, &library.triggers) else { continue };
+        let Some(hit) = run.push(c, triggers) else { continue };
         // A shortcut is replaced only while it still sits at the caret.
         if i + 1 != count {
             run.reset();
             continue;
         }
-        let separator = if hit.separator_bytes > 0 { c.to_string() } else { String::new() };
-        return Look::Fire {
-            rule: hit.rule,
-            original: format!("{}{separator}", hit.original),
-            window: window.0 as isize,
-        };
+        let separator = (hit.separator_bytes > 0).then_some(c);
+        let mut original = hit.original;
+        original.extend(separator);
+        return Look::Fire { rule: hit.rule, original, separator };
     }
     Look::Nothing
 }
 
-/// Selects `original` before the caret, checks it is still there, and writes `value` over it.
-fn fire(uia: &IUIAutomation, value: &str, original: &str, window: isize) {
-    let front = unsafe { GetForegroundWindow() };
-    if front.0 as isize != window {
+#[derive(Debug, PartialEq, Eq)]
+enum Selection {
+    Waiting,
+    Confirmed,
+    Abort,
+}
+
+// Only the old empty caret is a legitimate intermediate state in an asynchronous editor.
+fn selection_state(exact_range: bool, old_caret: bool, text_matches: impl FnOnce() -> bool) -> Selection {
+    if exact_range && text_matches() {
+        Selection::Confirmed
+    } else if !exact_range && old_caret {
+        Selection::Waiting
+    } else {
+        Selection::Abort
+    }
+}
+
+impl Seen {
+    fn current(&self, uia: &IUIAutomation, revision: usize) -> bool {
+        unsafe {
+            REVISION.active() == Some(revision)
+                && GetForegroundWindow() == self.window
+                && uia.GetFocusedElement().is_ok_and(|now| {
+                    uia.CompareElements(&self.element, &now).is_ok_and(|same| same.as_bool())
+                        && now.CurrentIsPassword().is_ok_and(|password| !password.as_bool())
+                })
+        }
+    }
+}
+
+/// Select only at the original caret. A different field can share both HWND and process.
+fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revision: usize) {
+    use crate::native_insert::Target;
+    if value.is_empty() || value.contains('\0') || !source.current(uia, revision) {
         return;
     }
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(front, Some(&mut pid)) };
-    let Some((_, text, caret)) = focused(uia, pid) else { return };
-    let separator: String = original.chars().last().filter(|c| c.is_whitespace()).map(String::from).unwrap_or_default();
+    let Some(target) = Target::capture() else { return };
+    let Some((element, text, caret)) = focused(uia, target.pid()) else { return };
     unsafe {
+        if !uia.CompareElements(&source.element, &element).is_ok_and(|same| same.as_bool())
+            || !caret.Compare(&source.caret).is_ok_and(|same| same.as_bool())
+        {
+            return;
+        }
         let Ok(range) = caret.Clone() else { return };
         let units = original.encode_utf16().count() as i32;
-        if range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -units).is_err() {
+        let matches = |r: &IUIAutomationTextRange| {
+            r.GetText(units + 1).is_ok_and(|s| s.iter().copied().eq(original.encode_utf16()))
+        };
+        let current = || source.current(uia, revision)
+            && Target::capture() == Some(target) && REVISION.active() == Some(revision);
+        if range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -units).is_err()
+            || !matches(&range) || !current() || range.Select().is_err()
+        {
             return;
         }
-        if range.GetText(-1).map(|t| t.to_string()).ok().as_deref() != Some(original) {
-            return;
-        }
-        if range.Select().is_err() {
-            return;
-        }
-        let start = Instant::now();
-        let mut selected = false;
-        while start.elapsed() < SELECT_TIMEOUT {
-            let now = text
-                .GetSelection()
-                .and_then(|s| s.GetElement(0))
-                .and_then(|r| r.GetText(-1))
-                .map(|t| t.to_string());
-            if now.as_deref() == Ok(original) {
-                selected = true;
-                break;
+
+        let check = || -> Option<Selection> {
+            if !current() {
+                return None;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            let selection = text.GetSelection().ok()?;
+            if selection.Length().ok()? != 1 {
+                return None;
+            }
+            let selected = selection.GetElement(0).ok()?;
+            let exact = selected.Compare(&range).ok()?.as_bool();
+            let waiting = !exact && selected.Compare(&caret).ok()?.as_bool();
+            Some(selection_state(exact, waiting, || matches(&selected)))
+        };
+        let start = Instant::now();
+        while start.elapsed() < SELECT_TIMEOUT {
+            match check() {
+                Some(Selection::Waiting) => std::thread::sleep(Duration::from_millis(5)),
+                Some(Selection::Confirmed) => {
+                    let valid = || check() == Some(Selection::Confirmed) && current();
+                    if !target.insert_now(value, &valid) && valid() {
+                        // A refused paste must not leave the trigger selected for the next key.
+                        let _ = caret.Select();
+                    }
+                    return;
+                }
+                _ => return,
+            }
         }
-        if !selected || GetForegroundWindow().0 as isize != window {
-            // Leave what was typed as it was: put the caret back where it stood.
-            let _ = range.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &range, TextPatternRangeEndpoint_End);
-            let _ = range.Select();
-            return;
-        }
-    }
-    if let Some(target) = crate::native_insert::Target::capture()
-        && target.pid() == pid
-    {
-        target.insert_now(&format!("{value}{separator}"));
+        // Never force a stale selection back after a timeout or focus change.
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_confirmation_space_survives_replacement() {
+        let mut run = Run::default();
+        for (names, separator) in [([":a", ":abc"], Some(' ')), ([":a ", ":abc"], None)] {
+            let triggers = Triggers::new(names.into_iter().enumerate());
+            assert_eq!(match_added(&mut run, &triggers, ":a "), Look::Fire {
+                rule: 0, original: ":a ".into(), separator,
+            });
+        }
+    }
+
+    #[test]
+    fn pause_and_settings_invalidate_pending_replacements() {
+        let revision = Revision::default();
+        let started = revision.active().unwrap();
+        revision.pause(false);
+        assert_eq!(revision.active(), Some(started));
+        revision.pause(true);
+        revision.changed();
+        revision.pause(true);
+        assert_eq!(revision.active(), None);
+        revision.pause(false);
+        let resumed = revision.active().unwrap();
+        assert_ne!(started, resumed);
+        revision.changed();
+        assert_ne!(revision.active(), Some(resumed));
+    }
+
+    #[test]
+    fn only_read_the_original_range_even_if_another_selection_has_identical_text() {
+        assert_eq!(selection_state(false, false, || true), Selection::Abort);
+        assert_eq!(selection_state(false, false, || unreachable!()), Selection::Abort);
+        assert_eq!(selection_state(false, true, || unreachable!()), Selection::Waiting);
+        assert_eq!(selection_state(true, false, || false), Selection::Abort);
+        assert_eq!(selection_state(true, false, || true), Selection::Confirmed);
+    }
+
+    #[test]
+    fn a_cancelled_paste_never_opens_the_clipboard() {
+        use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+        let before = unsafe { GetClipboardSequenceNumber() };
+        assert!(!crate::paste::paste_checked("demo", 0, None, &|| false));
+        assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
+    }
 
     #[test]
     fn keys_that_write_are_looked_at_and_moves_start_over() {

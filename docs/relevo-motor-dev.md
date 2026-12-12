@@ -1,5 +1,33 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**12 de diciembre de 2026. Dev 0.0.12.9 instalada y reabierta por Windows.**
+SHA-256 del ejecutable idéntico al de release, sin procesos espansod. El binario
+pasó de 7.323.136 a 7.326.208 bytes. CPU del proceso en ventanas de 10 segundos
+sin interacción del asistente con Dev, 0 ms en una muestra de .8 y 109, 125,
+94 y 109 ms en .9. Actividad del equipo sin controlar. Repetir con ambas versiones
+en las mismas condiciones antes de atribuir el consumo a un cambio.
+
+En la expansión al escribir, comprobar solo el texto
+seleccionado podía dar por buena otra aparición del mismo atajo. Dev comprueba
+también el campo, el cursor y los extremos de la selección, incluso después de
+preparar el portapapeles. Pausar, reanudar o actualizar la biblioteca o las
+exclusiones invalida lo pendiente. Se conservan los espacios de confirmación.
+
+Pasaron 169 pruebas locales de Windows. Sonda independiente con dos controles
+TextBox ocultos y dos apariciones del mismo atajo ficticio por control, 100 vueltas.
+Comparar solo texto aceptó la otra posición 100 veces. Comparar los extremos con
+[Compare](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationtextrange-compare)
+la rechazó en las 100 y confirmó la correcta en las 100. Es una medición de la
+API de Windows. Falta medir la app instalada y la latencia en editores reales.
+
+Al retomar, probar en Brave local dos campos con la misma abreviatura y dos
+apariciones en el mismo campo. Cambiar de campo o de ventana, pausar y cambiar
+exclusiones durante la operación. Confirmar que nada se inserta en otro destino
+y comprobar el portapapeles y Deshacer. Repetir en borradores ficticios de
+Teams y Outlook sin enviar. No usar Bloc de notas. Revisar además el primer
+atajo tras cambiar de campo o reiniciar el reconocimiento. La primera observación
+fija la posición del cursor y podría omitir el primer carácter del atajo.
+
 **Punto de reanudación, 8 de diciembre de 2026.** Khipu Dev **0.0.12.8** ya expande al escribir en otros programas ([`src/typing_watch.rs`](../src/typing_watch.rs)), sin espansod, con el diseño comprobado en Brave (resumen abajo). Alex pidió **dejar para más adelante su prueba manual escribiendo en Brave**. Las pulsaciones sintéticas no sirven para probarlo: el gancho ignora a propósito las teclas inyectadas. Pasaron 165 pruebas y la compilación release salió sin warnings. En reposo, los hilos `typing-hook` y `typing-watch` gastaron 0 ms de CPU en 20 s.
 
 **Hallazgo por revisar, ajeno a este cambio.** Con Dev oculta en la bandeja y sin teclado ni ratón durante más de 30 minutos, el proceso gastó unos 300–400 ms de CPU cada 30 s, casi todo en el hilo `main` y en otro sin nombre. La referencia de `tray.rs` es de unos 50 ms en diez minutos. No se midió la 0.0.12.6 en las mismas condiciones, así que no se sabe desde qué cambio pasa.

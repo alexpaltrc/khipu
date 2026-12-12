@@ -84,15 +84,18 @@ impl Target {
     /// Replaces the selection in this target, which must still be the window in front. Native
     /// edit controls take the text directly; everything else gets a paste that restores the
     /// clipboard.
-    pub fn insert_now(self, text: &str) -> bool {
+    pub fn insert_now(self, text: &str, valid: &dyn Fn() -> bool) -> bool {
         if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') {
             return false;
         }
         if self.direct {
+            if !valid() || Self::capture() != Some(self) {
+                return false;
+            }
             replace_selection(HWND(self.edit as *mut _), text);
             true
         } else {
-            crate::paste::paste_checked(text, self.pid, Some(self))
+            crate::paste::paste_checked(text, self.pid, Some(self), valid)
         }
     }
 
@@ -109,7 +112,7 @@ impl Target {
                     if self.direct {
                         replace_selection(HWND(self.edit as *mut _), text);
                     } else if !text.is_empty() && !text.contains('\0') {
-                        crate::paste::paste_checked(text, self.pid, Some(self));
+                        crate::paste::paste_checked(text, self.pid, Some(self), &|| true);
                     }
                 }
                 return;

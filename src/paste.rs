@@ -97,20 +97,25 @@ thread_local! {
 /// Blocks for as long as the paste takes, up to [`READ_TIMEOUT`]: call it off the interface
 /// thread. Returns whether the paste was sent. A `false` leaves the clipboard as it was.
 pub fn paste(text: &str, target_pid: u32) -> bool {
-    paste_checked(text, target_pid, None)
+    paste_checked(text, target_pid, None, &|| true)
 }
 
-pub fn paste_checked(text: &str, target_pid: u32, target: Option<crate::native_insert::Target>) -> bool {
+pub fn paste_checked(text: &str, target_pid: u32, target: Option<crate::native_insert::Target>, valid: &dyn Fn() -> bool) -> bool {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|poison| poison.into_inner());
+    if !valid() {
+        return false;
+    }
     let Some(window) = (unsafe { create_window() }) else { return false };
-    let sent = unsafe { paste_with(window, text, target_pid, target) };
+    let sent = unsafe { paste_with(window, text, target_pid, target, valid) };
     unsafe {
         let _ = DestroyWindow(window);
     }
+    // The typing worker can live for days. Release the last expansion even on cancellation.
+    PENDING.with(|p| drop(p.take()));
     sent
 }
 
-unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<crate::native_insert::Target>) -> bool {
+unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<crate::native_insert::Target>, valid: &dyn Fn() -> bool) -> bool {
     unsafe {
         // Windows wants CRLF on the clipboard; a bare LF arrives as nothing at all in some editors.
         let normalized = text.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -144,8 +149,12 @@ unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<c
             return false;
         }
 
-        if (target.is_some() && crate::native_insert::Target::capture() != target) || !send_ctrl_v() {
-            // Refused outright — the target runs elevated. Nothing will read the text.
+        // UI Automation can call into the editor. Never hold the clipboard open across it.
+        if !valid()
+            || (target.is_some() && (GetClipboardOwner().ok() != Some(window)
+                || crate::native_insert::Target::capture() != target))
+            || !send_ctrl_v()
+        {
             restore(window, &saved);
             return false;
         }

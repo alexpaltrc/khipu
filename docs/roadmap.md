@@ -62,6 +62,9 @@ el foco justo antes de pegar y después restaura el portapapeles.
 - **En Dev desde la 0.0.12.8, sin probar todavía escribiendo** (8 de diciembre). Las
   expansiones de texto y fecha funcionan al escribir en otros programas sin Espanso,
   respetando la pausa y «No expandir en». Lo nuevo no gasta nada en reposo: 0 ms de CPU.
+- **12 de diciembre.** Si el mismo atajo aparece dos veces, Dev comprueba cuál se
+  seleccionó. Pausar o cambiar las exclusiones invalida la expansión pendiente.
+  Falta probar estas protecciones al escribir en las aplicaciones de uso diario.
 - **Por medir.** La prueba escribiendo en Brave y en otros programas. También cuánto tarda
   en aparecer la expansión, cuánto gasta Brave con su accesibilidad encendida, y la memoria
   y el consumo en reposo comparados con Espanso. En reposo, Dev oculta gasta más CPU de la
