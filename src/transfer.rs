@@ -113,7 +113,12 @@ pub fn build_export(
             MatchEntry::Simple(m) => Some(ExportEntry {
                 trigger: m.trigger.clone(),
                 replace: m.replace.clone(),
-                vars: m.vars.clone(),
+                // Keep v1 files readable by colleagues on older Khipu builds.
+                vars: if m.is_native_form() {
+                    vec![m.as_form()?.to_var(&m.trigger)]
+                } else {
+                    m.vars.clone()
+                },
                 label: e.name().map(str::to_owned),
                 folder: folder_of(&m.trigger),
                 off: is_off(&m.trigger),

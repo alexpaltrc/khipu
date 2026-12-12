@@ -1,5 +1,17 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.13.** Las Preguntas creadas o editadas en Dev se guardan como
+`khipu.questions`. Las anteriores se leen donde están sin convertir la biblioteca
+al iniciar. La exportación v1 conserva la compatibilidad con Khipu anterior.
+Se cotejó la escritura de las etiquetas 0.0.7 a 0.0.11. La primera no incluía
+`inject_vars`. Se probaron ambas variantes con ejemplos ficticios.
+
+181 pruebas en Windows. El ejecutable instalado coincidió con el de release.
+En el atlas de glifos se midió la proporción Σα(1−α)/Σα en ocho tamaños de
+tres familias. Al 100, 125, 150 y 200 % pasó de 0,1232, 0,1035, 0,0891 y
+0,0712 a 0,1102, 0,0912, 0,0800 y 0,0634. Es una medida de cobertura parcial,
+no una puntuación de legibilidad. Se revisaron la lista y el editor en Dev.
+
 **Dev 0.0.12.12 · Preguntas al escribir.** Alex confirmó con teclado físico en
 Brave, Teams, Outlook y ChatGPT que la versión anterior resolvía texto y fechas.
 La .12 incorpora las preguntas al mismo índice. El activador queda intacto
@@ -22,10 +34,9 @@ abrir y cerrar una respuesta. El paso entre títulos pasó de 62 a 42 píxeles
 en la misma ventana. Quedan por probar preguntas al escribir en Teams y
 Outlook, y el cambio de campo mientras se responde con el teclado físico.
 
-Una regla Markdown oculta en Dev disparaba una advertencia al escribir un
-prefijo más corto. Se conserva sin activarla ni contarla en los avisos de
-prefijo. Si se repite exactamente su activador se explica la reserva para
-proteger el original. Sin inspeccionar datos de la estable.
+En esta PC se retiraron de Dev dos pruebas Markdown que la lista nunca mostraba.
+Se verificó la igualdad del resto del documento y se revirtió el cambio de avisos
+de prefijo. Fue una limpieza puntual. No se debe aplicar a otras bibliotecas.
 
 **12 de diciembre de 2026 · Dev 0.0.12.11.** La 0.0.12.10 reprodujo el fondo
 negro con texto oscuro. En la .11 se verificaron la huella SHA-256, la ausencia

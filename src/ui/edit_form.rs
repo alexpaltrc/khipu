@@ -385,7 +385,7 @@ impl EditState {
         if !spec.fields.is_empty() {
             let trigger = self.trigger();
             return SimpleMatch {
-                vars: vec![spec.to_var(&trigger)],
+                vars: vec![if crate::install::is_dev() { spec.questions() } else { spec.to_var(&trigger) }],
                 replace: format!("{{{{{}}}}}", form::VAR_NAME),
                 trigger,
                 label: self.label(),

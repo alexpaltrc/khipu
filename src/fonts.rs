@@ -117,6 +117,10 @@ pub const TEXT_LIFT: f32 = 1.0;
 fn text_tweak(wght: Option<f32>) -> egui::FontTweak {
     egui::FontTweak {
         coords: wght.map_or_else(Default::default, |w| egui::epaint::text::VariationCoords::new([(b"wght", w)])),
+        // Grid-fit both axes, then let Vello antialias the outline. A fractional
+        // origin would blur the aligned stems again. Layout still uses shaped advances.
+        hinting_target: egui::epaint::text::HintingTarget::Mono,
+        subpixel_binning: Some(false),
         y_offset: -TEXT_LIFT,
         ..Default::default()
     }

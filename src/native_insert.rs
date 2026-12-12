@@ -19,7 +19,7 @@ pub fn expansion_lines(text: &str) -> String {
 /// Interpret only a form Khipu could have written, including the exact helper arguments.
 pub fn form(entry: &crate::yaml::model::SimpleMatch) -> Option<crate::yaml::form::FormSpec> {
     let spec = entry.as_form()?;
-    let mut canonical = spec.to_var(&entry.trigger);
+    let mut canonical = if entry.is_native_form() { spec.questions() } else { spec.to_var(&entry.trigger) };
     // Early Khipu forms predate this flag. Still require the exact helper and arguments.
     if entry.vars.first()?.inject_vars.is_none() {
         canonical.inject_vars = None;

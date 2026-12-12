@@ -12,8 +12,12 @@ was published.
   The launcher shares the preview, scrollable fields and fixed action row.
 - Read earlier Khipu forms that omit the variable injection flag while checking
   the expected helper arguments. No imported command is run.
-- Ignore inactive and unsupported rules in Dev prefix hints. Exact collisions with
-  hidden formats explain why the original trigger is reserved.
+- Restore the original prefix hints. Do not change other users' libraries.
+- Save new and edited Dev questions as data without helper arguments. Read legacy
+  questions in place and keep v1 exports compatible. Preserve unknown nested keys
+  and reject lookalike helpers instead of rewriting them as Khipu questions.
+- Grid-fit system text at whole pixel origins while retaining antialiasing, font
+  weights, shaped advances and palette.
 - Use one scrolling highlight across folder filters. Tips headings now have continuous
   hit areas, with separators drawn inside the row rather than between controls.
 

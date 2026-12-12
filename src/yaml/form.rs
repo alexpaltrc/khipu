@@ -17,8 +17,8 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Expansions with blanks to fill in: what one looks like in `base.yml`, and the small helper file
-//! that lets espanso open Khipu's own window for it.
+//! Dev writes questions as data only. The legacy format below remains readable for upgrades
+//! and is still the interchange format with earlier Khipu versions.
 //!
 //! Espanso has forms of its own, but its window is its own design, and Khipu's look stops at its
 //! edge. So a Khipu form is not an espanso `form:`. It is one `script` variable that runs Khipu:
@@ -67,6 +67,7 @@ use std::path::Path;
 
 /// The one variable a form has, and what `replace` says to insert it.
 pub const VAR_NAME: &str = "khipu";
+const QUESTIONS: &str = "khipu.questions";
 /// The helper's name inside espanso's config folder.
 pub const HELPER: &str = "khipu-form.cmd";
 /// The first argument, as written into the YAML. `%CONFIG%` is expanded by espanso itself.
@@ -246,6 +247,19 @@ fn key(name: &str) -> Value {
 impl FormSpec {
     /// The variable this form is saved as, for the expansion answering to `trigger`.
     pub fn to_var(&self, trigger: &str) -> VarEntry {
+        let mut var = self.questions();
+        var.var_type = "script".into();
+        var.params.insert(
+            key("args"),
+            Value::Sequence(vec![key(HELPER_ARG), key(&encode_trigger(trigger))]),
+        );
+        var.params.insert(key("trim"), Value::Bool(false));
+        var.inject_vars = Some(false);
+        var
+    }
+
+    /// Stored independently of the trigger, so renames cannot leave stale arguments.
+    pub fn questions(&self) -> VarEntry {
         let mut fields = Mapping::new();
         for field in &self.fields {
             let mut spec = Mapping::new();
@@ -273,11 +287,6 @@ impl FormSpec {
             fields.insert(key(&field.name), Value::Mapping(spec));
         }
         let mut params = Mapping::new();
-        params.insert(
-            key("args"),
-            Value::Sequence(vec![key(HELPER_ARG), key(&encode_trigger(trigger))]),
-        );
-        params.insert(key("trim"), Value::Bool(false));
         params.insert(key("template"), key(&self.template));
         params.insert(key("fields"), Value::Mapping(fields));
         if let Some(date) = &self.date {
@@ -288,31 +297,28 @@ impl FormSpec {
         }
         VarEntry {
             name: VAR_NAME.to_string(),
-            var_type: "script".to_string(),
+            var_type: QUESTIONS.into(),
             params,
-            // The text rides along in `template`, and espanso would otherwise read every `{{...}}`
-            // in it — the date, or braces the user typed — as a variable of its own,
-            // and fail the expansion for want of one.
-            inject_vars: Some(false),
+            inject_vars: None,
         }
     }
 
-    /// The form a match carries, if it is exactly one of ours: one `script` variable that runs the
-    /// helper and is the whole replacement. Anything else is not a Khipu form, and is left to the
-    /// rules for everything else the editor cannot show.
+    /// Parse native data or the legacy wrapper. Never invoke an imported command.
     pub fn of(m: &SimpleMatch) -> Option<FormSpec> {
         let [var] = m.vars.as_slice() else {
             return None;
         };
-        if var.var_type != "script"
-            || var.inject_vars == Some(true)
+        if var.inject_vars == Some(true)
             || m.replace.trim() != format!("{{{{{}}}}}", var.name)
         {
             return None;
         }
-        let args = var.params.get("args")?.as_sequence()?;
-        let first = args.first()?.as_str()?;
-        if !first.to_ascii_lowercase().ends_with(HELPER) || args.len() != 2 {
+        if var.var_type == "script" {
+            let args = var.params.get("args")?.as_sequence()?;
+            if args.len() != 2 || args[0].as_str()? != HELPER_ARG {
+                return None;
+            }
+        } else if var.var_type != QUESTIONS {
             return None;
         }
         // Only the keys this module writes, so nothing someone added by hand is lost on a save.
@@ -364,7 +370,21 @@ impl FormSpec {
                 options,
             });
         }
-        Some(FormSpec { template, fields, date })
+        let spec = FormSpec { template, fields, date };
+        let expected = if var.var_type == QUESTIONS {
+            spec.questions()
+        } else {
+            // Folder renames can change the outer trigger before the next save.
+            // Check the complete original wrapper, including nested field metadata.
+            let original = decode_trigger(var.params.get("args")?.as_sequence()?.get(1)?.as_str()?)?;
+            let mut legacy = spec.to_var(&original);
+            legacy.inject_vars = var.inject_vars;
+            legacy
+        };
+        if expected != *var {
+            return None;
+        }
+        Some(spec)
     }
 
     /// The pieces of this form's text. See [`pieces`].
@@ -420,6 +440,10 @@ impl FormField {
 }
 
 impl SimpleMatch {
+    pub fn is_native_form(&self) -> bool {
+        matches!(self.vars.as_slice(), [var] if var.var_type == QUESTIONS)
+    }
+
     /// The form this match carries, if it is one of ours. See [`FormSpec::of`].
     pub fn as_form(&self) -> Option<FormSpec> {
         FormSpec::of(self)
@@ -428,6 +452,9 @@ impl SimpleMatch {
     /// The match as it is written to disk: a form's argument re-derived from its trigger, so the
     /// two can never disagree. Everything else is written as it is.
     pub fn normalized(&self) -> SimpleMatch {
+        if self.is_native_form() {
+            return self.clone();
+        }
         match self.as_form() {
             Some(spec) => SimpleMatch {
                 vars: vec![spec.to_var(&self.trigger)],
@@ -510,6 +537,41 @@ mod tests {
             vars: vec![spec.to_var(trigger)],
             label: Some("Correo".into()),
         }
+    }
+
+    #[test]
+    fn native_questions_survive_rename_and_v1_exchange_without_losing_answers() {
+        use crate::{native_insert, transfer};
+        let mut entry = form_match(";original");
+        let spec = entry.as_form().unwrap();
+        entry.vars = vec![spec.questions()];
+        entry.trigger = ";ñuevo".into();
+        let mut file = MatchFile::default();
+        file.entries.push(MatchEntry::Simple(entry));
+        let raw = file.to_string_with_banner().unwrap();
+        assert!(raw.contains("khipu.questions"));
+        assert!(!raw.contains("script") && !raw.contains("args:") && !raw.contains(".cmd"));
+        let back = MatchFile::from_str(&raw).unwrap();
+        let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
+        assert_eq!(native_insert::form(saved).as_ref(), Some(&spec));
+        let export = transfer::build_export(&back.entries, |_| None, |_| false, |_| true);
+        let imported = transfer::merge(&[], export);
+        let [MatchEntry::Simple(old)] = imported.added.as_slice() else { panic!() };
+        assert_eq!(old.vars, vec![spec.to_var(";ñuevo")]);
+        assert_eq!(native_insert::form(old), Some(spec));
+    }
+
+    #[test]
+    fn unknown_nested_fields_and_lookalike_helpers_are_never_rewritten() {
+        let mut entry = form_match(";sample");
+        entry.vars[0].params.get_mut("args").unwrap().as_sequence_mut().unwrap()[0] =
+            key("other-khipu-form.cmd");
+        assert!(entry.as_form().is_none());
+        let mut entry = form_match(";sample");
+        entry.vars[0].params.get_mut("fields").unwrap().as_mapping_mut().unwrap()
+            .insert(key("extra"), key("unknown"));
+        assert!(entry.as_form().is_none());
+        assert_eq!(entry.normalized(), entry);
     }
 
     /// Written, read back from the text of a file, and recognised as the same form.
