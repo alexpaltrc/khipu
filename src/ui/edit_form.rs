@@ -535,6 +535,7 @@ fn shadowing_pair(
     entries: &[crate::yaml::model::MatchEntry],
     editing: Option<usize>,
     trigger: &str,
+    native: Option<&crate::yaml::model::MatchFile>,
 ) -> Option<(String, String)> {
     if trigger.is_empty() {
         return None;
@@ -546,6 +547,12 @@ fn shadowing_pair(
         let other = entry.trigger_str();
         // An exact match is a plain duplicate, and saving already refuses that one by name.
         if other.is_empty() || other == trigger {
+            return None;
+        }
+        if !trigger.starts_with(other) && !other.starts_with(trigger) {
+            return None;
+        }
+        if native.is_some_and(|file| file.is_off(other) || !crate::typing_watch::supported(entry)) {
             return None;
         }
         if trigger.starts_with(other) {
@@ -618,6 +625,7 @@ enum Problem {
     /// Some other expansion already answers to this trigger. Espanso keeps the first match it finds
     /// for a trigger, so the second one would never fire.
     Duplicate(String),
+    Reserved(String),
     /// A blank set to be a list, with nothing in the list. The window would offer no choice at all.
     EmptyList(String),
 }
@@ -637,8 +645,11 @@ fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
         .entries
         .iter()
         .enumerate()
-        .any(|(i, e)| Some(i) != edit.editing_index && e.trigger_str() == trigger);
-    if taken {
+        .find(|(i, e)| Some(*i) != edit.editing_index && e.trigger_str() == trigger);
+    if let Some((_, entry)) = taken {
+        if !entry.is_safely_editable() {
+            return Some(Problem::Reserved(trigger));
+        }
         return Some(Problem::Duplicate(trigger));
     }
     edit.form(&edit.replace)?
@@ -667,6 +678,12 @@ fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) -> Str
         )
         .to_string(),
         Problem::Duplicate(trigger) => fill(t.trigger_duplicate, &[("name", trigger)]),
+        Problem::Reserved(trigger) => fill(studio::text(state,
+            "«{name}» pertenece a una expansión guardada en un formato que Khipu no muestra. Elige otro activador para conservarla.",
+            "“{name}” belongs to a saved expansion in a format Khipu cannot display. Choose another trigger to keep it.",
+            "May naka-save na expansion na “{name}” na hindi maipakita ng Khipu. Pumili ng ibang trigger upang mapanatili ito.",
+            "“{name}” एक ऐसे विस्तार का है जिसका प्रारूप Khipu नहीं दिखा सकता। इसे सुरक्षित रखने के लिए दूसरा ट्रिगर चुनें।"),
+            &[("name", trigger)]),
         Problem::EmptyList(name) => fill(
             studio::text(
                 state,
@@ -1168,15 +1185,22 @@ fn when_you_type(
         // the moment you are choosing it. It does not block saving — you may be about to delete the
         // other one, and the app has no business guessing.
         if let Some((short, long)) =
-            shadowing_pair(&state.match_file.entries, edit.editing_index, &edit.trigger())
+            shadowing_pair(&state.match_file.entries, edit.editing_index, &edit.trigger(),
+                crate::install::is_dev().then_some(&state.match_file))
         {
             ui.add_space(controls::GAP_ROW);
             ui.label(
                 egui::RichText::new(fill(
-                    t.trigger_shadow,
+                    if crate::install::is_dev() {
+                        crate::ui::studio::in_lang(state.settings.lang,
+                            "Para usar «{short}», pulsa Espacio al final. Para «{long}», sigue escribiendo.",
+                            "Press Space after “{short}” to use it. For “{long}”, keep typing.",
+                            "Pindutin ang Space pagkatapos ng “{short}”. Para sa “{long}”, magpatuloy sa pag-type.",
+                            "“{short}” के बाद स्पेस दबाएँ। “{long}” के लिए लिखना जारी रखें।")
+                    } else { t.trigger_shadow },
                     &[("short", &short), ("long", &long)],
                 ))
-                .color(crate::app::caution(is_light)),
+                .color(if crate::install::is_dev() { crate::app::secondary_text(is_light) } else { crate::app::caution(is_light) }),
             );
         }
     });
@@ -2892,12 +2916,12 @@ mod tests {
     fn the_short_trigger_is_named_first_whichever_one_is_being_added() {
         let existing = stored(&[":test"]);
         assert_eq!(
-            shadowing_pair(&existing, None, ":testing"),
+            shadowing_pair(&existing, None, ":testing", None),
             Some((":test".to_string(), ":testing".to_string()))
         );
         let existing = stored(&[":testing"]);
         assert_eq!(
-            shadowing_pair(&existing, None, ":test"),
+            shadowing_pair(&existing, None, ":test", None),
             Some((":test".to_string(), ":testing".to_string()))
         );
     }
@@ -2907,20 +2931,33 @@ mod tests {
         // espanso's matcher completes the longest live path first, so `::hola` wins over `:hola`
         // and both keep working. This is what the prefix box produces on purpose; warning about it
         // would be warning about the feature.
-        assert_eq!(shadowing_pair(&stored(&[":hola"]), None, "::hola"), None);
-        assert_eq!(shadowing_pair(&stored(&["::hola"]), None, ":hola"), None);
-        assert_eq!(shadowing_pair(&stored(&[":hola"]), None, "x:hola"), None);
+        assert_eq!(shadowing_pair(&stored(&[":hola"]), None, "::hola", None), None);
+        assert_eq!(shadowing_pair(&stored(&["::hola"]), None, ":hola", None), None);
+        assert_eq!(shadowing_pair(&stored(&[":hola"]), None, "x:hola", None), None);
     }
 
     #[test]
     fn an_exact_duplicate_is_left_to_the_check_that_names_it() {
-        assert_eq!(shadowing_pair(&stored(&[":test"]), None, ":test"), None);
+        assert_eq!(shadowing_pair(&stored(&[":test"]), None, ":test", None), None);
     }
 
     #[test]
     fn the_row_being_edited_never_shadows_itself() {
         let existing = stored(&[":test", ":other"]);
-        assert_eq!(shadowing_pair(&existing, Some(0), ":test"), None);
+        assert_eq!(shadowing_pair(&existing, Some(0), ":test", None), None);
+    }
+
+    #[test]
+    fn hidden_markdown_and_disabled_rules_do_not_shadow_native_triggers() {
+        let mut file = crate::yaml::model::MatchFile::from_str(
+            "matches:\n- trigger: ';testformat'\n  markdown: demo\n- trigger: ';testoff'\n  replace: demo\n"
+        ).unwrap();
+        file.off.insert(";testoff".into());
+        assert_eq!(shadowing_pair(&file.entries, None, ";test", Some(&file)), None);
+        file.off.clear();
+        assert_eq!(shadowing_pair(&file.entries, None, ";test", Some(&file)),
+            Some((";test".into(), ";testoff".into())));
+        assert!(file.to_string_with_banner().unwrap().contains("markdown: demo"));
     }
 
     fn typed(prefix: &str, word: &str) -> String {
