@@ -19,6 +19,9 @@ was published.
 
 ### Typed questions in Dev
 
+- On explicit submit in a cross-process editor, request its original visible
+  host while Questions is still foreground. Require 40 ms of stable native
+  focus before rechecking the UI Automation field, caret and trigger.
 - Capture a focus baseline immediately without draining the first queued
   edit. Discard mixed batches if focus changes during an edit.
 - Allow the original input queue to reappear during activation, abort on

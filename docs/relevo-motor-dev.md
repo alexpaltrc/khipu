@@ -1,5 +1,22 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.21.** Alex confirmó en la .20 que Teams abrió Preguntas pero
+dejó el activador intacto y sin selección. En una prueba de foco con una
+ventana temporal sin interacción física, Windows denegó la solicitud de
+activación y quedó delante otro proceso. Se canceló sin insertar.
+La .21 pide volver al anfitrión al pulsar Insertar, solo si Preguntas aún
+está delante y el anfitrión original sigue visible y sin minimizar. Solo
+afecta a Preguntas al escribir en editores de otro proceso. Antes de validar
+el campo y el activador exige cuatro muestras de foco separadas por 10 ms.
+No fuerza la activación. El resultado de la solicitud nunca autoriza pegar.
+190 pruebas locales. Validación física de Teams pendiente.
+
+**Revisión pendiente de la migración.** El detector compara activadores
+normalizados en NFD, pero la revisión de duplicados en la importación compara
+cadenas literales. Probar dos grafías canónicamente equivalentes de un acento
+y avisar antes de importar si el motor las consideraría ambiguas. Revisar
+también los espacios en los extremos antes de recortar activadores importados.
+
 **Dev 0.0.12.20.** El aviso de foco se separó de las teclas de navegación.
 Antes se esperaban 25 ms al recibirlo y se descartaban las teclas que llegaban
 en ese intervalo. Ahora se consulta el cursor de inmediato y se deja la primera

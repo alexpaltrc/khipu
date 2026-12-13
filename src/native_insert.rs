@@ -156,6 +156,27 @@ impl Target {
         HWND(self.window as *mut _)
     }
 
+    /// Hiding an unowned popup can activate an unrelated window. On explicit
+    /// submit, request the original host while the popup still has foreground
+    /// rights. This is never authorization to paste: the worker verifies focus.
+    pub fn request_return(self, launcher: isize) {
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, SetForegroundWindow};
+        if self.pid == self.edit_pid || launcher == 0 {
+            return;
+        }
+        unsafe {
+            let mut pid = 0;
+            if GetWindowThreadProcessId(self.window(), Some(&mut pid)) == self.thread
+                && pid == self.pid
+                && IsWindowVisible(self.window()).as_bool()
+                && !IsIconic(self.window()).as_bool()
+                && GetForegroundWindow().0 as isize == launcher
+            {
+                let _ = SetForegroundWindow(self.window());
+            }
+        }
+    }
+
     fn return_status(self, current: isize, launcher: isize, capture: impl FnOnce() -> Option<Self>) -> Option<bool> {
         if current == self.window {
             // The host can become active before the embedded input queue.

@@ -140,7 +140,20 @@ impl Prompts {
         self.ctx.request_repaint_of(egui::ViewportId::ROOT);
         // Closing the form drops its sender. No answers ever go to the ordinary paste path.
         let (value, launcher) = receive.recv().ok()?;
-        (still_active(revision) && target.wait_for_return(launcher)).then_some(value)
+        if !still_active(revision) || !target.wait_for_return(launcher) {
+            return None;
+        }
+        if target.pid() != target.edit_pid() {
+            // The native host can regain keyboard focus before the web editor
+            // finishes restoring its caret. Require stable focus before Select.
+            for _ in 0..4 {
+                std::thread::sleep(Duration::from_millis(10));
+                if !still_active(revision) || Target::capture() != Some(target) {
+                    return None;
+                }
+            }
+        }
+        Some(value)
     }
 }
 

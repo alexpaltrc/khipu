@@ -479,6 +479,9 @@ impl SearchWindow {
                 l.form_title.clear();
                 l.chosen = match (l.typed.take(), outcome) {
                     (Some((_, reply)), Outcome::Insert(text)) => {
+                        if let Some(target) = l.target {
+                            target.request_return(l.hwnd);
+                        }
                         let _ = reply.send((text, l.hwnd));
                         None
                     }
