@@ -1,5 +1,14 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.17.** Se confirmó el foco en Teams con el código de Khipu en
+una prueba temporal. La ventana y el editor pertenecen a procesos e hilos
+diferentes. La primera escritura elimina la indicación del campo, que Windows
+exponía como texto. Se midió el cambio de posición del cursor respecto al
+final del documento, de −1 a +1, y un desplazamiento negativo respecto al
+cursor anterior. La recuperación del inicio exige que el texto completo quepa
+en las pulsaciones observadas y coincida con el texto a la izquierda del cursor.
+188 pruebas pasaron. El paquete de Dev contiene un único ejecutable, Khipu.
+
 **Dev 0.0.12.16.** La bienvenida ya usa el detector local. No crea una regla
 oculta. Dev omite la configuración del servicio, los reinicios, el ayudante y
 el archivo de exclusiones externo. El informe de soporte se limita a versiones,
@@ -16,7 +25,7 @@ texto, la fecha desactivada y la pregunta con fecha, opción y varias líneas.
 En Teams no se abrió la ventana al escribir el activador. Dev comprueba ahora
 el foco de la ventana principal y del editor integrado cuando pertenecen a
 hilos diferentes. La prueba de ventanas ocultas cubre el rechazo de un foco
-incorrecto. Hace falta verificar la aceptación del editor real en Teams.
+incorrecto. La detección del foco real se verificó después en Teams.
 
 En la .14 se abrió un archivo ficticio con una expansión normal, un formato
 incompatible y un comando sin contenido. El aviso identificó las dos últimas.

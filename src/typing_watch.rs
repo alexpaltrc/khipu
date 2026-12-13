@@ -278,6 +278,9 @@ struct Seen {
     target: Target,
     element: IUIAutomationElement,
     caret: IUIAutomationTextRange,
+    // Some embedded editors expose a hint as a document around the empty caret.
+    // Retain just the relation, never the hint or the document.
+    end_relation: Option<i32>,
 }
 
 fn watch(keys: Receiver<Key>, prompts: Prompts) {
@@ -296,10 +299,12 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
         let mut reset = first == Key::Reset;
+        let mut batch = 1;
         std::thread::sleep(SETTLE);
         // Keys that arrived meanwhile are folded into this look.
         for key in keys.try_iter() {
             reset |= key == Key::Reset;
+            batch += 1;
         }
         if reset || revision != previous {
             run.reset();
@@ -317,13 +322,13 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             seen = baseline(&uia, &library);
             continue;
         }
-        let mut outcome = look(&uia, &library, &mut run, &mut seen);
+        let mut outcome = look(&uia, &library, &mut run, &mut seen, batch);
         if outcome == Look::Unchanged {
             std::thread::sleep(RETRY);
             if REVISION.active() != Some(revision) {
                 continue;
             }
-            outcome = look(&uia, &library, &mut run, &mut seen);
+            outcome = look(&uia, &library, &mut run, &mut seen, batch);
         }
         if let Look::Fire { rule, original, separator } = outcome {
             if let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule)
@@ -407,12 +412,44 @@ fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
     if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
         return None;
     }
-    let (element, _, caret) = focused(uia, target)?;
-    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen { target, element, caret })
+    let (element, text, caret) = focused(uia, target)?;
+    let end_relation = if target.pid() != target.edit_pid() {
+        unsafe {
+            text.DocumentRange().ok().and_then(|doc| {
+                caret.CompareEndpoints(TextPatternRangeEndpoint_Start, &doc, TextPatternRangeEndpoint_End).ok()
+            })
+        }
+    } else {
+        None
+    };
+    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen { target, element, caret, end_relation })
 }
 
-fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>) -> Look {
-    let Some(Seen { target, element, caret }) = baseline(uia, library) else {
+fn changed_hint(before: Option<i32>, after: Option<i32>, batch: usize) -> bool {
+    matches!((before, after), (Some(a), Some(b)) if a < 0 && b > 0)
+        && (1..=MAX_ADDED).contains(&batch)
+}
+
+// Teams can discard its initial hint node. The old endpoint now compares *after*
+// the new one. Require the entire new document to fit the observed keystrokes
+// and to be exactly the same range of text immediately before the new caret.
+fn first_fragment(element: &IUIAutomationElement, caret: &IUIAutomationTextRange, batch: usize) -> Option<String> {
+    unsafe {
+        let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        let value = text.DocumentRange().ok()?.GetText((2 * batch + 1) as i32).ok()?.to_string();
+        let n = value.chars().count();
+        if n == 0 || n > batch || value.chars().any(char::is_control) {
+            return None;
+        }
+        let range = caret.Clone().ok()?;
+        range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(n as i32)).ok()?;
+        let left = range.GetText((2 * batch + 1) as i32).ok()?;
+        left.iter().copied().eq(value.encode_utf16()).then_some(value)
+    }
+}
+
+fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, batch: usize) -> Look {
+    let Some(Seen { target, element, caret, end_relation }) = baseline(uia, library) else {
         run.reset();
         *seen = None;
         return Look::Nothing;
@@ -424,12 +461,16 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         // From where the caret was to where it is: exactly what was typed in between.
         let between = caret.Clone().ok()?;
         if between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()? < 0 {
+            run.reset();
+            if changed_hint(s.end_relation, end_relation, batch) {
+                return first_fragment(&element, &caret, batch);
+            }
             return None;
         }
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
         Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
     });
-    *seen = Some(Seen { target, element, caret });
+    *seen = Some(Seen { target, element, caret, end_relation });
     let Some(added) = added else {
         run.reset();
         return Look::Nothing;
@@ -555,6 +596,17 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_disappearing_embedded_hint_can_restart_at_the_first_character() {
+        assert!(changed_hint(Some(-1), Some(1), 1));
+        for (before, after) in [(None, None), (Some(-1), None), (Some(0), Some(1)),
+            (Some(-1), Some(0)), (Some(1), Some(-1)), (Some(-1), Some(-1))] {
+            assert!(!changed_hint(before, after, 1));
+        }
+        assert!(!changed_hint(Some(-1), Some(1), 0));
+        assert!(!changed_hint(Some(-1), Some(1), MAX_ADDED + 1));
+    }
 
     #[test]
     fn embedded_editors_obey_both_exclusions_before_reading() {

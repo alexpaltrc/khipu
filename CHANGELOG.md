@@ -17,6 +17,10 @@ was published.
 
 ### Typed questions in Dev
 
+- Account for embedded editors replacing their initial hint on the first
+  keystroke. Require the same editor, a reversed caret boundary, a bounded
+  input batch and an exact document suffix before restarting the matcher.
+
 - Bind the typing baseline to both the host and the focused Win32 editor.
   Accept a separate editor thread only when both queues agree on the active
   window and focus, check both exclusions and revalidate both identities.
