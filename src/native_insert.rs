@@ -156,14 +156,26 @@ impl Target {
         HWND(self.window as *mut _)
     }
 
+    fn return_status(self, current: isize, launcher: isize, capture: impl FnOnce() -> Option<Self>) -> Option<bool> {
+        if current == self.window {
+            // The host can become active before the embedded input queue.
+            // Never wait past a positively identified different control.
+            capture().map(|now| now == self)
+        } else if current == launcher || current == 0 {
+            None
+        } else {
+            Some(false)
+        }
+    }
+
     pub fn wait_for_return(self, launcher: isize) -> bool {
         let until = Instant::now() + Duration::from_millis(600);
         loop {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
-            if current == self.window {
-                return Self::capture() == Some(self);
+            if let Some(accepted) = self.return_status(current, launcher, Self::capture) {
+                return accepted;
             }
-            if (current != launcher && current != 0) || Instant::now() >= until {
+            if Instant::now() >= until {
                 return false;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -203,6 +215,24 @@ mod tests {
         CreateWindowExW, DestroyWindow, GetWindowTextW, WS_CHILD, WS_POPUP,
     };
     use windows::core::w;
+
+    #[test]
+    fn only_wait_for_missing_focus_and_refuse_other_editors() {
+        let target = Target {
+            window: 10, edit: 11, pid: 12, thread: 13,
+            edit_pid: 14, edit_thread: 15, direct: false,
+        };
+        for front in [0, 20] {
+            assert_eq!(target.return_status(front, 20, || panic!()), None);
+        }
+        assert_eq!(target.return_status(30, 20, || panic!()), Some(false));
+        assert_eq!(target.return_status(10, 20, || None), None);
+        for other in [Target { edit: 21, ..target }, Target { edit_pid: 22, ..target },
+            Target { edit_thread: 23, ..target }, Target { pid: 24, ..target }] {
+            assert_eq!(target.return_status(10, 20, || Some(other)), Some(false));
+        }
+        assert_eq!(target.return_status(10, 20, || Some(target)), Some(true));
+    }
 
     #[test]
     fn normalize_only_line_endings_and_keep_deliberate_blank_lines() {

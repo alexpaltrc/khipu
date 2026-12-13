@@ -7,6 +7,8 @@ was published.
 
 ### Native Dev workflow
 
+- Publish edits in the same frame as the save. Report a failed Dev tray
+  startup in all four languages without claiming a fallback engine is active.
 - Run the welcome trial through the local matcher in all four languages without
   creating a temporary rule. Skip legacy startup, configuration, helper mode,
   restarts, exclusion files and shutdown commands in Dev.
@@ -17,6 +19,9 @@ was published.
 
 ### Typed questions in Dev
 
+- Allow the original input queue to reappear during activation, abort on
+  a different target, and refresh the original editor's selection after
+  rendering. Check both endpoints and the exact trigger before pasting.
 - Account for embedded editors replacing their initial hint on the first
   keystroke. Require the same editor, a reversed caret boundary, a bounded
   input batch and an exact document suffix before restarting the matcher.

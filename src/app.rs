@@ -4335,7 +4335,6 @@ impl eframe::App for KhipuApp {
         // frame is drawn and the request read back after, so a view never holds the tray and never
         // runs `espanso` itself. See [`AppState::paused`].
         self.state.paused = self.tray.is_paused();
-        self.state.publish_typing();
 
         // The gutter is the first thing that gives on a narrow window — before any control is
         // allowed to shrink. See [`ui::controls::page_margin`].
@@ -4363,6 +4362,8 @@ impl eframe::App for KhipuApp {
         // After Ajustes: the prefix question opens from it, and has to be the one on top.
         ui::list_view::show_pending_confirm(ui.ctx(), &mut self.state);
         ui::settings_view::show_folder_picker(ui.ctx(), &mut self.state);
+        // Publish edits and exclusions even if this is the last frame before hiding.
+        self.state.publish_typing();
         ui::glide::end_frame(ui.ctx());
         if std::mem::take(&mut self.rewind_new_button) {
             ui::list_view::rewind_new_button(ui.ctx());

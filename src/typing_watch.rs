@@ -540,7 +540,7 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         return;
     }
     let target = source.target;
-    let Some((element, text, caret)) = focused(uia, target) else { return };
+    let Some((element, _, caret)) = focused(uia, target) else { return };
     unsafe {
         if !uia.CompareElements(&source.element, &element).is_ok_and(|same| same.as_bool())
             || !caret.Compare(&source.caret).is_ok_and(|same| same.as_bool())
@@ -564,16 +564,31 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
             if !current() {
                 return None;
             }
+            // The embedded provider can refresh its text pattern after Select.
+            // Ask the original element again. Never substitute a different field.
+            let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
             let selection = text.GetSelection().ok()?;
-            if selection.Length().ok()? != 1 {
-                return None;
+            match selection.Length().ok()? {
+                0 => return Some(Selection::Waiting),
+                1 => {}
+                _ => return None,
             }
             let selected = selection.GetElement(0).ok()?;
-            let exact = selected.Compare(&range).ok()?.as_bool();
-            let waiting = !exact && selected.Compare(&caret).ok()?.as_bool();
+            let same = |other: &IUIAutomationTextRange| -> Option<bool> {
+                let a = TextPatternRangeEndpoint_Start;
+                let b = TextPatternRangeEndpoint_End;
+                Some(selected.CompareEndpoints(a, other, a).ok()? == 0
+                    && selected.CompareEndpoints(b, other, b).ok()? == 0)
+            };
+            let exact = same(&range)?;
+            let waiting = !exact && same(&caret)?;
             Some(selection_state(exact, waiting, || matches(&selected)))
         };
         let start = Instant::now();
+        if target.pid() != target.edit_pid() {
+            // Give the renderer one frame to publish the selection after activation.
+            std::thread::sleep(Duration::from_millis(16));
+        }
         while start.elapsed() < SELECT_TIMEOUT {
             match check() {
                 Some(Selection::Waiting) => std::thread::sleep(Duration::from_millis(5)),

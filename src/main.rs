@@ -317,7 +317,8 @@ fn main() {
             // the whole disaster the block above exists to prevent: no tray icon from us, and now
             // no way to give espanso its own back either. It goes in the same dialog rather than a
             // second one, because there is only one thing to say and one moment left to say it.
-            let mut message = i18n::fill(t.tray_error, &[("err", &i18n::without_code(&e))]);
+            let template = if native { t.native_tray_error } else { t.tray_error };
+            let mut message = i18n::fill(template, &[("err", &i18n::without_code(&e))]);
             if let Err(err) = &restored {
                 message.push_str("\n\n");
                 message.push_str(&i18n::fill(

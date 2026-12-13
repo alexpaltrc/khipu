@@ -1,5 +1,24 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.19.** Al volver de Preguntas se espera dentro del plazo de 600 ms
+si Windows aún no identifica el editor. Una ventana ajena o un destino distinto
+cancelan la operación. Tras seleccionar en un editor de otro proceso se conceden
+16 ms para el repintado. Se vuelve a consultar el elemento original y se exigen
+los dos extremos y el contenido exacto de la selección. Se retiró la medición
+temporal. Pasaron 189 pruebas en Windows. El ejecutable instalado coincidió
+con el compilado y la huella de la biblioteca de prueba se conservó.
+
+Comparación de los MSIX locales de Dev, sin instalar la versión anterior.
+La .9 ocupaba 11.878.579 bytes e incluía dos ejecutables y nueve DLL. La .19
+ocupa 4.017.902 bytes, con un ejecutable y cero DLL adicionales. El paquete
+es un 66,2 % menor. La cifra mide los paquetes completos y no predice el
+consumo de memoria ni el tamaño de una actualización diferencial de la Store.
+
+**Dev 0.0.12.18.** Alex confirmó que en Teams aparecían las preguntas y quedaba
+seleccionado el activador. La medición temporal de un dígito indicó que el motor
+se detuvo al verificar la selección, antes del portapapeles. Al repetir solo la
+selección con el editor ya activo, las nueve muestras coincidieron.
+
 **Dev 0.0.12.17.** Se confirmó el foco en Teams con el código de Khipu en
 una prueba temporal. La ventana y el editor pertenecen a procesos e hilos
 diferentes. La primera escritura elimina la indicación del campo, que Windows
@@ -22,7 +41,7 @@ de comandos, las carpetas y los favoritos en la mezcla, y la reapertura del
 texto, la fecha desactivada y la pregunta con fecha, opción y varias líneas.
 
 **Pruebas con teclado físico.** Alex confirmó Preguntas en Outlook clásico.
-En Teams no se abrió la ventana al escribir el activador. Dev comprueba ahora
+En Teams la ventana empezó a abrirse en la .17. Dev comprueba ahora
 el foco de la ventana principal y del editor integrado cuando pertenecen a
 hilos diferentes. La prueba de ventanas ocultas cubre el rechazo de un foco
 incorrecto. La detección del foco real se verificó después en Teams.
