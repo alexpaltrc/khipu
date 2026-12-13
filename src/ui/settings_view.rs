@@ -869,6 +869,7 @@ fn transfer_picker(
                             let reason = match issue {
                                 ImportIssue::Duplicate => t.import_duplicate,
                                 ImportIssue::Trigger => t.import_bad_trigger,
+                                ImportIssue::EdgeSpace => t.import_edge_space,
                                 ImportIssue::Command => t.import_command,
                                 ImportIssue::Format => t.import_format,
                             };

@@ -17,6 +17,16 @@ pub struct Triggers {
     max_units: usize,
 }
 
+/// Compare spellings exactly as the matcher does without rewriting stored text.
+pub fn trigger_key(trigger: &str) -> String {
+    trigger.nfd().collect()
+}
+
+/// Avoid allocating a key per list row while editing a trigger.
+pub fn same_trigger(a: &str, b: &str) -> bool {
+    a == b || (!(a.is_ascii() && b.is_ascii()) && a.nfd().eq(b.nfd()))
+}
+
 impl Triggers {
     pub fn new<'a>(entries: impl IntoIterator<Item = (usize, &'a str)>) -> Self {
         let mut index = Self {
@@ -26,7 +36,7 @@ impl Triggers {
         let mut names: Vec<_> = entries
             .into_iter()
             .filter(|(_, s)| !s.is_empty())
-            .map(|(id, s)| (s.nfd().collect::<String>(), id))
+            .map(|(id, s)| (trigger_key(s), id))
             .collect();
         names.sort_unstable();
         for (i, (name, id)) in names.iter().enumerate() {
@@ -140,6 +150,19 @@ mod tests {
         assert_eq!(hits(";a ;ab", &[";a", ";ab"]), [(0, 2, 1), (1, 3, 0)]);
         assert!(hits(";ax", &[";a", ";ab"]).is_empty());
         assert_eq!(hits(";ab", &["ab", ";ab"]), [(1, 3, 0)]);
+    }
+
+    #[test]
+    fn duplicate_checks_agree_with_the_index_without_folding_case() {
+        for (a, b, expected) in [
+            (";café", ";cafe\u{301}", true),
+            (";café", ";cafe", false),
+            (";café", ";CAFÉ", false),
+            (";test", ";testformat", false),
+        ] {
+            assert_eq!(same_trigger(a, b), expected);
+            assert_eq!(trigger_key(a) == trigger_key(b), expected);
+        }
     }
 
     #[test]

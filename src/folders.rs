@@ -5,6 +5,14 @@
 use crate::{settings::Settings, yaml::model::MatchEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub fn reservation(trigger: &str) -> String {
+    if crate::install::is_dev() {
+        khipu_typing::trigger_key(trigger)
+    } else {
+        trigger.to_owned()
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct FolderInfo {
     pub count: usize,
@@ -113,15 +121,15 @@ pub fn plan(entries: &[MatchEntry], settings: &Settings, folder: &str, new_prefi
     let mut reserved = HashSet::<String>::new();
     for (index, entry) in entries.iter().enumerate() {
         if changed.contains(&index) { continue; }
-        if !entry.trigger_str().is_empty() { reserved.insert(entry.trigger_str().to_owned()); }
+        if !entry.trigger_str().is_empty() { reserved.insert(reservation(entry.trigger_str())); }
         if let MatchEntry::Advanced(value) = entry {
             if let Some(triggers) = value.get("triggers").and_then(|v| v.as_sequence()) {
-                reserved.extend(triggers.iter().filter_map(|v| v.as_str()).map(str::to_owned));
+                reserved.extend(triggers.iter().filter_map(|v| v.as_str()).map(reservation));
             }
         }
     }
     for rename in &renames {
-        if !reserved.insert(rename.new.clone()) { return Err(PrefixError::Collision(rename.new.clone())); }
+        if !reserved.insert(reservation(&rename.new)) { return Err(PrefixError::Collision(rename.new.clone())); }
     }
     Ok(renames)
 }

@@ -7,6 +7,10 @@ was published.
 
 ### Native Dev workflow
 
+- Compare native imports using the matcher's canonical spelling without
+  rewriting accepted triggers. Report surrounding spaces before a legacy
+  merge could strip them. Apply the same comparison to Dev edits, renames
+  and prefix changes. Keep case and unaccented variants distinct.
 - Publish edits in the same frame as the save. Report a failed Dev tray
   startup in all four languages without claiming a fallback engine is active.
 - Run the welcome trial through the local matcher in all four languages without

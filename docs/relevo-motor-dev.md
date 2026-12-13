@@ -1,5 +1,15 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.22.** La revisión de importación utiliza la misma clave NFD
+que el detector. Dos grafías equivalentes de café se señalan como duplicado.
+Se conserva la escritura original aceptada y se distinguen cafe y CAFÉ.
+Si el activador empieza o termina en un espacio, se explica en los cuatro
+idiomas y se omite esa entrada para evitar que la mezcla v1 la recorte.
+El archivo de origen se conserva. 192 pruebas en Windows. La misma comparación
+se aplica en Dev al editar, renombrar y cambiar prefijos. Falta comprobar
+colisiones en bibliotecas anteriores sin reescribirlas y repetir el cambio de
+campo durante Preguntas con teclado físico.
+
 **Dev 0.0.12.21.** Alex confirmó en la .20 que Teams abrió Preguntas pero
 dejó el activador intacto y sin selección. En una prueba de foco con una
 ventana temporal sin interacción física, Windows denegó la solicitud de
@@ -9,13 +19,8 @@ está delante y el anfitrión original sigue visible y sin minimizar. Solo
 afecta a Preguntas al escribir en editores de otro proceso. Antes de validar
 el campo y el activador exige cuatro muestras de foco separadas por 10 ms.
 No fuerza la activación. El resultado de la solicitud nunca autoriza pegar.
-190 pruebas locales. Validación física de Teams pendiente.
-
-**Revisión pendiente de la migración.** El detector compara activadores
-normalizados en NFD, pero la revisión de duplicados en la importación compara
-cadenas literales. Probar dos grafías canónicamente equivalentes de un acento
-y avisar antes de importar si el motor las consideraría ambiguas. Revisar
-también los espacios en los extremos antes de recortar activadores importados.
+190 pruebas locales. Alex confirmó con teclado físico en Teams que las
+Preguntas de pedido se abrieron y el resultado sustituyó al activador.
 
 **Dev 0.0.12.20.** El aviso de foco se separó de las teclas de navegación.
 Antes se esperaban 25 ms al recibirlo y se descartaban las teclas que llegaban

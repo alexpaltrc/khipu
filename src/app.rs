@@ -1111,7 +1111,7 @@ impl AppState {
         let mut seen = std::collections::HashSet::new();
         let mut collisions = Vec::new();
         for r in &resulting {
-            if !seen.insert(r.as_str()) {
+            if !seen.insert(crate::folders::reservation(r)) {
                 collisions.push(r.clone());
             }
         }
@@ -2098,6 +2098,18 @@ impl AppState {
         }
     }
 
+    pub fn trigger_taken(&self, trigger: &str, except: Option<usize>) -> bool {
+        let native = crate::install::is_dev();
+        self.match_file.entries.iter().enumerate().any(|(i, entry)| {
+            let existing = entry.trigger_str();
+            Some(i) != except && if native {
+                khipu_typing::same_trigger(existing, trigger)
+            } else {
+                existing == trigger
+            }
+        })
+    }
+
     pub fn save_edit(&mut self, edit: &EditState) {
         let t = self.t();
         let new_match = edit.build_match();
@@ -2109,10 +2121,7 @@ impl AppState {
         // Advanced matches count too. They are not shown in the list, so a trigger that collides
         // with one would look free, save without complaint, and then never fire — espanso keeps
         // the first match for a trigger, and the invisible one is usually the first.
-        let duplicate = self.match_file.entries.iter().enumerate().any(|(i, e)| {
-            Some(i) != edit.editing_index && e.trigger_str() == new_match.trigger
-        });
-        if duplicate {
+        if self.trigger_taken(&new_match.trigger, edit.editing_index) {
             self.set_error_banner(fill(t.trigger_duplicate, &[("name", &new_match.trigger)]));
             return;
         }
@@ -2174,11 +2183,6 @@ impl AppState {
         if new == old {
             return true;
         }
-        // Advanced matches count too, as they do in `save_edit`.
-        if self.match_file.entries.iter().any(|e| e.trigger_str() == new) {
-            self.set_error_banner(fill(t.trigger_duplicate, &[("name", new)]));
-            return false;
-        }
         let Some(index) = self
             .match_file
             .entries
@@ -2187,6 +2191,10 @@ impl AppState {
         else {
             return false;
         };
+        if self.trigger_taken(new, Some(index)) {
+            self.set_error_banner(fill(t.trigger_duplicate, &[("name", new)]));
+            return false;
+        }
 
         let previous_entries = self.match_file.entries.clone();
         let previous_off = self.match_file.off.clone();

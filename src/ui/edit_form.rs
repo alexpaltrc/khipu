@@ -632,13 +632,7 @@ fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
     }
     // Advanced matches count too, exactly as they do in `AppState::save_edit`. They are not in the
     // list, so a trigger colliding with one would look free here and then never fire.
-    let taken = state
-        .match_file
-        .entries
-        .iter()
-        .enumerate()
-        .any(|(i, e)| Some(i) != edit.editing_index && e.trigger_str() == trigger);
-    if taken {
+    if state.trigger_taken(&trigger, edit.editing_index) {
         return Some(Problem::Duplicate(trigger));
     }
     edit.form(&edit.replace)?

@@ -89,6 +89,7 @@ fn is_false(b: &bool) -> bool {
 pub enum ImportIssue {
     Duplicate,
     Trigger,
+    EdgeSpace,
     Command,
     Format,
 }
@@ -96,28 +97,33 @@ pub enum ImportIssue {
 /// Work only on the in-memory copy. Check compatibility before claiming triggers
 /// or counting folders, so a rejected rule cannot shadow a working one.
 pub fn prepare_native(existing: &[MatchEntry], export: &mut Export) -> Vec<(usize, String, ImportIssue)> {
-    let mut taken: HashSet<String> = existing.iter().map(MatchEntry::trigger_label).collect();
+    use khipu_typing::trigger_key;
+    let mut taken: HashSet<String> = existing.iter().map(|e| trigger_key(e.trigger_str())).collect();
     let mut rejected = Vec::new();
     let mut index = 0;
     export.expansions.retain_mut(|entry| {
         index += 1;
         let trigger = entry.trigger.trim();
+        let key = trigger_key(trigger);
         let candidate = SimpleMatch {
             trigger: trigger.into(),
             replace: entry.replace.clone(),
             vars: entry.vars.clone(),
             label: None,
         };
-        let reason = if trigger.is_empty() || trigger.chars().any(char::is_control) {
+        // The v1 merge trims triggers. Do not silently change one that relies on a space.
+        let reason = if trigger.is_empty() || entry.trigger.chars().any(char::is_control) {
             ImportIssue::Trigger
-        } else if taken.contains(trigger) {
+        } else if trigger != entry.trigger {
+            ImportIssue::EdgeSpace
+        } else if taken.contains(&key) {
             ImportIssue::Duplicate
         } else if let Some(spec) = crate::native_insert::form(&candidate) {
             entry.vars = vec![spec.questions()];
-            taken.insert(trigger.to_owned());
+            taken.insert(key);
             return true;
         } else if candidate.literal_text().is_some() && !candidate.replace.contains('\0') {
-            taken.insert(trigger.to_owned());
+            taken.insert(key);
             return true;
         } else if candidate.as_form().is_none()
             && entry.vars.iter().any(|v| matches!(v.var_type.as_str(), "shell" | "script"))
@@ -407,6 +413,38 @@ mod tests {
             off: false,
             favorite: false,
         }
+    }
+
+    #[test]
+    fn native_preview_preserves_spelling_and_reports_matcher_collisions() {
+        let decomposed = ";cafe\u{301}";
+        let mut file = Export {
+            khipu_export: FORMAT_VERSION,
+            expansions: vec![
+                entry(decomposed, vec![]),
+                entry(";café", vec![]),
+                entry(";cafe", vec![]),
+                entry(";CAFÉ", vec![]),
+                entry(";demo ", vec![]),
+            ],
+        };
+        assert_eq!(prepare_native(&[], &mut file), [
+            (2, ";café".into(), ImportIssue::Duplicate),
+            (5, ";demo".into(), ImportIssue::EdgeSpace),
+        ]);
+        let merged = merge(&[], file);
+        assert_eq!(merged.added.len(), 3);
+        assert_eq!(merged.added[0].trigger_str(), decomposed);
+        let mut again = Export {
+            khipu_export: FORMAT_VERSION,
+            expansions: vec![entry(";café", vec![])],
+        };
+        let existing = MatchEntry::Simple(SimpleMatch {
+            trigger: decomposed.into(), replace: "demo".into(), label: None, vars: vec![],
+        });
+        assert_eq!(prepare_native(&[existing], &mut again), [
+            (1, ";café".into(), ImportIssue::Duplicate),
+        ]);
     }
 
     #[test]
