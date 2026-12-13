@@ -121,13 +121,79 @@ impl Layout {
         use std::io::{ErrorKind, Write};
         let config = self.espanso_config();
         let matches = config.join("match");
+        let base = matches.join("base.yml");
+        let disabled = crate::yaml::io::off_path(&base);
+        let manager = self.manager_dir();
+        let settings = manager.join("settings.json");
+        // Before even reading settings (which may quarantine a damaged file).
+        // Never feed a backup back to the matcher or rotate it with ordinary saves.
+        let snapshot = manager.join("before-native-v1");
+        preserve_originals(&snapshot, &[&base, &disabled, &settings])?;
+        let has_base = base.try_exists()?;
+        let has_disabled = disabled.try_exists()?;
+        if !has_base && (snapshot.join("base.yml").try_exists()?
+            || (!has_disabled && snapshot.join(crate::yaml::model::OFF_FILE).try_exists()?))
+        {
+            return Err(ErrorKind::NotFound.into());
+        }
+        if has_base || has_disabled {
+            return Ok(());
+        }
         std::fs::create_dir_all(&matches)?;
-        match std::fs::File::create_new(matches.join("base.yml")) {
-            Ok(mut file) => file.write_all(b"matches: []\n"),
+        match std::fs::File::create_new(base) {
+            Ok(mut file) => {
+                file.write_all(b"matches: []\n")?;
+                file.sync_all()
+            }
             Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
             Err(e) => Err(e),
         }
     }
+}
+
+/// Publish the complete set by renaming a sibling directory. No serialization,
+/// no command execution, and no partial snapshot is ever accepted as complete.
+fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<()> {
+    use std::fs;
+    use std::io::{Error, Write};
+    if destination.join("complete").is_file() {
+        return Ok(());
+    }
+    if destination.try_exists()? {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    let manager = destination.parent().ok_or_else(|| Error::other("Missing settings directory"))?;
+    fs::create_dir_all(manager)?;
+    let staging = manager.join(format!(".upgrade-{}-{}", std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()));
+    fs::create_dir(&staging)?;
+    let publish = || -> std::io::Result<()> {
+        for &path in inputs {
+            if !path.try_exists()? {
+                continue;
+            }
+            let copy = staging.join(path.file_name().ok_or_else(|| Error::other("Missing filename"))?);
+            let original = fs::read(path)?;
+            let mut out = fs::File::create_new(&copy)?;
+            out.write_all(&original)?;
+            out.sync_all()?;
+            drop(out);
+        }
+        // The originals must still agree as a set, including missing files.
+        for &path in inputs {
+            let copy = staging.join(path.file_name().ok_or_else(|| Error::other("Missing filename"))?);
+            if copy.try_exists()? != path.try_exists()? || (copy.try_exists()? && fs::read(copy)? != fs::read(path)?) {
+                return Err(std::io::ErrorKind::InvalidData.into());
+            }
+        }
+        fs::File::create_new(staging.join("complete"))?.sync_all()?;
+        fs::rename(&staging, destination)
+    };
+    let result = publish();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
 }
 
 /// The folder every other path in this program is derived from, in the portable layout.
@@ -275,6 +341,120 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn upgrade_keeps_the_actual_library_and_recovery_set_across_backup_rotation() {
+        use crate::{settings::SettingsStore, yaml::{io, model::MatchEntry}};
+        use std::fs;
+        let layout = Layout { resources: PathBuf::new(), data: scratch("upgrade-v1"), packaged: true };
+        let folder = layout.espanso_config().join("match");
+        let manager = layout.manager_dir();
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(&manager).unwrap();
+        let path = folder.join("base.yml");
+        let base = r#"# original
+matches:
+- trigger: ';a'
+  replace: "Línea uno\r\n\r\nLínea dos"
+- trigger: ';b'
+  replace: '{{khipu}}'
+  label: Demo
+  vars:
+  - name: khipu
+    type: script
+    params:
+      args: ['%CONFIG%\khipu-form.cmd', '3b62']
+      trim: false
+      template: '{{day}} [[name]] [[size]]'
+      date: {name: day, format: '%Y-%m-%d'}
+      fields:
+        name: {type: text, multiline: true}
+        size: {type: choice, values: [Small, Large], default: Small}
+- trigger: ';x'
+  replace: '{{x}}'
+  vars: [{name: x, type: shell, params: {cmd: 'never-run'}}]
+- trigger: ';y'
+  markdown: '**demo**'
+"#;
+        let disabled = r#"matches:
+- trigger: ';c'
+  replace: '{{day}}'
+  vars: [{name: day, type: date, params: {format: '%Y-%m-%d'}}]
+"#;
+        let settings = r#"{"folders":["Empty"],"folder_by_trigger":{";b":"Demo",";c":"Demo"},"favorites":[";b",";c"]}"#;
+        let originals = [(path.clone(), base), (io::off_path(&path), disabled),
+            (manager.join("settings.json"), settings)];
+        for (file, contents) in &originals { fs::write(file, contents).unwrap(); }
+        layout.seed_native().unwrap();
+        for (file, contents) in &originals { assert_eq!(fs::read(file).unwrap(), contents.as_bytes()); }
+        let mut library = io::load(&path).unwrap();
+        let store = SettingsStore::new(&manager);
+        let (mut preferences, issue) = store.load();
+        assert!(issue.is_none());
+        assert_eq!(library.entries.len(), 5);
+        assert!(library.is_off(";c"));
+        use crate::transfer::{ImportIssue, library_issues};
+        let issues = library_issues(&library);
+        assert_eq!(issues, [
+            (3, ";x".into(), ImportIssue::Command),
+            (4, ";y".into(), ImportIssue::Format),
+        ]);
+        let MatchEntry::Simple(q) = &library.entries[1] else { panic!() };
+        let spec = crate::native_insert::form(q).unwrap();
+        let MatchEntry::Simple(a) = &library.entries[0] else { panic!() };
+        assert_eq!(a.literal_text().as_deref(), Some("Línea uno\n\nLínea dos"));
+        preferences.set_favorite(";a", true);
+        store.save(&preferences).unwrap();
+        for n in 0..23 {
+            let MatchEntry::Simple(a) = &mut library.entries[0] else { panic!() };
+            a.replace = format!("Edit {n}");
+            io::save(&path, &library, &manager.join("backups")).unwrap();
+        }
+        layout.seed_native().unwrap();
+        let reopened = io::load(&path).unwrap();
+        assert_eq!(library_issues(&reopened), issues);
+        let MatchEntry::Simple(q) = &reopened.entries[1] else { panic!() };
+        assert_eq!(crate::native_insert::form(q), Some(spec));
+        assert_eq!(q.label.as_deref(), Some("Demo"));
+        let MatchEntry::Simple(day) = &reopened.entries[4] else { panic!() };
+        assert!(reopened.is_off(";c") && day.literal_text().is_some());
+        let (saved, issue) = store.load();
+        assert!(issue.is_none() && saved.folders.contains("Empty"));
+        for trigger in [";b", ";c"] {
+            assert!(saved.is_favorite(trigger));
+            assert_eq!(saved.folder_of(trigger), Some("Demo"));
+        }
+        assert!(saved.is_favorite(";a"));
+        let snapshot = manager.join("before-native-v1");
+        for (file, contents) in originals {
+            assert_eq!(fs::read(snapshot.join(file.file_name().unwrap())).unwrap(), contents.as_bytes());
+        }
+        assert_eq!(fs::read_dir(manager.join("backups")).unwrap().count(), 20);
+        fs::remove_dir_all(layout.data).unwrap();
+    }
+
+    #[test]
+    fn failed_upgrade_never_replaces_a_source_or_publishes_half_a_copy() {
+        use std::fs;
+        let layout = Layout { resources: PathBuf::new(), data: scratch("upgrade-failure"), packaged: true };
+        let folder = layout.espanso_config().join("match");
+        let snapshot = layout.manager_dir().join("before-native-v1");
+        let path = folder.join("base.yml");
+        let off = crate::yaml::io::off_path(&path);
+        fs::create_dir_all(&off).unwrap();
+        fs::write(&path, "matches: [").unwrap();
+        assert!(layout.seed_native().is_err());
+        assert!(!snapshot.exists());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "matches: [");
+        fs::remove_dir(&off).unwrap();
+        layout.seed_native().unwrap();
+        assert!(crate::yaml::io::load(&path).is_err());
+        assert_eq!(fs::read_to_string(snapshot.join("base.yml")).unwrap(), "matches: [");
+        fs::remove_file(&path).unwrap();
+        assert!(layout.seed_native().is_err());
+        assert!(!path.exists());
+        fs::remove_dir_all(layout.data).unwrap();
     }
 
     #[test]

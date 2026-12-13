@@ -511,6 +511,8 @@ pub struct AppState {
     history: History,
     /// An export or import waiting for its folders to be chosen. See [`PendingTransfer`].
     pub pending_transfer: Option<PendingTransfer>,
+    pub library_issues: Vec<crate::transfer::Issue>,
+    pub review_open: bool,
     /// Set when the language changes; the owning app reloads fonts and tray labels next frame,
     /// since those need the egui context and the tray handle that `AppState` doesn't hold.
     pub pending_language_refresh: bool,
@@ -867,6 +869,7 @@ impl AppState {
     pub fn publish_typing(&mut self) {
         if self.typing_published != self.list_revision && crate::install::is_dev() {
             self.typing_published = self.list_revision;
+            self.library_issues = crate::transfer::library_issues(&self.match_file);
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
         }
     }
@@ -1883,7 +1886,13 @@ impl AppState {
         for trigger in &merged.favorites {
             self.settings.set_favorite(trigger, true);
         }
-        let _ = self.settings_store.save(&self.settings);
+        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::is_dev() {
+            self.match_file.entries = previous_entries;
+            self.match_file.off = previous_off;
+            self.settings = previous_settings;
+            self.set_error_banner(format!("{}\n{}", t.view_save_error, crate::i18n::explain_io(t, &error)));
+            return;
+        }
         self.touch_list();
 
         let message = if skipped == 0 {
@@ -1908,6 +1917,16 @@ impl AppState {
     /// Closes a folder picker without exporting or importing anything.
     pub fn cancel_pending_transfer(&mut self) {
         self.pending_transfer = None;
+    }
+
+    pub fn close_library_review(&mut self) {
+        self.review_open = false;
+        if !self.settings.library_review_seen {
+            self.settings.library_review_seen = true;
+            if let Err(e) = self.settings_store.save(&self.settings) {
+                self.set_error_banner(crate::i18n::explain_io(self.t(), &e));
+            }
+        }
     }
 
     /// Carries out the transfer the picker was standing in front of, with the chosen folders only.
@@ -3382,6 +3401,8 @@ impl KhipuApp {
             pending_confirm: None,
             history: History::default(),
             pending_transfer: None,
+            library_issues: vec![],
+            review_open: false,
             pending_language_refresh: false,
             pending_theme_refresh: false,
             khipu_spotlight: None,
@@ -3404,7 +3425,13 @@ impl KhipuApp {
             devanagari_cache: Default::default(),
             dialog_owner: DialogOwner::new(window.as_deref()),
         };
-        state.drop_orphan_folders();
+        if crate::install::is_dev() {
+            state.library_issues = crate::transfer::library_issues(&state.match_file);
+            state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
+        }
+        if state.library_issues.is_empty() {
+            state.drop_orphan_folders();
+        }
 
         if let Some(warning) = startup_warning {
             state.set_error_banner(warning);
@@ -4195,7 +4222,9 @@ impl eframe::App for KhipuApp {
         let esc = |ctx: &egui::Context| {
             ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         };
-        if self.state.pending_transfer.is_some() && esc(ctx) {
+        if self.state.review_open && esc(ctx) {
+            self.state.close_library_review();
+        } else if self.state.pending_transfer.is_some() && esc(ctx) {
             self.state.cancel_pending_transfer();
         }
 

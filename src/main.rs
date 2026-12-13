@@ -154,7 +154,16 @@ fn main() {
     // The installed copy's first start has an empty LocalState. Nothing is said if this fails:
     // what it would have copied is missing, and every one of those gaps already has its own
     // message further on — no expansions file, espanso not starting.
-    let _ = layout.seed();
+    if let Err(err) = layout.seed() && install::is_dev() {
+        // Do not start with defaults if the upgrade cannot preserve the originals.
+        let t = i18n::Lang::of_windows().strings();
+        rfd::MessageDialog::new()
+            .set_title(install::app_name())
+            .set_description(i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, &err))]))
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        return;
+    }
 
     // The saved language has to be read before anything can be shown, since even the earliest
     // dialogs (already-running, panic) need to speak it.

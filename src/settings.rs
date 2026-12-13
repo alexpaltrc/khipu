@@ -119,6 +119,8 @@ pub struct Settings {
     /// The release whose «Novedades» card has been closed. Nothing, as in a file from before the
     /// card existed, means an update nobody has been told about yet.
     pub whats_new_seen: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub library_review_seen: bool,
     /// The programs espanso stays off in, which [`crate::exclusions`] writes into espanso's own
     /// configuration. Kept here as well so the list shows each one by the name it had when chosen.
     pub excluded_apps: Vec<crate::exclusions::ExcludedApp>,
@@ -143,6 +145,7 @@ impl Default for Settings {
             launcher_shortcut: None,
             favorites: BTreeSet::new(),
             whats_new_seen: None,
+            library_review_seen: false,
             excluded_apps: Vec::new(),
         }
     }

@@ -416,6 +416,16 @@ fn sections(ui: &mut egui::Ui, state: &mut AppState) {
         if importing {
             state.import_expansions();
         }
+        if !state.library_issues.is_empty() {
+            controls::card_divider(ui);
+            let review = studio::text(state, "Revisar", "Review", "Suriin", "देखें");
+            let width = controls::button_width(ui, review);
+            if controls::card_row(ui, t.upgrade_review, "", width, |ui| {
+                controls::button(ui, review, Tone::Normal, true).clicked()
+            }) {
+                state.review_open = true;
+            }
+        }
     });
 
     ui.add_space(GROUP_GAP);
@@ -774,6 +784,12 @@ const FOLDER_NAME_MAX_CHARS: usize = 32;
 /// are ticked, which is what confirms the click did something.
 pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
     let t = state.settings.t();
+    if state.review_open {
+        if state.library_issues.is_empty() || library_review(ctx, t, &state.library_issues) {
+            state.close_library_review();
+        }
+        return;
+    }
     let Some(pending) = &mut state.pending_transfer else {
         return;
     };
@@ -782,6 +798,52 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
         TransferAction::Cancel => state.cancel_pending_transfer(),
         TransferAction::Wait => {}
     }
+}
+
+fn issue_rows(ui: &mut egui::Ui, t: &'static crate::i18n::Strings, issues: &[crate::transfer::Issue]) {
+    use crate::transfer::ImportIssue;
+    let is_light = !ui.visuals().dark_mode;
+    controls::card(ui, |ui| {
+        for (i, (position, trigger, issue)) in issues.iter().enumerate() {
+            if i != 0 {
+                controls::card_divider(ui);
+            }
+            let reason = match issue {
+                ImportIssue::Duplicate => t.import_duplicate,
+                ImportIssue::Trigger => t.import_bad_trigger,
+                ImportIssue::EdgeSpace => t.import_edge_space,
+                ImportIssue::Command => t.import_command,
+                ImportIssue::Format => t.import_format,
+            };
+            ui.add_space(controls::GAP);
+            ui.label(controls::code(format!("#{position}  {trigger}"), ui.visuals()));
+            ui.add(egui::Label::new(controls::muted(reason, is_light)).wrap());
+            ui.add_space(controls::GAP);
+        }
+    });
+}
+
+fn library_review(ctx: &egui::Context, t: &'static crate::i18n::Strings, issues: &[crate::transfer::Issue]) -> bool {
+    let mut close = false;
+    let modal = controls::dialog(ctx, "library_review").show(ctx, |ui| {
+        ui.set_width(controls::dialog_width(ctx, 460.0));
+        ui.add(egui::Label::new(controls::h3(t.upgrade_review)).wrap());
+        ui.add_space(controls::GAP);
+        ui.add(egui::Label::new(controls::muted(t.upgrade_details, !ui.visuals().dark_mode)).wrap());
+        ui.add_space(controls::GAP_WIDE);
+        egui::ScrollArea::vertical()
+            .max_height((ctx.content_rect().height() - 270.0).clamp(112.0, 360.0))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                issue_rows(ui, t, issues);
+            });
+        ui.add_space(controls::GAP_STACK);
+        controls::dialog_buttons(ui, |ui| {
+            close = controls::button(ui, t.banner_close_tip, Tone::Primary, true).clicked();
+        });
+    });
+    close || modal.backdrop_response.clicked()
 }
 
 enum TransferAction {
@@ -856,29 +918,11 @@ fn transfer_picker(
                     }
                 }
                 if review {
-                    use crate::transfer::ImportIssue;
                     if !blocked {
                         ui.add_space(controls::GAP_WIDE);
                     }
                     controls::card_heading(ui, t.import_partial);
-                    controls::card(ui, |ui| {
-                        for (i, (position, trigger, issue)) in pending.issues.iter().enumerate() {
-                            if i != 0 {
-                                controls::card_divider(ui);
-                            }
-                            let reason = match issue {
-                                ImportIssue::Duplicate => t.import_duplicate,
-                                ImportIssue::Trigger => t.import_bad_trigger,
-                                ImportIssue::EdgeSpace => t.import_edge_space,
-                                ImportIssue::Command => t.import_command,
-                                ImportIssue::Format => t.import_format,
-                            };
-                            ui.add_space(controls::GAP);
-                            ui.label(controls::code(format!("#{position}  {trigger}"), ui.visuals()));
-                            ui.add(egui::Label::new(controls::muted(reason, is_light)).wrap());
-                            ui.add_space(controls::GAP);
-                        }
-                    });
+                    issue_rows(ui, t, &pending.issues);
                 }
             });
 
@@ -942,6 +986,30 @@ fn transfer_picker(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_review_fits_the_minimum_window_in_every_language_and_theme() {
+        use crate::transfer::ImportIssue;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, crate::display::MIN_SIZE.into());
+        let issues = (1..=30).map(|i| (i, ";á".repeat(24), ImportIssue::Format)).collect::<Vec<_>>();
+        for light in [false, true] {
+            let ctx = egui::Context::default();
+            crate::fonts::install(&ctx, true);
+            crate::app::apply_layout_style(&ctx, 1.0);
+            ctx.set_theme(if light { egui::Theme::Light } else { egui::Theme::Dark });
+            for lang in Lang::ALL {
+                for _ in 0..4 {
+                    let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        assert!(!library_review(ui.ctx(), lang.strings(), &issues));
+                    });
+                    output.textures_delta.clear();
+                }
+                let rect = ctx.memory(|m| m.area_rect(egui::Id::new("library_review"))).unwrap();
+                assert!(screen.contains_rect(rect), "{lang:?} {rect:?}");
+            }
+        }
+    }
 
     #[test]
     fn import_review_fits_the_minimum_window_with_many_issues_in_each_language() {

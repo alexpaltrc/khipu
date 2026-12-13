@@ -87,7 +87,9 @@ struct Library {
 
 pub fn supported(entry: &crate::yaml::model::MatchEntry) -> bool {
     matches!(entry, crate::yaml::model::MatchEntry::Simple(m)
-        if m.literal_text().is_some() || crate::native_insert::form(m).is_some())
+        if !m.replace.contains('\0') && !m.trigger.trim().is_empty()
+            && !m.trigger.chars().any(char::is_control)
+            && (m.literal_text().is_some() || crate::native_insert::form(m).is_some()))
 }
 
 impl Library {

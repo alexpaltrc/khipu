@@ -7,6 +7,13 @@ was published.
 
 ### Native Dev workflow
 
+- Preserve the original active and disabled libraries and settings byte for
+  byte before Dev startup. Publish a verified recovery directory outside
+  normal backup rotation and stop on a failed copy. Read the same library
+  in place, including old questions, without invoking helper commands.
+- List unsupported rules and ambiguous shortcuts on upgrade and in Settings.
+  Keep their originals, skip metadata pruning when review is needed and
+  abort a Dev import if its folders or stars cannot be saved.
 - Compare native imports using the matcher's canonical spelling without
   rewriting accepted triggers. Report surrounding spaces before a legacy
   merge could strip them. Apply the same comparison to Dev edits, renames

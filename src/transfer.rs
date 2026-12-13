@@ -85,13 +85,65 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ImportIssue {
     Duplicate,
     Trigger,
     EdgeSpace,
     Command,
     Format,
+}
+
+pub type Issue = (usize, String, ImportIssue);
+
+/// Review the installed library in place. Do not route it through export:
+/// export intentionally omits entries the editor cannot represent.
+pub fn library_issues(file: &crate::yaml::model::MatchFile) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    let mut first = std::collections::HashMap::new();
+    let mut duplicates = std::collections::BTreeSet::new();
+    for (i, entry) in file.entries.iter().enumerate() {
+        let trigger = entry.trigger_str();
+        let reason = if matches!(entry, MatchEntry::Simple(_))
+            && (trigger.trim().is_empty() || trigger.chars().any(char::is_control))
+        {
+            ImportIssue::Trigger
+        } else if !crate::typing_watch::supported(entry) {
+            match entry {
+                MatchEntry::Simple(m) if m.as_form().is_none()
+                    && m.vars.iter().any(|v| matches!(v.var_type.as_str(), "script" | "shell")) =>
+                    ImportIssue::Command,
+                _ => ImportIssue::Format,
+            }
+        } else {
+            if !file.is_off(trigger)
+                && let Some(previous) = first.insert(khipu_typing::trigger_key(trigger), i)
+            {
+                duplicates.insert(previous);
+                duplicates.insert(i);
+            }
+            continue;
+        };
+        issues.push((i + 1, issue_label(trigger), reason));
+    }
+    for i in duplicates {
+        issues.push((i + 1, issue_label(file.entries[i].trigger_str()), ImportIssue::Duplicate));
+    }
+    for (i, entry) in file.off_kept.iter().enumerate() {
+        let trigger = entry.get("trigger").and_then(|v| v.as_str()).unwrap_or_default();
+        let reason = if !trigger.is_empty() && file.entries.iter().any(|e| e.trigger_str() == trigger) {
+            ImportIssue::Duplicate
+        } else {
+            ImportIssue::Format
+        };
+        issues.push((file.entries.len() + i + 1, issue_label(trigger), reason));
+    }
+    issues.sort_unstable_by_key(|item| item.0);
+    issues
+}
+
+fn issue_label(trigger: &str) -> String {
+    trigger.chars().filter(|c| !c.is_control()).take(48).collect()
 }
 
 /// Work only on the in-memory copy. Check compatibility before claiming triggers
@@ -132,8 +184,7 @@ pub fn prepare_native(existing: &[MatchEntry], export: &mut Export) -> Vec<(usiz
         } else {
             ImportIssue::Format
         };
-        let label = trigger.chars().filter(|c| !c.is_control()).take(48).collect();
-        rejected.push((index, label, reason));
+        rejected.push((index, issue_label(trigger), reason));
         false
     });
     rejected
@@ -413,6 +464,20 @@ mod tests {
             off: false,
             favorite: false,
         }
+    }
+
+    #[test]
+    fn existing_library_reports_both_ambiguous_entries_without_changing_either() {
+        use crate::yaml::model::MatchFile;
+        let mut file = MatchFile::from_str("matches:\n- {trigger: ';café', replace: a}\n- {trigger: ';cafe\u{301}', replace: b}\n- {trigger: ';cafe', replace: c}\n").unwrap();
+        let before = file.to_string_with_banner().unwrap();
+        assert_eq!(library_issues(&file), [
+            (1, ";café".into(), ImportIssue::Duplicate),
+            (2, ";cafe\u{301}".into(), ImportIssue::Duplicate),
+        ]);
+        assert_eq!(file.to_string_with_banner().unwrap(), before);
+        file.off.insert(";café".to_owned());
+        assert!(library_issues(&file).is_empty());
     }
 
     #[test]

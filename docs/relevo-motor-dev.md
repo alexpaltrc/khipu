@@ -1,5 +1,30 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.23 · actualización en el mismo equipo.** Se cotejaron las rutas
+de la etiqueta 0.0.11. La aplicación abre la misma biblioteca. La actualización
+no exige exportar ni importar. Antes de crear archivos o cargar los ajustes,
+Dev conserva una copia de los archivos existentes en
+`LocalState/.khipu/before-native-v1`. Se verifican los bytes y se publica el
+directorio completo mediante un cambio de nombre. Si falla, el arranque se
+detiene. No restaurar automáticamente una copia antigua sobre cambios nuevos.
+La copia está fuera de la rotación de guardados. Sigue dentro de los datos
+locales del paquete y no protege frente a desinstalarlo o restablecerlo.
+
+Se comprobó en Windows la actualización de Dev .22 a .23. Las huellas de
+`base.yml` y `settings.json` antes y después coincidieron con sus copias.
+No existía `_disabled.yml` en esa instalación. En la prueba aislada sí se
+incluyó, junto con Preguntas antiguas sin `inject_vars`, una fecha apagada,
+texto en varias líneas, etiquetas, favoritos, una carpeta vacía, otra con
+asignaciones y dos reglas incompatibles. Tras 23 guardados y un segundo
+arranque, las tres copias iniciales seguían idénticas. Un fallo provocado al
+copiar el segundo archivo no publicó un respaldo parcial.
+
+La pantalla «Expansiones por revisar» aparece si se encuentran incidencias
+y se puede volver a abrir desde Ajustes. No ejecuta comandos. Se comprobaron
+las dimensiones con 30 incidencias a 620 × 540 en claro y oscuro y los cuatro
+idiomas. Pasaron 196 pruebas locales. La actualización de una instalación
+de la Store y su certificación quedan fuera de estas pruebas.
+
 **Dev 0.0.12.22.** La revisión de importación utiliza la misma clave NFD
 que el detector. Dos grafías equivalentes de café se señalan como duplicado.
 Se conserva la escritura original aceptada y se distinguen cafe y CAFÉ.
