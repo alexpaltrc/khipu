@@ -1,5 +1,17 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.16.** La bienvenida ya usa el detector local. No crea una regla
+oculta. Dev omite la configuración del servicio, los reinicios, el ayudante y
+el archivo de exclusiones externo. El informe de soporte se limita a versiones,
+estado y cantidades. No abre registros históricos.
+
+187 pruebas pasaron en Windows. Se midió el selector de importación con 30
+incidencias, cero, una y doce carpetas, en los cuatro idiomas, en claro y oscuro
+a 620 × 540. La prueba de intercambio v1 usa un documento fijo independiente
+del exportador. Verifica la conservación del original, los duplicados, el rechazo
+de comandos, las carpetas y los favoritos en la mezcla, y la reapertura del
+texto, la fecha desactivada y la pregunta con fecha, opción y varias líneas.
+
 **Pruebas con teclado físico.** Alex confirmó Preguntas en Outlook clásico.
 En Teams no se abrió la ventana al escribir el activador. Dev comprueba ahora
 el foco de la ventana principal y del editor integrado cuando pertenecen a

@@ -374,6 +374,82 @@ mod tests {
     }
 
     #[test]
+    fn legacy_exchange_survives_native_import_save_and_reopen() {
+        use crate::{native_insert, transfer};
+        // Fixed v1 fixture, independent of the current writer. Include a duplicate,
+        // a blocked command, a disabled date and a dated question with a choice.
+        let source = r#"espanso_manager_export: 1
+expansions:
+- trigger: ';a'
+  replace: keep
+- trigger: ';b'
+  replace: "one\r\n\r\ntwo"
+- trigger: ';c'
+  replace: '{{day}}'
+  vars:
+    - {name: day, type: date, params: {format: '%Y-%m-%d'}}
+  off: true
+- trigger: ';d'
+  replace: '{{khipu}}'
+  favorite: true
+  folder: Demo
+  label: Demo
+  vars:
+    - name: khipu
+      type: script
+      inject_vars: false
+      params:
+        args: ['%CONFIG%\khipu-form.cmd', '3b64']
+        trim: false
+        template: '{{day}} [[name]] [[size]]'
+        date: {name: day, format: '%Y-%m-%d'}
+        fields:
+          name: {type: text, multiline: true}
+          size: {type: choice, values: [Small, Large], default: Small}
+- trigger: ';external'
+  replace: '{{x}}'
+  vars:
+    - {name: x, type: shell, params: {}}
+"#;
+        let dir = scratch("native-legacy-exchange");
+        let original = dir.join("v1.yml");
+        std::fs::write(&original, source).unwrap();
+        let mut library = one_match(";a");
+        let mut export = transfer::read(&original).ok().unwrap();
+        assert_eq!(transfer::prepare_native(&library.entries, &mut export), [
+            (1, ";a".into(), transfer::ImportIssue::Duplicate),
+            (5, ";external".into(), transfer::ImportIssue::Command),
+        ]);
+        let merged = transfer::merge(&library.entries, export);
+        assert_eq!(merged.favorites, [";d"]);
+        assert_eq!(merged.folders.last(), Some(&(";d".into(), Some("Demo".into()))));
+        library.entries.extend(merged.added);
+        library.off.extend(merged.off);
+        let path = dir.join("base.yml");
+        save(&path, &library, &dir.join("backups")).unwrap();
+        let reopened = load(&path).unwrap();
+        assert!(reopened.is_off(";c"));
+        assert_eq!(reopened.entries.len(), 4);
+        let find = |trigger| reopened.entries.iter().find_map(|e| match e {
+            MatchEntry::Simple(m) if m.trigger == trigger => Some(m),
+            _ => None,
+        }).unwrap();
+        assert_eq!(find(";a").replace, "hola");
+        assert_eq!(find(";b").literal_text().as_deref(), Some("one\n\ntwo"));
+        assert_eq!(find(";c").literal_text().unwrap().len(), 10);
+        let questions = find(";d");
+        assert!(questions.is_native_form());
+        assert_eq!(questions.label.as_deref(), Some("Demo"));
+        let spec = native_insert::form(questions).unwrap();
+        assert_eq!(spec.fields[1].default, "Small");
+        assert_eq!(spec.fields[1].options, ["Small", "Large"]);
+        assert_eq!(spec.filled(|name| if name == "name" { "Á\nB" } else { "Large" }.into()),
+            format!("{} Á\nB Large", spec.date_text()));
+        assert_eq!(std::fs::read_to_string(original).unwrap(), source);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_save_leaves_a_readable_file_and_no_scratch_file_beside_it() {
         let dir = scratch("save");
         let path = dir.join("base.yml");

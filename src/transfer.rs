@@ -87,6 +87,7 @@ fn is_false(b: &bool) -> bool {
 
 #[derive(Debug, PartialEq)]
 pub enum ImportIssue {
+    Duplicate,
     Trigger,
     Command,
     Format,
@@ -94,7 +95,8 @@ pub enum ImportIssue {
 
 /// Work only on the in-memory copy. Check compatibility before claiming triggers
 /// or counting folders, so a rejected rule cannot shadow a working one.
-pub fn prepare_native(export: &mut Export) -> Vec<(usize, String, ImportIssue)> {
+pub fn prepare_native(existing: &[MatchEntry], export: &mut Export) -> Vec<(usize, String, ImportIssue)> {
+    let mut taken: HashSet<String> = existing.iter().map(MatchEntry::trigger_label).collect();
     let mut rejected = Vec::new();
     let mut index = 0;
     export.expansions.retain_mut(|entry| {
@@ -108,10 +110,14 @@ pub fn prepare_native(export: &mut Export) -> Vec<(usize, String, ImportIssue)> 
         };
         let reason = if trigger.is_empty() || trigger.chars().any(char::is_control) {
             ImportIssue::Trigger
+        } else if taken.contains(trigger) {
+            ImportIssue::Duplicate
         } else if let Some(spec) = crate::native_insert::form(&candidate) {
             entry.vars = vec![spec.questions()];
+            taken.insert(trigger.to_owned());
             return true;
         } else if candidate.literal_text().is_some() && !candidate.replace.contains('\0') {
+            taken.insert(trigger.to_owned());
             return true;
         } else if candidate.as_form().is_none()
             && entry.vars.iter().any(|v| matches!(v.var_type.as_str(), "shell" | "script"))
@@ -412,17 +418,19 @@ mod tests {
                 entry(";same", vec![]),
                 entry(" ", vec![]),
                 ExportEntry { replace: "$|$".into(), ..entry(";cursor", vec![]) },
+                entry(";same", vec![]),
             ],
         };
         let source = serde_norway::to_string(&file).unwrap();
-        assert_eq!(prepare_native(&mut file), [
+        assert_eq!(prepare_native(&[], &mut file), [
             (1, ";same".into(), ImportIssue::Command),
             (3, String::new(), ImportIssue::Trigger),
             (4, ";cursor".into(), ImportIssue::Format),
+            (5, ";same".into(), ImportIssue::Duplicate),
         ]);
         assert_eq!(import_groups(&[], &file).1, 0);
         assert_eq!(merge(&[], file).added.len(), 1);
-        assert_eq!(serde_norway::from_str::<Export>(&source).unwrap().expansions.len(), 4);
+        assert_eq!(serde_norway::from_str::<Export>(&source).unwrap().expansions.len(), 5);
     }
 
     /// A `shell` var is the canonical thing the form cannot model: the export side refuses it, so

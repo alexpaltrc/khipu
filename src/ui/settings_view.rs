@@ -777,7 +777,27 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
     let Some(pending) = &mut state.pending_transfer else {
         return;
     };
+    match transfer_picker(ctx, t, pending) {
+        TransferAction::Confirm => state.confirm_pending_transfer(),
+        TransferAction::Cancel => state.cancel_pending_transfer(),
+        TransferAction::Wait => {}
+    }
+}
+
+enum TransferAction {
+    Wait,
+    Confirm,
+    Cancel,
+}
+
+fn transfer_picker(
+    ctx: &egui::Context,
+    t: &'static crate::i18n::Strings,
+    pending: &mut crate::app::PendingTransfer,
+) -> TransferAction {
     let is_export = matches!(pending.direction, TransferDirection::Export);
+    let review = !pending.issues.is_empty();
+    let blocked = review && pending.groups.is_empty();
     let show_bulk = pending.groups.len() > 3;
 
     let mut confirm = false;
@@ -789,7 +809,9 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
         let is_light = !ui.visuals().dark_mode;
         ui.set_width(controls::dialog_width(ctx, 460.0));
         ui.add(
-            egui::Label::new(controls::h3(if is_export {
+            egui::Label::new(controls::h3(if review {
+                t.import_button
+            } else if is_export {
                 t.transfer_pick_export_title
             } else {
                 t.transfer_pick_import_title
@@ -820,7 +842,7 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
         // Capped and scrolling, so thirty folders cannot push the buttons off the bottom of the
         // window — the one thing that would leave this modal with no way out but Esc.
         egui::ScrollArea::vertical()
-            .max_height(200.0)
+            .max_height(if review { (ctx.content_rect().height() - 295.0).clamp(112.0, 360.0) } else { 200.0 })
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -832,6 +854,30 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
                     if controls::check_line(ui, &name, Some(&count), group.selected).clicked() {
                         group.selected = !group.selected;
                     }
+                }
+                if review {
+                    use crate::transfer::ImportIssue;
+                    if !blocked {
+                        ui.add_space(controls::GAP_WIDE);
+                    }
+                    controls::card_heading(ui, t.import_partial);
+                    controls::card(ui, |ui| {
+                        for (i, (position, trigger, issue)) in pending.issues.iter().enumerate() {
+                            if i != 0 {
+                                controls::card_divider(ui);
+                            }
+                            let reason = match issue {
+                                ImportIssue::Duplicate => t.import_duplicate,
+                                ImportIssue::Trigger => t.import_bad_trigger,
+                                ImportIssue::Command => t.import_command,
+                                ImportIssue::Format => t.import_format,
+                            };
+                            ui.add_space(controls::GAP);
+                            ui.label(controls::code(format!("#{position}  {trigger}"), ui.visuals()));
+                            ui.add(egui::Label::new(controls::muted(reason, is_light)).wrap());
+                            ui.add_space(controls::GAP);
+                        }
+                    });
                 }
             });
 
@@ -846,7 +892,9 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
         ui.add(
             egui::Label::new(controls::muted(
                 fill_count(
-                    if is_export {
+                    if blocked {
+                        t.import_blocked
+                    } else if is_export {
                         t.transfer_pick_export_total
                     } else {
                         t.transfer_pick_import_total
@@ -861,6 +909,10 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
 
         ui.add_space(controls::GAP_STACK);
         controls::dialog_buttons(ui, |ui| {
+            if blocked {
+                cancel = controls::button(ui, t.banner_close_tip, Tone::Primary, true).clicked();
+                return;
+            }
             if controls::button(ui, t.cancel, Tone::Normal, true).clicked() {
                 cancel = true;
             }
@@ -877,19 +929,54 @@ pub fn show_folder_picker(ctx: &egui::Context, state: &mut AppState) {
         });
     });
 
-    if modal.backdrop_response.clicked() {
-        cancel = true;
-    }
-    if confirm {
-        state.confirm_pending_transfer();
-    } else if cancel {
-        state.cancel_pending_transfer();
+    if cancel || modal.backdrop_response.clicked() {
+        TransferAction::Cancel
+    } else if confirm && !blocked {
+        TransferAction::Confirm
+    } else {
+        TransferAction::Wait
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_review_fits_the_minimum_window_with_many_issues_in_each_language() {
+        use crate::app::{PendingTransfer, TransferGroup};
+        use crate::transfer::{Export, ImportIssue};
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, crate::display::MIN_SIZE.into());
+        for light in [false, true] {
+            let ctx = egui::Context::default();
+            crate::fonts::install(&ctx, true);
+            crate::app::apply_layout_style(&ctx, 1.0);
+            ctx.set_theme(if light { egui::Theme::Light } else { egui::Theme::Dark });
+            for lang in Lang::ALL {
+                for folders in [0, 1, 12] {
+                    let mut pending = PendingTransfer {
+                        direction: TransferDirection::Import,
+                        export: Export { khipu_export: 1, expansions: vec![] },
+                        groups: (0..folders).map(|i| TransferGroup {
+                            folder: Some(format!("Demo {i}")), count: 1, selected: true,
+                        }).collect(),
+                        issues: (1..=30).map(|i| (i, ";á".repeat(24), ImportIssue::Format)).collect(),
+                        left_out: 0,
+                    };
+                    for _ in 0..3 {
+                        let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                        let mut output = ctx.run_ui(input, |ui| {
+                            let action = transfer_picker(ui.ctx(), lang.strings(), &mut pending);
+                            assert!(matches!(action, TransferAction::Wait));
+                        });
+                        output.textures_delta.clear();
+                    }
+                    let rect = ctx.memory(|m| m.area_rect(egui::Id::new("transfer_folders"))).unwrap();
+                    assert!(screen.contains_rect(rect), "{lang:?} folders={folders} {rect:?}");
+                }
+            }
+        }
+    }
 
     /// One click at a time, the button visits every theme once and comes back to the first; the
     /// hidden one only once it has been found.

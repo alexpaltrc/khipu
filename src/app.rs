@@ -182,6 +182,7 @@ pub struct PendingTransfer {
     /// their folder can be added. Added to the skipped count at the end. See
     /// [`crate::transfer::import_groups`].
     pub left_out: usize,
+    pub issues: Vec<(usize, String, crate::transfer::ImportIssue)>,
 }
 
 impl PendingTransfer {
@@ -207,6 +208,7 @@ impl PendingTransfer {
                 })
                 .collect(),
             left_out: 0,
+            issues: Vec::new(),
         }
     }
 }
@@ -522,6 +524,7 @@ pub struct AppState {
     /// What has been typed into the first-run screen's trial box, and whether the expansion has
     /// fired in it yet.
     pub onboarding_probe: String,
+    pub welcome_trial: ui::typing_trial::Trial,
     pub onboarding_expanded: bool,
     /// Espanso's own version. Shown in Settings, never acted on.
     ///
@@ -659,6 +662,9 @@ impl AppState {
     /// Puts the trial expansion in place. Espanso watches the match folder, so it becomes live on
     /// its own within a moment — no restart, and nothing touched that the user owns.
     pub fn begin_onboarding(&mut self) {
+        if crate::install::is_dev() {
+            return;
+        }
         let path = self.onboarding_match_path();
         let body = format!(
             "# Temporary — created by Khipu for its first-run screen and deleted as soon\n\
@@ -672,6 +678,7 @@ impl AppState {
 
     /// Takes the trial expansion away again and remembers that the screen has been seen.
     pub fn finish_onboarding(&mut self) {
+        self.welcome_trial = Default::default();
         self.clear_onboarding_match();
         self.settings.onboarding_done = true;
         // Everything is new to somebody who has just arrived: there is no update to tell them about.
@@ -687,7 +694,9 @@ impl AppState {
     }
 
     pub fn clear_onboarding_match(&self) {
-        let _ = std::fs::remove_file(self.onboarding_match_path());
+        if !crate::install::is_dev() {
+            let _ = std::fs::remove_file(self.onboarding_match_path());
+        }
     }
 
     /// Every expansion this app manages, as trigger, name and one-line preview, for the search window.
@@ -798,6 +807,10 @@ impl AppState {
             self.set_error_banner(msg);
             return;
         }
+        if crate::install::is_dev() {
+            self.set_info_banner(done);
+            return;
+        }
         match crate::exclusions::write(&self.config_dir, &self.settings.excluded_apps) {
             Ok(true) => self.announce_and_reload(done, None),
             Ok(false) => {}
@@ -828,7 +841,7 @@ impl AppState {
     /// Blocking here is fine in a way it was not at startup: the user has just clicked Ajustes and
     /// the window is up and drawn. Called from [`AppState::open_settings`].
     pub fn ensure_espanso_version(&mut self) {
-        if self.espanso_version_asked {
+        if crate::install::is_dev() || self.espanso_version_asked {
             return;
         }
         self.espanso_version_asked = true;
@@ -1767,15 +1780,19 @@ impl AppState {
         else {
             return;
         };
-        self.ensure_espanso_version();
-        let espanso_config = self.match_file_path.parent().and_then(|p| p.parent()).unwrap_or(std::path::Path::new("."));
-        let report = crate::support::report(&crate::support::Sources {
-            espanso_config,
-            runtime: self.ctl.runtime(),
-            match_file: &self.match_file,
-            espanso_version: self.espanso_version.as_deref(),
-            packaged: crate::install::is_packaged(),
-        });
+        let report = if crate::install::is_dev() {
+            crate::support::native_report(&self.match_file, self.paused, self.settings.excluded_apps.len())
+        } else {
+            self.ensure_espanso_version();
+            let espanso_config = self.match_file_path.parent().and_then(|p| p.parent()).unwrap_or(std::path::Path::new("."));
+            crate::support::report(&crate::support::Sources {
+                espanso_config,
+                runtime: self.ctl.runtime(),
+                match_file: &self.match_file,
+                espanso_version: self.espanso_version.as_deref(),
+                packaged: crate::install::is_packaged(),
+            })
+        };
         match std::fs::write(&path, report) {
             Ok(()) => {
                 let done = crate::ui::studio::text(
@@ -1821,45 +1838,21 @@ impl AppState {
             }
         };
 
-        if crate::install::is_dev() {
-            use crate::transfer::ImportIssue;
-            let rejected = crate::transfer::prepare_native(&mut export);
-            let empty = export.expansions.is_empty();
-            for page in rejected.chunks(8) {
-                let mut message = String::from(if empty { t.import_blocked } else { t.import_partial });
-                message.push('\n');
-                for (index, trigger, issue) in page {
-                    let reason = match issue {
-                        ImportIssue::Trigger => t.import_bad_trigger,
-                        ImportIssue::Command => t.import_command,
-                        ImportIssue::Format => t.import_format,
-                    };
-                    message.push_str(&format!("\n#{index}  {trigger} — {reason}"));
-                }
-                let result = rfd::MessageDialog::new()
-                    .set_parent(&self.dialog_owner)
-                    .set_title(t.import_button)
-                    .set_level(rfd::MessageLevel::Warning)
-                    .set_description(message)
-                    .set_buttons(if empty { rfd::MessageButtons::Ok } else { rfd::MessageButtons::OkCancel })
-                    .show();
-                if result != rfd::MessageDialogResult::Ok {
-                    return;
-                }
-            }
-            if empty {
-                return;
-            }
-        }
+        let issues = if crate::install::is_dev() {
+            crate::transfer::prepare_native(&self.match_file.entries, &mut export)
+        } else {
+            Vec::new()
+        };
 
         // Counted against what is already here, so each folder offers what it will really add.
         let (groups, left_out) = crate::transfer::import_groups(&self.match_file.entries, &export);
-        if groups.len() < 2 {
+        if groups.len() < 2 && issues.is_empty() {
             self.merge_import(export, 0);
             return;
         }
         let mut pending = PendingTransfer::new(TransferDirection::Import, export, groups);
         pending.left_out = left_out;
+        pending.issues = issues;
         self.pending_transfer = Some(pending);
     }
 
@@ -2031,7 +2024,9 @@ impl AppState {
                         self.set_error_banner(warning);
                     }
                     self.reload_note = None;
-                    self.reload.request(t);
+                    if !crate::install::is_dev() {
+                        self.reload.request(t);
+                    }
                 }
                 Err(e) => {
                     // Not on disk, so not on screen: back to where it was. The history goes with it,
@@ -2256,6 +2251,9 @@ impl AppState {
         match &warning {
             None => self.set_info_banner(message.clone()),
             Some(warning) => self.set_error_banner(format!("{message}\n\n{warning}")),
+        }
+        if crate::install::is_dev() {
+            return;
         }
         self.reload_note = Some((message, warning));
         self.reload.request(self.t());
@@ -3196,6 +3194,10 @@ pub struct EspansoStart {
 }
 
 impl EspansoStart {
+    pub fn inactive() -> Self {
+        Self { asking: None, failure: None, confirmed: true }
+    }
+
     pub fn spawn(ask: impl FnOnce() -> Result<(), String> + Send + 'static) -> Self {
         Self { asking: Some(std::thread::spawn(ask)), failure: None, confirmed: false }
     }
@@ -3284,7 +3286,12 @@ impl KhipuApp {
         // and the restart is what makes it let go. Either way the setting is written on every
         // start, so the two can never both be on.
         let wanted = if OWN_LAUNCHER { "OFF" } else { "ALT+SPACE" };
-        match crate::config_patch::set_search_shortcut(&ctx.config_path, wanted) {
+        let shortcut_update = if crate::install::is_dev() {
+            Ok(false)
+        } else {
+            crate::config_patch::set_search_shortcut(&ctx.config_path, wanted)
+        };
+        match shortcut_update {
             Ok(true) => {
                 espanso.confirmed =
                     ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
@@ -3371,6 +3378,7 @@ impl KhipuApp {
             pending_theme_refresh: false,
             khipu_spotlight: None,
             onboarding_probe: String::new(),
+            welcome_trial: Default::default(),
             onboarding_expanded: false,
             espanso_version: None,
             espanso_version_asked: false,

@@ -20,7 +20,8 @@
 //! The logs file: what someone sends when something went wrong on a machine nobody else can look
 //! at. Ajustes › Ayuda writes it, only when asked, to a file the person picks.
 //!
-//! One plain-text file, so it travels by mail or chat and opens anywhere: which Khipu and which
+//! Dev reports only versions, totals and engine state. No history, paths or library content.
+//! Legacy builds use one plain-text file: which Khipu and which
 //! Windows, the last error espanso hit while writing an expansion (kept across restarts by
 //! [`crate::espanso_log`]), espanso's own log, its settings, the helper a form runs, and the
 //! expansions that work something out as they are typed.
@@ -46,7 +47,18 @@ pub struct Sources<'a> {
     pub packaged: bool,
 }
 
-/// The whole file.
+/// No paths or runtime files are needed by the native report.
+pub fn native_report(file: &MatchFile, paused: bool, exclusions: usize) -> String {
+    let total = file.entries.len();
+    let disabled = file.entries.iter().filter(|e| file.is_off(e.trigger_str())).count();
+    let unsupported = file.entries.iter().filter(|e| !crate::typing_watch::supported(e)).count();
+    format!(
+        "{}\n{}\nEngine: Khipu\nPaused: {paused}\nExclusions: {exclusions}\nExpansions: {total}\nDisabled: {disabled}\nUnsupported: {unsupported}\n",
+        crate::install::version_label(), windows_version()
+    )
+}
+
+/// The legacy report.
 pub fn report(src: &Sources) -> String {
     let mut out = String::new();
     let edition = if src.packaged { "installed" } else { "portable" };
@@ -154,6 +166,16 @@ fn windows_version() -> String {
 mod tests {
     use super::*;
     use crate::yaml::model::SimpleMatch;
+
+    #[test]
+    fn native_diagnostics_do_not_contain_user_data() {
+        let file = MatchFile::from_str(
+            "matches:\n- trigger: PRIVATE_TRIGGER\n  label: PRIVATE_NAME\n  replace: PRIVATE_BODY\n- trigger: PRIVATE_ADVANCED\n  markdown: PRIVATE_VALUE\n"
+        ).unwrap();
+        let report = native_report(&file, true, 2);
+        assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1"));
+        assert!(!report.contains("PRIVATE") && !report.contains("espanso"));
+    }
 
     /// Plain texts stay out; anything worked out as it is typed goes in, with espanso's log, the
     /// last error and the settings beside it.

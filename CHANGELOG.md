@@ -5,6 +5,16 @@ was published.
 
 ## Unreleased
 
+### Native Dev workflow
+
+- Run the welcome trial through the local matcher in all four languages without
+  creating a temporary rule. Skip legacy startup, configuration, helper mode,
+  restarts, exclusion files and shutdown commands in Dev.
+- Generate a minimal Dev support report from versions, counts and pause state.
+  Do not read prior logs, helper files or config folders or include user text.
+- Review skipped entries in the themed folder picker, including duplicate
+  triggers. Test a fixed v1 fixture through disk import, save and reload.
+
 ### Typed questions in Dev
 
 - Bind the typing baseline to both the host and the focused Win32 editor.

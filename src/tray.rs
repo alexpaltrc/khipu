@@ -114,7 +114,9 @@ fn finish_quit(quit: &QuitPlan) {
     // Sent and not waited for: see `service_stop_detached` for why waiting was worse than useless
     // here. The child outlives this process either way, so nothing is lost by leaving before it
     // reports back — and the grace below is longer than the stop takes on a machine that is well.
-    let _ = quit.ctl.service_stop_detached();
+    if !crate::install::is_dev() {
+        let _ = quit.ctl.service_stop_detached();
+    }
 
     let spent = started.elapsed();
     if spent < QUIT_GRACE {

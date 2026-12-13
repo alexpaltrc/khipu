@@ -1,5 +1,5 @@
-//! Dev's scratch field for trying saved triggers. Only committed input in this field reaches
-//! the matcher. Scratch text belongs to the open Settings dialog and is never saved.
+//! Local trials for Settings and first run. Only committed input reaches the matcher.
+//! The greeting is never published to other applications or written to the library.
 
 use crate::yaml::model::{MatchEntry, MatchFile};
 use egui::text::{CCursor, CCursorRange};
@@ -13,6 +13,11 @@ pub struct Trial {
     index: Option<Triggers>,
 }
 
+enum Source<'a> {
+    Library(&'a MatchFile),
+    Welcome(crate::i18n::Lang),
+}
+
 impl Trial {
     pub fn invalidate(&mut self) {
         self.index = None;
@@ -20,6 +25,34 @@ impl Trial {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, file: &MatchFile, paused: bool, hint: &str) {
+        self.field(ui, Source::Library(file), paused, hint);
+    }
+
+    pub fn welcome(
+        &mut self,
+        ui: &mut egui::Ui,
+        lang: crate::i18n::Lang,
+        paused: bool,
+    ) -> (egui::Response, bool) {
+        self.field(
+            ui,
+            Source::Welcome(lang),
+            paused,
+            lang.strings().onboarding_try_placeholder,
+        )
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        source: Source<'_>,
+        paused: bool,
+        hint: &str,
+    ) -> (egui::Response, bool) {
         let input = ui.input(|i| {
             let mut typed = String::new();
             for event in &i.events {
@@ -59,20 +92,33 @@ impl Trial {
             }
             Some(typed)
         });
-        let id = ui.make_persistent_id("typing-trial");
-        let mut output = egui::ScrollArea::vertical()
-            .max_height(110.0)
-            .show(ui, |ui| {
-                super::controls::multiline_field(&mut self.text)
-                    .id(id)
-                    .hint_text(hint)
-                    .desired_rows(1)
-                    .desired_width(ui.available_width())
-                    .show(ui)
-            })
-            .inner;
-        let response = &output.response.response;
-        super::controls::say_as(response, hint);
+        let welcome = matches!(source, Source::Welcome(_));
+        let id = ui.make_persistent_id(if welcome {
+            "welcome-trial"
+        } else {
+            "typing-trial"
+        });
+        let mut output = if welcome {
+            super::controls::text_field(&mut self.text)
+                .id(id)
+                .desired_width(ui.available_width().min(320.0))
+                .hint_text(hint)
+                .show(ui)
+        } else {
+            egui::ScrollArea::vertical()
+                .max_height(110.0)
+                .show(ui, |ui| {
+                    super::controls::multiline_field(&mut self.text)
+                        .id(id)
+                        .hint_text(hint)
+                        .desired_rows(1)
+                        .desired_width(ui.available_width())
+                        .show(ui)
+                })
+                .inner
+        };
+        let response = output.response.response;
+        super::controls::say_as(&response, hint);
         let caret = output
             .cursor_range
             .filter(|r| r.is_empty())
@@ -81,13 +127,13 @@ impl Trial {
         let focused = response.has_focus() && ui.input(|i| i.focused);
         let (Some(typed), Some(caret)) = (input.filter(|_| focused && !paused), caret) else {
             self.run.reset();
-            return;
+            return (response, false);
         };
         if previous != caret.checked_sub(typed.chars().count()) || response.gained_focus() {
             self.run.reset();
         }
         if typed.is_empty() || !response.changed() {
-            return;
+            return (response, false);
         }
         let end = self
             .text
@@ -96,21 +142,21 @@ impl Trial {
             .map_or(self.text.len(), |(at, _)| at);
         let Some(before) = self.text[..end].strip_suffix(&typed) else {
             self.run.reset();
-            return;
+            return (response, false);
         };
         let mut at = before.len();
-        let index = self.index.get_or_insert_with(|| {
-            Triggers::new(
-                file.entries
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, e)| match e {
-                        MatchEntry::Simple(m) if !file.is_off(&m.trigger) => {
-                            Some((i, m.trigger.as_str()))
-                        }
-                        _ => None,
-                    }),
-            )
+        let index = self.index.get_or_insert_with(|| match source {
+            Source::Welcome(_) => Triggers::new([(0, super::onboarding_view::PROBE_TRIGGER)]),
+            Source::Library(file) => Triggers::new(file.entries.iter().enumerate().filter_map(
+                |(i, e)| match e {
+                    MatchEntry::Simple(m)
+                        if !file.is_off(&m.trigger) && m.literal_text().is_some() =>
+                    {
+                        Some((i, m.trigger.as_str()))
+                    }
+                    _ => None,
+                },
+            )),
         });
         let mut changed = false;
         for c in typed.chars() {
@@ -118,11 +164,17 @@ impl Trial {
             let Some(hit) = self.run.push(c, index) else {
                 continue;
             };
-            let Some(MatchEntry::Simple(m)) = file.entries.get(hit.rule) else {
-                continue;
-            };
-            let Some(value) = m.literal_text() else {
-                continue;
+            let value = match source {
+                Source::Welcome(lang) => super::onboarding_view::probe_reply(lang).to_owned(),
+                Source::Library(file) => {
+                    let Some(MatchEntry::Simple(m)) = file.entries.get(hit.rule) else {
+                        continue;
+                    };
+                    let Some(text) = m.literal_text() else {
+                        continue;
+                    };
+                    text
+                }
             };
             let value = crate::native_insert::expansion_lines(&value);
             if value.is_empty() {
@@ -147,6 +199,7 @@ impl Trial {
             output.state.store(ui.ctx(), id);
             ui.ctx().request_repaint();
         }
+        (response, changed)
     }
 }
 
@@ -154,6 +207,44 @@ impl Trial {
 mod tests {
     use super::*;
     use crate::yaml::model::SimpleMatch;
+
+    #[test]
+    fn welcome_expands_only_committed_input_in_each_language() {
+        use crate::ui::onboarding_view::{PROBE_TRIGGER, probe_reply};
+        for lang in crate::i18n::Lang::ALL {
+            let ctx = egui::Context::default();
+            crate::fonts::install(&ctx, true);
+            let mut trial = Trial::default();
+            let mut frame = |events, paused| {
+                let mut changed = false;
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let id = ui.make_persistent_id("welcome-trial");
+                        ui.memory_mut(|m| m.request_focus(id));
+                        changed |= trial.welcome(ui, lang, paused).1;
+                    },
+                );
+                out.textures_delta.clear();
+                changed
+            };
+            frame(vec![], false);
+            assert!(!frame(
+                vec![egui::Event::Paste(PROBE_TRIGGER.into())],
+                false
+            ));
+            assert!(!frame(vec![egui::Event::Text(PROBE_TRIGGER.into())], true));
+            assert!(!frame(vec![egui::Event::Text(";khi".into())], false));
+            assert!(frame(vec![egui::Event::Text("pu".into())], false));
+            assert_eq!(
+                trial.text(),
+                format!("{PROBE_TRIGGER}{PROBE_TRIGGER}{}", probe_reply(lang))
+            );
+        }
+    }
 
     #[test]
     fn committed_text_expands_once_and_paste_and_pause_leave_it_alone() {

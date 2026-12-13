@@ -21,7 +21,7 @@
 //!
 //! 1. **Welcome** — the mark, the name, the version. Nothing to read yet.
 //! 2. **What an expansion is** — shown, not described: three triggers typed and turned into text.
-//! 3. **Try it** — a real field, and a trial expansion espanso really expands. Nothing simulated.
+//! 3. **Try it** — a real field and a greeting confined to it in Dev.
 //! 4. **Start with Windows**, and where the icon lives once the window is closed.
 //!
 //! Under each step, one small line that answers a question nobody has asked yet (is it free, does
@@ -765,11 +765,17 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
     });
     ui.add_space(controls::GAP_STACK + controls::GAP_ROW);
     enter.reveal(ui, 2, |ui| {
-        let field = ui.add(
-            controls::text_field(&mut state.onboarding_probe)
-                .desired_width(ui.available_width().min(320.0))
-                .hint_text(t.onboarding_try_placeholder),
-        );
+        let field = if crate::install::is_dev() {
+            let (response, expanded) = state.welcome_trial.welcome(ui, state.settings.lang, state.paused);
+            state.onboarding_expanded |= expanded;
+            response
+        } else {
+            ui.add(
+                controls::text_field(&mut state.onboarding_probe)
+                    .desired_width(ui.available_width().min(320.0))
+                    .hint_text(t.onboarding_try_placeholder),
+            )
+        };
         // Asked for until it holds: the first pass of a step is often thrown away to centre it,
         // and a request made in a discarded pass is lost with it.
         if *focus_pending {
@@ -780,13 +786,13 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
             }
         }
     });
-    // Espanso replaces the trigger wherever the cursor happens to be, including in this field —
-    // which is the whole point: nothing here is simulated. The moment the replacement text turns
-    // up, it worked.
-    if state.onboarding_probe.contains(probe_reply(state.settings.lang)) {
-        state.onboarding_expanded = true;
-    }
-    let stuck = typing_went_astray(ui.ctx(), &state.onboarding_probe, state.onboarding_expanded);
+    let probe = if crate::install::is_dev() {
+        state.welcome_trial.text()
+    } else {
+        state.onboarding_expanded |= state.onboarding_probe.contains(probe_reply(state.settings.lang));
+        &state.onboarding_probe
+    };
+    let stuck = typing_went_astray(ui.ctx(), probe, state.onboarding_expanded);
     ui.add_space(controls::GAP_SECTION);
     // One reserved line for two answers: the success, or the way back from a trigger that did not
     // take. Kept at the taller of the two from the start, so the step never jumps when either comes.

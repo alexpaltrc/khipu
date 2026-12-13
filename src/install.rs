@@ -122,7 +122,6 @@ impl Layout {
         let config = self.espanso_config();
         let matches = config.join("match");
         std::fs::create_dir_all(&matches)?;
-        std::fs::create_dir_all(config.join("config"))?;
         match std::fs::File::create_new(matches.join("base.yml")) {
             Ok(mut file) => file.write_all(b"matches: []\n"),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
@@ -291,6 +290,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(crate::yaml::model::MatchFile::from_str(&text).unwrap().entries.is_empty());
         assert!(!layout.espanso_runtime().exists());
+        assert!(!layout.espanso_config().join("config").exists());
         std::fs::write(&path, b"existing data").unwrap();
         layout.seed_native().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"existing data");

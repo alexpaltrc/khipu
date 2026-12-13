@@ -556,7 +556,7 @@ mod tests {
         assert_eq!(native_insert::form(saved).as_ref(), Some(&spec));
         let mut export = transfer::build_export(&back.entries, |_| None, |_| false, |_| true);
         assert_eq!(export.expansions[0].vars, vec![spec.to_var(";ñuevo")]);
-        assert!(transfer::prepare_native(&mut export).is_empty());
+        assert!(transfer::prepare_native(&[], &mut export).is_empty());
         let imported = transfer::merge(&[], export);
         let [MatchEntry::Simple(old)] = imported.added.as_slice() else { panic!() };
         assert_eq!(old.vars, vec![spec.questions()]);

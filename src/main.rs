@@ -172,7 +172,9 @@ fn main() {
     // in the tray is very likely running. See `ui::form_view`.
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--form") {
-        ui::form_view::run(&layout, &settings, &args.next().unwrap_or_default());
+        if !install::is_dev() {
+            ui::form_view::run(&layout, &settings, &args.next().unwrap_or_default());
+        }
         return;
     }
 
@@ -243,11 +245,14 @@ fn main() {
     // and the app waits for them just before its first frame — see `EspansoStart`. The wizard's
     // flags are still written before espanso is started, because it is the same thread, in order.
     // Every restart below waits for this first, so no two starts of espanso ever overlap.
-    let mut espanso_start = {
+    let native = install::is_dev();
+    let mut espanso_start = if native {
+        EspansoStart::inactive()
+    } else {
         let ctl = ctl.clone();
         let runtime_dir = layout.espanso_runtime();
         EspansoStart::spawn(move || {
-            if !EXPERIMENTAL && !install::is_dev() {
+            if !EXPERIMENTAL {
                 silence_espanso_wizard(&ctl, t, &runtime_dir);
             }
             ctl.ensure_running(t)
@@ -304,7 +309,7 @@ fn main() {
             // hand the user a program typing into their documents with nothing anywhere to stop
             // it. So the icon goes back to espanso first, and the daemon is told to re-read the
             // file, before anything is said or this process ends.
-            let restored = config_patch::restore_espanso_icon(&config_path);
+            let restored = if native { Ok(false) } else { config_patch::restore_espanso_icon(&config_path) };
             if restored.as_ref().copied().unwrap_or(false) {
                 let _ = ctl.restart_and_confirm(std::time::Duration::from_secs(6), t);
             }
@@ -339,7 +344,8 @@ fn main() {
     // all. This is the half of that problem that ordering can fix; the other half — a folder where
     // the setting is already in the file from last time — is what the restore above is for.
     let mut config_warning = None;
-    match config_patch::ensure_managed_settings(&config_path) {
+    let managed = if native { Ok(false) } else { config_patch::ensure_managed_settings(&config_path) };
+    match managed {
         Ok(true) => {
             espanso_start.wait().confirmed =
                 ctl.restart_and_confirm(std::time::Duration::from_secs(6), t).is_ok();
