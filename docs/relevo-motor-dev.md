@@ -1,5 +1,16 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.20.** El aviso de foco se separó de las teclas de navegación.
+Antes se esperaban 25 ms al recibirlo y se descartaban las teclas que llegaban
+en ese intervalo. Ahora se consulta el cursor de inmediato y se deja la primera
+tecla en la cola. Si el editor aún no ofrece cursor se reintenta una vez. Nunca
+se interpreta el texto que ya estaba en el campo al tomar la referencia.
+190 pruebas en Windows. La prueba de cola cubre foco antes de la escritura,
+cambio de foco durante la escritura y navegación. Queda por validar con teclado
+físico la secuencia completa en Teams, tanto en un borrador vacío como con
+texto previo. No se ha demostrado que la pérdida del primer carácter explique
+todos los casos.
+
 **Dev 0.0.12.19.** Al volver de Preguntas se espera dentro del plazo de 600 ms
 si Windows aún no identifica el editor. Una ventana ajena o un destino distinto
 cancelan la operación. Tras seleccionar en un editor de otro proceso se conceden
@@ -7,6 +18,9 @@ cancelan la operación. Tras seleccionar en un editor de otro proceso se concede
 los dos extremos y el contenido exacto de la selección. Se retiró la medición
 temporal. Pasaron 189 pruebas en Windows. El ejecutable instalado coincidió
 con el compilado y la huella de la biblioteca de prueba se conservó.
+Alex confirmó la fecha en Teams. En ese intento no se abrieron las Preguntas.
+Una prueba con una ventana temporal no recuperó el destino original y se
+canceló sin pegar. No se tomó como evidencia de inserción.
 
 Comparación de los MSIX locales de Dev, sin instalar la versión anterior.
 La .9 ocupaba 11.878.579 bytes e incluía dos ejecutables y nueve DLL. La .19

@@ -19,6 +19,8 @@ was published.
 
 ### Typed questions in Dev
 
+- Capture a focus baseline immediately without draining the first queued
+  edit. Discard mixed batches if focus changes during an edit.
 - Allow the original input queue to reappear during activation, abort on
   a different target, and refresh the original editor's selection after
   rendering. Check both endpoints and the exact trigger before pasting.

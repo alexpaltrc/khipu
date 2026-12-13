@@ -184,6 +184,8 @@ pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusio
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key {
+    /// Take a baseline before waiting for text to land.
+    Focus,
     /// Something that may have written text: look at the document.
     Text,
     /// The caret moved, text was deleted or a shortcut was used: start over.
@@ -239,7 +241,7 @@ unsafe extern "system" fn focus_changed(
     _: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32,
 ) {
     if let Some(keys) = KEYS.get() {
-        let _ = keys.try_send(Key::Reset);
+        let _ = keys.try_send(Key::Focus);
     }
 }
 
@@ -283,6 +285,22 @@ struct Seen {
     end_relation: Option<i32>,
 }
 
+// A focus notification describes the field before typing. Sleeping on it and
+// draining the channel would discard the first edit along with the reset.
+fn text_batch(first: Key, keys: &Receiver<Key>, settle: impl FnOnce()) -> Option<usize> {
+    if first == Key::Focus {
+        return None;
+    }
+    settle();
+    let mut count = 1;
+    let mut clean = first == Key::Text;
+    for key in keys.try_iter() {
+        clean &= key == Key::Text;
+        count += 1;
+    }
+    clean.then_some(count)
+}
+
 fn watch(keys: Receiver<Key>, prompts: Prompts) {
     unsafe {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
@@ -298,15 +316,8 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     let mut previous = None;
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
-        let mut reset = first == Key::Reset;
-        let mut batch = 1;
-        std::thread::sleep(SETTLE);
-        // Keys that arrived meanwhile are folded into this look.
-        for key in keys.try_iter() {
-            reset |= key == Key::Reset;
-            batch += 1;
-        }
-        if reset || revision != previous {
+        let batch = text_batch(first, &keys, || std::thread::sleep(SETTLE));
+        if batch.is_none() || revision != previous {
             run.reset();
             seen = None;
         }
@@ -318,10 +329,17 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
         }
         // After focus or navigation, sample only the empty caret. Never interpret
         // existing text or an edit batched with a reset as a newly typed shortcut.
-        if reset {
+        let Some(batch) = batch else {
             seen = baseline(&uia, &library);
+            // An activating editor may not expose a caret on the first query.
+            if first == Key::Focus && seen.is_none() {
+                std::thread::sleep(SETTLE);
+                if still_active(revision) {
+                    seen = baseline(&uia, &library);
+                }
+            }
             continue;
-        }
+        };
         let mut outcome = look(&uia, &library, &mut run, &mut seen, batch);
         if outcome == Look::Unchanged {
             std::thread::sleep(RETRY);
@@ -611,6 +629,19 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_alone_never_matches_and_does_not_consume_the_first_edit() {
+        let (tx, rx) = channel();
+        tx.send(Key::Text).unwrap();
+        assert_eq!(text_batch(Key::Focus, &rx, || panic!("late baseline")), None);
+        let first = rx.try_recv().unwrap();
+        assert_eq!(text_batch(first, &rx, || tx.send(Key::Text).unwrap()), Some(2));
+        for change in [Key::Focus, Key::Reset] {
+            assert_eq!(text_batch(Key::Text, &rx, || tx.send(change).unwrap()), None);
+        }
+        assert_eq!(text_batch(Key::Reset, &rx, || tx.send(Key::Text).unwrap()), None);
+    }
 
     #[test]
     fn only_a_disappearing_embedded_hint_can_restart_at_the_first_character() {
