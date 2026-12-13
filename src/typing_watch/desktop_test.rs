@@ -149,6 +149,15 @@ fn fixture() {
             match rx.try_recv() {
                 Ok(op) => {
                     match op.as_str() {
+                        "save" => {
+                            std::thread::spawn(|| {
+                                let _ = rfd::FileDialog::new()
+                                    .set_title("Khipu Dev QA - Save")
+                                    .add_filter("JPEG", &["jpg"])
+                                    .set_file_name("QA.jpg")
+                                    .save_file();
+                            });
+                        }
                         "reset" => {
                             focus(parent, first);
                             SendMessageW(first, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
@@ -382,4 +391,222 @@ fn desktop_round_trip() {
         });
         assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
     }
+    save_as(&mut fixture, &uia);
+    assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
+}
+
+// Only address the filename edit of our own disposable dialog. Never click
+// Save, access the folder listing, or send input to the system keyboard queue.
+fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
+    fixture.step("save");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (window, edit) = loop {
+        assert!(Instant::now() < deadline, "Missing filename edit");
+        std::thread::sleep(Duration::from_millis(50));
+        unsafe {
+            let Ok(window) = FindWindowW(w!("#32770"), w!("Khipu Dev QA - Save")) else {
+                continue;
+            };
+            let mut pid = 0;
+            let tid = GetWindowThreadProcessId(window, Some(&mut pid));
+            assert_eq!(pid, fixture.0.id());
+            if GetForegroundWindow() != window {
+                crate::display::bring_to_front(window);
+                continue;
+            }
+            let mut info = GUITHREADINFO {
+                cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            GetGUIThreadInfo(tid, &mut info).unwrap();
+            let edit = info.hwndFocus;
+            let mut name = [0; 32];
+            let n = GetClassNameW(edit, &mut name);
+            if String::from_utf16_lossy(&name[..n as usize]).eq_ignore_ascii_case("edit")
+                && GetWindowThreadProcessId(edit, None) == tid
+                && GetAncestor(edit, GA_ROOT) == window
+            {
+                break (window, edit);
+            }
+        }
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    let target = Target::capture().unwrap();
+    assert_eq!(target.window(), window);
+    assert_eq!(target.edit_pid(), fixture.0.id());
+    let send = |msg, w, l| {
+        assert_eq!(Target::capture(), Some(target));
+        unsafe { SendMessageW(edit, msg, Some(WPARAM(w)), Some(LPARAM(l))).0 }
+    };
+    let matches = |expected: &str| {
+        let mut buf = [0u16; 128];
+        let n = send(WM_GETTEXT, buf.len(), buf.as_mut_ptr() as isize);
+        buf[..n as usize]
+            .iter()
+            .copied()
+            .eq(expected.encode_utf16())
+    };
+    assert!(matches("QA.jpg") || matches("QA"));
+    assert_eq!(target.classic_edit(), Some(edit));
+    // Exercise the production worker with the shell's actual initial selection,
+    // including a burst of input, without enabling injected keystrokes in Dev.
+    let selected = send(windows::Win32::UI::Controls::EM_GETSEL, 0, 0);
+    assert_eq!(selected & 0xffff, 0);
+    let suffix = if matches("QA.jpg") && selected >> 16 == 2 {
+        ".jpg"
+    } else {
+        ""
+    };
+    let file = MatchFile {
+        entries: vec![MatchEntry::Simple(SimpleMatch {
+            trigger: ";date".into(),
+            replace: "{{fecha}}".into(),
+            vars: vec![DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es)],
+            label: None,
+        })],
+        ..Default::default()
+    };
+    let MatchEntry::Simple(date) = &file.entries[0] else {
+        unreachable!()
+    };
+    let expected = format!("{}{suffix}", date.literal_text().unwrap());
+    publish(&file, &[]);
+    let (keys, input) = channel();
+    let (send_question, _questions) = channel();
+    let worker = std::thread::spawn(move || {
+        watch(
+            input,
+            Prompts {
+                ctx: egui::Context::default(),
+                send: send_question,
+            },
+        )
+    });
+    keys.send(Key::Focus).unwrap();
+    std::thread::sleep(Duration::from_millis(180));
+    for c in b";date" {
+        assert_eq!(Target::capture(), Some(target));
+        keys.send(Key::Text).unwrap();
+        send(WM_CHAR, *c as usize, 1);
+    }
+    drop(keys);
+    worker.join().unwrap();
+    assert!(matches(&expected), "Date failed over suggested name");
+    send(WM_UNDO, 0, 0);
+    assert!(
+        matches(&format!(";date{suffix}")),
+        "Undo changed the suffix"
+    );
+    let mut spec = sample();
+    spec.template = "Cita [[nombre]] {{fecha}}".into();
+    let lang = crate::i18n::Lang::Es;
+    for kind in [
+        "plain",
+        "date",
+        "time",
+        "cancel",
+        "changed",
+        "suffix",
+        "redirect",
+        "questions",
+    ] {
+        let (replace, vars) = match kind {
+            "plain" => ("Árbol 🦜", vec![]),
+            "date" => (
+                "{{fecha}}",
+                vec![DatePreset::IsoDateOnly.build_var("fecha", lang)],
+            ),
+            "time" => (
+                "{{fecha}}",
+                vec![crate::yaml::presets::build_custom_date_var(
+                    "fecha", "%H-%M", None, lang,
+                )],
+            ),
+            _ => ("{{khipu}}", vec![spec.to_var(TRIGGER)]),
+        };
+        let entry = SimpleMatch {
+            trigger: TRIGGER.into(),
+            replace: replace.into(),
+            vars,
+            label: None,
+        };
+        let file = MatchFile {
+            entries: vec![MatchEntry::Simple(entry.clone())],
+            ..Default::default()
+        };
+        let library = Library::new(&file, &[]);
+        publish(&file, &[]);
+        let revision = REVISION.active().unwrap();
+        send(WM_SETTEXT, 0, w!("QA.jpg").as_ptr() as isize);
+        send(EM_SETSEL, 0, 2);
+        let mut seen = baseline(uia, &library);
+        assert!(seen.is_some(), "Filename baseline unavailable at {kind}");
+        let mut run = Run::default();
+        let mut result = Look::Nothing;
+        for c in TRIGGER.bytes() {
+            send(WM_CHAR, c as usize, 1);
+            std::thread::sleep(SETTLE);
+            result = look(uia, &library, &mut run, &mut seen, 1);
+        }
+        assert!(matches(&format!("{TRIGGER}.jpg")));
+        let Look::Fire { original, .. } = result else {
+            panic!("Filename trigger missed at {kind}")
+        };
+        let source = seen.as_ref().unwrap();
+        if kind == "suffix" {
+            let Editor::Classic(pos) = source.editor else {
+                unreachable!()
+            };
+            let bookmark = pos.bookmark(target).unwrap();
+            send(WM_SETTEXT, 0, w!(";khipuqa.png").as_ptr() as isize);
+            send(EM_SETSEL, 0, -1);
+            assert!(bookmark.restore(target).is_none());
+            assert!(matches(";khipuqa.png"));
+            continue;
+        }
+        let (tx, rx) = channel::<Questions>();
+        let prompts = Prompts {
+            ctx: egui::Context::default(),
+            send: tx,
+        };
+        let value = std::thread::scope(|scope| {
+            if !entry.vars.is_empty() && entry.as_form().is_some() {
+                let child = &mut *fixture;
+                scope.spawn(move || {
+                    let q = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+                    if matches!(kind, "redirect" | "questions") {
+                        child.step("window");
+                        assert_ne!(Target::capture(), Some(target));
+                        if kind == "questions" {
+                            crate::display::bring_to_front(target.window());
+                            std::thread::sleep(Duration::from_millis(80));
+                        }
+                    }
+                    if kind != "cancel" {
+                        q.reply.send((answer(&q.spec), 0)).unwrap();
+                    }
+                });
+            }
+            prompts.resolve(&entry, revision, source, uia)
+        });
+        if kind == "redirect" {
+            assert!(value.is_none());
+            crate::display::bring_to_front(window);
+            std::thread::sleep(Duration::from_millis(80));
+            assert!(matches(&format!("{TRIGGER}.jpg")));
+        } else if kind == "cancel" {
+            assert!(value.is_none() && matches(&format!("{TRIGGER}.jpg")));
+        } else if kind == "changed" {
+            send(WM_SETTEXT, 0, w!(";another.jpg").as_ptr() as isize);
+            send(EM_SETSEL, TRIGGER.len(), TRIGGER.len() as isize);
+            fire(uia, &value.unwrap(), &original, source, revision);
+            assert!(matches(";another.jpg"));
+        } else {
+            let value = value.unwrap();
+            assert!(!value.is_empty() && !value.contains("{{"));
+            fire(uia, &value, &original, source, revision);
+            assert!(matches(&format!("{value}.jpg")), "Wrong filename at {kind}");
+        }
+    }
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap() };
 }

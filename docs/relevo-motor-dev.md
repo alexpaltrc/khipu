@@ -1,5 +1,42 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.26 · Guardar como.** En la .25 el campo de nombre podía recibir texto
+desde el buscador, pero el detector dependía de un patrón de accesibilidad
+que faltaba en el control clásico de Windows. Ahora registra las posiciones
+de la selección antes de consultar accesibilidad. Esto importa si el usuario
+empieza a escribir de inmediato sobre el nombre sugerido. En una medición
+la consulta tardó 316 ms y el primer carácter llegó a los 180 ms.
+
+Al volver de Preguntas el diálogo puede seleccionar el nombre completo,
+incluida la extensión. Solo se recupera el cursor anterior en el mismo
+control, en un diálogo de Windows y tras comparar una huella temporal del
+nombre completo. Si cambia incluso la extensión, se descarta la respuesta.
+La selección final debe coincidir con el activador. La sustitución se puede
+deshacer y no usa el portapapeles. No se alteran automáticamente los
+formatos de fecha u hora. Para nombres de archivo sirven, por ejemplo,
+`%Y-%m-%d` y `%H-%M`.
+
+Para repetir en un escritorio interactivo, ejecutar
+`cargo test -p khipu --release --locked desktop_round_trip -- --ignored --test-threads=1`.
+El proceso auxiliar abre el diálogo nativo con datos ficticios. El ensayo
+envía caracteres solo al control propio, avisa al motor y simula la respuesta
+de Preguntas. Incluye cancelar, cambiar de ventana, modificar el nombre o la
+extensión, deshacer y comprobar el contador del portapapeles. Nunca pulsa
+Guardar. No prueba el teclado físico ni todas las variantes de diálogos.
+
+Pasaron 198 pruebas ordinarias en desarrollo y en release. Una ejecución
+interactiva se interrumpió porque Rich Edit aún no ofrecía el cursor antes
+de abrir el diálogo. Después pasaron tres ejecuciones completas consecutivas
+en release. En Brave se comprobó con la .26 instalada el contenido del campo
+de nombre tras insertar fecha, texto simple y Preguntas desde Alt + Espacio.
+Se canceló el guardado. La firma es válida, el ejecutable instalado coincide
+con release y no había ningún proceso de Espanso. Las seis comprobaciones
+de archivos de Dev y de su copia de recuperación coinciden con la .25.
+
+Referencias de Microsoft sobre [consultar la selección](https://learn.microsoft.com/windows/win32/controls/em-getsel),
+[seleccionar un intervalo](https://learn.microsoft.com/windows/win32/controls/em-setsel)
+y [sustituirlo con Deshacer](https://learn.microsoft.com/windows/win32/controls/em-replacesel).
+
 **Dev 0.0.12.25 · comprobación del destino en Brave.** La .24 insertó ocho
 caracteres en el campo B de una página local que pasó el foco de A a B al
 recuperar la ventana. Los dos campos compartían el mismo identificador de

@@ -48,6 +48,7 @@ pub struct Target {
     edit_pid: u32,
     edit_thread: u32,
     direct: bool,
+    classic: bool,
 }
 
 fn thread_focus(thread: u32) -> Option<(HWND, HWND)> {
@@ -112,6 +113,7 @@ impl Target {
             edit_pid,
             edit_thread,
             direct,
+            classic: class == "edit",
         })
     }
 
@@ -143,6 +145,10 @@ impl Target {
 
     pub fn direct(self) -> bool {
         self.direct
+    }
+
+    pub fn classic_edit(self) -> Option<HWND> {
+        self.classic.then_some(HWND(self.edit as *mut _))
     }
 
     pub fn insert_after_launcher(self, launcher: isize, text: &str, revision: usize) {
@@ -251,7 +257,7 @@ mod tests {
     fn only_wait_for_missing_focus_and_refuse_other_editors() {
         let target = Target {
             window: 10, edit: 11, pid: 12, thread: 13,
-            edit_pid: 14, edit_thread: 15, direct: false,
+            edit_pid: 14, edit_thread: 15, direct: false, classic: false,
         };
         for front in [0, 20] {
             assert_eq!(target.return_status(front, 20, || panic!()), None);

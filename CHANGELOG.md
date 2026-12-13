@@ -7,6 +7,13 @@ was published.
 
 ### Native Dev workflow
 
+- Expand typed shortcuts in standard Windows EDIT controls, including the
+  filename in Save As. Capture the initial selection before UI Automation
+  starts, verify the inserted UTF-16 range, and replace it with one undoable
+  edit. After questions, accept a dialog's automatic select-all only if the
+  full value and original target still match. Exercise the Windows file
+  dialog in the opt-in desktop test without saving anything.
+
 - Bind Alt+Space to the original UI Automation element on shared surfaces.
   Verify the element after activation and before paste, and drop the reply
   on dismissal. Prevent a web page from redirecting a pick to another field

@@ -20,16 +20,16 @@
 //! Dev's expansions as you type in other programs, with no espanso process.
 //!
 //! **Keys only say *when* to look, never *what* was typed.** A low-level keyboard hook notices a
-//! key went down and wakes a worker; the worker reads the real text before the caret through UI
-//! Automation. Translating keys into characters ourselves would break dead keys and IME input in
+//! key went down and wakes a worker; the worker reads the real text before the caret through
+//! UI Automation or the standard EDIT messages. Translating keys ourselves would break dead keys and IME input in
 //! the target app; reading the document gets accents, AltGr and composed text exactly as they
 //! landed. Only what was added since the last look, at the same caret, reaches the matcher, so a
 //! shortcut that was already in the document never fires by being clicked next to.
 //!
 //! **Nothing is replaced on a guess.** Before touching the document: the window is still in front,
 //! the focused element is still the one that was watched, the caret is empty and the shortcut (and
-//! its separator) is exactly what sits before it. The shortcut is then selected through UI
-//! Automation, and only once the application reports that selection is the replacement put in —
+//! its separator) is exactly what sits before it. The shortcut is then selected in the editor,
+//! and only once the application reports that selection is the replacement put in —
 //! directly in a native edit control, or pasted with the clipboard handed back (`paste`). One
 //! paste is one step of the app's own Undo. Nothing is ever erased by counting key presses.
 //!
@@ -41,6 +41,7 @@
 //! (`crates/typing`).
 
 use crate::native_insert::Target;
+mod classic;
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
@@ -149,6 +150,10 @@ impl Prompts {
         if !source.current(uia, revision) {
             return None;
         }
+        let bookmark = match &source.editor {
+            Editor::Classic(pos) => Some(pos.bookmark(target)?),
+            Editor::Automation(_) => None,
+        };
         let (reply, receive) = channel();
         let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
         self.send.send(Questions { target, spec, title, reply, revision }).ok()?;
@@ -167,6 +172,13 @@ impl Prompts {
                     return None;
                 }
             }
+        }
+        if let Some(bookmark) = bookmark {
+            focused_element(uia, target)?;
+            if !still_active(revision) {
+                return None;
+            }
+            bookmark.restore(target)?;
         }
         Some(value)
     }
@@ -306,6 +318,15 @@ pub fn start(ctx: egui::Context) -> Receiver<Questions> {
 /// Where the watch is: the element being typed into and the caret it was last seen at.
 struct Seen {
     target: Target,
+    editor: Editor,
+}
+
+enum Editor {
+    Classic(classic::Position),
+    Automation(Automation),
+}
+
+struct Automation {
     element: IUIAutomationElement,
     caret: IUIAutomationTextRange,
     // Some embedded editors expose a hint as a document around the empty caret.
@@ -355,7 +376,7 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
         if REVISION.active() != Some(revision) {
             continue;
         }
-        // After focus or navigation, sample only the empty caret. Never interpret
+        // After focus or navigation, sample only the selection. Never interpret
         // existing text or an edit batched with a reset as a newly typed shortcut.
         let Some(batch) = batch else {
             seen = baseline(&uia, &library);
@@ -514,9 +535,24 @@ fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement,
 }
 
 fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
+    observe(uia, library, None)
+}
+
+fn observe(uia: &IUIAutomation, library: &Library, previous: Option<&Seen>) -> Option<Seen> {
     let target = Target::capture()?;
     if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
         return None;
+    }
+    if target.classic_edit().is_some() {
+        // Save As can take several hundred milliseconds to initialize its UIA
+        // provider. Record only offsets before that call, or we can miss the
+        // entire first word. Every sample still checks both native password
+        // flags. Recheck UIA on each new focus and before any replacement.
+        let pos = classic::position(target)?;
+        if previous.is_none_or(|old| old.target != target) {
+            focused_element(uia, target)?;
+        }
+        return Some(Seen { target, editor: Editor::Classic(pos) });
     }
     let (element, text, caret) = focused(uia, target)?;
     let end_relation = if target.pid() != target.edit_pid() {
@@ -528,7 +564,9 @@ fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
     } else {
         None
     };
-    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen { target, element, caret, end_relation })
+    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen {
+        target, editor: Editor::Automation(Automation { element, caret, end_relation })
+    })
 }
 
 fn changed_hint(before: Option<i32>, after: Option<i32>, batch: usize) -> bool {
@@ -555,28 +593,35 @@ fn first_fragment(element: &IUIAutomationElement, caret: &IUIAutomationTextRange
 }
 
 fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, batch: usize) -> Look {
-    let Some(Seen { target, element, caret, end_relation }) = baseline(uia, library) else {
+    let Some(next) = observe(uia, library, seen.as_ref()) else {
         run.reset();
         *seen = None;
         return Look::Nothing;
     };
-    let added = seen.as_ref().and_then(|s| unsafe {
-        if s.target != target || !uia.CompareElements(&s.element, &element).ok()?.as_bool() {
+    let added = seen.as_ref().filter(|s| s.target == next.target).and_then(|previous| unsafe {
+        let (s, now) = match (&previous.editor, &next.editor) {
+            (Editor::Classic(old), Editor::Classic(new)) =>
+                return old.added(next.target, *new, batch),
+            (Editor::Automation(old), Editor::Automation(new)) => (old, new),
+            _ => return None,
+        };
+        let Automation { element, caret, end_relation } = now;
+        if !uia.CompareElements(&s.element, element).ok()?.as_bool() {
             return None;
         }
         // From where the caret was to where it is: exactly what was typed in between.
         let between = caret.Clone().ok()?;
         if between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()? < 0 {
             run.reset();
-            if changed_hint(s.end_relation, end_relation, batch) {
-                return first_fragment(&element, &caret, batch);
+            if changed_hint(s.end_relation, *end_relation, batch) {
+                return first_fragment(element, caret, batch);
             }
             return None;
         }
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
         Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
     });
-    *seen = Some(Seen { target, element, caret, end_relation });
+    *seen = Some(next);
     let Some(added) = added else {
         run.reset();
         return Look::Nothing;
@@ -632,10 +677,14 @@ impl Seen {
         unsafe {
             REVISION.active() == Some(revision)
                 && Target::capture() == Some(self.target)
-                && uia.GetFocusedElement().is_ok_and(|now| {
-                    uia.CompareElements(&self.element, &now).is_ok_and(|same| same.as_bool())
-                        && now.CurrentIsPassword().is_ok_and(|password| !password.as_bool())
-                })
+                && match &self.editor {
+                    Editor::Classic(pos) => focused_element(uia, self.target).is_some()
+                        && classic::position(self.target) == Some(*pos),
+                    Editor::Automation(s) => uia.GetFocusedElement().is_ok_and(|now| {
+                        uia.CompareElements(&s.element, &now).is_ok_and(|same| same.as_bool())
+                            && now.CurrentIsPassword().is_ok_and(|password| !password.as_bool())
+                    }),
+                }
         }
     }
 }
@@ -646,10 +695,18 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         return;
     }
     let target = source.target;
+    let automation = match &source.editor {
+        Editor::Classic(pos) => {
+            pos.replace(target, original, value, || still_active(revision)
+                && focused_element(uia, target).is_some());
+            return;
+        }
+        Editor::Automation(s) => s,
+    };
     let Some((element, _, caret)) = focused(uia, target) else { return };
     unsafe {
-        if !uia.CompareElements(&source.element, &element).is_ok_and(|same| same.as_bool())
-            || !caret.Compare(&source.caret).is_ok_and(|same| same.as_bool())
+        if !uia.CompareElements(&automation.element, &element).is_ok_and(|same| same.as_bool())
+            || !caret.Compare(&automation.caret).is_ok_and(|same| same.as_bool())
         {
             return;
         }
