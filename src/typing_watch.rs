@@ -365,6 +365,16 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     let mut previous = None;
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
+        // Check accessibility before closing the input batch. Characters
+        // arriving during the provider call belong to the same observation.
+        // Dropping the baseline prevents look from reading any fragment.
+        if first == Key::Text && revision.is_some() && revision == previous
+            && let Some(Seen { target, editor: Editor::Classic(_) }) = seen.as_ref()
+            && (Target::capture() != Some(*target) || focused_element(&uia, *target).is_none())
+        {
+            seen = None;
+            run.reset();
+        }
         let batch = text_batch(first, &keys, || std::thread::sleep(SETTLE));
         if batch.is_none() || revision != previous {
             run.reset();
@@ -535,10 +545,6 @@ fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement,
 }
 
 fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
-    observe(uia, library, None)
-}
-
-fn observe(uia: &IUIAutomation, library: &Library, previous: Option<&Seen>) -> Option<Seen> {
     let target = Target::capture()?;
     if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
         return None;
@@ -546,12 +552,9 @@ fn observe(uia: &IUIAutomation, library: &Library, previous: Option<&Seen>) -> O
     if target.classic_edit().is_some() {
         // Save As can take several hundred milliseconds to initialize its UIA
         // provider. Record only offsets before that call, or we can miss the
-        // entire first word. Every sample still checks both native password
-        // flags. Recheck UIA on each new focus and before any replacement.
+        // entire first word. Every sample checks both native password flags.
+        // Check UIA before reading any text and before any replacement.
         let pos = classic::position(target)?;
-        if previous.is_none_or(|old| old.target != target) {
-            focused_element(uia, target)?;
-        }
         return Some(Seen { target, editor: Editor::Classic(pos) });
     }
     let (element, text, caret) = focused(uia, target)?;
@@ -593,7 +596,7 @@ fn first_fragment(element: &IUIAutomationElement, caret: &IUIAutomationTextRange
 }
 
 fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, batch: usize) -> Look {
-    let Some(next) = observe(uia, library, seen.as_ref()) else {
+    let Some(next) = baseline(uia, library) else {
         run.reset();
         *seen = None;
         return Look::Nothing;

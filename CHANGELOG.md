@@ -7,6 +7,10 @@ was published.
 
 ### Native Dev workflow
 
+- Ignore the transient default button when Save As opens. Check the
+  accessibility provider before collecting the final batch of typed
+  characters so slow responses cannot split a shortcut. Test startup
+  against real Windows focus events scoped to the fixture process.
 - Expand typed shortcuts in standard Windows EDIT controls, including the
   filename in Save As. Capture the initial selection before UI Automation
   starts, verify the inserted UTF-16 range, and replace it with one undoable

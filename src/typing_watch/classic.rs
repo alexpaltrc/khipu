@@ -8,8 +8,7 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Controls::{EM_GETLIMITTEXT, EM_GETPASSWORDCHAR, EM_GETSEL, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT,
-    WM_GETTEXTLENGTH,
+    SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT, WM_GETTEXTLENGTH,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,16 +68,7 @@ impl Bookmark {
         if now == self.pos {
             return Some(());
         }
-        let mut name = [0; 32];
-        let n = unsafe { GetClassNameW(target.window(), &mut name) };
-        if now.start != 0
-            || now.end != now.len
-            || !name[..n as usize]
-                .iter()
-                .copied()
-                .eq("#32770".encode_utf16())
-            || position(target)? != now
-        {
+        if now.start != 0 || now.end != now.len || !target.is_dialog() || position(target)? != now {
             return None;
         }
         message(target, EM_SETSEL, self.pos.start, self.pos.end as isize)?;

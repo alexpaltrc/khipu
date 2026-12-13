@@ -98,6 +98,11 @@ impl Target {
         let mut name = [0; 64];
         let count = unsafe { GetClassNameW(edit, &mut name) };
         let class = String::from_utf16_lossy(&name[..count as usize]).to_ascii_lowercase();
+        // Save As initially focuses its default button while the shell
+        // prepares the filename. A standard button cannot receive text.
+        if class == "button" {
+            return None;
+        }
         let direct = matches!(
             class.as_str(),
             "edit" | "richedit20w" | "richedit50w" | "richeditd2dpt"
@@ -149,6 +154,12 @@ impl Target {
 
     pub fn classic_edit(self) -> Option<HWND> {
         self.classic.then_some(HWND(self.edit as *mut _))
+    }
+
+    pub fn is_dialog(self) -> bool {
+        let mut name = [0; 32];
+        let n = unsafe { GetClassNameW(self.window(), &mut name) };
+        name[..n as usize].iter().copied().eq("#32770".encode_utf16())
     }
 
     pub fn insert_after_launcher(self, launcher: isize, text: &str, revision: usize) {

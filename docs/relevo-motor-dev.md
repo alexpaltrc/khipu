@@ -1,5 +1,28 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.27 · Foco inicial en Guardar como.** El ensayo de la .26 indicaba al motor
+que el nombre ya tenía el foco cuando la selección estaba lista. Al sustituir
+ese aviso por los eventos reales de Windows, la .26 perdió el primer atajo.
+Se observaron siete avisos, incluidos los de un botón previo al campo.
+Ahora el motor ignora los botones estándar y espera la comprobación de
+accesibilidad antes de contar las teclas pendientes. De esta forma también
+cuenta las letras que llegaron durante la consulta.
+
+La prueba `desktop_round_trip_save_as` observa el foco únicamente en el
+proceso auxiliar. Usa la distribución de teclado activa para clasificar las
+teclas de un atajo ficticio y envía los caracteres directamente al campo
+del ensayo. Empieza sobre la selección original, separa las dos primeras
+teclas 65 ms y termina en ráfaga. No instala un gancho de teclado ni modifica
+el rechazo de teclas simuladas en la aplicación. Se ejecuta con la misma
+orden de pruebas interactivas indicada más abajo.
+
+Pasaron las 198 pruebas ordinarias y ambas de escritorio en desarrollo y
+release. Se repitió el diálogo tres veces más en release. En Brave, con la
+.27 instalada, se comprobó que Alt + Espacio sustituyera el nombre sugerido
+por la fecha exacta y que Ctrl + Z recuperara el nombre anterior. Se verificó
+la firma, la coincidencia con el ejecutable compilado y las seis comprobaciones
+de integridad de Dev. Falta confirmación con teclado físico en este campo.
+
 **Dev 0.0.12.26 · Guardar como.** En la .25 el campo de nombre podía recibir texto
 desde el buscador, pero el detector dependía de un patrón de accesibilidad
 que faltaba en el control clásico de Windows. Ahora registra las posiciones

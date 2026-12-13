@@ -13,7 +13,7 @@ use std::process::{Child, Command, Stdio};
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::{
     Controls::{EM_REPLACESEL, EM_SETSEL},
-    Input::KeyboardAndMouse::SetFocus,
+    Input::KeyboardAndMouse::{SetFocus, VkKeyScanW},
     WindowsAndMessaging::*,
 };
 use windows::core::w;
@@ -140,7 +140,7 @@ fn fixture() {
         put(second, TRIGGER);
         put(third, TRIGGER);
         let mut msg = MSG::default();
-        let deadline = Instant::now() + Duration::from_secs(25);
+        let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 let _ = TranslateMessage(&msg);
@@ -331,7 +331,11 @@ fn desktop_round_trip() {
             .excluded
             .push(exe_name(target.pid()).unwrap().to_lowercase());
         assert!(baseline(&uia, &excluded).is_none());
-        let mut seen = baseline(&uia, &library);
+        // Match the worker's one retry while Rich Edit initializes its provider.
+        let mut seen = baseline(&uia, &library).or_else(|| {
+            std::thread::sleep(SETTLE);
+            baseline(&uia, &library)
+        });
         assert_eq!(seen.as_ref().unwrap().target, target);
         fixture.step("add");
         std::thread::sleep(SETTLE);
@@ -391,18 +395,82 @@ fn desktop_round_trip() {
         });
         assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
     }
-    save_as(&mut fixture, &uia);
-    assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
 }
 
 // Only address the filename edit of our own disposable dialog. Never click
 // Save, access the folder listing, or send input to the system keyboard queue.
+#[test]
+#[ignore = "Needs an interactive Windows desktop"]
+fn desktop_round_trip_save_as() {
+    let mut fixture = Fixture::start();
+    let uia: IUIAutomation = unsafe {
+        CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
+        CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap()
+    };
+    let before = unsafe { GetClipboardSequenceNumber() };
+    save_as(&mut fixture, &uia);
+    assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
+}
+
 fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
+    // Start observing after the fixture has finished creating its other windows.
+    fixture.step("classic");
+    assert_eq!(Target::capture().unwrap().pid(), fixture.0.id());
+    let file = MatchFile {
+        entries: vec![MatchEntry::Simple(SimpleMatch {
+            trigger: ";date".into(),
+            replace: "{{fecha}}".into(),
+            vars: vec![DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es)],
+            label: None,
+        })],
+        ..Default::default()
+    };
+    publish(&file, &[]);
+    let (keys, input) = channel();
+    let (send_question, _questions) = channel();
+    let worker = std::thread::spawn(move || {
+        watch(
+            input,
+            Prompts {
+                ctx: egui::Context::default(),
+                send: send_question,
+            },
+        )
+    });
+    // Listen only to this test's child. Forward the real focus notifications
+    // as they arrive, including any sent while the shell populates the name.
+    let (tx, events) = sync_channel(64);
+    KEYS.set(tx).unwrap();
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_OBJECT_FOCUS,
+            EVENT_OBJECT_FOCUS,
+            None,
+            Some(focus_changed),
+            fixture.0.id(),
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
+    assert!(!hook.is_invalid());
+    let pump = || {
+        let mut msg = MSG::default();
+        unsafe {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        for key in events.try_iter() {
+            keys.send(key).unwrap();
+        }
+    };
     fixture.step("save");
     let deadline = Instant::now() + Duration::from_secs(5);
     let (window, edit) = loop {
         assert!(Instant::now() < deadline, "Missing filename edit");
-        std::thread::sleep(Duration::from_millis(50));
+        pump();
+        std::thread::sleep(Duration::from_millis(5));
         unsafe {
             let Ok(window) = FindWindowW(w!("#32770"), w!("Khipu Dev QA - Save")) else {
                 continue;
@@ -430,7 +498,11 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
             }
         }
     };
-    std::thread::sleep(Duration::from_millis(200));
+    let ready = Instant::now() + Duration::from_millis(180);
+    while Instant::now() < ready {
+        pump();
+        std::thread::sleep(Duration::from_millis(2));
+    }
     let target = Target::capture().unwrap();
     assert_eq!(target.window(), window);
     assert_eq!(target.edit_pid(), fixture.0.id());
@@ -457,39 +529,36 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
     } else {
         ""
     };
-    let file = MatchFile {
-        entries: vec![MatchEntry::Simple(SimpleMatch {
-            trigger: ";date".into(),
-            replace: "{{fecha}}".into(),
-            vars: vec![DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es)],
-            label: None,
-        })],
-        ..Default::default()
-    };
     let MatchEntry::Simple(date) = &file.entries[0] else {
         unreachable!()
     };
     let expected = format!("{}{suffix}", date.literal_text().unwrap());
-    publish(&file, &[]);
-    let (keys, input) = channel();
-    let (send_question, _questions) = channel();
-    let worker = std::thread::spawn(move || {
-        watch(
-            input,
-            Prompts {
-                ctx: egui::Context::default(),
-                send: send_question,
-            },
-        )
-    });
-    keys.send(Key::Focus).unwrap();
-    std::thread::sleep(Duration::from_millis(180));
     for c in b";date" {
         assert_eq!(Target::capture(), Some(target));
-        keys.send(Key::Text).unwrap();
+        pump();
+        let vk = unsafe { VkKeyScanW(*c as u16) };
+        assert_ne!(vk, -1);
+        let key = classify(
+            VIRTUAL_KEY(vk as u16 & 255),
+            vk & 512 != 0,
+            vk & 1024 != 0,
+            false,
+        );
+        keys.send(key.unwrap()).unwrap();
         send(WM_CHAR, *c as usize, 1);
+        if *c == b';' || *c == b'd' {
+            std::thread::sleep(Duration::from_millis(65));
+        }
     }
+    pump();
+    assert!(unsafe { windows::Win32::UI::Accessibility::UnhookWinEvent(hook) }.as_bool());
     drop(keys);
+    let until = Instant::now() + Duration::from_secs(4);
+    while !worker.is_finished() {
+        assert!(Instant::now() < until, "Save As worker stalled");
+        assert_eq!(Target::capture(), Some(target));
+        std::thread::sleep(Duration::from_millis(10));
+    }
     worker.join().unwrap();
     assert!(matches(&expected), "Date failed over suggested name");
     send(WM_UNDO, 0, 0);
