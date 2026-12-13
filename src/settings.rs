@@ -303,13 +303,14 @@ impl SettingsStore {
     /// it without a word, and with the first-run screen suppressed so there is not even that hint,
     /// is not.
     pub fn load(&self) -> (Settings, Option<SettingsIssue>) {
-        if !self.path.exists() {
-            // No file at all is the genuinely new folder, and the only one that gets a first run —
-            // spoken in Windows' own language, since there is no choice of the user's yet.
-            return (Settings { lang: Lang::of_windows(), ..Settings::default() }, None);
-        }
+        self.read(crate::install::is_dev())
+    }
 
+    fn read(&self, preserve: bool) -> (Settings, Option<SettingsIssue>) {
         let (mut settings, issue) = match std::fs::read_to_string(&self.path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return (Settings { lang: Lang::of_windows(), ..Settings::default() }, None);
+            }
             Ok(text) => match serde_json::from_str::<Settings>(&text) {
                 Ok(mut settings) => {
                     // The grid is what a file without the field gets, since 0.0.7. Somebody who
@@ -321,6 +322,10 @@ impl SettingsStore {
                     }
                     (settings, None)
                 }
+                Err(_) if preserve => (
+                    Settings::default(),
+                    Some(SettingsIssue::Unreadable(std::io::ErrorKind::InvalidData.into())),
+                ),
                 Err(_) => (
                     Settings::default(),
                     Some(SettingsIssue::Damaged {
@@ -409,6 +414,22 @@ impl SettingsStore {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn native_startup_leaves_malformed_or_locked_preferences_in_place() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("preserve-settings");
+        let store = SettingsStore::new(&dir);
+        std::fs::write(&store.path, "{").unwrap();
+        assert!(matches!(store.read(true).1, Some(SettingsIssue::Unreadable(_))));
+        assert_eq!(std::fs::read(&store.path).unwrap(), b"{");
+        std::fs::write(&store.path, r#"{"favorites":[";demo"]}"#).unwrap();
+        let locked = std::fs::OpenOptions::new().read(true).share_mode(0).open(&store.path).unwrap();
+        assert!(matches!(store.read(true).1, Some(SettingsIssue::Unreadable(_))));
+        drop(locked);
+        let (settings, issue) = store.read(true);
+        assert!(issue.is_none() && settings.is_favorite(";demo"));
+    }
 
     fn live(triggers: &[&str]) -> HashSet<String> {
         triggers.iter().map(|t| t.to_string()).collect()

@@ -104,11 +104,12 @@ fn viewport_id() -> egui::ViewportId {
 struct Launcher {
     open: bool,
     native: bool,
+    revision: usize,
     lang: crate::i18n::Lang,
     target: Option<crate::native_insert::Target>,
     form: Option<(crate::yaml::form::FormSpec, Vec<String>, bool)>,
     form_title: String,
-    typed: Option<(usize, std::sync::mpsc::Sender<(String, isize)>)>,
+    typed: Option<std::sync::mpsc::Sender<(String, isize)>>,
     notice: Option<&'static str>,
     query: String,
     selected: usize,
@@ -197,9 +198,10 @@ impl SearchWindow {
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| me.draw(ui));
     }
 
-    pub fn prepare_native(&self, target: Option<crate::native_insert::Target>, lang: crate::i18n::Lang) {
+    pub fn prepare_native(&self, target: Option<crate::native_insert::Target>, lang: crate::i18n::Lang, revision: usize) {
         let mut launcher = self.lock();
         launcher.native = true;
+        launcher.revision = revision;
         launcher.target = target;
         launcher.lang = lang;
     }
@@ -216,7 +218,7 @@ impl SearchWindow {
         {
             return;
         }
-        self.prepare_native(Some(request.target), lang);
+        self.prepare_native(Some(request.target), lang, request.revision);
         self.put_up(ctx, vec![], lang.strings(), "", request.target.window(), None, Some(request));
     }
 
@@ -290,7 +292,7 @@ impl SearchWindow {
             let size = question_size(&request.spec);
             let answers = super::form_view::initial_answers(&request.spec);
             l.form_title = request.title;
-            l.typed = Some((request.revision, request.reply));
+            l.typed = Some(request.reply);
             l.form = Some((request.spec, answers, true));
             size
         } else {
@@ -400,16 +402,14 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             outcome = Outcome::Dismiss;
         }
-        if let Some((revision, _)) = &l.typed {
-            if !crate::typing_watch::still_active(*revision) {
+        if l.native && !crate::typing_watch::still_active(l.revision) {
+            outcome = Outcome::Dismiss;
+        } else if l.typed.is_some() && !focused && !l.had_focus {
+            let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            if front.0 as isize != l.hwnd && crate::native_insert::Target::capture() != l.target {
                 outcome = Outcome::Dismiss;
-            } else if !focused && !l.had_focus {
-                let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-                if front.0 as isize != l.hwnd && crate::native_insert::Target::capture() != l.target {
-                    outcome = Outcome::Dismiss;
-                } else if l.passes == 2 && l.hwnd != 0 && front.0 as isize != l.hwnd {
-                    crate::display::bring_to_front(windows::Win32::Foundation::HWND(l.hwnd as *mut _));
-                }
+            } else if l.passes == 2 && l.hwnd != 0 && front.0 as isize != l.hwnd {
+                crate::display::bring_to_front(windows::Win32::Foundation::HWND(l.hwnd as *mut _));
             }
         }
         // The preview build presses Enter here, as `open_for_studio` was asked to: this window
@@ -478,14 +478,14 @@ impl SearchWindow {
                 l.form = None;
                 l.form_title.clear();
                 l.chosen = match (l.typed.take(), outcome) {
-                    (Some((_, reply)), Outcome::Insert(text)) => {
+                    (Some(reply), Outcome::Insert(text)) => {
                         if let Some(target) = l.target {
                             target.request_return(l.hwnd);
                         }
                         let _ = reply.send((text, l.hwnd));
                         None
                     }
-                    (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd)),
+                    (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd, l.revision)),
                     (None, Outcome::Pick(trigger)) => Some(Chosen::Expand(trigger)),
                     (None, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
                     _ => None,
@@ -511,7 +511,7 @@ enum Outcome {
 /// What the window was left for: an expansion to write, or a trigger nothing has yet, to make one
 /// with.
 pub enum Chosen {
-    Native(crate::native_insert::Target, String, isize),
+    Native(crate::native_insert::Target, String, isize, usize),
     Expand(String),
     Create(String),
 }
@@ -1007,7 +1007,7 @@ mod tests {
             let (reply, receive) = std::sync::mpsc::channel();
             {
                 let mut l = search.lock();
-                l.typed = Some((0, reply));
+                l.typed = Some(reply);
                 l.native = true;
                 l.open = true;
                 l.had_focus = true;

@@ -1158,12 +1158,12 @@ impl AppState {
             self.settings.rename_trigger(old, new);
             self.selection_rename(old, new);
         }
-        let _ = self.settings_store.save(&self.settings);
+        let persisted = self.persist_assignments();
         self.touch_list();
         // From here on the expansions carry the new prefix.
         let prefix_before = self.prefix_before.take();
 
-        if !self.save_and_reload(crate::i18n::fill_count(t.prefix_applied, renamed.len(), &[])) {
+        if !persisted || !self.save_and_reload(crate::i18n::fill_count(t.prefix_applied, renamed.len(), &[])) {
             // Still the old prefix on disk, so still the old one here, and the offer still to be made.
             self.put_back(before);
             for (old, new) in &renamed {
@@ -1886,11 +1886,10 @@ impl AppState {
         for trigger in &merged.favorites {
             self.settings.set_favorite(trigger, true);
         }
-        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::is_dev() {
+        if !self.persist_assignments() {
             self.match_file.entries = previous_entries;
             self.match_file.off = previous_off;
             self.settings = previous_settings;
-            self.set_error_banner(format!("{}\n{}", t.view_save_error, crate::i18n::explain_io(t, &error)));
             return;
         }
         self.touch_list();
@@ -2129,6 +2128,17 @@ impl AppState {
         })
     }
 
+    /// Do not commit a new trigger if its folder or star could not follow it.
+    /// Each caller restores its snapshot on failure.
+    fn persist_assignments(&mut self) -> bool {
+        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::is_dev() {
+            let t = self.t();
+            self.set_error_banner(format!("{}\n{}", t.view_save_error, crate::i18n::explain_io(t, &error)));
+            return false;
+        }
+        true
+    }
+
     pub fn save_edit(&mut self, edit: &EditState) {
         let t = self.t();
         let new_match = edit.build_match();
@@ -2169,10 +2179,9 @@ impl AppState {
         }
         self.settings.set_folder(&new_match.trigger, edit.resolved_folder());
         self.settings.set_favorite(&new_match.trigger, edit.favorite);
-        let _ = self.settings_store.save(&self.settings);
         self.touch_list();
 
-        if self.save_and_reload(t.expansion_saved) {
+        if self.persist_assignments() && self.save_and_reload(t.expansion_saved) {
             self.view = View::List;
             self.record(before, true);
         } else {
@@ -2226,10 +2235,9 @@ impl AppState {
         self.match_file.rename_trigger(old, new);
         self.settings.rename_trigger(old, new);
         self.selection_rename(old, new);
-        let _ = self.settings_store.save(&self.settings);
         self.touch_list();
 
-        if self.save_and_reload(t.trigger_changed) {
+        if self.persist_assignments() && self.save_and_reload(t.trigger_changed) {
             self.record(before, true);
             true
         } else {
@@ -3611,7 +3619,9 @@ impl KhipuApp {
         let prefix = self.state.settings.prefix.clone();
         if crate::install::is_dev() {
             if self.state.paused { return; }
-            self.search.prepare_native(target, self.state.settings.lang);
+            let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
+            if crate::native_insert::Target::capture() != target { return; }
+            self.search.prepare_native(target, self.state.settings.lang, revision);
         }
         self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
     }
@@ -3656,8 +3666,8 @@ impl KhipuApp {
             }
         }
         match self.search.take_chosen() {
-            Some(crate::ui::search_view::Chosen::Native(target, text, launcher)) => {
-                std::thread::spawn(move || target.insert_after_launcher(launcher, &text));
+            Some(crate::ui::search_view::Chosen::Native(target, text, launcher, revision)) => {
+                std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
             Some(crate::ui::search_view::Chosen::Expand(trigger)) => {
                 if !crate::install::is_dev() { self.hand_over_expansion(trigger); }

@@ -147,21 +147,22 @@ fn install_panic_hook(t: &'static i18n::Strings) {
     }));
 }
 
+fn report_startup_failure(err: &std::io::Error) {
+    let t = i18n::Lang::of_windows().strings();
+    rfd::MessageDialog::new()
+        .set_title(install::app_name())
+        .set_description(i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, err))]))
+        .set_level(rfd::MessageLevel::Error)
+        .show();
+}
+
 fn main() {
     let exe_path = std::env::current_exe().expect("could not determine the executable's path");
     // Portable or installed: see `install`. Every path below comes from here.
     let layout = install::resolve(&exe_path);
-    // The installed copy's first start has an empty LocalState. Nothing is said if this fails:
-    // what it would have copied is missing, and every one of those gaps already has its own
-    // message further on — no expansions file, espanso not starting.
+    // A failed Dev checkpoint must stop startup before any settings are written.
     if let Err(err) = layout.seed() && install::is_dev() {
-        // Do not start with defaults if the upgrade cannot preserve the originals.
-        let t = i18n::Lang::of_windows().strings();
-        rfd::MessageDialog::new()
-            .set_title(install::app_name())
-            .set_description(i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, &err))]))
-            .set_level(rfd::MessageLevel::Error)
-            .show();
+        report_startup_failure(&err);
         return;
     }
 
@@ -173,6 +174,10 @@ fn main() {
     // choice was in the file that could not be read. Nothing can be done about that, and it is
     // still far better than the silence this replaced.
     let (settings, settings_issue) = settings_store.load();
+    if install::is_dev() && let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
+        report_startup_failure(err);
+        return;
+    }
     let t = settings.t();
 
     install_panic_hook(t);

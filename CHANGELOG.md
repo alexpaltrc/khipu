@@ -7,6 +7,12 @@ was published.
 
 ### Native Dev workflow
 
+- Reject pending launcher picks across pause, library and exclusion changes.
+  Exercise selection and insertion in an opt-in, two-process Windows fixture
+  with duplicate fields, cancellation, long text and clipboard checks.
+- Refuse to replace malformed or locked settings with defaults in Dev. Check
+  both library files and the backup before replacing them. Roll back editor
+  and trigger changes if folder assignments or favorites cannot be persisted.
 - Preserve the original active and disabled libraries and settings byte for
   byte before Dev startup. Publish a verified recovery directory outside
   normal backup rotation and stop on a failed copy. Read the same library

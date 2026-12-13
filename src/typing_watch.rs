@@ -121,6 +121,19 @@ pub fn still_active(revision: usize) -> bool {
     REVISION.active() == Some(revision)
 }
 
+/// A manual pick must not outlive the library, exclusions or pause state
+/// that were in force when its window opened.
+pub fn launcher_revision(target: Option<Target>) -> Option<usize> {
+    let revision = REVISION.active()?;
+    if let Some(target) = target {
+        let library = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone()?;
+        if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
+            return None;
+        }
+    }
+    still_active(revision).then_some(revision)
+}
+
 struct Prompts {
     ctx: egui::Context,
     send: Sender<Questions>,
@@ -640,6 +653,9 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         // Never force a stale selection back after a timeout or focus change.
     }
 }
+
+#[cfg(test)]
+mod desktop_test;
 
 #[cfg(test)]
 mod tests {

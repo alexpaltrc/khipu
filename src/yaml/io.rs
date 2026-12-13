@@ -189,6 +189,10 @@ impl SaveWarnings {
 /// as on. The file of switched-off expansions is only rewritten when it changes, and removed when
 /// it would be empty, so a library that never switches anything off never has one.
 pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarnings, SaveError> {
+    save_library(path, mf, backups_dir, crate::install::is_dev())
+}
+
+fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -> Result<SaveWarnings, SaveError> {
     let issues = validate(mf);
     if !issues.is_empty() {
         return Err(SaveError::Validation(issues));
@@ -208,11 +212,29 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     };
 
     let off_path = off_path(path);
-    let off_on_disk = std::fs::read_to_string(&off_path).ok();
+    let off_on_disk = match std::fs::read_to_string(&off_path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(SaveError::Io(e)),
+    };
+    // A file can become inaccessible or malformed after startup.
+    if strict && path.try_exists().map_err(SaveError::Io)? {
+        let current = std::fs::read_to_string(path).map_err(SaveError::Io)?;
+        MatchFile::from_str(&current)
+            .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
+    }
+    let previous_off = off_on_disk.as_deref().map(MatchFile::from_str).transpose()
+        .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
     let mut warnings = SaveWarnings::default();
     // One backup for the whole save, taken before either file is touched — see [`backup`].
     if let Err(e) = backup(&[path, &off_path], backups_dir, &mut warnings) {
+        if strict {
+            return Err(SaveError::Io(e));
+        }
         warnings.backup = Some(e);
+    }
+    if strict && let Some(e) = warnings.flush.take() {
+        return Err(SaveError::Io(e));
     }
     if off_rendered == off_on_disk {
         write_one(path, &rendered, &mut warnings)?;
@@ -220,9 +242,7 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     }
     // Does the switched-off file lose anything it has on disk now? Then something is being
     // switched on, and `base.yml` goes first.
-    let losing = off_on_disk
-        .as_deref()
-        .and_then(|text| MatchFile::from_str(text).ok())
+    let losing = previous_off
         .is_some_and(|old| {
             old.entries.iter().any(|e| {
                 matches!(e, MatchEntry::Simple(m) if !off.entries.iter().any(|n| n.trigger_str() == m.trigger))
@@ -283,7 +303,12 @@ const BACKUPS_KEPT: usize = 20;
 /// files go in even when only one is about to change, so every backup is the whole library on its
 /// own.
 fn backup(files: &[&Path], backups_dir: &Path, warnings: &mut SaveWarnings) -> std::io::Result<()> {
-    let present: Vec<&Path> = files.iter().copied().filter(|p| p.exists()).collect();
+    let mut present = Vec::new();
+    for &path in files {
+        if path.try_exists()? {
+            present.push(path);
+        }
+    }
     if present.is_empty() {
         // The first save ever: there is no previous library to keep.
         return Ok(());
@@ -571,6 +596,39 @@ expansions:
         let warnings = save(&path, &one_match(":uno"), &dir.join("backups")).unwrap();
         assert!(warnings.backup.is_none());
         assert!(warnings.flush.is_none());
+    }
+
+    #[test]
+    fn native_save_never_proceeds_without_a_readable_disabled_file_and_backup() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("strict-backup");
+        let path = dir.join("base.yml");
+        let off = off_path(&path);
+        let backups = dir.join("backups");
+        let previous = "matches: [{trigger: ':prev', replace: keep}]";
+        let disabled = "matches: [{trigger: ':off', replace: keep}]";
+        std::fs::write(&path, previous).unwrap();
+        std::fs::write(&off, disabled).unwrap();
+        let next = one_match(":next");
+        let locked = std::fs::OpenOptions::new().read(true).share_mode(0).open(&off).unwrap();
+        assert!(save_library(&path, &next, &backups, true).is_err());
+        drop(locked);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
+        assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
+        std::fs::write(&backups, "blocked").unwrap();
+        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
+        assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
+        std::fs::remove_file(&backups).unwrap();
+        std::fs::write(&off, "matches: [").unwrap();
+        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
+        assert_eq!(std::fs::read_to_string(&off).unwrap(), "matches: [");
+        std::fs::write(&off, disabled).unwrap();
+        std::fs::write(&path, "matches: [").unwrap();
+        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "matches: [");
+        assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
     }
 
     #[test]

@@ -1,5 +1,27 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.24 · protección de datos y de destino.** La instalación se hizo
+con Dev cerrada. La firma es válida y el ejecutable coincide con el de release.
+Se comprobaron por separado biblioteca, ajustes y archivo de desactivadas
+tanto en uso como en la copia de recuperación. Se conservaron las huellas
+y la ausencia de los dos archivos de desactivadas. No se cerró la estable.
+
+198 pruebas ordinarias en Windows. Se simularon bloqueos exclusivos de ajustes
+y desactivadas, archivos dañados e imposibilidad de crear una copia. Dev no
+acepta una edición o un cambio de activador si no logra guardar sus asignaciones.
+El buscador invalida una elección al pausar, reanudar o cambiar las exclusiones.
+
+La prueba interactiva se ejecuta aparte con
+`cargo test -p khipu --locked desktop_round_trip -- --ignored --test-threads=1`.
+Solo llama al ejecutable de pruebas. Un proceso hijo crea dos ventanas de
+Windows y tres controles Rich Edit. La prueba no instala ganchos ni registra
+atajos. Se escribe en los controles ficticios por mensaje directo y se usan
+las rutas reales de detección, Preguntas, comprobación de selección e inserción.
+Se verificaron fecha, respuesta, dos líneas, 8.000 caracteres, campos idénticos,
+cambio de ventana, cambio de cursor o contenido, pausa, cancelación, exclusión
+y secuencia del portapapeles. No sustituye al teclado físico ni prueba el pegado
+en cada editor web. No se debe ejecutar en un escritorio desatendido sin sesión.
+
 **Dev 0.0.12.23 · actualización en el mismo equipo.** Se cotejaron las rutas
 de la etiqueta 0.0.11. La aplicación abre la misma biblioteca. La actualización
 no exige exportar ni importar. Antes de crear archivos o cargar los ajustes,

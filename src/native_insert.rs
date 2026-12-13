@@ -141,14 +141,15 @@ impl Target {
         self.edit_pid
     }
 
-    pub fn insert_after_launcher(self, launcher: isize, text: &str) {
+    pub fn insert_after_launcher(self, launcher: isize, text: &str, revision: usize) {
+        let valid = || crate::typing_watch::still_active(revision);
         let normalized = expansion_lines(text);
         let text = normalized.as_str();
         if text.is_empty() || text.contains('\0') {
             return;
         }
-        if self.wait_for_return(launcher) {
-            self.insert_now(text, &|| true);
+        if valid() && self.wait_for_return(launcher) && valid() {
+            self.insert_now(text, &valid);
         }
     }
 
