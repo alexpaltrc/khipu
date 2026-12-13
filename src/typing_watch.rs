@@ -432,14 +432,74 @@ fn exe_name(pid: u32) -> Option<String> {
     }
 }
 
-/// The focused element's text pattern and empty caret, in the window in front.
-fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
+/// A browser can give many independent fields the same HWND. Bind the pick
+/// before showing the launcher and keep COM objects on their owning thread.
+pub fn bind_launcher(target: Target, revision: usize) -> Option<Sender<(String, isize)>> {
+    let (ready, acknowledged) = channel();
+    let (reply, pick) = channel::<(String, isize)>();
+    std::thread::Builder::new().name("launcher-field".into()).spawn(move || {
+        unsafe {
+            if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+                return;
+            }
+        }
+        let _ = guarded_pick(target, revision, ready, pick);
+        unsafe { windows::Win32::System::Com::CoUninitialize() };
+    }).ok()?;
+    // Never let a hung accessibility provider hold the interface indefinitely.
+    acknowledged.recv_timeout(Duration::from_millis(250)).ok()?;
+    Some(reply)
+}
+
+fn guarded_pick(
+    target: Target,
+    revision: usize,
+    ready: Sender<()>,
+    pick: Receiver<(String, isize)>,
+) -> Option<()> {
+    let uia: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()? };
+    if !still_active(revision) || Target::capture() != Some(target) {
+        return None;
+    }
+    let original = focused_element(&uia, target)?;
+    let valid = || {
+        still_active(revision) && Target::capture() == Some(target)
+            && focused_element(&uia, target).is_some_and(|now| unsafe {
+                uia.CompareElements(&original, &now).is_ok_and(|same| same.as_bool())
+            })
+    };
+    if !valid() {
+        return None;
+    }
+    ready.send(()).ok()?;
+    let (value, launcher) = pick.recv().ok()?;
+    if !still_active(revision) || !target.wait_for_return(launcher) {
+        return None;
+    }
+    // A page's focus handler may redirect the caret during activation.
+    // Check after the renderer settles and again immediately before Ctrl+V.
+    std::thread::sleep(Duration::from_millis(40));
+    if valid() {
+        target.insert_now(&crate::native_insert::expansion_lines(&value), &valid);
+    }
+    Some(())
+}
+
+fn focused_element(uia: &IUIAutomation, target: Target) -> Option<IUIAutomationElement> {
     unsafe {
         let element = uia.GetFocusedElement().ok()?;
         let provider = element.CurrentProcessId().ok()? as u32;
         if (provider != target.pid() && provider != target.edit_pid()) || element.CurrentIsPassword().ok()?.as_bool() {
             return None;
         }
+        Some(element)
+    }
+}
+
+/// The focused element's text pattern and empty caret, in the window in front.
+fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
+    unsafe {
+        let element = focused_element(uia, target)?;
         let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
         let selection = text.GetSelection().ok()?;
         if selection.Length().ok()? != 1 {

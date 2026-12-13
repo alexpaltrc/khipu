@@ -281,6 +281,35 @@ fn desktop_round_trip() {
     fixture.step("back");
     original_target.insert_after_launcher(0, &answer(&sample()), fresh);
     fixture.step("result");
+    // Use the element-bound path even on a dedicated HWND. Joining the
+    // worker makes cancellation deterministic, without a timer or a clipboard.
+    for action in ["cancel", "field", "same"] {
+        fixture.step("reset");
+        assert_eq!(Target::capture(), Some(original_target));
+        let (ready, acknowledged) = channel();
+        let (reply, pick) = channel();
+        let worker = std::thread::spawn(move || unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
+            let result = guarded_pick(original_target, fresh, ready, pick);
+            windows::Win32::System::Com::CoUninitialize();
+            result
+        });
+        acknowledged.recv_timeout(Duration::from_secs(2)).unwrap();
+        if action == "field" {
+            fixture.step("field");
+        }
+        if action != "cancel" {
+            reply.send((answer(&sample()), 0)).unwrap();
+        }
+        drop(reply);
+        worker.join().unwrap();
+        if action == "same" {
+            fixture.step("result");
+        } else {
+            fixture.step("add");
+            fixture.step("original");
+        }
+    }
     for action in [
         "cancel", "field", "window", "move", "replace", "pause", "insert", "long",
     ] {

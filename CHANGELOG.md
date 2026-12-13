@@ -7,6 +7,10 @@ was published.
 
 ### Native Dev workflow
 
+- Bind Alt+Space to the original UI Automation element on shared surfaces.
+  Verify the element after activation and before paste, and drop the reply
+  on dismissal. Prevent a web page from redirecting a pick to another field
+  in the same window. Dedicated native edits keep their direct insertion.
 - Reject pending launcher picks across pause, library and exclusion changes.
   Exercise selection and insertion in an opt-in, two-process Windows fixture
   with duplicate fields, cancellation, long text and clipboard checks.

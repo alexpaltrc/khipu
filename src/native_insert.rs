@@ -141,7 +141,16 @@ impl Target {
         self.edit_pid
     }
 
+    pub fn direct(self) -> bool {
+        self.direct
+    }
+
     pub fn insert_after_launcher(self, launcher: isize, text: &str, revision: usize) {
+        // Only a native edit has a dedicated HWND. Shared web surfaces
+        // must go through the element-bound reply in typing_watch.
+        if !self.direct {
+            return;
+        }
         let valid = || crate::typing_watch::still_active(revision);
         let normalized = expansion_lines(text);
         let text = normalized.as_str();

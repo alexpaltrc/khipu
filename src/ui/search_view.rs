@@ -109,7 +109,7 @@ struct Launcher {
     target: Option<crate::native_insert::Target>,
     form: Option<(crate::yaml::form::FormSpec, Vec<String>, bool)>,
     form_title: String,
-    typed: Option<std::sync::mpsc::Sender<(String, isize)>>,
+    reply: Option<std::sync::mpsc::Sender<(String, isize)>>,
     notice: Option<&'static str>,
     query: String,
     selected: usize,
@@ -282,7 +282,7 @@ impl SearchWindow {
         l.chosen = None;
         l.form = None;
         l.form_title.clear();
-        l.typed = None;
+        l.reply = None;
         l.notice = None;
         l.trigger_width = 0.0;
         l.jump = true;
@@ -292,10 +292,16 @@ impl SearchWindow {
             let size = question_size(&request.spec);
             let answers = super::form_view::initial_answers(&request.spec);
             l.form_title = request.title;
-            l.typed = Some(request.reply);
+            l.reply = Some(request.reply);
             l.form = Some((request.spec, answers, true));
             size
         } else {
+            if l.native && let Some(target) = l.target && !target.direct() {
+                l.reply = crate::typing_watch::bind_launcher(target, l.revision);
+                if l.reply.is_none() {
+                    l.target = None;
+                }
+            }
             window_size(ctx, l.field_height, hits(&l.entries, &l.query).len())
         };
         l.size = size;
@@ -339,7 +345,7 @@ impl SearchWindow {
             l.open = false;
             l.query.clear();
             l.form = None;
-            l.typed = None;
+            l.reply = None;
             l.form_title.clear();
             l.target = None;
             ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Visible(false));
@@ -404,7 +410,7 @@ impl SearchWindow {
         }
         if l.native && !crate::typing_watch::still_active(l.revision) {
             outcome = Outcome::Dismiss;
-        } else if l.typed.is_some() && !focused && !l.had_focus {
+        } else if l.reply.is_some() && !focused && !l.had_focus {
             let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
             if front.0 as isize != l.hwnd && crate::native_insert::Target::capture() != l.target {
                 outcome = Outcome::Dismiss;
@@ -477,7 +483,7 @@ impl SearchWindow {
                 l.query.clear();
                 l.form = None;
                 l.form_title.clear();
-                l.chosen = match (l.typed.take(), outcome) {
+                l.chosen = match (l.reply.take(), outcome) {
                     (Some(reply), Outcome::Insert(text)) => {
                         if let Some(target) = l.target {
                             target.request_return(l.hwnd);
@@ -487,7 +493,7 @@ impl SearchWindow {
                     }
                     (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd, l.revision)),
                     (None, Outcome::Pick(trigger)) => Some(Chosen::Expand(trigger)),
-                    (None, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
+                    (_, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
                     _ => None,
                 };
                 l.target = None;
@@ -1007,7 +1013,7 @@ mod tests {
             let (reply, receive) = std::sync::mpsc::channel();
             {
                 let mut l = search.lock();
-                l.typed = Some(reply);
+                l.reply = Some(reply);
                 l.native = true;
                 l.open = true;
                 l.had_focus = true;

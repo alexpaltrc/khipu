@@ -1,5 +1,26 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.25 · comprobación del destino en Brave.** La .24 insertó ocho
+caracteres en el campo B de una página local que pasó el foco de A a B al
+recuperar la ventana. Los dos campos compartían el mismo identificador de
+Windows. La .25 vincula Alt + Espacio al elemento enfocado antes de abrir
+el buscador, en un hilo independiente. Compara de nuevo el elemento después
+de la activación y antes de pegar. Si la captura no termina en 250 ms o no se
+puede confirmar el destino, no hay vía alternativa de pegado en ese control.
+
+La prueba se repitió en la misma pestaña, con una expansión de texto elegida
+con clic y una fecha elegida con Enter. Ambos cambios de campo cancelaron la
+inserción. Sin redirección, A pasó de 10 a 18 caracteres y B conservó sus 8.
+Con fecha y Preguntas, A pasó de 18 a 47 y un solo Ctrl + Z lo dejó en 18.
+Cancelar descartó la opción elegida y al volver a abrirla apareció la inicial.
+Una expansión de dos líneas dejó un salto. Al abandonar Preguntas se cerró
+sin insertar. La página local se retiró tras las mediciones.
+
+Se comprobó la firma del paquete instalado, su único ejecutable, la coincidencia
+con release y la ausencia de procesos de Espanso. Las huellas de la biblioteca
+y del respaldo de Dev se conservaron. No se usaron datos de la instalación de
+la Store. El canal de distribución todavía mantiene la integración anterior.
+
 **Dev 0.0.12.24 · protección de datos y de destino.** La instalación se hizo
 con Dev cerrada. La firma es válida y el ejecutable coincide con el de release.
 Se comprobaron por separado biblioteca, ajustes y archivo de desactivadas
