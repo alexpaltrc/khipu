@@ -89,13 +89,12 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## Ano ang bago sa bersyong ito (0.0.11) · «Novedades de esta versión»
-Kopyahin ang isang text sa anumang program at pindutin ang Ctrl+V sa Khipu: bubukas ang bagong expansion na may laman nito. Puwede mo ring i-drag ang text sa listahan.
-Ihulog ang isang expansion sa isa pa para pagsamahin sila sa bagong folder.
-Habang nagda-drag, gumagawa ang «Bago» ng folder para sa dala mo, at nauuna ang folder na huli mong ginamit.
-Bago na ang «Ilipat sa isang folder»: mag-type para maghanap ng folder o gumawa ng bago.
-Kapag gumawa ka ng expansion, inilalagay ito ng Khipu sa folder ng mga nagsisimula nang pareho.
-Sa search window (Alt+Space), nagagawa sa Enter ang trigger na wala pa.
-Gumagamit ng Mica, ang materyal ng Windows 11, ang pangunahing window.
-Mga setting › Tulong › Mga log: kapag may nagkaproblema, mag-save ng file para ipadala sa tumutulong sa iyo.
-Mas matatag ang pag-drag: nakakansela ito kapag lumipat ka ng window, at hindi na nanginginig ang isla sa pagbukas.
+## Ano ang bago sa bersyong ito (0.0.12) · «Novedades de esta versión»
+Ang Khipu na mismo ang nagsusulat ng mga expansion mo: halos tatlong beses na mas maliit ang download.
+Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.
+Hindi gumagana ang mga expansion habang nagta-type ka ng password.
+Bumubukas ang mga expansion na may tanong habang tina-type mo ang trigger; kapag kinansela mo, walang nagbabago sa text.
+Sinusulat ng Alt+Space ang text sa mismong field kung nasaan ka, kahit marami ang field sa page.
+Kapag pareho ang simula ng dalawang trigger, lumalabas ang mas maikli kapag pinindot mo ang space.
+Pagkatapos ng update, kusang bumabalik ang Khipu sa tray, at nananatiling naka-pin ang icon nito.
+Nananatili ang mga expansion at setting mo, at nagse-save ang Khipu ng buong kopya bago ito unang magbukas.

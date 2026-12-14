@@ -3,10 +3,12 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
-## Unreleased
+## 0.0.12 — 2026-12-13
 
 ### Changed
 
+- **A new «Novedades» card for 0.0.12.** Lighter, Ctrl+Z in one go, never in passwords, and
+  updates that reopen Khipu where it was.
 - **Khipu has its own engine; espanso is gone from every edition.** The Store MSIX, the
   portable ZIP and Khipu Dev carry one program, `Khipu.exe`, plus its licence and the
   third-party notices; the build refuses a package with any other program in it. Removed:

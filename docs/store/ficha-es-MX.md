@@ -85,13 +85,12 @@ Código fuente: https://github.com/alexpaltrc/khipu
 
 Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
-## Novedades de esta versión (0.0.11) · «Novedades de esta versión»
-Copia un texto en cualquier programa y pulsa Ctrl+V en Khipu: se abre una expansión nueva con él. También puedes arrastrar el texto a la lista.
-Suelta una expansión sobre otra para juntarlas en una carpeta nueva.
-Al arrastrar, «Nueva» crea una carpeta con lo que llevas, y la carpeta que usaste la última vez sale primero.
-«Mover a una carpeta» renovado: escribe para buscar una carpeta o crear una nueva.
-Al crear una expansión, Khipu la pone en la carpeta de las que empiezan igual.
-En el buscador (Alt+Espacio), un activador que aún no existe se crea con Enter.
-La ventana principal usa Mica, el material de Windows 11.
-Ajustes › Ayuda › Registros: si algo falla, guarda un archivo para enviarlo a quien te ayuda.
-Arrastrar es más estable: se cancela si cambias de ventana y la isla ya no tiembla al abrirse.
+## Novedades de esta versión (0.0.12) · «Novedades de esta versión»
+Khipu ahora escribe tus expansiones por sí solo: la descarga pesa casi tres veces menos.
+Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.
+Las expansiones no se activan al escribir una contraseña.
+Las expansiones con preguntas se abren al escribir su atajo; si cancelas, el texto queda como estaba.
+Alt+Espacio escribe en el campo exacto donde estabas, aunque la página tenga varios.
+Si dos atajos empiezan igual, el corto se expande al pulsar espacio.
+Tras una actualización, Khipu vuelve solo a la bandeja, y su icono fijado no se pierde.
+Tus expansiones y ajustes se conservan tal cual, y Khipu guarda una copia intacta antes del primer arranque.

@@ -37,7 +37,7 @@ use crate::ui::glyphs::{self, Glyph};
 use crate::ui::studio::in_lang;
 
 /// The release these notes are for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.11";
+pub const RELEASE: &str = "0.0.12";
 
 /// The widest the card's contents get.
 const WIDEST: f32 = 400.0;
@@ -61,10 +61,6 @@ struct Step {
     label: Option<String>,
 }
 
-fn icon(glyph: Glyph) -> Step {
-    Step { glyph: Some(glyph), label: None }
-}
-
 fn named(glyph: Option<Glyph>, label: &str) -> Step {
     Step { glyph, label: Some(label.to_string()) }
 }
@@ -75,50 +71,49 @@ fn items(state: &AppState) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi).to_string();
     vec![
         Item {
-            icon: Glyph::Paste,
-            title: s("Pega para crear", "Paste to create", "I-paste para gumawa", "बनाने के लिए चिपकाएँ"),
-            line: s(
-                "Copia un texto en cualquier programa y pulsa Ctrl+V en Khipu: se abre una expansión nueva con él. También puedes arrastrarlo a la lista.",
-                "Copy some text in any program and press Ctrl+V in Khipu: a new expansion opens with it. You can also drag it onto the list.",
-                "Kopyahin ang isang text sa anumang program at pindutin ang Ctrl+V sa Khipu: bubukas ang bagong expansion na may laman nito. Puwede mo rin itong i-drag sa listahan.",
-                "किसी भी प्रोग्राम में टेक्स्ट कॉपी करें और Khipu में Ctrl+V दबाएँ: उसी के साथ नया विस्तार खुल जाता है। आप उसे सूची पर खींचकर भी ला सकते हैं।",
-            ),
-            path: vec![],
-        },
-        Item {
-            icon: Glyph::Folder,
-            title: s("Carpetas al arrastrar", "Folders as you drag", "Mga folder habang nagda-drag", "खींचते हुए फ़ोल्डर"),
-            line: s(
-                "Suelta una expansión sobre otra para juntarlas en una carpeta nueva, o en «Nueva» al arrastrar. La carpeta que usaste la última vez sale primero.",
-                "Drop an expansion on another to put both in a new folder, or on «New» while dragging. The folder you used last comes first.",
-                "Ihulog ang isang expansion sa isa pa para pagsamahin sila sa bagong folder, o sa «Bago» habang nagda-drag. Nauuna ang folder na huli mong ginamit.",
-                "एक विस्तार को दूसरे पर छोड़ें ताकि दोनों नए फ़ोल्डर में चले जाएँ, या खींचते समय «नया» पर छोड़ें। जो फ़ोल्डर आपने पिछली बार इस्तेमाल किया, वह पहले आता है।",
-            ),
-            path: vec![],
-        },
-        Item {
             icon: Glyph::Sparkle,
-            title: s("Tu carpeta, adivinada", "Your folder, guessed", "Ang folder mo, nahulaan", "आपका फ़ोल्डर, पहले से चुना"),
+            title: s("Más ligero", "Lighter", "Mas magaan", "हल्का"),
             line: s(
-                "Al crear una expansión, Khipu la pone en la carpeta de las que empiezan igual. Si no es esa, cámbiala.",
-                "When you create an expansion, Khipu files it with the ones that start the same way. If that is not the one, change it.",
-                "Kapag gumawa ka ng expansion, inilalagay ito ng Khipu sa folder ng mga nagsisimula nang pareho. Kung hindi iyon, palitan mo.",
-                "नया विस्तार बनाते समय Khipu उसे उन विस्तारों के फ़ोल्डर में रखता है जो उसी तरह शुरू होते हैं। सही न हो तो बदल दें।",
-            ),
-            path: vec![named(Some(Glyph::Add), t.new_expansion), icon(Glyph::Folder)],
-        },
-        Item {
-            icon: Glyph::Search,
-            title: s("Busca o crea", "Search or create", "Maghanap o gumawa", "खोजें या बनाएँ"),
-            line: s(
-                "En el buscador (Alt+Espacio), escribe un activador que aún no existe y pulsa Enter: se abre una expansión nueva con él.",
-                "In the search window (Alt+Space), type a trigger that does not exist yet and press Enter: a new expansion opens with it.",
-                "Sa search window (Alt+Space), mag-type ng trigger na wala pa at pindutin ang Enter: bubukas ang bagong expansion na may ganoong trigger.",
-                "खोज विंडो (Alt+Space) में ऐसा ट्रिगर लिखें जो अभी नहीं है और Enter दबाएँ: उसी के साथ नया विस्तार खुल जाता है।",
+                "Khipu escribe tus expansiones por sí solo. La descarga pesa casi tres veces menos.",
+                "Khipu writes your expansions by itself. The download is almost three times smaller.",
+                "Ang Khipu na mismo ang nagsusulat ng mga expansion mo. Halos tatlong beses na mas maliit ang download.",
+                "Khipu अब आपके विस्तार खुद लिखता है। डाउनलोड लगभग तीन गुना छोटा है।",
             ),
             path: vec![],
         },
-    ]
+        Item {
+            icon: Glyph::Undo,
+            title: s("Ctrl+Z, de una vez", "Ctrl+Z, in one go", "Ctrl+Z, isang beses lang", "Ctrl+Z, एक बार में"),
+            line: s(
+                "Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.",
+                "Ctrl+Z undoes an expansion in one step, and what you had copied is still there.",
+                "Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.",
+                "Ctrl+Z एक ही बार में विस्तार हटा देता है, और आपका कॉपी किया हुआ वहीं रहता है।",
+            ),
+            path: vec![],
+        },
+        Item {
+            icon: Glyph::Lock,
+            title: s("Nunca en contraseñas", "Never in passwords", "Hindi kailanman sa password", "पासवर्ड में कभी नहीं"),
+            line: s(
+                "No se activan al escribir una contraseña, ni en los programas que elijas.",
+                "Expansions stay off in password fields and in the programs you choose.",
+                "Hindi gumagana ang mga expansion sa password at sa mga program na pinili mo.",
+                "पासवर्ड में और आपके चुने प्रोग्रामों में विस्तार नहीं चलते।",
+            ),
+            path: vec![named(Some(Glyph::Settings), t.settings_title)],
+        },
+        Item {
+            icon: Glyph::Refresh,
+            title: s("Actualiza sin notarlo", "Updates you don't notice", "Tahimik na update", "बिना पता चले अपडेट"),
+            line: s(
+                "Tras una actualización, Khipu vuelve solo a la bandeja.",
+                "After an update, Khipu comes back to the tray by itself.",
+                "Pagkatapos ng update, kusang bumabalik ang Khipu sa tray.",
+                "अपडेट के बाद Khipu अपने आप ट्रे में लौट आता है।",
+            ),
+            path: vec![],
+        },    ]
 }
 
 /// The way to a new thing, as one stamped tag: each control's own Fluent icon and name, joined by

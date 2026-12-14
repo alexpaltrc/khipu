@@ -81,6 +81,8 @@ pub enum Glyph {
     ThemeSystem,
     Sparkle,
     Language,
+    Lock,
+    Refresh,
 }
 
 impl Glyph {
@@ -132,6 +134,8 @@ impl Glyph {
             Glyph::ThemeSystem => '\u{E793}',
             Glyph::Sparkle => '\u{F4A5}',
             Glyph::Language => '\u{F2B7}',
+            Glyph::Lock => '\u{E72E}',
+            Glyph::Refresh => '\u{E72C}',
         }
     }
 

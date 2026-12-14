@@ -85,13 +85,12 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## What's new in this version (0.0.11) · «Novedades de esta versión»
-Copy some text in any program and press Ctrl+V in Khipu: a new expansion opens with it. You can also drag the text onto the list.
-Drop an expansion on another to put both in a new folder.
-While dragging, «New» makes a folder with what you carry, and the folder you used last comes first.
-«Move to a folder» renewed: type to find a folder or create a new one.
-When you create an expansion, Khipu files it with the ones that start the same way.
-In the search window (Alt+Space), a trigger that does not exist yet is created with Enter.
-The main window uses Mica, the Windows 11 material.
-Settings › Help › Logs: if something goes wrong, save a file to send to whoever helps you.
-Dragging is steadier: it cancels if you switch windows, and the island no longer trembles as it opens.
+## What's new in this version (0.0.12) · «Novedades de esta versión»
+Khipu now writes your expansions by itself: the download is almost three times smaller.
+Ctrl+Z undoes an expansion in one step, and what you had copied is still there.
+Expansions never fire while you type a password.
+Expansions with questions open as you type their trigger; cancel and the text stays as it was.
+Alt+Space writes into the exact field you were in, even on a page with several.
+When two triggers start the same way, the shorter one expands when you press space.
+After an update, Khipu comes back to the tray by itself, and its pinned icon stays pinned.
+Your expansions and settings are kept as they are, and Khipu saves an untouched copy before its first start.
