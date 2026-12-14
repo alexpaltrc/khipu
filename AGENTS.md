@@ -60,8 +60,10 @@ Dos copias instaladas, ambas MSIX, con identidad y datos propios. Nunca se abre 
   prueba. Lleva «DEV» en el icono (`src/icons.rs` y los logos de la MSIX en `build-msix.ps1`) y
   «Khipu Dev» en el título (`install::is_dev`). Se firma con un certificado de desarrollo confiado
   solo en el equipo del autor (`packaging/trust-dev-cert.ps1`); sin modo de desarrollador.
-- **No corren las dos a la vez**: comparten el mutex de instancia única. Para probar Dev hay que
-  cerrar la estable, y eso lo hace quien la usa, no el asistente.
+- **Pueden estar abiertas a la vez** desde la 0.0.12 (`coexist.rs`): mientras Dev está abierta,
+  la estable se hace a un lado (no expande y suelta Alt + Espacio) y vuelve sola al cerrarse Dev.
+  Junto a una estable 0.0.11, Dev no abre: esa no sabe hacerse a un lado, y la cierra quien la
+  usa, no el asistente.
 - **Actualizar Dev**: `packaging/update-dev.ps1` (`git pull`, compila, firma, instala encima con
   el cuarto número +1). Al terminar cualquier cambio en Windows, correrlo con `-NoPull`. No la
   abre; si el asistente la cerró y estaba abierta, la vuelve a abrir.
@@ -133,18 +135,26 @@ Khipu\                   este repo (solo código y documentos)
 
 ## Nombres heredados
 
-Lo que todavía dice «espanso» y por qué se queda. No se renombra: cambiarlo rompería la vuelta a la
-0.0.11 o los datos de quien actualiza.
+Todo lo de Khipu vive en `.khipu/`: la biblioteca en `.khipu/library/` (`expansions.yml` y
+`expansions-off.yml`), `settings.json` y `backups/`. Lo que todavía dice «espanso» es solo el
+paso desde la 0.0.11, y cada pieza dice cuándo puede irse:
 
-- `.espanso/match/base.yml` y `_disabled.yml`: la biblioteca, con su ruta y su formato de siempre.
-- `.espanso/config/` y `.espanso-runtime/`: de la 0.0.11. No se leen ni se borran, para que volver a
-  ella funcione.
+- `.espanso/`: la carpeta de la 0.0.11. La 0.0.12 copia su biblioteca a `.khipu/library/` una vez,
+  al arrancar (`install.rs`, único sitio que conoce esas rutas), y no la vuelve a leer, cambiar ni
+  borrar, para que volver a la 0.0.11 funcione. Con ella se avisa de otros `.yml` que había ahí.
 - `.khipu/before-native-v1/`: la copia intacta de antes del primer arranque de la 0.0.12. No rota.
 - `espansod.exe` en `legacy.rs`: solo para cerrar el que una copia anterior dejó abierto.
-- «Espanso Manager» en `autostart.rs`: el nombre viejo de la entrada de inicio, que se adopta.
+- «Espanso Manager» en `autostart.rs`: el nombre viejo de la entrada de inicio de la portable, que
+  se renombra a «Khipu» al arrancar.
 - `espanso_manager_export` en `transfer.rs`: las exportaciones antiguas siguen importándose.
-- El formato de preguntas de la 0.0.11 (`script` con `khipu-form.cmd`) se lee como datos y nunca se
-  ejecuta; la exportación v1 lo sigue escribiendo para versiones viejas.
+- Preguntas de la 0.0.11 (`script` con `khipu-form.cmd`): se reescriben como datos al arrancar
+  (`yaml/form.rs`, `upgrade_questions`); nunca se ejecutan. La exportación v1 las sigue
+  escribiendo así para versiones viejas.
+
+**Para la 0.0.13** (cuando quien actualiza ya pasó por la 0.0.12): `legacy.rs`, la adopción de
+«Espanso Manager» y la lectura del formato viejo de preguntas pueden borrarse. Lo único que debe
+quedarse es el paso de `.espanso/` a `.khipu/library/` de `install.rs`, para quien salta desde la
+0.0.11 directamente; `.espanso/` misma no se borra nunca desde la app.
 ## Mapa del código
 
 Cada archivo de `src/` abre con una cabecera `//!` que dice qué le toca decidir, qué invariante
@@ -155,7 +165,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | Archivo | Qué manda |
 |---|---|
 | `main.rs` | El orden del arranque: idioma → hook de pánico → mutex de instancia única → ventana |
-| `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` antes del primer arranque de la 0.0.12, y los archivos de expansiones que esta versión no lee |
+| `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` y la mudanza de la biblioteca desde la 0.0.11, y los archivos de expansiones que no se mudan |
+| `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `app.rs` | Cuatro barrios: `AppState` (toda mutación y todo guardado), la paleta de Windows 11, la geometría de ventana y el `App` de eframe |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
@@ -182,7 +193,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 
 | Archivo | Qué manda |
 |---|---|
-| `yaml/model.rs` | La forma de `base.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
+| `yaml/model.rs` | La forma de `expansions.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
 | `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |

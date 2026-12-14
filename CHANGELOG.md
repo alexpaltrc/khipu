@@ -53,10 +53,18 @@ was published.
 
 ### Upgrading from 0.0.11
 
-- The library keeps its paths and format (`.espanso/match/base.yml`, `_disabled.yml`,
-  `.khipu/`). Before the first run, an untouched copy of both library files and `settings.json`
-  is published atomically in `.khipu/before-native-v1/` — now for the portable edition too — and
+- Before the first run, an untouched copy of both library files and `settings.json` is
+  published atomically in `.khipu/before-native-v1/` — now for the portable edition too — and
   startup stops, saying why, if it cannot be made. It is never rotated away.
+- **Everything Khipu keeps is now under `.khipu/`.** The library moves once from
+  `.espanso/match/` (`base.yml`, `_disabled.yml`) to `.khipu/library/` (`expansions.yml`,
+  `expansions-off.yml`): copied into a sibling folder, checked byte for byte and published by one
+  rename. `.espanso/` is never read again, changed or deleted, so 0.0.11 still opens it as it was
+  the moment the library moved. A library gone missing stops the start instead of being replaced
+  by an empty one.
+- Questions written the 0.0.11 way (a `script` calling `khipu-form.cmd`) are rewritten once as
+  `khipu.questions` data, with a backup; lookalike scripts are left as they are. Nothing is run.
+- The portable copy's Windows start entry, still named «Espanso Manager», is renamed «Khipu».
 - An `espansod.exe` left running from this copy's own folder or package is stopped at start
   (`legacy.rs`), so no trigger expands twice; other copies are left alone. Nothing of the old
   engine's (`.espanso/config/`, `.espanso-runtime/`, the Run entry's old name) is deleted, so
@@ -72,6 +80,13 @@ was published.
 
 ### Fixed
 
+- **Khipu and Khipu Dev can be open at once** (`coexist.rs`): while Dev is open the everyday copy
+  stops expanding and leaves the launcher shortcut free, and takes both back when Dev closes,
+  however it closes. Dev owns its own instance mutex; the everyday copy waits on it from one
+  thread. Beside 0.0.11, which cannot step aside, Dev still refuses to open.
+- **Keys other programs send now count** (touch and on-screen keyboards, remote support,
+  AutoHotkey): only Khipu's own input, tagged in `dwExtraInfo`, is skipped. The document is still
+  what gets read.
 - **Shortcuts typed in Teams, Outlook and Save As no longer get lost halfway.** These editors announce focus while someone types without moving it, and every notice made the watch forget what was typed. A focus notice now starts over only when the window, the control or the UI Automation element really changed. Keys whose text a slow editor had not shown yet carry over to the next look instead of making it look like a paste. Text added beyond the keys pressed (a click past existing text) is refused in UI Automation editors too, as it already was in classic edit boxes. The support file counts reads, slow reads, focus notices kept and reset, matches, insertions and give-ups — numbers only.
 - **An update from the Store no longer leaves Khipu closed:** it registers with
   `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot).

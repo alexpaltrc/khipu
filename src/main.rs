@@ -41,6 +41,7 @@ pub const EXPERIMENTAL: bool = cfg!(feature = "preview");
 
 mod app;
 mod autostart;
+mod coexist;
 use khipu_datefmt as datefmt;
 mod display;
 mod exclusions;
@@ -74,7 +75,7 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Threading::CreateMutexW;
 
-fn wide(s: &str) -> Vec<u16> {
+pub(crate) fn wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
@@ -100,11 +101,20 @@ enum InstanceGuard {
 /// double-clicks the exe), which would otherwise create two tray icons. We deliberately don't try
 /// to "wake up" the other instance's window — just tell the user where it already is.
 fn acquire_single_instance_guard(t: &'static i18n::Strings) -> InstanceGuard {
-    let name = wide(if EXPERIMENTAL { "Local\\Khipu-Studio-SingleInstance-20260909" } else { "Local\\Khipu-SingleInstance-9f3d2b7a" });
+    let dev = !EXPERIMENTAL && install::is_dev();
+    let name = wide(if EXPERIMENTAL {
+        "Local\\Khipu-Studio-SingleInstance-20260909"
+    } else if dev {
+        coexist::DEV_INSTANCE
+    } else {
+        coexist::INSTANCE
+    });
     // Reading the thread's last error straight afterwards is sound: on the success path nothing
     // in between touches it. `CreateMutexW` builds its error lazily, with
     // `.ok_or_else(Error::from_thread)`, so ERROR_ALREADY_EXISTS is still there to be read.
-    let handle = match unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) } {
+    // Dev owns its mutex from the start, so the everyday copy learns the moment it closes
+    // (see `coexist`).
+    let handle = match unsafe { CreateMutexW(None, dev, PCWSTR(name.as_ptr())) } {
         Ok(handle) => handle,
         Err(_) => return InstanceGuard::Unavailable,
     };
@@ -115,6 +125,18 @@ fn acquire_single_instance_guard(t: &'static i18n::Strings) -> InstanceGuard {
             .set_level(rfd::MessageLevel::Info)
             .show();
         return InstanceGuard::AlreadyRunning;
+    }
+    if dev && !coexist::dev_arrives() {
+        // An everyday copy from before 0.0.12 is open, and it cannot step aside.
+        rfd::MessageDialog::new()
+            .set_title(install::app_name())
+            .set_description(t.already_running)
+            .set_level(rfd::MessageLevel::Info)
+            .show();
+        return InstanceGuard::AlreadyRunning;
+    }
+    if !EXPERIMENTAL && !dev {
+        coexist::watch_for_dev();
     }
     InstanceGuard::Held(handle)
 }

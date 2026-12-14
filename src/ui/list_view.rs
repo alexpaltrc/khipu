@@ -876,7 +876,7 @@ fn status_parts(state: &AppState, is_light: bool) -> (egui::Color32, &'static st
             studio::text(state, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
             true,
         )
-    } else if state.paused {
+    } else if state.paused || crate::typing_watch::yielded() {
         (
             crate::app::caution(is_light),
             studio::text(state, "Pausado", "Paused", "Naka-pause", "रुका हुआ"),

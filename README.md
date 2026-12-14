@@ -55,7 +55,7 @@ and open the one `.exe` inside. The two keep their data apart; Export and Import
 expansions from one to the other.
 
 > 💡 Nothing is hidden away, though. Your expansions are a plain, readable file
-> (`.espanso/match/base.yml`, the name it has always had), and you can still edit it by hand.
+> (`.khipu/library/expansions.yml`), and you can still edit it by hand.
 
 ---
 
@@ -157,7 +157,7 @@ This repository is the **source only**. It deliberately does not contain:
 | Not here | Why |
 |---|---|
 | 🏗️ `Khipu.exe`, the distribution ZIP, the MSIX | Build outputs. The ZIP lives in [Releases](https://github.com/alexpaltrc/khipu/releases), the MSIX in the [Microsoft Store](https://apps.microsoft.com/detail/9NXXV15RJ94T); `packaging/build-msix.ps1` builds it. |
-| 🔒 `.espanso/`, `.khipu/` | The user's real expansions and settings. |
+| 🔒 `.khipu/` | The user's real expansions and settings. |
 | 🗑️ `target/` | Build cache; regenerates in a few minutes. |
 
 > 🔏 The screenshots above were taken from a throwaway copy holding invented expansions,
@@ -200,7 +200,7 @@ file — it is the real documentation, and it is kept true.
 |---|---|
 | `main.rs` | Startup order. |
 | `app.rs` | All state, and every write to disk. |
-| `yaml/` | The shape of `base.yml`, and the promise that anything the interface cannot display is preserved untouched. |
+| `yaml/` | The shape of `expansions.yml`, and the promise that anything the interface cannot display is preserved untouched. |
 | `typing_watch.rs` · `crates/typing` | Spotting a trigger as you type, and replacing it only once everything is checked again. |
 | `ui/` | The screens. Nothing here ever touches the disk. |
 

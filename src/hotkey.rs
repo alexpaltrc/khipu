@@ -66,6 +66,41 @@ const WM_COMMAND_READY: u32 = 0x8000 + 0x51; // WM_APP + n
 const WM_MOUSE_PRESSED: u32 = 0x8000 + 0x52;
 /// Posted by the capture hooks once the capture is over and every key it took is released.
 const WM_CAPTURE_DRAINED: u32 = 0x8000 + 0x53;
+/// Posted by [`step_aside`]: give the shortcut up, or take it back, as [`ASIDE`] now says.
+const WM_STEP_ASIDE: u32 = 0x8000 + 0x54;
+
+/// Set while Khipu Dev is open (see `coexist`): the shortcut is left free for it. Read by the
+/// thread when it starts, so a step aside that comes first is not missed.
+static ASIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The thread to tell, once there is one.
+static THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Lets go of the shortcut while Khipu Dev is open, and takes it back when Dev closes.
+pub fn step_aside(aside: bool) {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
+    ASIDE.store(aside, Ordering::SeqCst);
+    let thread = THREAD.load(Ordering::SeqCst);
+    if thread != 0 {
+        let _ = unsafe { PostThreadMessageW(thread, WM_STEP_ASIDE, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+fn aside() -> bool {
+    ASIDE.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Whether the thread holds the shortcut right now; false until there is a thread.
+static HOLDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Returns once the shortcut is free for Dev, or after a second if the thread does not answer.
+pub fn wait_released() {
+    let until = std::time::Instant::now() + Duration::from_secs(1);
+    while HOLDING.load(std::sync::atomic::Ordering::SeqCst) && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// The shortcut the app starts with, and the one the reset button goes back to.
 pub const DEFAULT: Shortcut = Shortcut { mods: MOD_ALT, input: Input::Key(VK_SPACE) };
@@ -727,10 +762,14 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
             })
         });
         let mut hooks = Hooks::default();
-        let won = wanted.into_iter().find(|shortcut| take(*shortcut));
+        THREAD.store(thread, std::sync::atomic::Ordering::SeqCst);
+        // Stepped aside already: the preferred one is the shortcut, taken once Dev closes.
+        let won = if aside() { wanted.first().copied() } else { wanted.into_iter().find(|shortcut| take(*shortcut)) };
         hooks.sync();
         let _ = ready_tx.send((thread, won));
         let mut current = won;
+        let mut held = !aside();
+        HOLDING.store(held, std::sync::atomic::Ordering::SeqCst);
 
         let tell = |event: Event| HOOK.with_borrow(|state| state.as_ref().map(|s| tell_to(&s.events, &s.ctx, event)));
         let capturing = || HOOK.with_borrow(|state| state.as_ref().is_some_and(|s| s.capture.is_some()));
@@ -750,6 +789,20 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                     break_modifier_tap();
                     tell(Event::Pressed(target));
                 }
+                WM_STEP_ASIDE => {
+                    match (aside(), held) {
+                        (true, true) => release(),
+                        (false, false) => {
+                            if let Some(shortcut) = current {
+                                take(shortcut);
+                            }
+                        }
+                        _ => {}
+                    }
+                    held = !aside();
+                    HOLDING.store(held, std::sync::atomic::Ordering::SeqCst);
+                    hooks.sync();
+                }
                 WM_CAPTURE_DRAINED => {
                     HOOK.with_borrow_mut(|state| {
                         if let Some(state) = state.as_mut() {
@@ -763,6 +816,12 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                 WM_COMMAND_READY => {
                     for command in inbox.try_iter() {
                         match command {
+                            Command::Claim(list, reply) if !held => {
+                                // Nothing to register while Dev has the keyboard: the first one
+                                // asked for is the shortcut, taken when Dev closes.
+                                current = list.first().copied().or(current);
+                                let _ = reply.send(list.first().copied());
+                            }
                             Command::Claim(list, reply) => {
                                 release();
                                 let won = list.into_iter().find(|shortcut| take(*shortcut));

@@ -265,8 +265,27 @@ pub fn report() -> String {
     )
 }
 
+/// Paused from the tray, or stepped aside for Khipu Dev ([`set_yielded`]): either one stops the
+/// watch, and it runs again only once neither holds.
+static HELD: std::sync::Mutex<(bool, bool)> = std::sync::Mutex::new((false, false));
+
+fn hold(update: impl FnOnce(&mut (bool, bool))) {
+    let mut held = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    update(&mut held);
+    REVISION.pause(held.0 || held.1);
+}
+
 pub fn set_paused(paused: bool) {
-    REVISION.pause(paused);
+    hold(|held| held.0 = paused);
+}
+
+/// While Khipu Dev is open this copy types nothing, without touching the tray's own pause.
+pub fn set_yielded(yielded: bool) {
+    hold(|held| held.1 = yielded);
+}
+
+pub fn yielded() -> bool {
+    HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).1
 }
 // Questions can stay open indefinitely. Cap the queue and never block the input thread.
 static KEYS: OnceLock<SyncSender<Key>> = OnceLock::new();
