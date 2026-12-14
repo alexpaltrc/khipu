@@ -430,6 +430,7 @@ enum Editor {
 
 struct Automation {
     element: IUIAutomationElement,
+    provider: IUIAutomationElement,
     caret: IUIAutomationTextRange,
     position: Option<CaretAnchor>,
     // Some embedded editors expose a hint as a document around the empty caret.
@@ -742,11 +743,52 @@ fn focused_element(uia: &IUIAutomation, target: Target) -> Option<IUIAutomationE
     }
 }
 
-/// The focused element's text pattern and empty caret, in the window in front.
-fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
+// The cell editor owns focus. Its synchronized text and selection are exposed
+// by the formula bar. Never search outside the editing window or use a value
+// from the grid, which can be stale, formatted or from a different cell.
+fn cell_editor(class: &str, executable: impl FnOnce() -> Option<String>) -> bool {
+    class == "EXCEL6" && executable().is_some_and(|name| name.eq_ignore_ascii_case("excel.exe"))
+}
+
+fn text_provider(uia: &IUIAutomation, target: Target, element: &IUIAutomationElement)
+    -> Option<(IUIAutomationElement, IUIAutomationTextPattern)>
+{
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{TreeScope_Children, UIA_AutomationIdPropertyId};
+    unsafe {
+        if let Ok(pattern) = element.GetCurrentPatternAs(UIA_TextPatternId) {
+            return Some((element.clone(), pattern));
+        }
+        if target.pid() != target.edit_pid()
+            || !cell_editor(&element.CurrentClassName().ok()?.to_string(), || exe_name(target.pid()))
+            || !element.CurrentHasKeyboardFocus().ok()?.as_bool()
+        {
+            return None;
+        }
+        let window = uia.ElementFromHandle(target.window()).ok()?;
+        let condition = uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from("FormulaBar")).ok()?;
+        let bars = window.FindAll(TreeScope_Children, &condition).ok()?;
+        if bars.Length().ok()? != 1 {
+            return None;
+        }
+        let bar = bars.GetElement(0).ok()?;
+        if bar.CurrentProcessId().ok()? as u32 != target.pid()
+            || bar.CurrentIsPassword().ok()?.as_bool()
+            || bar.CurrentClassName().ok()?.to_string() != "XLFormulaBarEditor"
+            || Target::capture() != Some(target)
+        {
+            return None;
+        }
+        let pattern = bar.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        Some((bar, pattern))
+    }
+}
+
+/// Bind the keyboard target and the surface reporting its empty caret.
+fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
     unsafe {
         let element = focused_element(uia, target)?;
-        let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        let (provider, text) = text_provider(uia, target, &element)?;
         let selection = text.GetSelection().ok()?;
         if selection.Length().ok()? != 1 {
             return None;
@@ -755,7 +797,7 @@ fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement,
         if caret.CompareEndpoints(TextPatternRangeEndpoint_Start, &caret, TextPatternRangeEndpoint_End).ok()? != 0 {
             return None;
         }
-        Some((element, text, caret))
+        Some((element, provider, text, caret))
     }
 }
 
@@ -772,7 +814,7 @@ fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
         let pos = classic::position(target)?;
         return Some(Seen { target, editor: Editor::Classic(pos) });
     }
-    let (element, text, caret) = focused(uia, target)?;
+    let (element, provider, text, caret) = focused(uia, target)?;
     let end_relation = if target.pid() != target.edit_pid() {
         unsafe {
             text.DocumentRange().ok().and_then(|doc| {
@@ -783,7 +825,7 @@ fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
         None
     };
     (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen {
-        target, editor: Editor::Automation(Automation { element, position: CaretAnchor::read(&caret), caret, end_relation })
+        target, editor: Editor::Automation(Automation { element, provider, position: CaretAnchor::read(&caret), caret, end_relation })
     })
 }
 
@@ -844,7 +886,7 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
             (Editor::Automation(old), Editor::Automation(new)) => (old, new),
             _ => return None,
         };
-        let Automation { element, caret, end_relation, position } = now;
+        let Automation { element, caret, end_relation, position, provider } = now;
         if !uia.CompareElements(&s.element, element).ok()?.as_bool() {
             return None;
         }
@@ -857,7 +899,7 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         if direction < 0 {
             run.reset();
             if changed_hint(s.end_relation, *end_relation, batch) {
-                return first_fragment(element, caret, batch);
+                return first_fragment(provider, caret, batch);
             }
             return None;
         }
@@ -959,9 +1001,10 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         }
         Editor::Automation(s) => s,
     };
-    let Some((element, _, caret)) = focused(uia, target) else { return };
+    let Some((element, provider, _, caret)) = focused(uia, target) else { return };
     unsafe {
         if !uia.CompareElements(&automation.element, &element).is_ok_and(|same| same.as_bool())
+            || !uia.CompareElements(&automation.provider, &provider).is_ok_and(|same| same.as_bool())
             || !caret.Compare(&automation.caret).is_ok_and(|same| same.as_bool())
         {
             return;
@@ -971,21 +1014,41 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         let matches = |r: &IUIAutomationTextRange| {
             r.GetText(units + 1).is_ok_and(|s| s.iter().copied().eq(original.encode_utf16()))
         };
-        let current = || source.current(uia, revision)
+        let source_current = || source.current(uia, revision)
             && Target::capture() == Some(target) && REVISION.active() == Some(revision);
         if range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -units).is_err()
-            || !matches(&range) || !current() || range.Select().is_err()
+            || !matches(&range) || !source_current() || range.Select().is_err()
         {
             return;
         }
 
+        // Selecting the mirrored range switches Excel from in-cell editing to
+        // the very formula bar that supplied it. Pin that exact provider now.
+        // Any other focus change (including another workbook) invalidates it.
+        let Some(destination) = Target::capture() else { return };
+        let mirrored = uia.CompareElements(&element, &provider).is_ok_and(|same| !same.as_bool());
+        if destination != target && (!mirrored || destination.window() != target.window()
+            || destination.pid() != target.pid() || destination.edit_pid() != target.edit_pid())
+        {
+            return;
+        }
+        let current = || {
+            if destination == target {
+                return source_current();
+            }
+            still_active(revision) && Target::capture() == Some(destination)
+                && focused_element(uia, destination).is_some_and(|now| {
+                    uia.CompareElements(&now, &provider).is_ok_and(|same| same.as_bool())
+                        && now.CurrentHasKeyboardFocus().is_ok_and(|focus| focus.as_bool())
+                })
+        };
         let check = || -> Option<Selection> {
             if !current() {
                 return None;
             }
             // The embedded provider can refresh its text pattern after Select.
             // Ask the original element again. Never substitute a different field.
-            let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+            let text: IUIAutomationTextPattern = provider.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
             let selection = text.GetSelection().ok()?;
             match selection.Length().ok()? {
                 0 => return Some(Selection::Waiting),
@@ -1013,8 +1076,8 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
                 Some(Selection::Waiting) => std::thread::sleep(Duration::from_millis(5)),
                 Some(Selection::Confirmed) => {
                     // insert_now independently rechecks the Win32 target after this callback.
-                    let valid = || check() == Some(Selection::Confirmed) && source.current(uia, revision);
-                    if target.insert_now(value, &valid) {
+                    let valid = || check() == Some(Selection::Confirmed) && current();
+                    if destination.insert_now(value, &valid) {
                         Stats::bump(&STATS.inserted);
                     } else if valid() {
                         // A refused paste must not leave the trigger selected for the next key.
@@ -1036,6 +1099,14 @@ mod desktop_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_in_cell_editor_can_consult_the_formula_bar() {
+        assert!(cell_editor("EXCEL6", || Some("EXCEL.EXE".into())));
+        assert!(!cell_editor("EXCEL7", || panic!("do not inspect the grid")));
+        assert!(!cell_editor("EXCEL6", || Some("other.exe".into())));
+        assert!(!cell_editor("EXCEL6", || None));
+    }
 
     #[test]
     fn live_ranges_require_bounded_growth_at_the_same_distance_from_the_end() {

@@ -5,6 +5,9 @@ was published.
 
 ## Unreleased
 
+- Expand triggers typed directly into Excel cells. Verify the selection in
+  the same window's formula bar, including the focus transfer made by Excel
+  when selecting the trigger. Refuse ambiguous providers and other windows.
 - Detect typed triggers in editors that move previously reported UI Automation
   ranges with the caret. Measure short offsets and retain a nearby range for
   longer documents, without fetching the document text. Keep the existing
