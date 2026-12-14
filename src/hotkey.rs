@@ -384,7 +384,7 @@ fn break_modifier_tap() {
                 wScan: 0,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: crate::typing_watch::OWN_INPUT,
             },
         },
     };

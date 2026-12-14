@@ -308,6 +308,9 @@ enum Key {
     Reset,
 }
 
+/// Marks the keys Khipu sends itself, so the watch can tell them from anyone else's.
+pub const OWN_INPUT: usize = 0x4B48_4950;
+
 /// What a key press means for the watch. `None` for keys that only modify others.
 fn classify(vk: VIRTUAL_KEY, ctrl: bool, alt: bool, win: bool) -> Option<Key> {
     const MODIFIERS: [VIRTUAL_KEY; 12] = [
@@ -336,8 +339,10 @@ fn held(vk: VIRTUAL_KEY) -> bool {
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        // Our own Ctrl+V, and any other program's synthetic keys, are not someone typing.
-        if info.flags.0 & LLKHF_INJECTED.0 == 0
+        // Khipu's own keys (its Ctrl+V) are not someone typing. Keys other programs send are:
+        // the touch and on-screen keyboards, remote-support sessions, AutoHotkey. The document is
+        // still what gets read, so a synthetic key can only make Khipu look, never decide.
+        if !(info.flags.0 & LLKHF_INJECTED.0 != 0 && info.dwExtraInfo == OWN_INPUT)
             && let Some(key) = classify(
                 VIRTUAL_KEY(info.vkCode as u16),
                 held(VK_CONTROL),

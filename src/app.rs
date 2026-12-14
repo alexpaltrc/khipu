@@ -23,7 +23,7 @@
 //! you are in before editing, because the rules differ.
 //!
 //! **1. `AppState`** — everything the interface reads, and every mutation it can perform. The
-//! screens under [`crate::ui`] never open `base.yml` or `settings.json` themselves: they call a
+//! screens under [`crate::ui`] never open `expansions.yml` or `settings.json` themselves: they call a
 //! method here, and that method is what validates, saves, reloads and sets the banner. If a change
 //! has to reach the disk, it belongs on this side of the file, not in a view.
 //!
@@ -111,7 +111,7 @@ pub enum View {
 #[allow(clippy::enum_variant_names)]
 pub enum PendingConfirmKind {
     /// One expansion, carrying the row index rather than only the trigger. The row is what was
-    /// clicked, and a hand-edited `base.yml` can hold two entries with the same trigger, which
+    /// clicked, and a hand-edited `expansions.yml` can hold two entries with the same trigger, which
     /// deleting by trigger would take out together.
     DeleteOne { index: usize },
     DeleteFolder { folder: String },
@@ -224,7 +224,7 @@ pub struct History {
 /// One step of the [`History`]: everything as it was on the other side of it.
 struct Step {
     state: Snapshot,
-    /// Whether `base.yml` differs across it, so that taking it back must write the file and hand
+    /// Whether `expansions.yml` differs across it, so that taking it back must write the file and hand
     /// the expansions to the typing watcher again. Not for a star or a folder, which live in `settings.json` alone.
     file: bool,
     /// What the island said when it was done ("Expansión eliminada"), said again when it is undone.
@@ -1348,7 +1348,7 @@ impl AppState {
     }
 
     /// Puts back what a snapshot holds, in memory and in `settings.json` — everything but
-    /// `base.yml`. A change whose file could not be written comes back through here: the red
+    /// `expansions.yml`. A change whose file could not be written comes back through here: the red
     /// banner says why, and the list never hides a row that still expands.
     fn put_back(&mut self, snapshot: Snapshot) {
         let Snapshot { entries, off, folder_by_trigger, folders, favorites, .. } = snapshot;
@@ -1489,8 +1489,8 @@ impl AppState {
 
     /// Switches expansions off, or back on.
     ///
-    /// Off, an expansion stays in the list and in its folder, but moves to `_disabled.yml`, which
-    /// typing does not read, and leaves the launcher. On, it goes back to `base.yml` and to both.
+    /// Off, an expansion stays in the list and in its folder, but moves to `expansions-off.yml`, which
+    /// typing does not read, and leaves the launcher. On, it goes back to `expansions.yml` and to both.
     /// Those already where they are asked to be are dropped first, so the message counts only what
     /// actually changed — and a gesture that changes nothing says nothing.
     pub fn set_off(&mut self, triggers: &[String], off: bool) {
@@ -1519,7 +1519,7 @@ impl AppState {
         }
         // Switched off, an expansion also goes to the end of the list in memory, because that is
         // where the next start will find it: read back, the file of switched-off expansions comes
-        // after `base.yml`. Left where it was, the order on screen would change on a restart.
+        // after `expansions.yml`. Left where it was, the order on screen would change on a restart.
         if off {
             let (moving, staying): (Vec<MatchEntry>, Vec<MatchEntry>) = std::mem::take(&mut self.match_file.entries)
                 .into_iter()
@@ -2008,7 +2008,7 @@ impl AppState {
             MatchEntry::Advanced(_) => None,
         });
 
-        // What to put back if the file cannot be written. Until `base.yml` has it, the edit exists
+        // What to put back if the file cannot be written. Until `expansions.yml` has it, the edit exists
         // only in the form — so the form stays, and the list must not show a row that disk lacks.
         let previous_entries = self.match_file.entries.clone();
         let previous_off = self.match_file.off.clone();
@@ -2099,7 +2099,7 @@ impl AppState {
         }
     }
 
-    /// Writes `base.yml` and says so. The typing watch picks the change up on the next frame
+    /// Writes `expansions.yml` and says so. The typing watch picks the change up on the next frame
     /// ([`Self::publish_typing`]). Returns whether the file was written.
     fn save_and_announce(&mut self, success_message: impl Into<String>) -> bool {
         // The model never came from disk. Writing it back would put an empty file where one we

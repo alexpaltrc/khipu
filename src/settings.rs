@@ -17,16 +17,16 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! `settings.json` — every preference, and everything about an expansion that `base.yml` has no place for.
+//! `settings.json` — every preference, and everything about an expansion that `expansions.yml` has no place for.
 //!
-//! The one piece here that is not a plain preference is `folder_by_trigger`. `base.yml` has nowhere
+//! The one piece here that is not a plain preference is `folder_by_trigger`. `expansions.yml` has nowhere
 //! to put folders. So a folder is
 //! an assignment *keyed by trigger*, which means every operation that changes a trigger has to move
 //! its assignment with it — `rename_trigger`, `remove_trigger` — or the folder quietly detaches.
 //!
 //! `drop_folders_not_in` clears assignments whose trigger is gone. Its caller,
 //! `AppState::drop_orphan_folders`, returns early when `load_error` is set, and that guard is the
-//! whole safety of it: a momentarily unreadable `base.yml` looks exactly like "the user deleted
+//! whole safety of it: a momentarily unreadable `expansions.yml` looks exactly like "the user deleted
 //! everything", and pruning against that would wipe every folder assignment at once.
 //!
 //! A file that cannot be parsed is copied aside and reported, never overwritten with defaults. It
@@ -62,7 +62,7 @@ pub struct Settings {
     pub prefix: String,
     pub window_pos: Option<(f32, f32)>,
     pub window_size: Option<(f32, f32)>,
-    /// Optional folder grouping, never written into `base.yml`, keyed by the match's current trigger.
+    /// Optional folder grouping, never written into `expansions.yml`, keyed by the match's current trigger.
     pub folder_by_trigger: BTreeMap<String, String>,
     /// Folders that exist because somebody made them, rather than because something is filed in
     /// them.
@@ -112,7 +112,7 @@ pub struct Settings {
     /// get. Something unreadable here also starts with the default.
     pub launcher_shortcut: Option<String>,
     /// The expansions marked with a star, by trigger — kept here for the same reason folders are:
-    /// `base.yml` has nowhere to put it. Every operation that changes a trigger carries its star along,
+    /// `expansions.yml` has nowhere to put it. Every operation that changes a trigger carries its star along,
     /// exactly as it carries its folder.
     pub favorites: BTreeSet<String>,
     /// The release whose «Novedades» card has been closed. Nothing, as in a file from before the
@@ -229,7 +229,7 @@ impl Settings {
     ///
     /// The interface keeps this map in step as expansions are added, renamed and deleted through
     /// it. Nothing keeps it in step with the file, and the file is meant to be edited by hand —
-    /// that is the whole point of the portable folder. Delete a match in `base.yml` and its
+    /// that is the whole point of the portable folder. Delete a match in `expansions.yml` and its
     /// assignment stays behind, keyed to a trigger that no longer exists.
     ///
     /// Such a key cannot be reached from anywhere: the list groups only rows that exist, so no
@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(s.folder_of(":uno"), None);
     }
 
-    /// The case that put this here: a match deleted by hand in `base.yml` leaves an assignment
+    /// The case that put this here: a match deleted by hand in `expansions.yml` leaves an assignment
     /// keyed to a trigger nothing can reach, and its folder goes on appearing in the picker.
     #[test]
     fn an_assignment_whose_trigger_is_gone_is_dropped() {

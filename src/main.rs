@@ -278,7 +278,7 @@ fn main() {
         .filter(|name| !settings.unread_libraries_seen.contains(name))
         .collect();
     if !unread.is_empty() {
-        let folder = layout.library_dir().display().to_string();
+        let folder = layout.legacy_library_dir().display().to_string();
         startup_warnings.push(i18n::fill(t.unread_libraries, &[("files", &unread.join(", ")), ("folder", &folder)]));
         settings.unread_libraries_seen.extend(unread);
         // A copy that cannot record it says it again next time: the better way to fail.
@@ -287,6 +287,13 @@ fn main() {
 
     let backups_dir = manager_dir.join("backups");
 
+    // Questions written the 0.0.11 way become data the first time this version opens them, with a
+    // backup like any save. Should the save fail, both shapes read the same: nothing is lost, and
+    // the next start tries again.
+    let mut match_file = match_file;
+    if load_error.is_none() && yaml::form::upgrade_questions(&mut match_file) > 0 {
+        let _ = yaml::io::save(&match_file_path, &match_file, &backups_dir);
+    }
     let tray = match tray::Tray::new(t) {
         Ok(tray) => tray,
         Err(e) => {

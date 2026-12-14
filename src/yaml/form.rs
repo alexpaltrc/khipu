@@ -42,12 +42,13 @@
 //!           tono: { type: choice, values: [Formal, Cercano], default: Formal }
 //! ```
 //!
-//! Those are read where they are, without converting the library at start, and only when the
-//! wrapper is exactly what Khipu wrote — the helper's name and the expansion's own trigger — so a
-//! hand-written script never passes for a question. Nothing in them is run either: the template
-//! and fields are read as data. A legacy form becomes the new format the moment it is edited or
-//! its trigger renamed ([`SimpleMatch::rename`]). The old shape is still what the v1 export writes,
-//! so a file exported here opens in an older Khipu.
+//! They are recognized only when the wrapper is exactly what Khipu wrote — the helper's name and
+//! the expansion's own trigger — so a hand-written script never passes for a question. Nothing in
+//! them is run: the template and fields are read as data. On start, [`upgrade_questions`] rewrites
+//! every one of them in the new format, once; the copy in `.khipu/before-native-v1` keeps the
+//! originals. Until then (an import, a library put back by hand) one is still read where it is,
+//! and becomes the new format the moment it is edited or renamed ([`SimpleMatch::rename`]). The old
+//! shape is still what the v1 export writes, so a file exported here opens in an older Khipu.
 //!
 //! What does **not** go here: the window (`crate::ui::form_view`), and the editor's half
 //! (`crate::ui::edit_form`).
@@ -426,6 +427,22 @@ impl FormField {
     }
 }
 
+/// Rewrites every question written the 0.0.11 way as data, in place, and says how many. A
+/// `script` that is not exactly Khipu's own wrapper is left as it is (and stays unsupported).
+pub fn upgrade_questions(file: &mut super::model::MatchFile) -> usize {
+    let mut upgraded = 0;
+    for entry in &mut file.entries {
+        if let super::model::MatchEntry::Simple(m) = entry
+            && !m.is_native_form()
+            && let Some(spec) = crate::native_insert::form(m)
+        {
+            m.vars = vec![spec.questions()];
+            upgraded += 1;
+        }
+    }
+    upgraded
+}
+
 impl SimpleMatch {
     /// Validate the legacy wrapper against the old trigger before changing it.
     /// The live index, exported document and saved library must agree immediately.
@@ -616,6 +633,28 @@ mod tests {
 
     /// A form saved before `inject_vars` was written still opens as one, and a variable with a key
     /// Khipu does not know keeps the whole expansion out of the editor, and the key in the file.
+    /// The start-up rewrite: old questions become data with the same text, blanks and date; a
+    /// lookalike script is left alone; and a second pass has nothing left to do.
+    #[test]
+    fn old_questions_are_rewritten_as_data_once_and_lookalikes_are_not() {
+        let mut lookalike = form_match(";otro");
+        lookalike.vars[0].params
+            .insert(key("args"), Value::Sequence(vec![Value::String("other.cmd".into()), Value::String("00".into())]));
+        let old = form_match(";pedido");
+        let before = crate::native_insert::form(&old).unwrap();
+        let mut file = MatchFile {
+            entries: vec![MatchEntry::Simple(old), MatchEntry::Simple(lookalike.clone())],
+            ..Default::default()
+        };
+        assert_eq!(upgrade_questions(&mut file), 1);
+        let MatchEntry::Simple(new) = &file.entries[0] else { panic!() };
+        assert!(new.is_native_form());
+        assert_eq!(crate::native_insert::form(new), Some(before));
+        let MatchEntry::Simple(kept) = &file.entries[1] else { panic!() };
+        assert_eq!(kept, &lookalike);
+        assert_eq!(upgrade_questions(&mut file), 0);
+    }
+
     #[test]
     fn a_var_key_khipu_does_not_know_is_kept() {
         let mut old = form_match(":cliente");

@@ -228,7 +228,7 @@ pub struct EditState {
     /// `label` at all.
     pub name: String,
     /// Optional folder this expansion belongs to. Kept in `settings.json`, never written
-    /// into `base.yml`.
+    /// into `expansions.yml`.
     pub folder: Option<String>,
     /// Whether the folder is still Khipu's guess from the trigger (see [`crate::folders::guess`]):
     /// true for a new expansion until somebody picks a folder, or opened from one.

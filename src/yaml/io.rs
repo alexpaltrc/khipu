@@ -17,9 +17,9 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Reading and writing `base.yml` — the user's own file, which they may also open by hand.
+//! Reading and writing `expansions.yml` — the user's own file, which they may also open by hand.
 //!
-//! And the file beside it that holds the expansions switched off, `_disabled.yml` (see
+//! And the file beside it that holds the expansions switched off, `expansions-off.yml` (see
 //! [`crate::yaml::model::OFF_FILE`]). One library in memory, two files on disk; see
 //! [`save`] for the order they are written in.
 //!
@@ -92,17 +92,17 @@ impl LoadError {
     }
 }
 
-/// The file of switched-off expansions that goes with the `base.yml` at `path`.
+/// The file of switched-off expansions that goes with the `expansions.yml` at `path`.
 pub fn off_path(path: &Path) -> PathBuf {
     path.with_file_name(super::model::OFF_FILE)
 }
 
-/// Reads the library: `base.yml` and, if there is one, the file of switched-off expansions beside
+/// Reads the library: `expansions.yml` and, if there is one, the file of switched-off expansions beside
 /// it.
 ///
 /// Either file failing to read is a failure of the whole load, so the app refuses to save — a
-/// `_disabled.yml` that could not be read would otherwise be written over with nothing. A missing
-/// `base.yml` is reported as missing only when there is no file of switched-off expansions either:
+/// `expansions-off.yml` that could not be read would otherwise be written over with nothing. A missing
+/// `expansions.yml` is reported as missing only when there is no file of switched-off expansions either:
 /// with one, the library is simply all switched off.
 pub fn load(path: &Path) -> Result<MatchFile, LoadError> {
     let off = match std::fs::read_to_string(off_path(path)) {
@@ -177,8 +177,8 @@ impl SaveWarnings {
 ///
 /// The library is two files (see [`MatchFile::split`]), and they cannot be replaced in one step.
 /// So the order is chosen to make the moment between the two harmless: when an expansion is being
-/// switched on, `base.yml` gains it before the other file loses it; when one is being switched
-/// off, the other file gains it before `base.yml` loses it. Interrupted at any point, an expansion
+/// switched on, `expansions.yml` gains it before the other file loses it; when one is being switched
+/// off, the other file gains it before `expansions.yml` loses it. Interrupted at any point, an expansion
 /// is in both files or in its old one, never in neither — and [`load`] reads one that is in both
 /// as on. The file of switched-off expansions is only rewritten when it changes, and removed when
 /// it would be empty, so a library that never switches anything off never has one.
@@ -227,7 +227,7 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
         return Ok(warnings);
     }
     // Does the switched-off file lose anything it has on disk now? Then something is being
-    // switched on, and `base.yml` goes first.
+    // switched on, and `expansions.yml` goes first.
     let losing = previous_off
         .is_some_and(|old| {
             old.entries.iter().any(|e| {
@@ -285,7 +285,7 @@ const BACKUPS_KEPT: usize = 20;
 ///
 /// One folder and not one copy per file, because the library is two files and a save can rewrite
 /// both: two loose copies per save read as two backups, halved how many saves the cap kept, and
-/// left whoever was restoring to work out which `_disabled.yml` went with which `base.yml`. Both
+/// left whoever was restoring to work out which `expansions-off.yml` went with which `expansions.yml`. Both
 /// files go in even when only one is about to change, so every backup is the whole library on its
 /// own.
 fn backup(files: &[&Path], backups_dir: &Path, warnings: &mut SaveWarnings) -> std::io::Result<()> {
@@ -653,7 +653,9 @@ expansions:
         let off = std::fs::read_to_string(off_path(&path)).unwrap();
         assert!(base.contains(":uno") && !base.contains(":dos"));
         assert!(off.contains(":dos") && !off.contains(":uno"));
-        assert!(off_path(&path).file_name().unwrap().to_string_lossy().starts_with('_'));
+        // Beside the library, under its own name. (Before 0.0.12 it also had to start with `_`, the
+        // old engine's sign for "do not load"; nothing reads this folder but Khipu now.)
+        assert_eq!(off_path(&path), dir.join(crate::yaml::model::OFF_FILE));
 
         let reloaded = load(&path).unwrap();
         assert_eq!(reloaded.entries.len(), 2);

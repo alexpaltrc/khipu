@@ -26,7 +26,7 @@
 //!
 //! ## Why a separate format instead of the library file
 //!
-//! Two reasons. Folders and stars never appear in `base.yml`, so a copy of it could not carry them
+//! Two reasons. Folders and stars never appear in `expansions.yml`, so a copy of it could not carry them
 //! and the structure would arrive flattened. And this file announces itself with its own top-level
 //! key, so it can never be mistaken for a library: one dropped into the library folder has no
 //! `matches:` key and is ignored.
@@ -368,7 +368,7 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
     Ok(export)
 }
 
-/// A library file rather than an export: one an earlier version kept beside `base.yml`, or one
+/// A library file rather than an export: one 0.0.11 kept beside its library in `.espanso/match`, or one
 /// written by hand. Its expansions come in like any import, with no folder and switched on; the
 /// ones that cannot be typed are left out and named by [`prepare_native`], like any other.
 fn from_library(text: &str) -> Result<Export, TransferError> {
@@ -493,7 +493,7 @@ mod tests {
         }
     }
 
-    /// A library file kept beside `base.yml` comes in through the importer like an export:
+    /// A file 0.0.11 kept beside its library comes in through the importer like an export:
     /// what can be typed is offered, the rest is named, and a file that is neither is refused.
     #[test]
     fn a_library_file_imports_like_an_export() {

@@ -28,17 +28,23 @@
 //! The invariant: **every path in the program comes from [`Layout`]**, and the two layouts differ
 //! only in where `data` is. Below `data` the shape is the same in both.
 //!
-//! ## Names kept from before 0.0.12
+//! Everything Khipu owns is under `.khipu/`: the library in `library/` (`expansions.yml`, and
+//! `expansions-off.yml` for the ones switched off), `settings.json`, `backups/`.
+//!
+//! ## Coming from 0.0.11
 //!
 //! Until 0.0.11 Khipu shipped a separate expansion engine, and the library lived in that engine's
-//! folders. The names stay exactly as they were, so an update finds every file where the previous
-//! version left it, with nothing to convert or move: `.espanso/match/base.yml` (the expansions),
-//! `.espanso/match/_disabled.yml` (the ones switched off) and `.khipu/` (settings, backups). The
-//! rest of what that engine kept (`.espanso/config/`, `.espanso-runtime/`) is left untouched and is
-//! no longer read, so going back to 0.0.11 still finds it.
+//! folder, `.espanso/match/` (`base.yml`, `_disabled.yml`). On its first start this version
+//! [`prepare`](Layout::prepare)s two things, in this order, and starts only once both are whole:
 //!
-//! Before this engine first runs on a library, [`Layout::prepare`] keeps a byte-for-byte copy of
-//! those three files in `.khipu/before-native-v1`, outside the rotation of ordinary backups.
+//! 1. A byte-for-byte copy of those two files and `settings.json` in `.khipu/before-native-v1`,
+//!    outside the rotation of ordinary backups.
+//! 2. The library moved in: the two files copied into `.khipu/library/`, checked, and published
+//!    all at once by renaming a finished folder, so a half-moved library never exists.
+//!
+//! `.espanso/` itself is not touched — not read again, not changed, not deleted — so 0.0.11 still
+//! opens it as it was the moment the library moved. Those paths are named only here
+//! ([`LEGACY_ROOT`]); nothing else in the program knows them.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -50,42 +56,53 @@ use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
 /// names such a folder, so a person who has never seen this program reads it as "not for me".
 pub const RESOURCES_DIR: &str = "Program Files";
 
-/// The legacy folder holding the library. See the module notes.
-const LIBRARY_ROOT: &str = ".espanso";
+/// Where 0.0.11 kept the library, read once to move it in. See the module notes.
+const LEGACY_ROOT: &str = ".espanso";
+const LEGACY_BASE: &str = "base.yml";
+const LEGACY_OFF: &str = "_disabled.yml";
+
+/// The library's own folder inside `.khipu`, and its file.
+const LIBRARY_DIR: &str = "library";
+const LIBRARY_FILE: &str = "expansions.yml";
 
 /// Where the untouched copy taken before the first run of this engine goes, inside `.khipu`.
 pub const BEFORE_NATIVE: &str = "before-native-v1";
 
 pub struct Layout {
-    /// Where `.espanso` and `.khipu` are. Always writable.
+    /// Where `.khipu` is (and `.espanso`, on a copy that was 0.0.11). Always writable.
     pub data: PathBuf,
     /// Set when running from an MSIX package.
     pub packaged: bool,
 }
 
 impl Layout {
-    /// `base.yml`, the user's expansions.
+    /// `expansions.yml`, the user's expansions.
     pub fn library(&self) -> PathBuf {
-        self.library_dir().join("base.yml")
+        self.library_dir().join(LIBRARY_FILE)
     }
 
-    /// The folder `base.yml` lives in.
+    /// The folder the library lives in.
     pub fn library_dir(&self) -> PathBuf {
-        self.data.join(LIBRARY_ROOT).join("match")
+        self.manager_dir().join(LIBRARY_DIR)
+    }
+
+    /// The folder 0.0.11 kept its library in, which may hold other expansion files it loaded.
+    pub fn legacy_library_dir(&self) -> PathBuf {
+        self.data.join(LEGACY_ROOT).join("match")
     }
 
     pub fn manager_dir(&self) -> PathBuf {
         self.data.join(".khipu")
     }
 
-    /// Expansion files kept beside the library that this version does not read, as paths relative
-    /// to the library's folder, sorted.
+    /// Expansion files in 0.0.11's library folder that were not moved in, as paths relative to that
+    /// folder, sorted.
     ///
     /// The engine before 0.0.12 loaded every `.yml` in that folder and below it, so a file someone
-    /// added there by hand expanded even though the list never showed it. This version reads
-    /// `base.yml` and its switched-off file only; the rest are left exactly as they are and named
-    /// once, so nobody loses an expansion without being told. A name starting with an underscore was
-    /// never loaded by anyone and is not counted.
+    /// added there by hand expanded even though the list never showed it. Only `base.yml` and its
+    /// switched-off file are moved in; the rest are left exactly as they are and named once, so
+    /// nobody loses an expansion without being told. A name starting with an underscore was never
+    /// loaded by anyone and is not counted.
     pub fn unread_libraries(&self) -> Vec<String> {
         fn walk(dir: &Path, root: &Path, found: &mut Vec<String>) {
             let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -99,49 +116,58 @@ impl Layout {
                     walk(&path, root, found);
                 } else {
                     let yaml = name.ends_with(".yml") || name.ends_with(".yaml");
-                    let library = path.parent() == Some(root) && name == "base.yml";
+                    let library = path.parent() == Some(root) && name == LEGACY_BASE;
                     if yaml && !library && let Ok(relative) = path.strip_prefix(root) {
                         found.push(relative.to_string_lossy().replace('\\', "/"));
                     }
                 }
             }
         }
-        let root = self.library_dir();
+        let root = self.legacy_library_dir();
         let mut found = Vec::new();
         walk(&root, &root, &mut found);
         found.sort();
         found
     }
 
-    /// Keeps a copy of the library as the previous version left it, then makes sure there is a
-    /// library to open. Runs on every start, before settings are read; doing nothing when the copy
-    /// is already complete.
+    /// Keeps a copy of 0.0.11's library as it was left, moves the library in, then makes sure
+    /// there is a library to open. Runs on every start, before settings are read; doing nothing
+    /// when both are already done.
     ///
     /// A library that has gone missing since the copy was taken is an error rather than a fresh
     /// start: an empty list saved over it would read as if every expansion had been deleted, and
     /// the copy is right there to recover them from.
     pub fn prepare(&self) -> std::io::Result<()> {
         use std::io::{ErrorKind, Write};
-        let base = self.library();
-        let Some(matches) = base.parent() else {
-            return Err(ErrorKind::NotFound.into());
-        };
-        let disabled = crate::yaml::io::off_path(&base);
         let manager = self.manager_dir();
-        let settings = manager.join("settings.json");
         let snapshot = manager.join(BEFORE_NATIVE);
-        preserve_originals(&snapshot, &[&base, &disabled, &settings])?;
+        let legacy = self.legacy_library_dir();
+        let (old_base, old_off) = (legacy.join(LEGACY_BASE), legacy.join(LEGACY_OFF));
+        preserve_originals(&snapshot, &[
+            (&old_base, LEGACY_BASE), (&old_off, LEGACY_OFF), (&manager.join("settings.json"), "settings.json"),
+        ])?;
+        let vanished = |has_base: bool, has_off: bool| -> std::io::Result<bool> {
+            Ok(!has_base && (snapshot.join(LEGACY_BASE).try_exists()?
+                || (!has_off && snapshot.join(LEGACY_OFF).try_exists()?)))
+        };
+        let folder = self.library_dir();
+        if !folder.try_exists()? {
+            if vanished(old_base.try_exists()?, old_off.try_exists()?)? {
+                return Err(ErrorKind::NotFound.into());
+            }
+            publish_set(&folder, &[
+                (&old_base, LIBRARY_FILE), (&old_off, crate::yaml::model::OFF_FILE),
+            ], false)?;
+        }
+        let base = self.library();
         let has_base = base.try_exists()?;
-        let has_disabled = disabled.try_exists()?;
-        if !has_base && (snapshot.join("base.yml").try_exists()?
-            || (!has_disabled && snapshot.join(crate::yaml::model::OFF_FILE).try_exists()?))
-        {
+        let has_disabled = crate::yaml::io::off_path(&base).try_exists()?;
+        if vanished(has_base, has_disabled)? {
             return Err(ErrorKind::NotFound.into());
         }
         if has_base || has_disabled {
             return Ok(());
         }
-        std::fs::create_dir_all(matches)?;
         match std::fs::File::create_new(&base) {
             Ok(mut file) => {
                 file.write_all(b"matches: []\n")?;
@@ -153,28 +179,34 @@ impl Layout {
     }
 }
 
-/// Publish the complete set by renaming a sibling directory. No serialization, no command
-/// execution, and no partial copy is ever accepted as complete.
-fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<()> {
-    use std::fs;
-    use std::io::{Error, Write};
+/// The recovery copy: published once, with a `complete` marker, and never touched again.
+fn preserve_originals(destination: &Path, inputs: &[(&Path, &str)]) -> std::io::Result<()> {
     if destination.join("complete").is_file() {
         return Ok(());
     }
     if destination.try_exists()? {
         return Err(std::io::ErrorKind::AlreadyExists.into());
     }
+    publish_set(destination, inputs, true)
+}
+
+/// Copies each existing input under its new name into a sibling folder, checks every byte against
+/// the source, and publishes the folder by renaming it into place. No serialization, no command
+/// execution, and no partial copy is ever accepted as complete.
+fn publish_set(destination: &Path, inputs: &[(&Path, &str)], marker: bool) -> std::io::Result<()> {
+    use std::fs;
+    use std::io::{Error, Write};
     let manager = destination.parent().ok_or_else(|| Error::other("Missing settings directory"))?;
     fs::create_dir_all(manager)?;
     let staging = manager.join(format!(".upgrade-{}-{}", std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()));
     fs::create_dir(&staging)?;
     let publish = || -> std::io::Result<()> {
-        for &path in inputs {
+        for &(path, name) in inputs {
             if !path.try_exists()? {
                 continue;
             }
-            let copy = staging.join(path.file_name().ok_or_else(|| Error::other("Missing filename"))?);
+            let copy = staging.join(name);
             let original = fs::read(path)?;
             let mut out = fs::File::create_new(&copy)?;
             out.write_all(&original)?;
@@ -182,13 +214,15 @@ fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<(
             drop(out);
         }
         // The originals must still agree as a set, including missing files.
-        for &path in inputs {
-            let copy = staging.join(path.file_name().ok_or_else(|| Error::other("Missing filename"))?);
+        for &(path, name) in inputs {
+            let copy = staging.join(name);
             if copy.try_exists()? != path.try_exists()? || (copy.try_exists()? && fs::read(copy)? != fs::read(path)?) {
                 return Err(std::io::ErrorKind::InvalidData.into());
             }
         }
-        fs::File::create_new(staging.join("complete"))?.sync_all()?;
+        if marker {
+            fs::File::create_new(staging.join("complete"))?.sync_all()?;
+        }
         fs::rename(&staging, destination)
     };
     let result = publish();
@@ -210,7 +244,7 @@ fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<(
 /// loudly: it would open a subfolder with no expansions in it and offer to start an empty list.
 fn resolve_base_dir(exe_dir: PathBuf) -> PathBuf {
     let nested = exe_dir.join(RESOURCES_DIR);
-    let holds_library = |dir: &Path| dir.join(LIBRARY_ROOT).is_dir() || dir.join(".khipu").is_dir();
+    let holds_library = |dir: &Path| dir.join(LEGACY_ROOT).is_dir() || dir.join(".khipu").is_dir();
     if holds_library(&nested) {
         nested
     } else if holds_library(&exe_dir) {
@@ -332,7 +366,7 @@ mod tests {
         use crate::{settings::SettingsStore, yaml::{io, model::MatchEntry}};
         use std::fs;
         let layout = Layout { data: scratch("upgrade-v1"), packaged: false };
-        let folder = layout.library().parent().unwrap().to_path_buf();
+        let folder = layout.legacy_library_dir();
         let manager = layout.manager_dir();
         fs::create_dir_all(&folder).unwrap();
         fs::create_dir_all(&manager).unwrap();
@@ -367,11 +401,15 @@ matches:
   vars: [{name: day, type: date, params: {format: '%Y-%m-%d'}}]
 "#;
         let settings = r#"{"folders":["Empty"],"folder_by_trigger":{";b":"Demo",";c":"Demo"},"favorites":[";b",";c"]}"#;
-        let originals = [(path.clone(), base), (io::off_path(&path), disabled),
+        let originals = [(path.clone(), base), (folder.join("_disabled.yml"), disabled),
             (manager.join("settings.json"), settings)];
         for (file, contents) in &originals { fs::write(file, contents).unwrap(); }
         layout.prepare().unwrap();
         for (file, contents) in &originals { assert_eq!(fs::read(file).unwrap(), contents.as_bytes()); }
+        // Moved in byte for byte; the old folder is left as 0.0.11 will want it.
+        let path = layout.library();
+        assert_eq!(fs::read(&path).unwrap(), base.as_bytes());
+        assert_eq!(fs::read(io::off_path(&path)).unwrap(), disabled.as_bytes());
         let mut library = io::load(&path).unwrap();
         let store = SettingsStore::new(&manager);
         let (mut preferences, issue) = store.load();
@@ -413,6 +451,8 @@ matches:
         let snapshot = manager.join("before-native-v1");
         for (file, contents) in originals {
             assert_eq!(fs::read(snapshot.join(file.file_name().unwrap())).unwrap(), contents.as_bytes());
+            // Not one byte of 0.0.11's folder changed through all those saves.
+            assert_eq!(fs::read(&file).unwrap_or_default() == contents.as_bytes(), !file.ends_with("settings.json"));
         }
         assert_eq!(fs::read_dir(manager.join("backups")).unwrap().count(), 20);
         fs::remove_dir_all(layout.data).unwrap();
@@ -425,7 +465,7 @@ matches:
         use crate::{settings::SettingsStore, typing_watch::supported, yaml::{io, model::MatchEntry}};
         use std::fs;
         let layout = Layout { data: scratch("upgrade-0011"), packaged: true };
-        let folder = layout.library_dir();
+        let folder = layout.legacy_library_dir();
         let manager = layout.manager_dir();
         fs::create_dir_all(&folder).unwrap();
         fs::create_dir_all(&manager).unwrap();
@@ -484,13 +524,19 @@ matches:
 "theme_mode":"Light","khipu_theme":true,"khipu_theme_found":true,"ultra_dark":false,
 "onboarding_done":true,"launcher_shortcut":"Ctrl+Shift+Space","favorites":[";café☕",";apagada"],
 "whats_new_seen":"0.0.11","excluded_apps":[{"exe":"KeePass.exe","name":"KeePass"}]}"#;
-        let path = layout.library();
-        fs::write(&path, &base).unwrap();
-        fs::write(io::off_path(&path), disabled).unwrap();
+        fs::write(folder.join("base.yml"), &base).unwrap();
+        fs::write(folder.join("_disabled.yml"), disabled).unwrap();
         fs::write(manager.join("settings.json"), settings).unwrap();
 
         layout.prepare().unwrap();
-        let library = io::load(&path).unwrap();
+        let path = layout.library();
+        let mut library = io::load(&path).unwrap();
+        let before = crate::native_insert::form(match &library.entries[9] {
+            MatchEntry::Simple(m) => m,
+            _ => panic!(),
+        });
+        // What main does on start: the old questions become data, with the same blanks.
+        assert_eq!(crate::yaml::form::upgrade_questions(&mut library), 1);
         assert_eq!(library.entries.len(), 10 + 3000 + 1);
         assert!(crate::transfer::library_issues(&library).is_empty());
         for entry in &library.entries {
@@ -507,6 +553,8 @@ matches:
             assert!(!text.contains('{') && !text.contains('%'), "{trigger}: {text}");
         }
         let order = crate::native_insert::form(&simple(";pedido")).expect("the questions survive");
+        assert!(simple(";pedido").is_native_form());
+        assert_eq!(Some(order.clone()), before);
         assert_eq!(order.fields.len(), 2);
         assert!(library.is_off(";apagada"));
 
@@ -537,22 +585,59 @@ matches:
     fn failed_upgrade_never_replaces_a_source_or_publishes_half_a_copy() {
         use std::fs;
         let layout = Layout { data: scratch("upgrade-failure"), packaged: true };
-        let folder = layout.library().parent().unwrap().to_path_buf();
+        let folder = layout.legacy_library_dir();
         let snapshot = layout.manager_dir().join("before-native-v1");
         let path = folder.join("base.yml");
-        let off = crate::yaml::io::off_path(&path);
+        let off = folder.join("_disabled.yml");
         fs::create_dir_all(&off).unwrap();
         fs::write(&path, "matches: [").unwrap();
         assert!(layout.prepare().is_err());
-        assert!(!snapshot.exists());
+        assert!(!snapshot.exists() && !layout.library_dir().exists());
         assert_eq!(fs::read_to_string(&path).unwrap(), "matches: [");
         fs::remove_dir(&off).unwrap();
         layout.prepare().unwrap();
-        assert!(crate::yaml::io::load(&path).is_err());
+        // Moved as it was, unreadable or not: fixing it is the person's call, not ours.
+        assert!(crate::yaml::io::load(&layout.library()).is_err());
         assert_eq!(fs::read_to_string(snapshot.join("base.yml")).unwrap(), "matches: [");
-        fs::remove_file(&path).unwrap();
+        assert_eq!(fs::read_to_string(layout.library()).unwrap(), "matches: [");
+        // Gone after the move: an error, never an empty list written in its place.
+        fs::remove_file(layout.library()).unwrap();
         assert!(layout.prepare().is_err());
-        assert!(!path.exists());
+        assert!(!layout.library().exists());
+        fs::remove_dir_all(layout.data).unwrap();
+    }
+
+    /// A library that vanished between the recovery copy and the move is not replaced by an empty
+    /// one either, and nothing is moved in.
+    #[test]
+    fn a_library_gone_before_the_move_stops_the_start() {
+        use std::fs;
+        let layout = Layout { data: scratch("vanished-before-move"), packaged: true };
+        let folder = layout.legacy_library_dir();
+        let snapshot = layout.manager_dir().join(BEFORE_NATIVE);
+        fs::create_dir_all(&snapshot).unwrap();
+        fs::write(snapshot.join("base.yml"), "matches: []\n").unwrap();
+        fs::write(snapshot.join("complete"), "").unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        assert!(layout.prepare().is_err());
+        assert!(!layout.library_dir().exists());
+        fs::remove_dir_all(layout.data).unwrap();
+    }
+
+    /// Once moved, the library is Khipu's: 0.0.11's folder is never read again, whatever it holds.
+    #[test]
+    fn the_library_moves_in_once() {
+        use std::fs;
+        let layout = Layout { data: scratch("moves-once"), packaged: false };
+        let folder = layout.legacy_library_dir();
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("base.yml"), "matches:\n- trigger: ;a\n  replace: A\n").unwrap();
+        layout.prepare().unwrap();
+        fs::write(layout.library(), "matches:\n- trigger: ;b\n  replace: B\n").unwrap();
+        fs::write(folder.join("base.yml"), "matches:\n- trigger: ;old\n  replace: Old\n").unwrap();
+        layout.prepare().unwrap();
+        assert_eq!(fs::read_to_string(layout.library()).unwrap(), "matches:\n- trigger: ;b\n  replace: B\n");
+        assert!(!crate::yaml::io::off_path(&layout.library()).exists());
         fs::remove_dir_all(layout.data).unwrap();
     }
 
@@ -566,7 +651,7 @@ matches:
         assert!(crate::yaml::model::MatchFile::from_str(&text).unwrap().entries.is_empty());
         // Nothing of the old engine's is created for a new library.
         assert!(!layout.data.join(".espanso-runtime").exists());
-        assert!(!layout.data.join(".espanso").join("config").exists());
+        assert!(!layout.data.join(".espanso").exists());
         std::fs::write(&path, b"existing data").unwrap();
         layout.prepare().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"existing data");
@@ -580,14 +665,15 @@ matches:
         let config = layout.data.join(".espanso").join("config");
         let runtime = layout.data.join(".espanso-runtime");
         std::fs::create_dir_all(&config).unwrap();
-        std::fs::create_dir_all(layout.library().parent().unwrap()).unwrap();
+        std::fs::create_dir_all(layout.legacy_library_dir()).unwrap();
         std::fs::create_dir_all(&runtime).unwrap();
         std::fs::write(config.join("default.yml"), "show_icon: false\n").unwrap();
         std::fs::write(config.join("00-khipu-excluded-apps.yml"), "enable: false\n").unwrap();
         std::fs::write(runtime.join("espanso.log"), "log\n").unwrap();
-        std::fs::write(layout.library(), "matches: []\n").unwrap();
+        std::fs::write(layout.legacy_library_dir().join("base.yml"), "matches: []\n").unwrap();
         layout.prepare().unwrap();
         layout.prepare().unwrap();
+        assert_eq!(std::fs::read_to_string(layout.legacy_library_dir().join("base.yml")).unwrap(), "matches: []\n");
         assert_eq!(std::fs::read_to_string(config.join("default.yml")).unwrap(), "show_icon: false\n");
         assert_eq!(std::fs::read_to_string(config.join("00-khipu-excluded-apps.yml")).unwrap(), "enable: false\n");
         assert_eq!(std::fs::read_to_string(runtime.join("espanso.log")).unwrap(), "log\n");
@@ -630,7 +716,7 @@ matches:
     #[test]
     fn expansion_files_beside_the_library_are_named_and_left_alone() {
         let layout = Layout { data: scratch("unread"), packaged: false };
-        let root = layout.library_dir();
+        let root = layout.legacy_library_dir();
         std::fs::create_dir_all(root.join("packages").join("emoji")).unwrap();
         std::fs::create_dir_all(root.join("_archive")).unwrap();
         for file in ["base.yml", "_disabled.yml", "work.yml", "base.yml.tmp", "notes.txt", "x.yaml",

@@ -17,7 +17,7 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! `base.yml`: its shape (`model`), its reading and writing (`io`), the date variables the
+//! `expansions.yml`: its shape (`model`), its reading and writing (`io`), the date variables the
 //! form knows how to build (`presets`), and the expansions with blanks to fill in (`form`).
 
 pub mod form;

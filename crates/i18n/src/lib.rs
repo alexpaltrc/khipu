@@ -604,7 +604,7 @@ pub static EN: Strings = Strings {
     preview_advanced: "Advanced — edit it in the .yml file",
 
     err_read_file: "Could not read the expansions file. {err}",
-    err_parse_yaml: "The expansions file (base.yml) has a YAML formatting error and could not be read:\n{err}\n\nYour expansions will not work until it is fixed. You can open it with a text editor to correct it by hand.",
+    err_parse_yaml: "The expansions file (expansions.yml) has a YAML formatting error and could not be read:\n{err}\n\nYour expansions will not work until it is fixed. You can open it with a text editor to correct it by hand.",
     err_self_check: "Khipu made a mistake while preparing the file, so it saved nothing: your expansions are exactly as they were. Try the change again; if it fails again, please tell us. Technical detail: {err}",
     err_write_file: "Could not save the expansions file. {err}",
     save_flush_failed: "Windows would not confirm that the file reached the disk. {err}\n\nThe change is saved and already works. On a USB stick or a network drive this is common; if the machine loses power in the next few seconds, the change could be lost.",
@@ -803,7 +803,7 @@ pub static ES: Strings = Strings {
     preview_advanced: "Avanzado — edítalo en el archivo .yml",
 
     err_read_file: "No se pudo leer el archivo de expansiones. {err}",
-    err_parse_yaml: "El archivo de expansiones (base.yml) tiene un error de formato YAML y no se pudo leer:\n{err}\n\nLas expansiones no funcionarán hasta que se corrija. Puedes abrirlo con un editor de texto para corregirlo a mano.",
+    err_parse_yaml: "El archivo de expansiones (expansions.yml) tiene un error de formato YAML y no se pudo leer:\n{err}\n\nLas expansiones no funcionarán hasta que se corrija. Puedes abrirlo con un editor de texto para corregirlo a mano.",
     err_self_check: "Khipu se equivocó al preparar el archivo, así que no guardó nada: tus expansiones están exactamente como estaban. Vuelve a intentar el cambio; si falla otra vez, avísanos. Detalle técnico: {err}",
     err_write_file: "No se pudo guardar el archivo de expansiones. {err}",
     save_flush_failed: "Windows no confirmó que el archivo llegara al disco. {err}\n\nEl cambio está guardado y ya funciona. En una memoria USB o una unidad de red esto es habitual; si el equipo se apaga en los próximos segundos, el cambio podría perderse.",
@@ -1002,7 +1002,7 @@ pub static FIL: Strings = Strings {
     preview_advanced: "Advanced — i-edit ito sa .yml file",
 
     err_read_file: "Hindi mabasa ang file ng mga expansion. {err}",
-    err_parse_yaml: "May maling YAML format ang file ng mga expansion (base.yml) kaya hindi ito mabasa:\n{err}\n\nHindi gagana ang mga expansion hangga't hindi ito naaayos. Maaari mo itong buksan sa isang text editor para ayusin nang manu-mano.",
+    err_parse_yaml: "May maling YAML format ang file ng mga expansion (expansions.yml) kaya hindi ito mabasa:\n{err}\n\nHindi gagana ang mga expansion hangga't hindi ito naaayos. Maaari mo itong buksan sa isang text editor para ayusin nang manu-mano.",
     err_self_check: "Nagkamali ang Khipu habang inihahanda ang file, kaya walang na-save: ang mga expansion mo ay eksaktong gaya ng dati. Subukang muli ang pagbabago; kung pumalya ulit, pakisabi sa amin. Teknikal na detalye: {err}",
     err_write_file: "Hindi ma-save ang file ng mga expansion. {err}",
     save_flush_failed: "Hindi kinumpirma ng Windows na nakarating sa disk ang file. {err}\n\nNa-save ang pagbabago at gumagana na ito. Karaniwan ito sa USB stick o network drive; kung mawalan ng kuryente ang makina sa susunod na ilang segundo, maaaring mawala ang pagbabago.",
@@ -1201,7 +1201,7 @@ pub static HI: Strings = Strings {
     preview_advanced: "उन्नत — इसे .yml फ़ाइल में संपादित करें",
 
     err_read_file: "विस्तार फ़ाइल पढ़ी नहीं जा सकी। {err}",
-    err_parse_yaml: "विस्तार फ़ाइल (base.yml) में YAML प्रारूप त्रुटि है और इसे पढ़ा नहीं जा सका:\n{err}\n\nजब तक इसे ठीक नहीं किया जाता, विस्तार काम नहीं करेंगे। आप इसे टेक्स्ट एडिटर में खोलकर स्वयं ठीक कर सकते हैं।",
+    err_parse_yaml: "विस्तार फ़ाइल (expansions.yml) में YAML प्रारूप त्रुटि है और इसे पढ़ा नहीं जा सका:\n{err}\n\nजब तक इसे ठीक नहीं किया जाता, विस्तार काम नहीं करेंगे। आप इसे टेक्स्ट एडिटर में खोलकर स्वयं ठीक कर सकते हैं।",
     err_self_check: "फ़ाइल तैयार करते समय Khipu से गलती हुई, इसलिए कुछ भी सहेजा नहीं गया: आपके विस्तार बिल्कुल पहले जैसे हैं। बदलाव फिर से करें; अगर फिर विफल हो, तो हमें बताएँ। तकनीकी विवरण: {err}",
     err_write_file: "विस्तार फ़ाइल सहेजी नहीं जा सकी। {err}",
     save_flush_failed: "Windows ने पुष्टि नहीं की कि फ़ाइल डिस्क तक पहुँची। {err}\n\nबदलाव सहेजा जा चुका है और काम कर रहा है। USB ड्राइव या नेटवर्क ड्राइव पर यह आम है; अगर अगले कुछ सेकंड में मशीन बंद हो जाए तो बदलाव खो सकता है।",

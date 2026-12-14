@@ -17,7 +17,7 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The shape of `base.yml`, and the promise printed at the top of it.
+//! The shape of `expansions.yml`, and the promise printed at the top of it.
 //!
 //! That banner says Khipu preserves any match it cannot show in its interface, and this
 //! module is where that is kept or broken. Two mechanisms hold it:
@@ -27,7 +27,7 @@
 //!   unchanged. `is_safely_editable` is what the interface asks before offering to edit a row.
 //! - `MatchFile::extra_top_level` does the same for keys beside `matches:` that we know nothing
 //!   about, such as `global_vars`.
-//! - `MatchFile::off_kept` and `off_top_level` do both for `_disabled.yml`, the file of expansions
+//! - `MatchFile::off_kept` and `off_top_level` do both for `expansions-off.yml`, the file of expansions
 //!   switched off, which gets the same promise in a banner of its own.
 //!
 //! Which is why a `matches:` that is neither a list nor absent is a hard error rather than an empty
@@ -309,7 +309,7 @@ fn to_value(entry: &MatchEntry) -> Value {
 /// A whole `*.yml` match file: our editable list of matches, plus any top-level keys we don't
 /// touch (e.g. `global_vars:`, `imports:`) preserved exactly as read.
 ///
-/// Read from disk it is the whole library, and that is two files: `base.yml` and the expansions
+/// Read from disk it is the whole library, and that is two files: `expansions.yml` and the expansions
 /// that are switched off, in [`OFF_FILE`] beside it. In memory they are one list — `entries` holds
 /// both, and `off` says which are off — so that everything that looks a trigger up (the duplicate
 /// check, folders, the editor, an import) sees an expansion that is off exactly as it sees one that
@@ -321,20 +321,20 @@ pub struct MatchFile {
     /// Triggers of the expansions that are switched off. Only ever names a `Simple` entry.
     pub off: BTreeSet<String>,
     /// What the file of switched-off expansions holds that is not an expansion this app shows: a
-    /// match the form cannot edit, or a second copy of a trigger `base.yml` already has. Written
+    /// match the form cannot edit, or a second copy of a trigger `expansions.yml` already has. Written
     /// back to that file untouched, never shown and never switched on — the same promise
-    /// `Advanced` keeps for `base.yml`.
+    /// `Advanced` keeps for `expansions.yml`.
     pub off_kept: Vec<Value>,
     /// Top-level keys of that file other than `matches:`, kept as read.
     pub off_top_level: Mapping,
 }
 
-/// Where the switched-off expansions live, beside `base.yml`.
+/// Where the switched-off expansions live, beside `expansions.yml`.
 ///
 /// A name that starts with an underscore, the long-standing way to mark a match file that is not
 /// loaded: earlier versions kept it that way, so they agree on what is off. Still a match file,
 /// readable and movable by hand, and none of them fires.
-pub const OFF_FILE: &str = "_disabled.yml";
+pub const OFF_FILE: &str = "expansions-off.yml";
 
 /// Whether `text` has a character from the Devanagari block, which only the system's Devanagari
 /// face can draw. See [`crate::fonts`].
@@ -414,7 +414,7 @@ impl MatchFile {
     /// Takes in the file of switched-off expansions, read on its own with [`from_str`].
     ///
     /// Each expansion this app shows joins `entries` and is marked off. Anything else stays in
-    /// `off_kept`, including an expansion whose trigger `base.yml` already has: the one that fires
+    /// `off_kept`, including an expansion whose trigger `expansions.yml` already has: the one that fires
     /// wins, and the other is kept where it was rather than dropped, since it may not say the same.
     /// One that says exactly the same is dropped: that is what a save interrupted between its two
     /// files leaves behind (see [`save`](super::io::save)), and keeping it would carry a dead copy

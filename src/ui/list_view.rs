@@ -51,7 +51,7 @@
 //! row to row — see [`Glide`].
 //!
 //! **Drag and drop.** A drop is a call to `AppState::assign_folder_to_triggers` and nothing moves in
-//! `base.yml`. The targets are a strip of folder names laid over the top of the list only while
+//! `expansions.yml`. The targets are a strip of folder names laid over the top of the list only while
 //! something is being dragged. `DRAG_START_DISTANCE` keeps an ordinary click from becoming a drag,
 //! and `drag_autoscroll` must be called from *inside* the `ScrollArea` closure.
 //!
