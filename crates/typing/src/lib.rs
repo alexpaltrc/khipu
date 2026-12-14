@@ -103,6 +103,33 @@ impl Run {
         self.tail.clear();
     }
 
+    /// How many characters the run remembers, to know how far back to read.
+    pub fn len(&self) -> usize {
+        self.tail.chars().count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tail.is_empty()
+    }
+
+    /// Picks up the thread from the text just before the caret, read as the last
+    /// `len() + typed` characters, when the editor gave nothing to compare against (it rebuilt
+    /// the field, or could not be read while the keys arrived). Returns the last `typed`
+    /// characters: what those keys wrote. The run goes on only if the text in front of them is
+    /// exactly what it remembers; otherwise it starts over from them alone, so nothing typed
+    /// elsewhere can complete a shortcut here.
+    pub fn resume<'a>(&mut self, before: &'a str, typed: usize) -> &'a str {
+        let split = match typed {
+            0 => before.len(),
+            n => before.char_indices().rev().nth(n - 1).map_or(0, |(at, _)| at),
+        };
+        let (earlier, added) = before.split_at(split);
+        if earlier != self.tail {
+            self.reset();
+        }
+        added
+    }
+
     pub fn push(&mut self, c: char, index: &Triggers) -> Option<Hit> {
         self.tail.push(c);
         if let Some((at, _)) = self.tail.char_indices().rev().nth(index.max_units + 1) {
@@ -180,5 +207,40 @@ mod tests {
         run.reset();
         assert!(run.push('o', &index).is_none());
         assert!(run.push('k', &index).is_none());
+    }
+
+    /// The field was rebuilt between keys: the text before the caret still carries the run, so
+    /// the shortcut completes; text that does not carry it starts over from the new keys only.
+    #[test]
+    fn a_rebuilt_field_resumes_only_from_what_was_typed() {
+        let index = Triggers::new([(0, ";date")]);
+        let mut run = Run::default();
+        for c in ";da".chars() {
+            assert!(run.push(c, &index).is_none());
+        }
+        assert_eq!(run.len(), 3);
+        let added = run.resume(";date", 2).to_owned();
+        let hit = added.chars().find_map(|c| run.push(c, &index)).expect("completes");
+        assert_eq!(hit.original, ";date");
+
+        // Another field, or text that is not the run: only the new keys count.
+        for c in ";da".chars() {
+            run.push(c, &index);
+        }
+        assert_eq!(run.resume("xyzte", 2), "te");
+        assert!(run.is_empty());
+        assert!("te".chars().all(|c| run.push(c, &index).is_none()));
+
+        // Keys typed while the field could not be read: all of them are read back.
+        let mut run = Run::default();
+        let added = run.resume(";date", 5).to_owned();
+        assert_eq!(added.chars().find_map(|c| run.push(c, &index)).map(|h| h.original), Some(";date".into()));
+
+        // Fewer characters than asked (start of the text): what there is, and a fresh start.
+        let mut run = Run::default();
+        run.push('x', &index);
+        assert_eq!(run.resume("ab", 2), "ab");
+        assert!(run.is_empty());
+        assert_eq!(run.resume("ab", 0), "");
     }
 }

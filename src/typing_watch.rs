@@ -73,7 +73,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const SETTLE: Duration = Duration::from_millis(25);
 const RETRY: Duration = Duration::from_millis(60);
 /// How long the application has to report the shortcut as selected before nothing is done.
-const SELECT_TIMEOUT: Duration = Duration::from_millis(300);
+const SELECT_TIMEOUT: Duration = Duration::from_millis(600);
 /// More than this many characters added between two looks is not typing: a paste, or a caret
 /// that jumped. The watch starts over instead of matching across it.
 const MAX_ADDED: usize = 16;
@@ -216,6 +216,8 @@ struct Stats {
     slowest_ms: AtomicUsize,
     focus_kept: AtomicUsize,
     focus_reset: AtomicUsize,
+    unreadable: AtomicUsize,
+    recovered: AtomicUsize,
     matched: AtomicUsize,
     inserted: AtomicUsize,
     gave_up: AtomicUsize,
@@ -227,6 +229,8 @@ static STATS: Stats = Stats {
     slowest_ms: AtomicUsize::new(0),
     focus_kept: AtomicUsize::new(0),
     focus_reset: AtomicUsize::new(0),
+    unreadable: AtomicUsize::new(0),
+    recovered: AtomicUsize::new(0),
     matched: AtomicUsize::new(0),
     inserted: AtomicUsize::new(0),
     gave_up: AtomicUsize::new(0),
@@ -259,9 +263,9 @@ pub fn report() -> String {
     let n = |a: &AtomicUsize| a.load(Ordering::Relaxed);
     let s = &STATS;
     format!(
-        "Typing: reads {} (slow {}, slowest {} ms), focus kept {} reset {}, matched {}, inserted {}, gave up {}",
+        "Typing: reads {} (slow {}, slowest {} ms), focus kept {} reset {}, unreadable {}, recovered {}, matched {}, inserted {}, gave up {}",
         n(&s.reads), n(&s.slow_reads), n(&s.slowest_ms), n(&s.focus_kept), n(&s.focus_reset),
-        n(&s.matched), n(&s.inserted), n(&s.gave_up),
+        n(&s.unreadable), n(&s.recovered), n(&s.matched), n(&s.inserted), n(&s.gave_up),
     )
 }
 
@@ -454,16 +458,6 @@ fn text_batch(first: Key, keys: &Receiver<Key>, settle: impl FnOnce()) -> Option
 
 /// Whether a fresh look is at the very field already being watched: same window, same
 /// focused control and, for UI Automation, the same element. A focus notice there moved nothing.
-fn same_field(uia: &IUIAutomation, old: &Seen, new: &Seen) -> bool {
-    old.target == new.target
-        && match (&old.editor, &new.editor) {
-            (Editor::Classic(_), Editor::Classic(_)) => true,
-            (Editor::Automation(a), Editor::Automation(b)) => unsafe {
-                uia.CompareElements(&a.element, &b.element).is_ok_and(|same| same.as_bool())
-            },
-            _ => false,
-        }
-}
 
 fn watch(keys: Receiver<Key>, prompts: Prompts) {
     unsafe {
@@ -481,6 +475,9 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     // Keys whose text the editor had not shown yet at the last look. A slow editor (Word in
     // Outlook, Teams) can publish two keys' text at once; both belong to the next look.
     let mut pending = 0;
+    // The window the keys since the last reset went to. A focus notice that stays in it keeps
+    // them: Teams and Outlook announce focus, and rebuild the field, while someone types.
+    let mut typing_in: Option<Target> = None;
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
         // Check accessibility before closing the input batch. Characters
@@ -499,6 +496,7 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             run.reset();
             seen = None;
             pending = 0;
+            typing_in = None;
         }
         previous = revision;
         let Some(revision) = revision else { continue };
@@ -517,21 +515,28 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
                     fresh = baseline(&uia, &library);
                 }
             }
-            // Focus announced on the field already watched: keep what was typed so far, and the
-            // caret it was typed from, so the next key still completes the shortcut.
-            let kept = focus_only && matches!((&seen, &fresh), (Some(old), Some(new)) if same_field(&uia, old, new));
+            // Focus announced in the window being typed in: keep what was typed so far, and the
+            // caret it was typed from. The next look still checks the field; if it is another
+            // one, only the keys typed into it can count (see `look`).
+            let now = fresh.as_ref().map(|f| f.target).or_else(Target::capture);
+            let kept = focus_only && typing_in.is_some() && now == typing_in;
             STATS.focus(kept);
             if !kept {
                 run.reset();
                 pending = 0;
+                typing_in = fresh.as_ref().map(|f| f.target);
                 seen = fresh;
             }
             continue;
         };
-        pending += batch;
+        // Bounded: more keys than this between two readings are never read back as one shortcut.
+        pending = (pending + batch).min(MAX_ADDED);
+        if typing_in.is_none() {
+            typing_in = Target::capture();
+        }
         let started = Instant::now();
         let mut outcome = look(&uia, &library, &mut run, &mut seen, pending);
-        if outcome == Look::Unchanged {
+        if matches!(outcome, Look::Unchanged | Look::Unreadable) {
             std::thread::sleep(RETRY);
             if REVISION.active() != Some(revision) {
                 continue;
@@ -539,8 +544,11 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             outcome = look(&uia, &library, &mut run, &mut seen, pending);
         }
         STATS.read(started.elapsed());
-        if outcome != Look::Unchanged {
-            pending = 0;
+        match outcome {
+            // Keys the field could not show yet are read back from it at the next look.
+            Look::Unchanged => {}
+            Look::Unreadable => Stats::bump(&STATS.unreadable),
+            _ => pending = 0,
         }
         if let Look::Fire { rule, original, separator } = outcome {
             Stats::bump(&STATS.matched);
@@ -573,6 +581,8 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
 enum Look {
     Nothing,
     Unchanged,
+    /// The field could not be read at all (an editor still loading, or rebuilding itself).
+    Unreadable,
     Fire { rule: usize, original: String, separator: Option<char> },
 }
 
@@ -734,10 +744,31 @@ fn first_fragment(element: &IUIAutomationElement, caret: &IUIAutomationTextRange
 
 fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, batch: usize) -> Look {
     let Some(next) = baseline(uia, library) else {
-        run.reset();
         *seen = None;
-        return Look::Nothing;
+        return Look::Unreadable;
     };
+    // Nothing to compare against â€” the field was not readable before, or it is not the element
+    // that was (Teams and Outlook rebuild theirs as people type): the keys are read back from the
+    // text just before the caret, exactly as many as were pressed.
+    if let Editor::Automation(now) = &next.editor
+        && !seen.as_ref().is_some_and(|s| s.target == next.target && match &s.editor {
+            Editor::Automation(old) => unsafe {
+                uia.CompareElements(&old.element, &now.element).is_ok_and(|same| same.as_bool())
+            },
+            Editor::Classic(_) => false,
+        })
+    {
+        let typed = batch.min(MAX_ADDED);
+        let before = before_caret(&now.caret, run.len() + typed);
+        *seen = Some(next);
+        let Some(before) = before else {
+            run.reset();
+            return Look::Nothing;
+        };
+        Stats::bump(&STATS.recovered);
+        let added = run.resume(&before, typed).to_owned();
+        return match_added(run, &library.triggers, &added);
+    }
     let added = seen.as_ref().filter(|s| s.target == next.target).and_then(|previous| unsafe {
         let (s, now) = match (&previous.editor, &next.editor) {
             (Editor::Classic(old), Editor::Classic(new)) =>
@@ -775,6 +806,15 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         return Look::Nothing;
     }
     match_added(run, &library.triggers, &added)
+}
+
+/// The last `chars` characters before an empty caret, fewer at the start of the text.
+fn before_caret(caret: &IUIAutomationTextRange, chars: usize) -> Option<String> {
+    unsafe {
+        let range = caret.Clone().ok()?;
+        range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(chars as i32)).ok()?;
+        Some(range.GetText(-1).ok()?.to_string())
+    }
 }
 
 fn match_added(run: &mut Run, triggers: &Triggers, added: &str) -> Look {
