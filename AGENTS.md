@@ -39,8 +39,8 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 
 ## Estado
 
-- **Última versión publicada: 0.0.11** (etiqueta `v0.0.11`, GitHub Releases).
-- **En curso: `0.0.12-dev`**, sin publicar. El `-dev` se quita en el commit que publica, y ese
+- **Última versión publicada: 0.0.12** (etiqueta `v0.0.12`, GitHub Releases).
+- La siguiente se trabaja como `0.0.13-dev`. El `-dev` se quita en el commit que publica, y ese
   commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub Releases, Store) solo cuando
   el autor lo decide.
 - **Microsoft Store**: Store ID `9NXXV15RJ94T`. Cada actualización es un envío nuevo con versión
@@ -117,7 +117,7 @@ Khipu\                   este repo (solo código y documentos)
 ```
 
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
-- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.11`. Desde la 0.0.5 el ZIP se
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.12`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.

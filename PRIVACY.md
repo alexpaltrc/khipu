@@ -18,8 +18,9 @@ it never connects to the internet. Everything you create in it stays on your com
 - **A copy of your expansions and settings as they were before 0.0.12**, taken once, the first
   time 0.0.12 starts, so the update can always be undone.
 - **A support file**, only if you choose to save one from Settings › Help. It holds the
-  version, the edition, the version of Windows and how many expansions and excluded programs you
-  have — none of their text.
+  version, the edition, the version of Windows, how many expansions and excluded programs you
+  have, and how many times Khipu recognized and wrote an expansion since it started — none of
+  their text, and nothing you typed.
 
 They are ordinary files on your own disk. In the Store edition they live in the app's own
 folder that Windows keeps for it (`%LOCALAPPDATA%\Packages\…\LocalState`) and are deleted when
@@ -85,8 +86,9 @@ conecta a internet. Todo lo que creas en él se queda en tu equipo.
 - **Una copia de tus expansiones y ajustes tal como estaban antes de la 0.0.12**, hecha una sola
   vez, la primera vez que abre la 0.0.12, para que la actualización siempre se pueda deshacer.
 - **Un archivo para soporte**, solo si eliges guardarlo desde Ajustes › Ayuda. Lleva la versión,
-  la edición, la versión de Windows y cuántas expansiones y programas excluidos tienes; nunca su
-  texto.
+  la edición, la versión de Windows, cuántas expansiones y programas excluidos tienes, y cuántas
+  veces Khipu reconoció y escribió una expansión desde que se abrió; nunca su texto ni nada de lo
+  que escribiste.
 
 Son archivos comunes en tu propio disco. En la edición de la Store viven en la carpeta que
 Windows reserva para la aplicación (`%LOCALAPPDATA%\Packages\…\LocalState`) y se borran al
