@@ -9,7 +9,6 @@ desktop.ini
 .idea/
 
 # Nothing personal can reach this repository by accident, and not because of a rule
-# written here. The user's real expansions (.espanso/match/base.yml), their settings
-# (.khipu/settings.json) and espanso's own binaries all live one level ABOVE
-# this folder, outside the repository.
-# If you ever move this root upward, those three paths become the first thing to exclude.
+# written here. The user's real expansions (.espanso/match/base.yml) and their settings
+# (.khipu/settings.json) live in the app's own data folder, outside the repository.
+# If you ever move this root to contain one, those two paths become the first thing to exclude.

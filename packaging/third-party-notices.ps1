@@ -1,7 +1,7 @@
 <#
   Writes packaging\THIRD-PARTY-NOTICES.txt: the licence notices of everything Khipu ships
-  from third parties. Both editions carry it beside espanso (the portable ZIP in Program Files\,
-  the MSIX at the root of its layout).
+  from third parties. Both editions carry it beside LICENSE.txt (the portable ZIP in Program Files\,
+  the MSIX in its own Program Files\).
 
     powershell -ExecutionPolicy Bypass -File packaging\third-party-notices.ps1
 
@@ -15,16 +15,13 @@
     copies are one text with a list of crates above it. Crates published without any (egui's
     family, for one) get their authors from Cargo.toml and point at the standard text, which is
     then printed once at the end.
-  - espanso, which is shipped unmodified next to Khipu: GPL-3.0, and where its source is.
+  - The C runtime is linked in statically (.cargo\config.toml): Microsoft's licence for the
+    Visual Studio runtime libraries covers it, and it asks for no notice.
 #>
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $registry = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src" -Directory | Select-Object -First 1
 $out = Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt"
-
-# The espanso Khipu ships, read from the newest portable ZIP's own espansod (the same one both
-# editions copy). Only its version is needed: it names the tag whose source is offered.
-$espansoVersion = "2.4.1"
 
 Push-Location $repo
 try {
@@ -89,25 +86,6 @@ L "It is distributed WITHOUT ANY WARRANTY. The full licence text is in LICENSE.t
 L
 L "Khipu includes the software listed below. Each is the work of its own authors and is used"
 L "under its own licence, reproduced here as published."
-L
-L $rule
-L "espanso $espansoVersion"
-L $rule
-L "Files: espansod.exe, and the starter configuration in .espanso and .espanso-runtime."
-L "Copyright (C) Federico Terzi and the espanso contributors. https://espanso.org"
-L "Licence: GNU General Public License, version 3 (the same text as LICENSE.txt)."
-L "Shipped unmodified, as published in espanso's portable edition for Windows. Its complete"
-L "source code, for this exact version, is at:"
-L "  https://github.com/espanso/espanso/tree/v$espansoVersion"
-L "Khipu does not contain espanso's code: it starts espansod.exe as a separate program."
-L
-L $rule
-L "Microsoft Visual C++ runtime"
-L $rule
-L "Files: concrt140.dll, msvcp140*.dll, vccorlib140.dll, vcruntime140*.dll"
-L "Copyright (C) Microsoft Corporation. Redistributable files of Microsoft Visual Studio,"
-L "shipped with espanso's portable edition and distributed under the Visual Studio licence"
-L "terms for redistributable code."
 L
 L $rule
 L "Rust libraries linked into Khipu.exe ($($crates.Count))"

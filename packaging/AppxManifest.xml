@@ -6,8 +6,8 @@
   name Khipu was reserved; the package uploaded there must carry exactly those values. Their
   defaults live in build-msix.ps1.
 
-  runFullTrust: this is an ordinary desktop program, not a sandboxed app. It starts espansod, which
-  reads the keyboard to see triggers and types the expansions — that is what a text expander is.
+  runFullTrust: this is an ordinary desktop program, not a sandboxed app. It watches the keyboard
+  to see triggers and puts the expansions in — that is what a text expander is.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"

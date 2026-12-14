@@ -15,9 +15,8 @@
   administrator). Every build gets a higher fourth number than the installed one, so it installs
   over it and LocalState, including the saved expansions, is preserved. Developer Mode is never needed.
 
-  Store only: espansod.exe, its DLLs and the starter .espanso/.espanso-runtime come from a portable ZIP: by
-  default the one on the latest GitHub release, the same pristine copy every portable user gets,
-  downloaded once into target\msix\. -RuntimeZip names another.
+  Both channels carry the same thing: Khipu.exe, its licence and the third-party notices. Nothing is
+  downloaded; the build refuses a package with any other program in it.
 
   The package is written to target\msix\out\. Release packages are uploaded to the Store and to
   GitHub Releases; nothing keeps them here.
@@ -25,7 +24,6 @@
 param(
     [ValidateSet("Store", "Dev")]
     [string]$Channel = "Store",
-    [string]$RuntimeZip = "",
     # Store only: the fourth number. Dev picks its own.
     [int]$Revision = 0
 )
@@ -63,56 +61,19 @@ $msixVersion = "$numeric.$Revision"
 # --- Build.
 Push-Location $repo
 try {
-    if ($Channel -eq "Dev") {
-        cargo build --release --locked --features native-dev
-    } else {
-        cargo build --release
-    }
+    cargo build --release --locked
+
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally { Pop-Location }
 
 $stage = Join-Path $work "layout"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $res = Join-Path $stage "Program Files"
-$seed = Join-Path $res "seed"
 New-Item -ItemType Directory -Force $res, (Join-Path $stage "Assets") | Out-Null
 Copy-Item (Join-Path $repo "target\release\Khipu.exe") (Join-Path $stage $exeName)
-
-if ($Channel -eq "Dev") {
-    Copy-Item (Join-Path $repo "LICENSE") (Join-Path $res "LICENSE.txt")
-    # Preserve the complete Rust notices, omitting the two unbundled runtime entries.
-    $notices = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt"))
-    $devNotices = $notices -creplace '(?ms)^espanso 2\.4\.1\r?\n.*?(?=^Rust libraries linked into Khipu\.exe)', ''
-    if ($notices -eq $devNotices) { throw "Review the Dev third-party notices" }
-    [IO.File]::WriteAllText((Join-Path $res "THIRD-PARTY-NOTICES.txt"), $devNotices)
-} else {
-    New-Item -ItemType Directory -Force $seed | Out-Null
-    # --- Store runtime, from the portable ZIP.
-    if ($RuntimeZip -eq "") {
-        $release = Invoke-RestMethod "https://api.github.com/repos/alexpaltrc/khipu/releases/latest"
-        $asset = $release.assets | Where-Object { $_.name -like "Khipu-Portable-*.zip" } | Select-Object -First 1
-        if (-not $asset) { throw "the latest release has no Khipu-Portable ZIP" }
-        $RuntimeZip = Join-Path $work $asset.name
-        if (-not (Test-Path $RuntimeZip)) {
-            New-Item -ItemType Directory -Force $work | Out-Null
-            Invoke-WebRequest $asset.browser_download_url -OutFile $RuntimeZip
-        }
-    }
-    Write-Host "espanso from: $RuntimeZip"
-    $unzip = Join-Path $work "portable"
-    if (Test-Path $unzip) { Remove-Item -Recurse -Force $unzip }
-    Expand-Archive $RuntimeZip $unzip
-    $pf = Get-ChildItem $unzip -Directory | ForEach-Object { Join-Path $_.FullName "Program Files" } | Select-Object -First 1
-    Copy-Item (Join-Path $pf "espansod.exe"), (Join-Path $pf "LICENSE.txt") $res
-    Copy-Item (Join-Path $pf "*.dll") $res
-    # Whose work is in the package, under which licence, and where espanso's source is
-    # (third-party-notices.ps1). Beside LICENSE.txt, the GPL text Khipu and espanso share.
-    Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
-    # The seed: copied into the user's LocalState on first start (install.rs). Not the portable's
-    # README or .bat files: they describe a folder this edition does not have.
-    Copy-Item -Recurse (Join-Path $pf ".espanso"), (Join-Path $pf ".espanso-runtime") $seed
-}
-
+# The GPL text and whose work is linked in, under which licence (third-party-notices.ps1).
+Copy-Item (Join-Path $repo "LICENSE") (Join-Path $res "LICENSE.txt")
+Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
 # --- Logos: the identity pack's own, as delivered (assets\khipu\msix\Assets). Each one is drawn
 # from the vector at its exact size, every scale and every size the taskbar, Start's search and
 # the list of apps ask for. Only qualified files: resources.pri (below) tells Windows which one to
@@ -188,17 +149,16 @@ if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 $outDir = Join-Path $work "out"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir "$DisplayName $msixVersion.msix"
-if ($Channel -eq "Dev") {
-    # A stale build or an unexpected runtime payload must not reach the Dev install.
-    $programs = @(Get-ChildItem -LiteralPath $stage -Recurse -File |
-        Where-Object { $_.Extension -in '.exe', '.dll', '.cmd', '.bat', '.ps1' })
-    if ($programs.Count -ne 1 -or $programs[0].FullName -ne (Join-Path $stage $exeName)) {
-        throw "Unexpected executable payload in Khipu Dev"
-    }
-    $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($programs[0].FullName))
-    foreach ($marker in 'espansoworkerv2', 'RequestMatchExpansion', 'ESPANSO_RUNTIME_DIR', 'espansod.exe') {
-        if ($binary.Contains($marker)) { throw "Legacy engine marker in Khipu Dev: $marker" }
-    }
+# Khipu.exe is the only program in the package, and it carries nothing that talks to the old
+# engine. A stale build or a leftover runtime must never reach a user.
+$programs = @(Get-ChildItem -LiteralPath $stage -Recurse -File |
+    Where-Object { $_.Extension -in '.exe', '.dll', '.cmd', '.bat', '.ps1' })
+if ($programs.Count -ne 1 -or $programs[0].FullName -ne (Join-Path $stage $exeName)) {
+    throw "Unexpected executable payload in $DisplayName"
+}
+$binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($programs[0].FullName))
+foreach ($marker in 'espansoworkerv2', 'RequestMatchExpansion', 'ESPANSO_RUNTIME_DIR') {
+    if ($binary.Contains($marker)) { throw "Legacy engine marker in ${DisplayName}: $marker" }
 }
 & $sdk.FullName pack /d $stage /p $out /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
