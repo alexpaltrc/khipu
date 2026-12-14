@@ -3335,6 +3335,8 @@ impl KhipuApp {
         let Some(file) = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("preview-launcher.txt"))) else {
             return;
         };
+        // An idle preview draws no frames; look again shortly, so a file dropped in is seen.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
         let Ok(text) = std::fs::read_to_string(&file) else { return };
         let _ = std::fs::remove_file(&file);
         let mut lines = text.lines();

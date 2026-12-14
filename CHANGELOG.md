@@ -80,6 +80,13 @@ was published.
 
 ### Fixed
 
+- **The launcher and its questions are sharp** (`search_view::whole_client`): for the shadow of a
+  window without decorations, winit moves the client area one pixel down in `WM_NCCALCSIZE`, and
+  Windows fitted the frame into one row less, so every letter and border sat between two pixels.
+  The launcher now answers `WM_NCCALCSIZE` itself (a window subclass), keeping its client area the
+  whole window, with a one-pixel DWM frame margin for the shadow and the rounded corners. Measured
+  on the preview build: borders one pixel wide again, letters identical to the main window's.
+  The preview build's launcher no longer closes as soon as it opens.
 - **Khipu and Khipu Dev can be open at once** (`coexist.rs`): while Dev is open the everyday copy
   stops expanding and leaves the launcher shortcut free, and takes both back when Dev closes,
   however it closes. Dev owns its own instance mutex; the everyday copy waits on it from one

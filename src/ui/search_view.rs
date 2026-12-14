@@ -254,6 +254,8 @@ impl SearchWindow {
         enter: bool,
     ) {
         let over = windows::Win32::Foundation::HWND::default();
+        // Opened as if from Alt+Space now, so it is not closed at once as left over from before.
+        self.lock().revision = crate::typing_watch::launcher_revision(None).unwrap_or_default();
         self.put_up(ctx, entries, t, prefix, over, Some((query, at)), None);
         self.lock().press_enter = enter;
     }
@@ -326,6 +328,7 @@ impl SearchWindow {
         }
         if l.hwnd == 0 {
             l.hwnd = own_hwnd();
+            whole_client(l.hwnd);
         }
         l.cloaked = set_cloaked(l.hwnd, true);
         l.passes = 0;
@@ -365,6 +368,7 @@ impl SearchWindow {
         }
         if l.hwnd == 0 {
             l.hwnd = own_hwnd();
+            whole_client(l.hwnd);
         }
         if let Some(scale) = ctx.input(|i| i.viewport().native_pixels_per_point) {
             l.scale = scale;
@@ -564,6 +568,52 @@ fn own_hwnd() -> isize {
         );
     }
     found
+}
+
+/// Makes the whole window its client area, so the frame lands on the screen pixel for pixel.
+///
+/// For the drop shadow of a window without decorations, winit moves the client area one pixel
+/// down in `WM_NCCALCSIZE`. Windows then fits the frame, drawn for the full height, into one row
+/// less: every letter, line and border slid a fraction of a pixel and smeared across two, the
+/// whole window soft. Answered here, before winit sees it, the client is the window again; the
+/// shadow and the rounded corners are Windows' own, kept by a one-pixel frame margin (see
+/// [`whole_client_proc`]).
+fn whole_client(hwnd: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+    use windows::Win32::UI::Controls::MARGINS;
+    use windows::Win32::UI::Shell::SetWindowSubclass;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+    if hwnd == 0 {
+        return;
+    }
+    let hwnd = HWND(hwnd as *mut std::ffi::c_void);
+    unsafe {
+        if !SetWindowSubclass(hwnd, Some(whole_client_proc), 1, 0).as_bool() {
+            return;
+        }
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
+        // Has Windows ask for the client area again, now that the answer changed.
+        let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+/// See [`whole_client`]: the client area is all of the window, and everything else goes on to winit.
+unsafe extern "system" fn whole_client_proc(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    if msg == windows::Win32::UI::WindowsAndMessaging::WM_NCCALCSIZE && wparam.0 != 0 {
+        // Left as Windows proposed it: the window's own rectangle.
+        return windows::Win32::Foundation::LRESULT(0);
+    }
+    unsafe { windows::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 /// Keeps the compositor from drawing the window, or lets it again. Says whether it took.
