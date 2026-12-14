@@ -17,86 +17,24 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! «No expandir en»: the programs where espanso keeps quiet, and the open ones to pick them from.
+//! «No expandir en»: the programs where Khipu keeps quiet, and the open ones to pick them from.
 //!
-//! Espanso does this itself, with an app-specific config: a file in its `config` folder whose
-//! `filter_exec` names the programs and whose `enable: false` switches it off there. This module
-//! owns exactly one such file, [`FILE_NAME`], written whole from `settings.json` every time the
-//! list changes and removed when the list is empty. It never reads, edits or renames any other file
-//! in that folder: those are the user's own, and they stay as they were.
+//! The list lives in `settings.json`; the typing watch reads it from there
+//! ([`crate::typing_watch::publish`]) and looks at nothing typed in a program on it. Exclusion is by
+//! program, the executable with the keyboard, so a browser counts whole, every page in it.
 //!
-//! Precedence is the one thing to know about it. Espanso uses the *first* app-specific config whose
-//! filters match, in the order the folder lists them, and on Windows that order is alphabetical —
-//! hence the `00-` in front of the name. A program chosen here is off, whatever another file says
-//! about it.
-//!
-//! Exclusion is by program, because that is what espanso can see: the path of the executable with
-//! the keyboard. A browser counts whole, every page in it.
-//!
-//! Not here: when espanso restarts to pick the file up, which is [`crate::app::AppState`]'s call.
-
+//! Versions before 0.0.12 also wrote `00-khipu-excluded-apps.yml` into the old engine's `config`
+//! folder. That file is left where it is and no longer read.
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// The one file in espanso's `config` folder that is ours to write.
-pub const FILE_NAME: &str = "00-khipu-excluded-apps.yml";
-
-/// A program espanso stays off in.
+/// A program Khipu stays quiet in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExcludedApp {
     /// The executable's file name, as Windows spells it (`brave.exe`). What the filter matches.
     pub exe: String,
     /// What the program calls itself (`Brave Browser`). Only for showing.
     pub name: String,
-}
-
-/// The file's contents for `apps`, or `None` when there is nothing to exclude.
-fn contents(apps: &[ExcludedApp]) -> Option<String> {
-    if apps.is_empty() {
-        return None;
-    }
-    let names: Vec<String> = apps.iter().map(|app| escape(&app.exe)).collect();
-    // The file name at the end of the full path, in any case: `(?:^|\\)` keeps `rave.exe` from
-    // matching `brave.exe`. Single-quoted YAML, so the backslashes are the regex's own.
-    let filter = format!("(?i)(?:^|\\\\)(?:{})$", names.join("|")).replace('\'', "''");
-    Some(format!(
-        "# Written by Khipu from Settings > Don't expand in. It is rewritten whenever that list\n\
-         # changes, so change the list there; your own files in this folder are never touched.\n\
-         filter_exec: '{filter}'\n\
-         enable: false\n"
-    ))
-}
-
-/// A file name as a regex that matches only itself.
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if "\\.+*?()|[]{}^$#&-~".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// Brings the file in `config_dir` in line with `apps`. Says whether anything changed, which is
-/// when espanso has to restart to see it.
-pub fn write(config_dir: &Path, apps: &[ExcludedApp]) -> std::io::Result<bool> {
-    let path = config_dir.join(FILE_NAME);
-    let current = match std::fs::read_to_string(&path) {
-        Ok(text) => Some(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    let wanted = contents(apps);
-    if current == wanted {
-        return Ok(false);
-    }
-    match wanted {
-        Some(text) => std::fs::write(&path, text)?,
-        None => std::fs::remove_file(&path)?,
-    }
-    Ok(true)
 }
 
 /// The programs with a window on screen now, by name, one each — what «Añadir» offers.
@@ -227,52 +165,5 @@ fn description(path: &str) -> Option<String> {
         let text = String::from_utf16_lossy(text);
         let text = text.trim_end_matches('\0').trim();
         (!text.is_empty()).then(|| text.to_string())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn app(exe: &str) -> ExcludedApp {
-        ExcludedApp { exe: exe.into(), name: exe.into() }
-    }
-
-    #[test]
-    fn the_filter_names_each_program_whole_and_in_any_case() {
-        let text = contents(&[app("brave.exe"), app("Code - Insiders.exe")]).unwrap();
-        assert!(text.contains(r"filter_exec: '(?i)(?:^|\\)(?:brave\.exe|Code \- Insiders\.exe)$'"));
-        assert!(text.contains("enable: false"));
-    }
-
-    #[test]
-    fn a_quote_in_a_name_does_not_end_the_yaml_string() {
-        let text = contents(&[app("it's.exe")]).unwrap();
-        assert!(text.contains("it''s\\.exe"));
-    }
-
-    #[test]
-    fn the_file_comes_and_goes_with_the_list_and_nothing_else_is_touched() {
-        let dir = std::env::temp_dir().join(format!("khipu-exclusions-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let theirs = dir.join("brave.yml");
-        std::fs::write(&theirs, "filter_exec: brave\nbackend: clipboard\n").unwrap();
-
-        assert!(write(&dir, &[app("brave.exe")]).unwrap());
-        assert!(!write(&dir, &[app("brave.exe")]).unwrap(), "same list, nothing to restart for");
-        assert!(dir.join(FILE_NAME).exists());
-        assert!(write(&dir, &[]).unwrap());
-        assert!(!dir.join(FILE_NAME).exists());
-        assert!(!write(&dir, &[]).unwrap());
-        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "filter_exec: brave\nbackend: clipboard\n");
-
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn ours_is_read_before_any_name_a_person_would_give_theirs() {
-        for theirs in ["1.yml", "app.yml", "Brave.yml", "default.yml", "_x.yml"] {
-            assert!(FILE_NAME.to_lowercase() < theirs.to_lowercase(), "{theirs}");
-        }
     }
 }

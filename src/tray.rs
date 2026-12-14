@@ -25,16 +25,11 @@
 //! which is what took the hidden cost from 375 ms/min to about 50 ms across ten minutes;
 //! `VISIBLE_POLL_INTERVAL` is a slow heartbeat kept only while there is a window to repaint.
 //!
-//! Quitting is finished here too, in `finish_quit`, and not in the eframe loop: stopping espanso
-//! and ending the process have to happen whether or not another frame ever runs.
+//! Quitting is finished here too, in `finish_quit`, and not in the eframe loop: ending the process
+//! has to happen whether or not another frame ever runs.
 //!
-//! The timed pause is the only state here with a deadline, and `tick` is what ends it. If the
-//! re-enable fails it drops to `PausedIndefinite` rather than leaving a deadline sitting in the
-//! past — retrying a failing resume once per frame, with nothing on screen to slow it down, is how
-//! a hidden app becomes an invisible loop spawning `espansod` as fast as the machine allows.
-
-use crate::espanso_ctl::{CtlResult, EspansoCtl};
-use crate::i18n::{fill, Strings};
+//! The timed pause is the only state here with a deadline, and `tick` is what ends it.
+use crate::i18n::Strings;
 use std::time::{Duration, Instant};
 use eframe::egui;
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
@@ -75,57 +70,22 @@ pub struct TrayEvents {
 /// that nobody watching decides the menu item did nothing.
 const QUIT_GRACE: Duration = Duration::from_millis(800);
 
-/// The most Quit will wait for a restart already under way. A restart gives up on its own after
-/// about six and a half seconds (`restart_and_confirm`), so this is only ever reached by one that
-/// was not coming back anyway; the normal wait is the half second a restart takes.
-const RELOAD_WAIT: Duration = Duration::from_secs(7);
-
-/// Everything the menu pump needs to end the program without the window's help.
-pub struct QuitPlan {
-    pub id: MenuId,
-    pub ctl: EspansoCtl,
-    /// Asked to finish first: see `reload`.
-    pub reload: crate::reload::Reloader,
-}
-
 /// Ends the program. Runs on the pump thread, so it does not depend on a frame ever being drawn.
 ///
 /// Quit used to be handled only inside the frame loop: the menu event was queued, a repaint was
-/// requested, and the next frame stopped espanso and asked the window to close. That is fine while
-/// frames are being drawn — and every part of it is silently skipped when they are not. Hidden in
-/// the tray, with no window on screen to repaint, one machine simply never ran the frame: Quit did
-/// nothing at all, the icon stayed where it was, and the only way out was Task Manager.
+/// requested, and the next frame asked the window to close. That is fine while frames are being
+/// drawn — and silently skipped when they are not. Hidden in the tray, with no window on screen to
+/// repaint, one machine simply never ran the frame: Quit did nothing at all, the icon stayed where
+/// it was, and the only way out was Task Manager.
 ///
 /// So the frame loop still gets its chance — it is what saves the window geometry, and it is asked
-/// first — but it is no longer the only thing standing between the user and the end of the
-/// program. Espanso is stopped here, where nothing can skip it, and the process ends here too.
-fn finish_quit(quit: &QuitPlan) {
-    let started = Instant::now();
-
-    // A stop that overtook a restart in flight would be undone by it, and espanso would carry on
-    // with no icon. The window has already been asked to close, so waiting here costs nothing but
-    // the tray icon staying up a moment longer.
-    quit.reload.close(RELOAD_WAIT);
-
-    // Espanso goes down with the manager. Its own tray icon is switched off on our behalf, so a
-    // daemon left running would keep expanding text with nothing on screen to pause it or explain
-    // itself.
-    //
-    // Sent and not waited for: see `service_stop_detached` for why waiting was worse than useless
-    // here. The child outlives this process either way, so nothing is lost by leaving before it
-    // reports back — and the grace below is longer than the stop takes on a machine that is well.
-    if !crate::install::native_engine() {
-        let _ = quit.ctl.service_stop_detached();
-    }
-
-    let spent = started.elapsed();
-    if spent < QUIT_GRACE {
-        std::thread::sleep(QUIT_GRACE - spent);
-    }
+/// first — but the process ends here, where nothing can skip it.
+fn finish_quit() {
+    std::thread::sleep(QUIT_GRACE);
     std::process::exit(0);
 }
 
-pub fn spawn_event_pumps(ctx: &egui::Context, quit: QuitPlan) -> TrayEvents {
+pub fn spawn_event_pumps(ctx: &egui::Context, quit: MenuId) -> TrayEvents {
     let (tray_tx, tray) = std::sync::mpsc::channel();
     let tray_ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -143,7 +103,7 @@ pub fn spawn_event_pumps(ctx: &egui::Context, quit: QuitPlan) -> TrayEvents {
     let menu_ctx = ctx.clone();
     std::thread::spawn(move || {
         while let Ok(event) = MenuEvent::receiver().recv() {
-            let is_quit = event.id == quit.id;
+            let is_quit = event.id == quit;
             // Forwarded first either way, so the window can close itself properly if it is in a
             // position to. `finish_quit` is what guarantees the program ends if it is not.
             if menu_tx.send(event).is_err() {
@@ -151,7 +111,7 @@ pub fn spawn_event_pumps(ctx: &egui::Context, quit: QuitPlan) -> TrayEvents {
             }
             menu_ctx.request_repaint();
             if is_quit {
-                finish_quit(&quit);
+                finish_quit();
             }
         }
     });
@@ -182,21 +142,6 @@ pub struct Tray {
     news: std::cell::Cell<bool>,
 }
 
-fn ctl_result_to_message(
-    res: std::io::Result<CtlResult>,
-    verb: &str,
-    t: &'static Strings,
-) -> Result<(), String> {
-    match res {
-        Ok(r) if r.success => Ok(()),
-        Ok(r) => Err(fill(
-            t.err_espanso_action,
-            &[("verb", verb), ("detail", &r.detail())],
-        )),
-        Err(_) => Err(fill(t.err_espanso_comm, &[("verb", verb)])),
-    }
-}
-
 /// The icon's fixed identity in the notification area, one per installed copy. Windows remembers
 /// whether an icon is pinned to the taskbar by the exe's path, and a packaged exe's path carries
 /// its version, so without this every update would put Khipu back under the arrow. With it, the
@@ -205,7 +150,7 @@ fn ctl_result_to_message(
 fn tray_guid() -> Option<u128> {
     if !crate::install::is_packaged() {
         None
-    } else if crate::install::native_engine() {
+    } else if crate::install::is_dev() {
         Some(0x8d3b6f41_27ac_4e95_b0d2_6a1c9e4f7b58)
     } else {
         Some(0x5f0c2a7e_9b1d_4c3e_8a64_2d7f1e9b3c11)
@@ -329,7 +274,7 @@ impl Tray {
         }
     }
 
-    /// Whether espanso is paused, for the one screen that shows it.
+    /// Whether expansions are paused, for the one screen that shows it.
     ///
     /// The tray is where this lives — it owns the timed pause, the icon and the menu label — so the
     /// window asks rather than keeping a second copy that could disagree with the icon beside the
@@ -338,32 +283,17 @@ impl Tray {
         self.state != PauseState::Active
     }
 
-    pub fn pause_timed(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
-        if !crate::install::native_engine() {
-            ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause_timed, t)?;
-        }
+    pub fn pause_timed(&mut self, t: &'static Strings) {
         self.state = PauseState::PausedTimed(Instant::now() + PAUSE_DURATION);
         self.sync_visuals(t);
-        Ok(())
     }
 
-    pub fn toggle(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
-        match self.state {
-            PauseState::Active => {
-                if !crate::install::native_engine() {
-                    ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause, t)?;
-                }
-                self.state = PauseState::PausedIndefinite;
-            }
-            PauseState::PausedIndefinite | PauseState::PausedTimed(_) => {
-                if !crate::install::native_engine() {
-                    ctl_result_to_message(ctl.cmd_enable(t), t.verb_resume, t)?;
-                }
-                self.state = PauseState::Active;
-            }
-        }
+    pub fn toggle(&mut self, t: &'static Strings) {
+        self.state = match self.state {
+            PauseState::Active => PauseState::PausedIndefinite,
+            PauseState::PausedIndefinite | PauseState::PausedTimed(_) => PauseState::Active,
+        };
         self.sync_visuals(t);
-        Ok(())
     }
 
     /// When a running timed pause is due to end, if one is running at all.
@@ -377,37 +307,16 @@ impl Tray {
         }
     }
 
-    /// Call every frame. Auto re-enables once a timed pause elapses, resyncing the toggle label.
-    pub fn tick(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Option<Result<(), String>> {
-        if let PauseState::PausedTimed(until) = self.state {
-            if Instant::now() >= until {
-                let result = if crate::install::native_engine() { Ok(()) } else {
-                    ctl_result_to_message(ctl.cmd_enable(t), t.verb_auto_resume, t)
-                };
-                // The pause is over either way, and that is the point: leaving it armed with its
-                // deadline already in the past makes a failed re-enable retry on the next frame,
-                // and the next, forever. With the window hidden there is nothing to slow that
-                // down — `timed_pause_deadline` books the following frame with no delay at all —
-                // so a daemon that will not come back turns the app into a loop spawning espansod
-                // as fast as the machine can manage, invisibly.
-                //
-                // `PausedIndefinite` is also the honest answer: espanso really was not re-enabled.
-                // Nothing on screen changes, because a timed pause and an open-ended one already
-                // draw the same icon and the same "Reanudar" label; the only difference is that
-                // this one stops asking.
-                self.state = if result.is_ok() {
-                    PauseState::Active
-                } else {
-                    PauseState::PausedIndefinite
-                };
-                self.sync_visuals(t);
-                return Some(result);
-            }
+    /// Call every frame. Ends a timed pause once it elapses, resyncing the toggle label.
+    pub fn tick(&mut self, t: &'static Strings) {
+        if let PauseState::PausedTimed(until) = self.state
+            && Instant::now() >= until
+        {
+            self.state = PauseState::Active;
+            self.sync_visuals(t);
         }
-        None
     }
 
-    /// Returns Some(result) if `id` matched one of our two menu items.
     /// Whether `id` is the Quit item. Asked separately from [`handle_menu_id`] because quitting is
     /// not a state change on the tray — it is the end of the program, and the app has to own that.
     pub fn is_quit(&self, id: &MenuId) -> bool {
@@ -420,18 +329,12 @@ impl Tray {
         self.quit_id.clone()
     }
 
-    pub fn handle_menu_id(
-        &mut self,
-        id: &MenuId,
-        ctl: &EspansoCtl,
-        t: &'static Strings,
-    ) -> Option<Result<(), String>> {
+    /// Acts on the pause items; anything else is not ours.
+    pub fn handle_menu_id(&mut self, id: &MenuId, t: &'static Strings) {
         if *id == self.pause10_id {
-            Some(self.pause_timed(ctl, t))
+            self.pause_timed(t);
         } else if *id == self.toggle_id {
-            Some(self.toggle(ctl, t))
-        } else {
-            None
+            self.toggle(t);
         }
     }
 }

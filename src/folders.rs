@@ -5,12 +5,9 @@
 use crate::{settings::Settings, yaml::model::MatchEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+/// The key two triggers share when the typing watch would treat them as one.
 pub fn reservation(trigger: &str) -> String {
-    if crate::install::native_engine() {
-        khipu_typing::trigger_key(trigger)
-    } else {
-        trigger.to_owned()
-    }
+    khipu_typing::trigger_key(trigger)
 }
 
 #[derive(Default, Clone)]
@@ -40,8 +37,8 @@ pub fn has_word(trigger: &str) -> bool {
 ///
 /// The prefix a trigger carries is the one it was made with, which Khipu knows only when the
 /// change happened in this run (`before`). Otherwise it is the run of symbols in front, which
-/// covers `:`, `;`, `//` and the like, but not a prefix with letters in it: espanso's own docs
-/// suggest `xfirma`-style triggers, and nothing in `xfirma` says where `x` ends. So:
+/// covers `:`, `;`, `//` and the like, but not a prefix with letters in it: libraries carried over from
+/// other tools use `xfirma`-style triggers, and nothing in `xfirma` says where `x` ends. So:
 ///
 /// - the known prefix, when the trigger starts with it, is replaced exactly, the rest untouched
 ///   (`:-hola` keeps its dash);

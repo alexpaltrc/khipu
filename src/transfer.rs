@@ -24,14 +24,12 @@
 //! the narrower, more common thing: a colleague says "send me your signatures" and you want to hand
 //! over some expansions without handing over your entire configuration.
 //!
-//! ## Why a separate format instead of espanso's own match file
+//! ## Why a separate format instead of the library file
 //!
-//! Two reasons. Folders are this app's own bookkeeping and never appear in espanso's YAML, so an
-//! espanso match file could not carry them and the structure would arrive flattened. And a file
-//! that *looks* like a config file invites being dropped into the config folder, where a
-//! half-understood copy could shadow or conflict with the real one. This file announces itself with
-//! its own top-level key, so it can never be mistaken for something espanso should load — and if it
-//! ever does end up in the match folder, espanso finds no `matches:` key and quietly ignores it.
+//! Two reasons. Folders and stars never appear in `base.yml`, so a copy of it could not carry them
+//! and the structure would arrive flattened. And this file announces itself with its own top-level
+//! key, so it can never be mistaken for a library: one dropped into the library folder has no
+//! `matches:` key and is ignored.
 //!
 //! It is still YAML, and still readable and hand-editable, which is the part that mattered.
 
@@ -63,8 +61,8 @@ pub struct ExportEntry {
     pub replace: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vars: Vec<VarEntry>,
-    /// Its name, under espanso's own key. Left out when it has none, so an older build reads the
-    /// file as it always did, and simply leaves the name behind.
+    /// Its name, under the library's own `label` key. Left out when it has none, so an older build
+    /// reads the file as it always did, and simply leaves the name behind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// The folder it was filed under, if any. Recreated on import, so a shared set arrives
@@ -358,7 +356,9 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
         std::io::ErrorKind::InvalidData => TransferError::NotOurs,
         _ => TransferError::Io(e),
     })?;
-    let export: Export = serde_norway::from_str(&text).map_err(|_| TransferError::NotOurs)?;
+    let Ok(export) = serde_norway::from_str::<Export>(&text) else {
+        return from_library(&text);
+    };
     if export.khipu_export != FORMAT_VERSION {
         return Err(TransferError::NotOurs);
     }
@@ -366,6 +366,38 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
         return Err(TransferError::Empty);
     }
     Ok(export)
+}
+
+/// A library file rather than an export: one an earlier version kept beside `base.yml`, or one
+/// written by hand. Its expansions come in like any import, with no folder and switched on; the
+/// ones that cannot be typed are left out and named by [`prepare_native`], like any other.
+fn from_library(text: &str) -> Result<Export, TransferError> {
+    let is_library = serde_norway::from_str::<serde_norway::Value>(text)
+        .is_ok_and(|value| value.get("matches").is_some());
+    if !is_library {
+        return Err(TransferError::NotOurs);
+    }
+    let file = crate::yaml::model::MatchFile::from_str(text).map_err(|_| TransferError::NotOurs)?;
+    let expansions: Vec<ExportEntry> = file
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            MatchEntry::Simple(m) => Some(ExportEntry {
+                trigger: m.trigger.clone(),
+                replace: m.replace.clone(),
+                vars: m.vars.clone(),
+                label: m.label.clone(),
+                folder: None,
+                off: false,
+                favorite: false,
+            }),
+            MatchEntry::Advanced(_) => None,
+        })
+        .collect();
+    if expansions.is_empty() {
+        return Err(TransferError::Empty);
+    }
+    Ok(Export { khipu_export: FORMAT_VERSION, expansions })
 }
 
 /// The result of merging an import into what is already there.
@@ -395,8 +427,8 @@ pub struct Merged {
 /// Everything that arrives is held to the same standard as everything that leaves. The export side
 /// refuses entries this app cannot display or edit; the import side had no such check, and it is
 /// the side that reads files this app did not write. An entry that got in that way would go into
-/// espanso's match file, where espanso would honour it, while the list here never showed it — a
-/// trigger firing from a row nobody can see or delete.
+/// the library and fire as it was typed, while the list here never showed it — a trigger firing
+/// from a row nobody can see or delete.
 pub fn merge(existing: &[MatchEntry], export: Export) -> Merged {
     let mut taken: HashSet<String> = existing.iter().map(|e| e.trigger_label()).collect();
 
@@ -461,6 +493,30 @@ mod tests {
         }
     }
 
+    /// A library file kept beside `base.yml` comes in through the importer like an export:
+    /// what can be typed is offered, the rest is named, and a file that is neither is refused.
+    #[test]
+    fn a_library_file_imports_like_an_export() {
+        let dir = std::env::temp_dir().join("khipu-transfer-library");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("work.yml");
+        std::fs::write(&path, "matches:\n- trigger: ';firma'\n  replace: \"Ana\\nVentas\"\n  label: Firma\n\
+            - trigger: ';ip'\n  replace: '{{out}}'\n  vars:\n  - {name: out, type: shell, params: {cmd: ipconfig}}\n").unwrap();
+        let Ok(mut export) = read(&path) else { panic!("a library file should import") };
+        assert_eq!(export.expansions.len(), 2);
+        assert_eq!(export.expansions[0].label.as_deref(), Some("Firma"));
+        assert_eq!(export.expansions[0].replace, "Ana\nVentas");
+        let issues = prepare_native(&[], &mut export);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].2, ImportIssue::Command);
+        assert_eq!(export.expansions.len(), 1);
+
+        std::fs::write(&path, "matches: []\n").unwrap();
+        assert!(matches!(read(&path), Err(TransferError::Empty)));
+        std::fs::write(&path, "title: something else\n").unwrap();
+        assert!(matches!(read(&path), Err(TransferError::NotOurs)));
+    }
     #[test]
     fn existing_library_reports_both_ambiguous_entries_without_changing_either() {
         use crate::yaml::model::MatchFile;

@@ -52,8 +52,8 @@ pub struct VarEntry {
     pub var_type: String,
     #[serde(default, skip_serializing_if = "Mapping::is_empty")]
     pub params: Mapping,
-    /// Whether espanso puts the values of other variables into `{{...}}` found in `params`. It does
-    /// unless told not to, and fails the whole expansion when a name is not a variable.
+    /// Whether the values of other variables go into `{{...}}` found in `params`. They do unless
+    /// told not to, and the whole expansion fails when a name is not a variable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inject_vars: Option<bool>,
 }
@@ -79,20 +79,16 @@ impl SimpleMatch {
     // A recognizable template with modified command arguments must not be
     // normalized into a trusted question by an unrelated library save.
     fn editable_questions(&self) -> bool {
-        if crate::install::native_engine() {
-            crate::native_insert::form(self).is_some()
-        } else {
-            self.as_form().is_some()
-        }
+        crate::native_insert::form(self).is_some()
     }
 
     /// If this match is a text the editor shows as it is — with, at most, the date in it, one
     /// variable named in the text — returns `Some` of that date, or `Some(None)` for a plain text.
     /// `None` for anything else in `vars`.
     ///
-    /// The date is a `date` variable with only the parameters the editor writes. It stays
-    /// espanso's to fill in, which is why a text with no blanks is saved this way rather than as a
-    /// form.
+    /// The date is a `date` variable with only the parameters the editor writes. It is filled in
+    /// as the text is inserted, which is why a text with no blanks is saved this way rather than as
+    /// a form.
     pub fn text_vars(&self) -> Option<Option<&VarEntry>> {
         match self.vars.as_slice() {
             [] => Some(None),
@@ -118,10 +114,10 @@ impl SimpleMatch {
             .is_some_and(|var| self.replace.trim() == format!("{{{{{}}}}}", var.name))
     }
 
-    /// The text espanso would insert for this match, when it can be known for certain without
-    /// asking espanso: plain text, or one date we format letter for letter the way espanso does.
+    /// The text this match inserts, when it can be known for certain: plain text, or one date
+    /// formatted letter for letter.
     ///
-    /// `None` for everything else, which the launcher hands to espanso instead: other kinds of
+    /// `None` for everything else, which is kept in the library but never inserted: other kinds of
     /// `vars`, a `{{...}}` that could name a global var, the `$|$` cursor mark, a date code, time
     /// zone, language or parameter that [`crate::datefmt`] does not reproduce.
     pub fn literal_text(&self) -> Option<String> {
@@ -178,7 +174,7 @@ impl MatchEntry {
         }
     }
 
-    /// The name the user gave it, kept in espanso's own `label` key. `None` for one without a name,
+    /// The name the user gave it, kept in the library's `label` key. `None` for one without a name,
     /// and for a name that is only spaces: shown, that would be a gap where the text should start.
     pub fn name(&self) -> Option<&str> {
         let label = match self {
@@ -226,7 +222,7 @@ impl MatchEntry {
     /// Whether the simple form can safely rewrite this match's `replace`/`vars` without losing
     /// anything. A text with, at most, the date in it qualifies, and so
     /// does one of our own forms (see [`super::form`]); a match with other kinds of `vars` (shell
-    /// commands, espanso's own forms, ...) round-trips fine when left untouched, but our form
+    /// commands, forms from other tools, ...) round-trips fine when left untouched, but our form
     /// doesn't model those, so it must not be allowed to silently drop them on save.
     pub fn is_safely_editable(&self) -> bool {
         match self {
@@ -277,9 +273,9 @@ fn is_editor_date(var: &VarEntry) -> bool {
         && var.params.keys().all(|k| matches!(k.as_str(), Some("format" | "tz" | "locale")))
 }
 
-/// The text with Windows line endings, the way espanso has to receive it. When it pastes, it puts
-/// the text on the clipboard byte for byte, and a lone LF shows as nothing in plain Win32 edit
-/// boxes, gluing paragraphs together; when it types, it splits on CRLF just the same. Khipu reads
+/// The text with Windows line endings, the way the file has always held it. A lone LF shows as
+/// nothing in plain Win32 edit boxes, gluing paragraphs together, and the file is also read by
+/// earlier versions. Khipu reads
 /// the file back with plain LF, which is what its editor and the launcher work with.
 ///
 /// A line break at the very end goes: it would leave the caret on a new line below the text
@@ -335,9 +331,9 @@ pub struct MatchFile {
 
 /// Where the switched-off expansions live, beside `base.yml`.
 ///
-/// Espanso loads every file in its `match` folder **except** the ones whose name starts with an
-/// underscore — its documented way to keep a file it should not read. So these are still a match
-/// file in espanso's own format, readable and movable by hand, and none of them fires.
+/// A name that starts with an underscore, the long-standing way to mark a match file that is not
+/// loaded: earlier versions kept it that way, so they agree on what is off. Still a match file,
+/// readable and movable by hand, and none of them fires.
 pub const OFF_FILE: &str = "_disabled.yml";
 
 /// Whether `text` has a character from the Devanagari block, which only the system's Devanagari
@@ -447,7 +443,7 @@ impl MatchFile {
         self.off_top_level = file.extra_top_level;
     }
 
-    /// The two files this library is written to: what espanso loads, and what is switched off.
+    /// The two files this library is written to: what is typed, and what is switched off.
     pub fn split(&self) -> (MatchFile, MatchFile) {
         let (off, on): (Vec<&MatchEntry>, Vec<&MatchEntry>) = self
             .entries
@@ -496,8 +492,8 @@ impl MatchFile {
         self.off.retain(|t| present.contains(t.as_str()));
     }
 
-    /// The file of switched-off expansions as text, with a banner of its own saying why espanso
-    /// leaves it alone.
+    /// The file of switched-off expansions as text, with a banner of its own saying why none
+    /// of it fires.
     pub fn to_string_as_off_file(&self) -> Result<String, serde_norway::Error> {
         let body = self.body()?;
         Ok(format!(
@@ -560,8 +556,8 @@ matches:
         }
     }
 
-    /// What the launcher pastes itself, and what it has to leave to espanso because only espanso
-    /// knows what it would come out as.
+    /// What can be inserted, and what is kept but never inserted because what it would come out as
+    /// cannot be known for certain.
     #[test]
     fn the_launcher_pastes_only_what_it_can_write_exactly() {
         assert_eq!(
@@ -620,7 +616,7 @@ matches:
             .contains_key(Value::String("imports".to_string())));
     }
 
-    /// Blank lines between paragraphs reach espanso as CRLF, which is what survives a paste into
+    /// Blank lines between paragraphs are written as CRLF, which is what survives a paste into
     /// any Windows app, and come back to the editor as plain LF.
     #[test]
     fn paragraphs_go_out_with_windows_line_endings_and_come_back_plain() {

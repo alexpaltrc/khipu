@@ -19,7 +19,7 @@
 
 //! The library: everything you have, in one flat list. A click on a row opens it in the editor.
 //!
-//! The screen reads top to bottom — the real state of espanso on the left of the title, the three
+//! The screen reads top to bottom — whether expansions are working on the left of the title, the three
 //! borderless commands on its right; then the search and the folder picker, short and centred;
 //! then the list, trigger and a one-line preview per row, with the round «+» floating over its
 //! foot. A click on a row opens the editor; a right click, everything else that can be done to it.
@@ -234,8 +234,7 @@ pub(super) fn mark_saved(ctx: &egui::Context, trigger: &str) {
 ///
 /// The clock starts here, on the first frame that can actually show the row, and **not** when
 /// [`mark_saved`] was called. Between those two moments sits the whole of saving: the file is
-/// written and then `espansod` is restarted with a six-second deadline, all of it blocking this
-/// thread. egui's `time` is wall-clock, so the frame after a save can arrive seconds later than the
+/// written and flushed to the disk, which on a slow USB stick blocks this thread for a while. egui's `time` is wall-clock, so the frame after a save can arrive seconds later than the
 /// one that asked for the flash — stamping the start time in `mark_saved` meant the countdown was
 /// already spent before a single frame was drawn, and the row was never lit at all. This was not
 /// visible in the code: it looked like two lines of the same function.
@@ -867,14 +866,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
 /// The size of the dot beside «Activo».
 const STATUS_DOT: f32 = 8.0;
 
-/// What espanso is doing, as a word and a dot. The word says it for everyone; the dot's colour
-/// says it at a glance, and its shape changes too — full while running, a ring while paused — so
-/// no one needs to tell green from amber to read it.
-///
-/// «Activo» is only said once espanso has actually replied (see [`AppState::espanso_confirmed`]);
-/// a daemon that never answered is not described as running because nobody paused it.
+/// Whether expansions are working, as a word and a dot. The word says it for everyone; the dot's
+/// colour says it at a glance, and its shape changes too — full while running, a ring while paused
+/// — so no one needs to tell green from amber to read it.
 fn status_parts(state: &AppState, is_light: bool) -> (egui::Color32, &'static str, bool) {
-    if crate::typing_watch::failed() || !state.espanso_confirmed {
+    if crate::typing_watch::failed() {
         (
             crate::app::danger(is_light),
             studio::text(state, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
@@ -945,16 +941,6 @@ fn status(ui: &mut egui::Ui, state: &AppState, is_light: bool) {
             "Huminto ang mga shortcut sa pag-type. Isara ang Khipu mula sa system tray at buksan itong muli.",
             "टाइप करते समय शॉर्टकट काम नहीं कर रहे हैं। सिस्टम ट्रे से Khipu बंद करके दोबारा खोलें।",
         ));
-    } else if !state.espanso_confirmed {
-        let t = state.t();
-        let why = studio::text(
-            state,
-            "Khipu no logró confirmar que las expansiones estén activas. «{pause}» o «{resume}» vuelve a intentarlo.",
-            "Khipu could not confirm that expansions are on. “{pause}” or “{resume}” tries again.",
-            "Hindi makumpirma ng Khipu na aktibo ang mga expansion. Susubok muli ang “{pause}” o “{resume}”.",
-            "Khipu पुष्टि नहीं कर सका कि विस्तार सक्रिय हैं। “{pause}” या “{resume}” फिर से कोशिश करता है।",
-        );
-        response.on_hover_text(fill(why, &[("pause", t.tray_pause), ("resume", t.tray_resume)]));
     }
 }
 
@@ -963,7 +949,7 @@ fn commands_width() -> f32 {
     3.0 * controls::FIELD_HEIGHT + 2.0 * controls::GAP_TIGHT
 }
 
-/// The state of espanso on the left, the title in the middle, three commands on the right. On a
+/// Whether expansions are working on the left, the title in the middle, three commands on the right. On a
 /// window too narrow for the three on one line, the title moves to a line of its own below them —
 /// it is never cut short.
 fn header(ui: &mut egui::Ui, state: &mut AppState, is_light: bool) {

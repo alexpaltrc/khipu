@@ -86,7 +86,7 @@ pub fn text<'a>(state: &AppState, es: &'a str, en: &'a str, fil: &'a str, hi: &'
     in_lang(state.settings.lang, es, en, fil, hi)
 }
 
-/// [`text`] for the one window that has no [`AppState`]: the form espanso opens.
+/// [`text`] for the one window that has no [`AppState`]: the launcher, with its questions.
 pub fn in_lang<'a>(lang: Lang, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
     match lang {
         Lang::Es => es,

@@ -27,26 +27,22 @@
 //! builds this without a console, so a panic without the hook is a program that simply vanishes
 //! off the screen.
 //!
-//! Then the single-instance mutex, then espanso's wizard flags and espanso itself — on a thread of
-//! their own, while the window is made — then the window. Note the mutex is named per *session*,
-//! not per folder: a second copy started from a different folder is still a second copy, and two
-//! tray icons for one program is the thing being prevented.
+//! Then the single-instance mutex, then the window. Note the mutex is named per *session*, not per
+//! folder: a second copy started from a different folder is still a second copy, and two tray
+//! icons for one program is the thing being prevented.
 //!
 //! Warnings gathered along the way are not shown as they happen. Nothing here is worth refusing to
 //! start over, so they are carried in `StartupContext` and put on screen together once there is
 //! somewhere to put them.
 
 
-/// This build is an isolated UI studio: no daemon commands or global autostart writes.
+/// This build is an isolated UI studio: no global autostart writes and no shared instance mutex.
 pub const EXPERIMENTAL: bool = cfg!(feature = "preview");
 
 mod app;
 mod autostart;
-mod config_patch;
 use khipu_datefmt as datefmt;
 mod display;
-mod espanso_ctl;
-mod espanso_log;
 mod exclusions;
 mod fonts;
 mod folders;
@@ -54,10 +50,10 @@ mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
 mod install;
+mod legacy;
 mod pacing;
 mod native_insert;
 mod paste;
-mod reload;
 mod settings;
 mod support;
 mod sysevents;
@@ -69,9 +65,8 @@ mod typing_watch;
 mod ui;
 mod yaml;
 
-use app::{KhipuApp, EspansoStart, StartupContext};
+use app::{KhipuApp, StartupContext};
 use eframe::egui;
-use espanso_ctl::EspansoCtl;
 use settings::SettingsStore;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -157,19 +152,15 @@ fn report_startup_failure(err: &std::io::Error) {
 }
 
 fn main() {
-    // A Dev-only build must never fall through to the portable or Store layout.
-    if cfg!(feature = "native-dev") && !install::is_dev() {
-        return;
-    }
     let exe_path = std::env::current_exe().expect("could not determine the executable's path");
     // Portable or installed: see `install`. Every path below comes from here.
     let layout = install::resolve(&exe_path);
-    // A failed Dev checkpoint must stop startup before any settings are written.
-    if let Err(err) = layout.seed() && install::native_engine() {
+    // The copy of the library taken before this engine first ran must exist before any settings
+    // are read or written; without it, startup stops and says why.
+    if let Err(err) = layout.prepare() {
         report_startup_failure(&err);
         return;
     }
-
     // The saved language has to be read before anything can be shown, since even the earliest
     // dialogs (already-running, panic) need to speak it.
     let manager_dir = layout.manager_dir();
@@ -177,24 +168,14 @@ fn main() {
     // The language this message will be written in is the default one, not the user's: their
     // choice was in the file that could not be read. Nothing can be done about that, and it is
     // still far better than the silence this replaced.
-    let (settings, settings_issue) = settings_store.load();
-    if install::native_engine() && let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
+    let (mut settings, settings_issue) = settings_store.load();
+    if let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
         report_startup_failure(err);
         return;
     }
     let t = settings.t();
 
     install_panic_hook(t);
-
-    // Espanso asking for a form's blanks: a window of its own, before the mutex, because the copy
-    // in the tray is very likely running. See `ui::form_view`.
-    let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some("--form") {
-        if !install::native_engine() {
-            ui::form_view::run(&layout, &settings, &args.next().unwrap_or_default());
-        }
-        return;
-    }
 
     // Warnings gathered before the window exists, shown together once it does. Nothing here is
     // worth refusing to start over, and nothing here should be lost either.
@@ -255,45 +236,16 @@ fn main() {
         autostart::adopt_legacy(&exe_path);
     }
 
-    let native = install::native_engine();
-    let ctl = if native {
-        EspansoCtl::default()
-    } else {
-        EspansoCtl::new(layout.espansod(), layout.espanso_env(), layout.espanso_runtime())
-    };
-
-    // Asking espanso where it keeps its state and whether it is running is two runs of espansod,
-    // 50 ms together when it is already up, and nothing before the window needs the answers. So they
-    // are asked on the side while the window and its OpenGL context are made, which takes as long,
-    // and the app waits for them just before its first frame — see `EspansoStart`. The wizard's
-    // flags are still written before espanso is started, because it is the same thread, in order.
-    // Every restart below waits for this first, so no two starts of espanso ever overlap.
-    let mut espanso_start = if native {
-        EspansoStart::inactive()
-    } else {
-        let ctl = ctl.clone();
-        let runtime_dir = layout.espanso_runtime();
-        EspansoStart::spawn(move || {
-            if !EXPERIMENTAL {
-                silence_espanso_wizard(&ctl, t, &runtime_dir);
-            }
-            ctl.ensure_running(t)
-        })
-    };
-
-    let config_path = layout.espanso_config().join("config").join("default.yml");
-
-    // The helper a form runs, naming this copy of Khipu wherever it now is. Written on every start
-    // because the folder may have moved since the last one. A failure only matters to forms, and
-    // espanso itself says so the moment one is used, so it is not raised here as well.
-    if !EXPERIMENTAL && !install::native_engine() {
-        let _ = yaml::form::write_helper(&layout.espanso_config(), &exe_path);
+    // A copy from before 0.0.12 may have left its expansion helper running. Two engines would
+    // expand every trigger twice, so it is stopped before this one starts.
+    if !EXPERIMENTAL {
+        legacy::stop_bundled_engine(&layout);
     }
 
-    let match_file_path = layout.espanso_config().join("match").join("base.yml");
+    let match_file_path = layout.library();
     // Set when there are bytes on disk that could not be turned into a model. While it is set the
     // app refuses to save, because the model below is empty and writing an empty model back would
-    // replace every expansion the user has — plus any `imports:` or `global_vars:` — with nothing.
+    // replace every expansion the user has with nothing.
     // The dialog says the file could not be read; it must not then be the thing that destroys it.
     let mut load_error: Option<String> = None;
     let match_file = match yaml::io::load(&match_file_path) {
@@ -319,66 +271,33 @@ fn main() {
         }
     };
 
+    // Expansion files the engine before 0.0.12 also read, named once so none stops working unsaid.
+    let unread: Vec<String> = layout
+        .unread_libraries()
+        .into_iter()
+        .filter(|name| !settings.unread_libraries_seen.contains(name))
+        .collect();
+    if !unread.is_empty() {
+        let folder = layout.library_dir().display().to_string();
+        startup_warnings.push(i18n::fill(t.unread_libraries, &[("files", &unread.join(", ")), ("folder", &folder)]));
+        settings.unread_libraries_seen.extend(unread);
+        // A copy that cannot record it says it again next time: the better way to fail.
+        let _ = settings_store.save(&settings);
+    }
+
     let backups_dir = manager_dir.join("backups");
 
     let tray = match tray::Tray::new(t) {
         Ok(tray) => tray,
         Err(e) => {
-            espanso_start.wait();
-            // Leaving is fine. Leaving *quietly* is not: espanso is already running by now, and on
-            // any folder this app has opened before, its icon was turned off on a previous run and
-            // is off again the moment the daemon reads the config. Walking out at this point would
-            // hand the user a program typing into their documents with nothing anywhere to stop
-            // it. So the icon goes back to espanso first, and the daemon is told to re-read the
-            // file, before anything is said or this process ends.
-            let restored = if native { Ok(false) } else { config_patch::restore_espanso_icon(&config_path) };
-            if restored.as_ref().copied().unwrap_or(false) {
-                let _ = ctl.restart_and_confirm(std::time::Duration::from_secs(6), t);
-            }
-            // This is the one place where failing to write that file is not an inconvenience but
-            // the whole disaster the block above exists to prevent: no tray icon from us, and now
-            // no way to give espanso its own back either. It goes in the same dialog rather than a
-            // second one, because there is only one thing to say and one moment left to say it.
-            let template = if native { t.native_tray_error } else { t.tray_error };
-            let mut message = i18n::fill(template, &[("err", &i18n::without_code(&e))]);
-            if let Err(err) = &restored {
-                message.push_str("\n\n");
-                message.push_str(&i18n::fill(
-                    t.config_patch_warning,
-                    &[("err", &i18n::explain_io(t, err))],
-                ));
-            }
             rfd::MessageDialog::new()
                 .set_title(install::app_name())
-                .set_description(message)
+                .set_description(i18n::fill(t.native_tray_error, &[("err", &i18n::without_code(&e))]))
                 .set_level(rfd::MessageLevel::Error)
                 .show();
             std::process::exit(1);
         }
     };
-
-    // Espanso has its own tray icon and its own Windows toasts; both are turned off, since this
-    // app already shows an icon and reports every result in its own window. If anything actually
-    // changed, the running daemon needs a nudge to pick it up (it won't re-read the config on its
-    // own just because the file changed on disk).
-    //
-    // Deliberately after the tray exists, not before: on a folder that has never run this app, the
-    // old order turned espanso's icon off and only then found out whether ours could be shown at
-    // all. This is the half of that problem that ordering can fix; the other half — a folder where
-    // the setting is already in the file from last time — is what the restore above is for.
-    let mut config_warning = None;
-    let managed = if native { Ok(false) } else { config_patch::ensure_managed_settings(&config_path) };
-    match managed {
-        Ok(true) => {
-            espanso_start.wait().confirmed =
-                ctl.restart_and_confirm(std::time::Duration::from_secs(6), t).is_ok();
-        }
-        Ok(false) => {}
-        // Not fatal — the app runs fine, espanso just keeps an icon and a set of toasts we meant
-        // to turn off. But it has to be said, because from the outside it is indistinguishable
-        // from us having decided to leave them on.
-        Err(e) => config_warning = Some(i18n::fill(t.config_patch_warning, &[("err", &i18n::explain_io(t, &e))])),
-    }
 
     let icon = icons::window_fallback();
 
@@ -438,10 +357,8 @@ fn main() {
         ..Default::default()
     };
 
-    // Dev expands as you type in other programs by itself, with no espanso process.
-    if install::native_engine() {
-        typing_watch::publish(&match_file, &settings.excluded_apps);
-    }
+    // Ready to expand as soon as the window exists.
+    typing_watch::publish(&match_file, &settings.excluded_apps);
 
     let startup_ctx = StartupContext {
         match_file,
@@ -449,15 +366,11 @@ fn main() {
         backups_dir,
         settings,
         settings_store,
-        ctl,
         exe_path,
-        config_path,
         tray,
         start_hidden,
         startup_warnings,
-        config_warning,
         load_error,
-        espanso_start,
     };
 
     let _ = eframe::run_native(
@@ -466,53 +379,3 @@ fn main() {
         Box::new(move |cc| Ok(Box::new(KhipuApp::new(cc, startup_ctx)))),
     );
 }
-
-/// Tells espanso its own setup wizard has already been done, before the daemon is ever started.
-///
-/// Espanso greets a folder with no record of a completed wizard with three windows of its own — a
-/// welcome page, a start-with-Windows page, and a "here is your tray icon" page. Those questions are
-/// asked by this app's own first-run screen instead, in this app's own design, so espanso's copy is
-/// redundant and confusing: the same two decisions, twice, in two visual languages.
-///
-/// The flags are also shipped inside the package, but shipping them is not enough. A folder that
-/// came from an older hand-off, or one where espanso ran before this app existed, has its own state
-/// — and that is exactly the case that produced the wizard on a machine that had been working
-/// fine for weeks. Writing them here covers every folder this app is ever pointed at.
-///
-/// Two details, both learned the hard way on a machine that showed espanso's welcome window at
-/// every single boot:
-///
-/// The values are written **unconditionally**. The earlier version wrote only the flags that were
-/// missing, on the reasoning that a stored `false` meant espanso had something genuine to say. It
-/// does not: this app asks espanso's two questions itself, on its own first-run screen, so there is
-/// nothing espanso can add. A folder carrying a `false` — and espanso writes one — was condemned to
-/// the welcome window forever, because the one piece of code that could have corrected it had been
-/// told to leave it alone.
-///
-/// And the folder is the one **espanso names**, not the one this app assumes. They are the same in
-/// a healthy portable folder; when they are not, every flag written goes somewhere espanso will
-/// never look, and nothing says so. The guess stays as the fallback for the case where espanso
-/// cannot be asked at all.
-fn silence_espanso_wizard(
-    ctl: &EspansoCtl,
-    t: &'static i18n::Strings,
-    assumed_runtime_dir: &std::path::Path,
-) {
-    let runtime_dir = ctl
-        .runtime_dir(t)
-        .unwrap_or_else(|| assumed_runtime_dir.to_path_buf());
-    let kvs = runtime_dir.join("kvs");
-    if std::fs::create_dir_all(&kvs).is_err() {
-        return;
-    }
-    for flag in [
-        "has_completed_wizard",
-        "has_displayed_welcome",
-        "has_selected_auto_start_option",
-    ] {
-        // espanso's key-value store is one JSON document per key, so the whole file is the word
-        // `true`.
-        let _ = std::fs::write(kvs.join(flag), b"true");
-    }
-}
-

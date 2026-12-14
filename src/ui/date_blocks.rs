@@ -47,8 +47,8 @@ pub enum Block {
     Day,
     /// The hour on this machine's clock.
     Hour,
-    /// The same instant expressed in UTC. Espanso applies a time zone to the whole variable, not to
-    /// one field of it, so choosing this puts the entire date into UTC — see `timezone_for`.
+    /// The same instant expressed in UTC. A time zone belongs to the whole variable, not to one
+    /// field of it, so choosing this puts the entire date into UTC — see `timezone_for`.
     HourUtc,
     Minute,
     Separator(char),
@@ -161,7 +161,7 @@ pub fn parse(format: &str, tz_is_utc: bool) -> Option<Vec<Block>> {
 
 /// The time zone the assembled expansion should carry, if any.
 ///
-/// Espanso applies one time zone to the whole date variable, so a single UTC hour makes the entire
+/// One time zone applies to the whole date variable, so a single UTC hour makes the entire
 /// expansion UTC — the year, month and day come from the UTC clock too. That is almost always what
 /// somebody asking for a UTC time wants (a timestamp is only coherent if all of it agrees), but it
 /// is not obvious, so the builder says so on screen whenever this returns `Some`.
@@ -300,7 +300,7 @@ pub fn show(
         }
     }
 
-    // Espanso puts one time zone on the whole expansion, so this has to be said out loud.
+    // One time zone covers the whole expansion, so this has to be said out loud.
     if timezone_for(blocks).is_some() {
         ui.add_space(4.0);
         ui.label(

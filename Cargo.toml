@@ -16,11 +16,9 @@ version = "0.0.12-dev"
 edition = "2024"
 authors = ["Alex Palacios"]
 # `-or-later` and not plain `GPL-3.0`, because that is what the header at the top of every
-# source file actually offers: version 3, "or (at your option) any later version". espanso
-# declares the shorter `GPL-3.0`; the notices are the same, the SPDX string here is the precise
-# one for what ours says.
+# source file actually offers: version 3, "or (at your option) any later version".
 license = "GPL-3.0-or-later"
-description = "A desktop window for text expansions on Windows, with espanso included"
+description = "Text expansions for Windows: type a short trigger and get the full text"
 repository = "https://github.com/alexpaltrc/khipu"
 # None of the four lines above reach the executable. `winresource::WindowsResource::new()` reads
 # only CARGO_PKG_VERSION and CARGO_PKG_NAME (checked in winresource 0.1.31, lib.rs:178). In
@@ -34,9 +32,7 @@ name = "Khipu"
 path = "src/main.rs"
 
 [features]
-# Select the installed Dev engine in both the binary and standalone test harness.
-native-dev = []
-# Isolated visual QA: no daemon commands, autostart or shared instance mutex.
+# Isolated visual QA: no autostart writes and no shared instance mutex.
 preview = []
 
 [profile.release]
@@ -68,7 +64,7 @@ tray-icon = "0.27.0"
 # `CreateMutexW`, the single-instance guard, is gated behind it because its first argument is a
 # `SECURITY_ATTRIBUTES` pointer, and we pass `None`. Removing it does not shrink anything, it
 # stops the crate compiling.
-windows = { version = "0.62.2", features = ["Win32_UI_Controls", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security", "Win32_System_Pipes", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Accessibility", "Win32_Globalization", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Recovery", "ApplicationModel_Activation"] }
+windows = { version = "0.62.2", features = ["Win32_UI_Controls", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Accessibility", "Win32_Globalization", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Recovery", "ApplicationModel_Activation"] }
 windows-core = "0.62.2"
 winit = { version = "0.30", default-features = false }
 winreg = "0.56.0"

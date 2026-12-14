@@ -17,19 +17,15 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! A miniature date formatter, used to show the user a live example of what a date expansion will
-//! produce — and, for a format it fully [`understands`], to write the date the launcher pastes.
+//! A miniature date formatter: the date an expansion writes when it is typed, and the live example
+//! the edit form and the list show — "August 29, 2026" instead of the `%B %-d, %Y` incantation
+//! that produced it. One formatter for both, so the preview and the expansion agree letter for
+//! letter. Nobody should have to learn strftime to know what they just created.
 //!
-//! Espanso does the real formatting at typing time (chrono, with the locale tables it embeds); this
-//! module exists so the edit form and the list can show "August 29, 2026" instead of the
-//! `%B %-d, %Y` incantation that produced it. Nobody should have to learn strftime to know what
-//! they just created.
+//! The month and weekday names match what 0.0.11 and earlier wrote for the same file, accents and
+//! all, so a date expansion carried over from them comes out exactly as it did.
 //!
-//! Everything here mirrors what espanso actually emits: the month and weekday names below were read
-//! back out of a running espanso, one locale and one name at a time, rather than transcribed from a
-//! reference — so the preview and the expansion agree letter for letter, accents and all.
-//!
-//! Only the specifiers espanso's own presets use, plus the handful anyone is likely to reach for in
+//! Only the specifiers the app's own presets use, plus the handful anyone is likely to reach for in
 //! a custom format, are understood. Anything else is left in the text exactly as written, so an
 //! unknown code shows up as itself instead of being quietly guessed at.
 
@@ -37,9 +33,9 @@ use khipu_i18n::Lang;
 
 /// The BCP-47 tag written into the expansion's `locale` parameter.
 ///
-/// Espanso accepts the hyphenated form (`es-ES`) and silently falls back to English for the
-/// underscored one (`es_ES`), which is the sort of thing that looks like it works right up until
-/// somebody's date comes out in the wrong language. Verified against espanso 2.4.0 directly.
+/// The hyphenated form (`es-ES`), which every version has written and read. The underscored one
+/// (`es_ES`) was silently read as English by 0.0.11 and earlier, which is the sort of thing that
+/// looks like it works right up until somebody's date comes out in the wrong language.
 pub fn locale_tag(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "en-US",
@@ -50,7 +46,7 @@ pub fn locale_tag(lang: Lang) -> &'static str {
 }
 
 /// Reverse of [`locale_tag`], for re-opening an expansion that was created earlier. An unknown or
-/// missing tag means English, which is both our default and espanso's fallback.
+/// missing tag means English, which is both our default and what earlier versions did.
 pub fn lang_from_locale_tag(tag: Option<&str>) -> Lang {
     match tag {
         Some("es-ES") => Lang::Es,
@@ -96,8 +92,8 @@ pub fn needs_locale(format: &str) -> bool {
     false
 }
 
-/// True if [`format`] knows every code in `format`, and so writes exactly what espanso would. The
-/// launcher pastes a date itself only then; anything else it leaves to espanso.
+/// True if [`format`] knows every code in `format`. A date is inserted only then; anything else is
+/// kept in the library and reported, never guessed at.
 pub fn understands(format: &str) -> bool {
     let mut chars = format.chars().peekable();
     while let Some(c) = chars.next() {
@@ -165,13 +161,12 @@ const DAYS_SHORT_FIL: [&str; 7] = ["Lun", "Mar", "Miy", "Huw", "Biy", "Sab", "Li
 const DAYS_SHORT_HI: [&str; 7] = ["सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि"];
 
 /// AM and PM, which are neither of those words outside English and in Spanish are no word at all:
-/// a language that tells the time on a 24-hour clock has nothing to put there, so espanso prints
-/// an empty string for `%p`. Showing "PM" instead would be the preview inventing a value the
+/// a language that tells the time on a 24-hour clock has nothing to put there, so nothing is printed
+/// for `%p`. Showing "PM" instead would be the preview inventing a value the
 /// expansion will never produce.
 ///
-/// Unlike the names above these were not read back out of a running espanso. They are
-/// `pure-rust-locales` 0.8.2 `LC_TIME::AM_PM` — the table chrono's `format_localized` reads, and so
-/// the one espanso's own output comes from. What says it is the right source is that every month
+/// These are `pure-rust-locales` 0.8.2 `LC_TIME::AM_PM` — the table chrono's `format_localized`
+/// reads, and so what earlier versions wrote. What says it is the right source is that every month
 /// and weekday table above matches that same crate letter for letter, accents and Devanagari and
 /// all.
 const AM_PM_EN: [&str; 2] = ["AM", "PM"];
@@ -420,9 +415,8 @@ mod tests {
     }
 
     #[test]
-    fn the_meridiem_is_the_one_espanso_will_print() {
-        // pure-rust-locales LC_TIME::AM_PM, which is where chrono reads it and so where espanso's
-        // own output comes from.
+    fn the_meridiem_is_the_one_earlier_versions_printed() {
+        // pure-rust-locales LC_TIME::AM_PM, which is where chrono reads it.
         assert_eq!(format("%p", at(15), Lang::En), "PM");
         assert_eq!(format("%p", at(15), Lang::Fil), "N.H.");
         assert_eq!(format("%p", at(15), Lang::Hi), "अपराह्न");
@@ -433,7 +427,7 @@ mod tests {
 
     #[test]
     fn spanish_has_no_meridiem_at_all() {
-        // Not an oversight: es_ES leaves AM_PM empty, so espanso writes nothing there. A preview
+        // Not an oversight: es_ES leaves AM_PM empty, so nothing is written there. A preview
         // showing "PM" would be promising a word that never appears.
         assert_eq!(format("%I:%M %p", at(15), Lang::Es), "03:20 ");
         assert_eq!(format("%p", at(9), Lang::Es), "");

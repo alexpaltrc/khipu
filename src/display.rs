@@ -162,31 +162,6 @@ pub fn work_area_of_window(hwnd: windows::Win32::Foundation::HWND, scale: f32) -
     WorkArea::from_rect(info.rcWork, scale)
 }
 
-/// The work area of the monitor a window is on, in physical pixels, with that monitor's own scale.
-///
-/// For placing a window of ours on someone else's monitor: the scale is the monitor's, not the
-/// window's, since a window that is not DPI aware reports 96 wherever it is.
-pub fn monitor_of_window(hwnd: windows::Win32::Foundation::HWND) -> Option<(RECT, f32)> {
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    };
-    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    let (mut dpi, mut unused) = (0u32, 0u32);
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-            return None;
-        }
-        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused).ok()?;
-    }
-    Some((info.rcWork, if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }))
-}
-
 /// Puts a window in front of whatever the person is looking at, and gives it the keyboard.
 ///
 /// `SetForegroundWindow` on its own is not enough and never was. Windows only grants the foreground
@@ -195,96 +170,6 @@ pub fn monitor_of_window(hwnd: windows::Win32::Foundation::HWND) -> Option<(RECT
 /// is exactly what happens on a busy desktop with a dozen windows open. Briefly attaching to the
 /// input queue of whatever is currently in front makes Windows treat the request as coming from the
 /// foreground application, which is the long-standing way to do this honestly.
-/// Blocks until `hwnd` has been the foreground window continuously for `hold`, or until `timeout`.
-///
-/// Handing the keyboard back is a request, not an instruction that has already taken effect:
-/// `SetForegroundWindow` returns long before Windows has actually moved the focus, and our own
-/// search window is not even destroyed until the frame it was closed on has finished drawing. So
-/// anything typed in that gap goes to the wrong window — which is exactly what happened, and why
-/// the trigger this exists to protect never arrived where it was aimed.
-///
-/// Takes the handle as an `isize` so it can be carried to another thread; `HWND` is not `Send`.
-pub fn wait_until_foreground(
-    hwnd: isize,
-    hold: std::time::Duration,
-    timeout: std::time::Duration,
-) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-
-    const STEP: std::time::Duration = std::time::Duration::from_millis(10);
-    let deadline = std::time::Instant::now() + timeout;
-    let mut steady_since = None;
-
-    loop {
-        let now = std::time::Instant::now();
-        if unsafe { GetForegroundWindow() }.0 as isize == hwnd {
-            // Reaching the front once is not enough. Our own window is destroyed a frame or two
-            // after the keyboard is handed back, and that destruction flickers the focus away and
-            // straight back again. Typing into the flicker is what scattered the trigger: one
-            // character landed in the document and the other seven went nowhere, so espanso.s
-            // backspaces ate the document instead. The handover has to hold still first.
-            let since = *steady_since.get_or_insert(now);
-            if now.duration_since(since) >= hold {
-                return true;
-            }
-        } else {
-            steady_since = None;
-        }
-        if now >= deadline {
-            return false;
-        }
-        std::thread::sleep(STEP);
-    }
-}
-
-/// Types `text` into whatever window currently has the keyboard, character by character.
-///
-/// Sent as Unicode rather than as virtual key codes, so it does not care what keyboard layout is
-/// active and a trigger containing an accent, a symbol or an emoji arrives exactly as written.
-/// UTF-16 code units are what Windows wants here, which is also why surrogate pairs need no
-/// special handling — they are simply two units in a row.
-///
-/// Injected input is inserted into the same system input queue as everything else, so whatever is
-/// sent afterwards by another process is guaranteed to arrive after this, not interleaved with it.
-/// That ordering is what makes [`crate::espanso_ctl::EspansoCtl::match_exec`] safe to call
-/// immediately after.
-///
-/// Returns whether every keystroke was actually accepted. Windows refuses the injection outright —
-/// `SendInput` inserts nothing and reports zero — when the focused window belongs to a
-/// higher-integrity process: Task Manager, an elevated console, an admin tool. The caller has to
-/// know, because the expansion request that follows makes espanso send one backspace per character
-/// of the trigger, and if the trigger was never typed those backspaces eat the user's own text.
-#[must_use]
-pub fn type_text(text: &str) -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, INPUT_KEYBOARD,
-        VIRTUAL_KEY,
-    };
-
-    let mut events = Vec::new();
-    for unit in text.encode_utf16() {
-        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
-            events.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VIRTUAL_KEY(0),
-                        wScan: unit,
-                        dwFlags: flags,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
-                },
-            });
-        }
-    }
-    if events.is_empty() {
-        return false;
-    }
-    let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
-    sent as usize == events.len()
-}
-
 pub fn bring_to_front(hwnd: windows::Win32::Foundation::HWND) {
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow;

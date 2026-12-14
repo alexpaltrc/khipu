@@ -1,4 +1,4 @@
-# The live preview of a date format, letter for letter what espanso will type. Plain Rust, so its
+# Date formatting: what a date expansion types, and its live preview, letter for letter the same. Plain Rust, so its
 # tests also run off Windows (`cargo test -p khipu-datefmt`); only reading the clock and the
 # taskbar's own date format need the platform, and only on Windows are they built.
 [package]

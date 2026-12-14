@@ -140,7 +140,7 @@ pub fn tip(label: &str, shortcut: Shortcut, lang: Lang) -> String {
 /// Holds back, for the next frame, whatever arrived after a key that moves the focus: Tab,
 /// Shift+Tab or Enter. egui moves the focus at the end of the frame the key arrived in, so a letter
 /// typed right behind the Tab, in the same frame, went to the field being left — «AnaR» and
-/// «oble1» for «Ana», Tab, «Roble1», measured on the form window (2026-10-12). Returns whether
+/// «oble1» for «Ana», Tab, «Roble1», measured on the questions window (2026-10-12). Returns whether
 /// anything is being held, so the caller asks for the frame that delivers it.
 pub fn hold_after_focus_move(events: &mut Vec<egui::Event>, held: &mut Vec<egui::Event>) -> bool {
     let mut all = std::mem::take(held);

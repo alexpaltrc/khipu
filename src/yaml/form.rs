@@ -17,11 +17,15 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Dev writes questions as data only. The legacy format below remains readable for upgrades
-//! and is still the interchange format with earlier Khipu versions.
+//! Expansions with questions: a text with blanks the person fills in when it fires.
 //!
-//! Espanso has forms of its own, but its window is its own design, and Khipu's look stops at its
-//! edge. So a Khipu form is not an espanso `form:`. It is one `script` variable that runs Khipu:
+//! They are written as data only, one variable of type `khipu.questions` whose parameters hold the
+//! text (`template`), the blanks (`fields`) and an optional date. Nothing in it is ever run.
+//!
+//! ## The format before 0.0.12
+//!
+//! Up to 0.0.11, a form was one `script` variable that ran Khipu through a helper the old engine
+//! called, `%CONFIG%\khipu-form.cmd`, with the trigger in hexadecimal as its second argument:
 //!
 //! ```yaml
 //! - trigger: ":cliente"
@@ -38,39 +42,22 @@
 //!           tono: { type: choice, values: [Formal, Cercano], default: Formal }
 //! ```
 //!
-//! Espanso runs the helper, the helper runs `Khipu.exe --form <trigger in hex>`, Khipu finds the
-//! expansion in `base.yml`, asks for the blanks in its own window and prints the result, and espanso
-//! types what was printed. `template` and `fields` ride along as parameters espanso does not read;
-//! the field types are written the way espanso writes its own (`text`, `multiline`, `choice`), so
-//! the file stays legible to anyone who knows espanso.
-//!
-//! A form may also hold the date, as `{{fecha}}` in its text with `date: { name: fecha, format: … }`
-//! beside `template`. Outside a form that marker is espanso's own `date` variable, which espanso
-//! fills in; inside one, espanso never sees the text, so the window fills it in.
-//!
-//! The invariant: **the hex argument always names the expansion's own trigger.** It is written
-//! from the trigger whenever the match is written ([`SimpleMatch::normalized`]), so a trigger
-//! renamed anywhere — the editor, a folder's prefix, an import — can never leave the form pointing
-//! at a trigger that is gone.
-//!
-//! The helper exists because espanso has to find Khipu, and nothing espanso knows says where Khipu
-//! is: beside the data in one layout, two folders away in another, somewhere under WindowsApps when
-//! installed. Khipu writes it into espanso's folder on every start, naming itself; `%CONFIG%` is
-//! the one path espanso expands in a script's arguments.
+//! Those are read where they are, without converting the library at start, and only when the
+//! wrapper is exactly what Khipu wrote — the helper's name and the expansion's own trigger — so a
+//! hand-written script never passes for a question. Nothing in them is run either: the template
+//! and fields are read as data. A legacy form becomes the new format the moment it is edited or
+//! its trigger renamed ([`SimpleMatch::rename`]). The old shape is still what the v1 export writes,
+//! so a file exported here opens in an older Khipu.
 //!
 //! What does **not** go here: the window (`crate::ui::form_view`), and the editor's half
 //! (`crate::ui::edit_form`).
-
 use super::model::{SimpleMatch, VarEntry};
 use serde_norway::{Mapping, Value};
-use std::path::Path;
 
 /// The one variable a form has, and what `replace` says to insert it.
 pub const VAR_NAME: &str = "khipu";
 const QUESTIONS: &str = "khipu.questions";
-/// The helper's name inside espanso's config folder.
-pub const HELPER: &str = "khipu-form.cmd";
-/// The first argument, as written into the YAML. `%CONFIG%` is expanded by espanso itself.
+/// The first argument of a form written before 0.0.12.
 const HELPER_ARG: &str = "%CONFIG%\\khipu-form.cmd";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -102,8 +89,8 @@ pub struct FormSpec {
     pub template: String,
     /// One per name in the text, in the order they first appear.
     pub fields: Vec<FormField>,
-    /// The date the text holds as `{{name}}`, if it has one: a `date` variable as espanso writes
-    /// one, which the window formats the way espanso would.
+    /// The date the text holds as `{{name}}`, if it has one: a `date` variable in the library's
+    /// format, which the window formats as typing would.
     pub date: Option<VarEntry>,
 }
 
@@ -118,8 +105,8 @@ pub enum Piece<'a> {
     Date(&'a str),
 }
 
-/// Every `{{name}}` for `name` in the text, spaces inside the braces allowed the way espanso
-/// allows them, as byte ranges of the whole marker.
+/// Every `{{name}}` for `name` in the text, spaces inside the braces allowed as the library
+/// format always has, as byte ranges of the whole marker.
 pub fn var_markers(text: &str, name: &str) -> Vec<std::ops::Range<usize>> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -443,7 +430,7 @@ impl SimpleMatch {
     /// Validate the legacy wrapper against the old trigger before changing it.
     /// The live index, exported document and saved library must agree immediately.
     pub fn rename(&mut self, trigger: &str) {
-        if crate::install::native_engine() && !self.is_native_form()
+        if !self.is_native_form()
             && let Some(spec) = crate::native_insert::form(self)
         {
             self.vars = vec![spec.questions()];
@@ -474,27 +461,6 @@ impl SimpleMatch {
             None => self.clone(),
         }
     }
-}
-
-/// What the helper says: run this Khipu with `--form` and whatever espanso passed on.
-///
-/// The batch file is read in the console's code page, so it switches that to UTF-8 first: a user
-/// folder named «José» is a path the old code page cannot spell. `%` is doubled because a batch
-/// file reads it as the start of a variable.
-fn helper_text(exe: &Path) -> String {
-    let exe = exe.display().to_string().replace('%', "%%");
-    format!("@echo off\r\nchcp 65001 >nul\r\n\"{exe}\" --form %*\r\n")
-}
-
-/// Writes the helper into espanso's config folder, unless it already says the same thing.
-pub fn write_helper(espanso_config: &Path, exe: &Path) -> std::io::Result<()> {
-    let path = espanso_config.join(HELPER);
-    let text = helper_text(exe);
-    if std::fs::read(&path).is_ok_and(|old| old == text.as_bytes()) {
-        return Ok(());
-    }
-    std::fs::create_dir_all(espanso_config)?;
-    std::fs::write(path, text)
 }
 
 #[cfg(test)]
@@ -668,18 +634,13 @@ mod tests {
         let mut m = form_match(":cliente");
         let spec = m.as_form().unwrap();
         m.rename("//cliente");
-        if crate::install::native_engine() {
-            assert!(m.is_native_form());
-            assert_eq!(crate::native_insert::form(&m).as_ref(), Some(&spec));
-        }
+        assert!(m.is_native_form());
+        assert_eq!(crate::native_insert::form(&m).as_ref(), Some(&spec));
         let mut file = MatchFile::default();
         file.entries.push(MatchEntry::Simple(m));
         let text = file.to_string_with_banner().unwrap();
-        if crate::install::native_engine() {
-            assert!(!text.contains("script") && !text.contains(".cmd"));
-        } else {
-            assert!(text.contains(&encode_trigger("//cliente")), "{text}");
-        }
+        assert!(!text.contains("script") && !text.contains(".cmd"));
+
         assert!(!text.contains(&encode_trigger(":cliente")), "{text}");
         let back = MatchFile::from_str(&text).unwrap();
         let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
@@ -716,12 +677,5 @@ mod tests {
         assert_eq!(back, spec);
         let today = crate::datefmt::sample("%Y-%m-%d", None, crate::i18n::Lang::Es);
         assert_eq!(back.filled(|n| n.to_uppercase()), format!("CLIENTE, {today}"));
-    }
-
-    #[test]
-    fn the_helper_names_this_khipu_and_doubles_its_percent_signs() {
-        let text = helper_text(Path::new("C:\\Users\\José\\100%\\Khipu.exe"));
-        assert!(text.contains("\"C:\\Users\\José\\100%%\\Khipu.exe\" --form %*"), "{text}");
-        assert!(text.starts_with("@echo off\r\nchcp 65001"));
     }
 }

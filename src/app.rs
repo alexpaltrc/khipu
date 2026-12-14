@@ -48,7 +48,6 @@
 //! it alive and sends it commands, and it draws itself in its own pass — see `ui::search_view`.
 
 use crate::autostart;
-use crate::espanso_ctl::EspansoCtl;
 use crate::fonts;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
@@ -71,20 +70,6 @@ use std::sync::mpsc::TryRecvError;
 /// trigger, not index, so nothing gets confused if the list re-filters mid-drag). A single-item
 /// drag of something not currently selected, or the whole selection if you drag a selected row.
 pub type DragPayload = Vec<String>;
-
-/// Whether this app provides its own Alt+Space search window.
-///
-/// On since 0.0.4. Espanso's own bar picks a match by identity and so never sends backspaces, a
-/// door it keeps to itself; ours went without one, eating the words in front of the cursor, until
-/// it learnt to paste what it can write exactly (see `paste`) — measured whole in Notepad, Edge
-/// and Windows Terminal, where espanso's own `match exec` types every character of `:zed` as the
-/// last one, "L". It opens from the tray, which is where the shortcut is nearly always pressed:
-/// see `ui::search_view` for how.
-///
-/// This constant is still the entire switch. Off, nothing of ours is registered, espanso gets its
-/// shortcut and its bar back, and our window cannot open. What was built, measured and never
-/// solved is in the notes that left the tree in 0.0.6: `git show 58753f7:LAUNCHER-BACKUP.txt`.
-const OWN_LAUNCHER: bool = true;
 
 /// Far more characters than any row can display, so the width-aware trim the label does afterwards
 /// still has plenty to work with.
@@ -239,8 +224,8 @@ pub struct History {
 /// One step of the [`History`]: everything as it was on the other side of it.
 struct Step {
     state: Snapshot,
-    /// Whether `base.yml` differs across it, so that taking it back must write the file and have
-    /// espanso restarted. Not for a star or a folder, which live in `settings.json` alone.
+    /// Whether `base.yml` differs across it, so that taking it back must write the file and hand
+    /// the expansions to the typing watcher again. Not for a star or a folder, which live in `settings.json` alone.
     file: bool,
     /// What the island said when it was done ("Expansión eliminada"), said again when it is undone.
     said: String,
@@ -321,7 +306,7 @@ pub struct ListRow {
     /// where to cut, so handing it a multi-kilobyte replacement would make the row pay for glyphs
     /// nobody can see.
     pub preview: String,
-    /// Switched off: kept, drawn dimmer, and absent from espanso and from the launcher.
+    /// Switched off: kept, drawn dimmer, and absent from typing and from the launcher.
     pub off: bool,
     /// Starred: a filled star on its row, and ahead of the rest in the list and the launcher.
     pub favorite: bool,
@@ -446,11 +431,8 @@ pub struct AppState {
     pub match_file: MatchFile,
     pub match_file_path: PathBuf,
     pub backups_dir: PathBuf,
-    /// Espanso's `config` folder, where [`crate::exclusions`] keeps its one file.
-    pub config_dir: PathBuf,
     pub settings: Settings,
     pub settings_store: SettingsStore,
-    pub ctl: EspansoCtl,
     pub view: View,
     /// Ajustes is a dialog over whatever screen is behind it, not a screen of its own. See
     /// [`crate::ui::settings_view`].
@@ -477,33 +459,17 @@ pub struct AppState {
     /// Where a Shift-click range starts, following the same rule as a file list: the last row that
     /// was clicked on its own.
     pub selection_anchor: Option<String>,
-    /// Whether espanso is paused right now.
+    /// Whether expansions are paused right now.
     ///
     /// A *copy*, refreshed from the tray at the top of every frame that has a window. The pause
     /// state genuinely belongs to [`crate::tray::Tray`] — it is the thing that owns the timed pause,
     /// the icon and the menu label — and the tray is owned by [`KhipuApp`], not by the
     /// state the views receive. Mirroring it is what lets the library show "Activo"/"Pausado"
-    /// without a view ever being handed the tray or the daemon.
+    /// without a view ever being handed the tray.
     pub paused: bool,
-    /// Whether espanso's last answer was a yes: it came up at startup, restarted after a save, or
-    /// took the last pause or resume.
-    ///
-    /// Never asked for on its own. Every check of the daemon blocks the interface thread (see
-    /// `espanso_ctl`), so this only records the answers the app already had to wait for — which
-    /// is enough for the library to stop saying "Activo" about a daemon that never replied.
-    pub espanso_confirmed: bool,
     /// Set by the library's Pausar/Reanudar button and consumed by [`KhipuApp::ui`] after
-    /// the frame is drawn.
-    ///
-    /// A request rather than an action, for the same reason: pausing means running `espanso` and
-    /// waiting on it, and a view that could do that would be a view that writes to disk. The flag
-    /// keeps the rule intact — every mutation goes through `AppState` or through the app itself.
+    /// the frame is drawn, so that every mutation still goes through `AppState` or the app itself.
     pub pause_toggle_requested: bool,
-    /// Restarts espanso after a save without holding up the window. See `reload`.
-    pub reload: crate::reload::Reloader,
-    /// What the banner already said about the last save — its first line and any warning — so a
-    /// restart that fails can be reported under it rather than instead of it.
-    reload_note: Option<(String, Option<String>)>,
     /// (original name, current edit buffer) while a folder's name is being edited inline.
     pub renaming_folder: Option<(String, String)>,
     pub pending_confirm: Option<PendingConfirm>,
@@ -523,28 +489,13 @@ pub struct AppState {
     /// pointed out for [`crate::ui::settings_view::SPOTLIGHT`]: the option is drawn with a halo
     /// and given the keyboard until then.
     pub khipu_spotlight: Option<Instant>,
-    /// What has been typed into the first-run screen's trial box, and whether the expansion has
-    /// fired in it yet.
-    pub onboarding_probe: String,
+    /// The first-run screen's trial box, and whether the expansion has fired in it yet.
     pub welcome_trial: ui::typing_trial::Trial,
     pub onboarding_expanded: bool,
-    /// Espanso's own version. Shown in Settings, never acted on.
-    ///
-    /// Read the first time that screen is opened rather than at startup. Asking for it means
-    /// spawning `espanso --version` and waiting on it for up to `CTL_TIMEOUT`, and at startup that
-    /// wait happened with the window already created and unresponsive — on every launch, including
-    /// the hidden autostart one, for a line most people never look at. See
-    /// [`AppState::ensure_espanso_version`].
-    pub espanso_version: Option<String>,
-    /// Whether the question above has been asked. Kept apart from the answer because "espanso would
-    /// not say" is also an answer, and asking again every time Settings is opened would mean
-    /// another four-second wait on exactly the machine that could least afford the first one.
-    pub espanso_version_asked: bool,
     /// The shortcut that actually opens the search window. Whatever the tips screen promises has to
     /// be this.
     pub search_shortcut: crate::hotkey::Shortcut,
-    /// The thread that owns the shortcut. `None` while [`OWN_LAUNCHER`] is off: espanso's own bar
-    /// has the shortcut then, and Settings has nothing to change.
+    /// The thread that owns the shortcut. `None` only if the state was built without one.
     pub hotkey: Option<crate::hotkey::HotkeyWatch>,
     /// While the shortcut box in Settings is listening: the modifiers held at this moment.
     pub shortcut_capture: Option<u32>,
@@ -587,7 +538,6 @@ impl AppState {
 
     /// Opens Ajustes over the current screen. The one way in.
     pub fn open_settings(&mut self) {
-        self.ensure_espanso_version();
         self.settings_note = None;
         self.settings_open = true;
     }
@@ -647,41 +597,9 @@ impl AppState {
         }
     }
 
-    /// The scratch file holding the one expansion the first-run screen demonstrates.
-    ///
-    /// Deliberately its own file rather than a line in `base.yml`. The app only ever reads and
-    /// writes `base.yml`, so a trial expansion living there would be a real entry in the user's own
-    /// list — and one added behind their back. Here it is separate, espanso picks it up because it
-    /// loads every file in the match folder, and it is deleted the moment the screen is finished
-    /// with. Anything left behind by a crash is cleared at the next start.
-    fn onboarding_match_path(&self) -> PathBuf {
-        self.match_file_path
-            .parent()
-            .map(|dir| dir.join("onboarding.yml"))
-            .unwrap_or_else(|| PathBuf::from("onboarding.yml"))
-    }
-
-    /// Puts the trial expansion in place. Espanso watches the match folder, so it becomes live on
-    /// its own within a moment — no restart, and nothing touched that the user owns.
-    pub fn begin_onboarding(&mut self) {
-        if crate::install::native_engine() {
-            return;
-        }
-        let path = self.onboarding_match_path();
-        let body = format!(
-            "# Temporary — created by Khipu for its first-run screen and deleted as soon\n\
-             # as that screen is finished with. Nothing here is yours; edit base.yml instead.\n\
-             matches:\n- trigger: '{}'\n  replace: '{}'\n",
-            crate::ui::onboarding_view::PROBE_TRIGGER,
-            crate::ui::onboarding_view::probe_reply(self.settings.lang),
-        );
-        let _ = std::fs::write(path, body);
-    }
-
-    /// Takes the trial expansion away again and remembers that the screen has been seen.
+    /// Remembers that the first-run screen has been seen.
     pub fn finish_onboarding(&mut self) {
         self.welcome_trial = Default::default();
-        self.clear_onboarding_match();
         self.settings.onboarding_done = true;
         // Everything is new to somebody who has just arrived: there is no update to tell them about.
         self.settings.whats_new_seen = Some(crate::ui::whats_new_view::RELEASE.to_string());
@@ -695,12 +613,6 @@ impl AppState {
         let _ = self.settings_store.save(&self.settings);
     }
 
-    pub fn clear_onboarding_match(&self) {
-        if !crate::install::native_engine() {
-            let _ = std::fs::remove_file(self.onboarding_match_path());
-        }
-    }
-
     /// Every expansion this app manages, as trigger, name and one-line preview, for the search window.
     /// The ones switched off are left out: the launcher fires expansions, and these do not fire.
     ///
@@ -709,17 +621,15 @@ impl AppState {
     /// its equals without beating a trigger typed out in full.
     pub fn list_all(&self) -> Vec<crate::ui::search_view::Hit> {
         let t = self.t();
-        let native = crate::install::native_engine();
         let mut hits: Vec<_> = self
             .match_file
             .entries
             .iter()
             .filter_map(|entry| match entry {
-                MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger)
-                    && (!native || entry.is_safely_editable()) => {
+                MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger) && entry.is_safely_editable() => {
                     Some(crate::ui::search_view::Hit {
                         trigger: m.trigger.clone(),
-                        native: native.then(|| m.clone()),
+                        entry: Some(m.clone()),
                         name: entry.name().map(str::to_owned),
                         // A form reads as the message it writes, its questions drawn as pills
                         // the way the editor and the list draw them.
@@ -758,7 +668,7 @@ impl AppState {
         self.record(before, false);
     }
 
-    /// Turns espanso off in `app`. See [`crate::exclusions`].
+    /// Stops expanding in `app`. See [`crate::exclusions`].
     pub fn exclude_app(&mut self, app: crate::exclusions::ExcludedApp) {
         if self.settings.excluded_apps.iter().any(|a| a.exe.eq_ignore_ascii_case(&app.exe)) {
             return;
@@ -776,7 +686,7 @@ impl AppState {
         self.write_exclusions(fill(done, &[("app", &name)]));
     }
 
-    /// Turns espanso back on in the program run by `exe`.
+    /// Expands again in the program run by `exe`.
     pub fn include_app(&mut self, exe: &str) {
         let Some(at) = self.settings.excluded_apps.iter().position(|a| a.exe == exe) else {
             return;
@@ -792,12 +702,9 @@ impl AppState {
         self.write_exclusions(fill(done, &[("app", &name)]));
     }
 
-    /// Saves the list both where Khipu keeps it and where espanso reads it, and restarts espanso
-    /// when the second changed.
+    /// Saves the list and hands it to the typing watch at once.
     fn write_exclusions(&mut self, done: String) {
-        if crate::install::native_engine() {
-            crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
-        }
+        crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
         if let Err(e) = self.settings_store.save(&self.settings) {
             let msg = fill(ui::studio::text(
                 self,
@@ -809,47 +716,8 @@ impl AppState {
             self.set_error_banner(msg);
             return;
         }
-        if crate::install::native_engine() {
-            self.set_info_banner(done);
-            return;
-        }
-        match crate::exclusions::write(&self.config_dir, &self.settings.excluded_apps) {
-            Ok(true) => self.announce_and_reload(done, None),
-            Ok(false) => {}
-            Err(e) => {
-                let msg = fill(ui::studio::text(
-                    self,
-                    "No se pudo aplicar el cambio a las expansiones. {err}",
-                    "Could not apply the change to the expansions. {err}",
-                    "Hindi mailapat ang pagbabago sa mga expansion. {err}",
-                    "बदलाव विस्तारों पर लागू नहीं किया जा सका। {err}",
-                ), &[("err", &crate::i18n::explain_io(self.t(), &e))]);
-                self.set_error_banner(msg);
-            }
-        }
+        self.set_info_banner(done);
     }
-
-    /// What the launcher can paste for `trigger` by itself. See
-    /// [`crate::yaml::model::SimpleMatch::literal_text`].
-    pub fn literal_text(&self, trigger: &str) -> Option<String> {
-        self.match_file.entries.iter().find_map(|entry| match entry {
-            MatchEntry::Simple(m) if m.trigger == trigger => m.literal_text(),
-            _ => None,
-        })
-    }
-
-    /// Asks espanso its version, once, on the way into the screen that shows it.
-    ///
-    /// Blocking here is fine in a way it was not at startup: the user has just clicked Ajustes and
-    /// the window is up and drawn. Called from [`AppState::open_settings`].
-    pub fn ensure_espanso_version(&mut self) {
-        if crate::install::native_engine() || self.espanso_version_asked {
-            return;
-        }
-        self.espanso_version_asked = true;
-        self.espanso_version = self.ctl.version(self.t());
-    }
-
     /// Shorthand for the active language's string table.
     pub fn t(&self) -> &'static Strings {
         self.settings.t()
@@ -864,10 +732,10 @@ impl AppState {
         self.list_revision = self.list_revision.wrapping_add(1);
     }
 
-    /// Hands Dev's typing watch the expansions, once per change to them. Called every frame with a
+    /// Hands the typing watch the expansions, once per change to them. Called every frame with a
     /// window; with none, nothing can change them.
     pub fn publish_typing(&mut self) {
-        if self.typing_published != self.list_revision && crate::install::native_engine() {
+        if self.typing_published != self.list_revision {
             self.typing_published = self.list_revision;
             self.library_issues = crate::transfer::library_issues(&self.match_file);
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
@@ -1163,7 +1031,7 @@ impl AppState {
         // From here on the expansions carry the new prefix.
         let prefix_before = self.prefix_before.take();
 
-        if !persisted || !self.save_and_reload(crate::i18n::fill_count(t.prefix_applied, renamed.len(), &[])) {
+        if !persisted || !self.save_and_announce(crate::i18n::fill_count(t.prefix_applied, renamed.len(), &[])) {
             // Still the old prefix on disk, so still the old one here, and the offer still to be made.
             self.put_back(before);
             for (old, new) in &renamed {
@@ -1412,7 +1280,7 @@ impl AppState {
                 if matches!(self.view, View::FolderOptions(ref f) if f == folder) {
                     self.view = View::List;
                 }
-                if self.save_and_reload(message) {
+                if self.save_and_announce(message) {
                     self.record(before, true);
                 } else {
                     self.put_back(before);
@@ -1423,7 +1291,7 @@ impl AppState {
                 let message = crate::i18n::fill_count(t.selection_deleted, n, &[]);
                 self.remove_by_triggers(&triggers());
                 self.clear_selection();
-                if self.save_and_reload(message) {
+                if self.save_and_announce(message) {
                     self.record(before, true);
                 } else {
                     self.put_back(before);
@@ -1458,7 +1326,7 @@ impl AppState {
         self.touch_list();
         self.view = View::List;
         let t = self.t();
-        if self.save_and_reload(t.expansion_deleted) {
+        if self.save_and_announce(t.expansion_deleted) {
             self.record(before, true);
         } else {
             self.put_back(before);
@@ -1481,7 +1349,7 @@ impl AppState {
 
     /// Puts back what a snapshot holds, in memory and in `settings.json` — everything but
     /// `base.yml`. A change whose file could not be written comes back through here: the red
-    /// banner says why, and the list never hides a row that espanso still expands.
+    /// banner says why, and the list never hides a row that still expands.
     fn put_back(&mut self, snapshot: Snapshot) {
         let Snapshot { entries, off, folder_by_trigger, folders, favorites, .. } = snapshot;
         self.match_file.entries = entries;
@@ -1543,7 +1411,7 @@ impl AppState {
     ///
     /// Skipped when the file could not be read. A failed load leaves an empty model behind, and
     /// pruning against that would delete every folder the user has for the one reason that is
-    /// certainly not their doing — the same reasoning that stops [`Self::save_and_reload`] from
+    /// certainly not their doing — the same reasoning that stops [`Self::save_and_announce`] from
     /// writing.
     fn drop_orphan_folders(&mut self) {
         if self.load_error.is_some() {
@@ -1622,7 +1490,7 @@ impl AppState {
     /// Switches expansions off, or back on.
     ///
     /// Off, an expansion stays in the list and in its folder, but moves to `_disabled.yml`, which
-    /// espanso does not load, and leaves the launcher. On, it goes back to `base.yml` and to both.
+    /// typing does not read, and leaves the launcher. On, it goes back to `base.yml` and to both.
     /// Those already where they are asked to be are dropped first, so the message counts only what
     /// actually changed — and a gesture that changes nothing says nothing.
     pub fn set_off(&mut self, triggers: &[String], off: bool) {
@@ -1664,7 +1532,7 @@ impl AppState {
         let t = self.t();
         let template = if off { t.turned_off } else { t.turned_on };
         let message = crate::i18n::fill_count(template, changing.len(), &[]);
-        if self.save_and_reload(message) {
+        if self.save_and_announce(message) {
             self.record(before, true);
         } else {
             // Not on disk, so not on screen either: the red banner says why.
@@ -1718,7 +1586,7 @@ impl AppState {
         self.touch_list();
         let t = self.t();
         let message = crate::i18n::fill_count(t.prefix_applied, changes.len(), &[]);
-        self.announce_and_reload(message, warnings.message(t));
+        self.announce(message, warnings.message(t));
         self.record(before, true);
     }
 
@@ -1784,19 +1652,7 @@ impl AppState {
         else {
             return;
         };
-        let report = if crate::install::native_engine() {
-            crate::support::native_report(&self.match_file, self.paused, self.settings.excluded_apps.len())
-        } else {
-            self.ensure_espanso_version();
-            let espanso_config = self.match_file_path.parent().and_then(|p| p.parent()).unwrap_or(std::path::Path::new("."));
-            crate::support::report(&crate::support::Sources {
-                espanso_config,
-                runtime: self.ctl.runtime(),
-                match_file: &self.match_file,
-                espanso_version: self.espanso_version.as_deref(),
-                packaged: crate::install::is_packaged(),
-            })
-        };
+        let report = crate::support::report(&self.match_file, self.paused, self.settings.excluded_apps.len());
         match std::fs::write(&path, report) {
             Ok(()) => {
                 let done = crate::ui::studio::text(
@@ -1842,12 +1698,7 @@ impl AppState {
             }
         };
 
-        let issues = if crate::install::native_engine() {
-            crate::transfer::prepare_native(&self.match_file.entries, &mut export)
-        } else {
-            Vec::new()
-        };
-
+        let issues = crate::transfer::prepare_native(&self.match_file.entries, &mut export);
         // Counted against what is already here, so each folder offers what it will really add.
         let (groups, left_out) = crate::transfer::import_groups(&self.match_file.entries, &export);
         if groups.len() < 2 && issues.is_empty() {
@@ -1903,7 +1754,7 @@ impl AppState {
                 &[("n", &added.to_string()), ("k", &skipped.to_string())],
             )
         };
-        if self.save_and_reload(message) {
+        if self.save_and_announce(message) {
             self.record(before, true);
         } else {
             self.match_file.entries = previous_entries;
@@ -2048,10 +1899,6 @@ impl AppState {
                     if let Some(warning) = warnings.message(t) {
                         self.set_error_banner(warning);
                     }
-                    self.reload_note = None;
-                    if !crate::install::native_engine() {
-                        self.reload.request(t);
-                    }
                 }
                 Err(e) => {
                     // Not on disk, so not on screen: back to where it was. The history goes with it,
@@ -2123,22 +1970,17 @@ impl AppState {
         }
     }
 
+    /// Whether another expansion already has this trigger, compared the way the typing watch
+    /// matches: two spellings of the same accented letter are the same trigger.
     pub fn trigger_taken(&self, trigger: &str, except: Option<usize>) -> bool {
-        let native = crate::install::native_engine();
         self.match_file.entries.iter().enumerate().any(|(i, entry)| {
-            let existing = entry.trigger_str();
-            Some(i) != except && if native {
-                khipu_typing::same_trigger(existing, trigger)
-            } else {
-                existing == trigger
-            }
+            Some(i) != except && khipu_typing::same_trigger(entry.trigger_str(), trigger)
         })
     }
-
     /// Do not commit a new trigger if its folder or star could not follow it.
     /// Each caller restores its snapshot on failure.
     fn persist_assignments(&mut self) -> bool {
-        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::native_engine() {
+        if let Err(error) = self.settings_store.save(&self.settings) {
             let t = self.t();
             self.set_error_banner(format!("{}\n{}", t.view_save_error, crate::i18n::explain_io(t, &error)));
             return false;
@@ -2155,8 +1997,7 @@ impl AppState {
         }
 
         // Advanced matches count too. They are not shown in the list, so a trigger that collides
-        // with one would look free, save without complaint, and then never fire — espanso keeps
-        // the first match for a trigger, and the invisible one is usually the first.
+        // with one would look free, save without complaint, and then never fire.
         if self.trigger_taken(&new_match.trigger, edit.editing_index) {
             self.set_error_banner(fill(t.trigger_duplicate, &[("name", &new_match.trigger)]));
             return;
@@ -2188,11 +2029,11 @@ impl AppState {
         self.settings.set_favorite(&new_match.trigger, edit.favorite);
         self.touch_list();
 
-        if self.persist_assignments() && self.save_and_reload(t.expansion_saved) {
+        if self.persist_assignments() && self.save_and_announce(t.expansion_saved) {
             self.view = View::List;
             self.record(before, true);
         } else {
-            // The red banner `save_and_reload` raised says why; the draft is still on screen,
+            // The red banner `save_and_announce` raised says why; the draft is still on screen,
             // untouched, to try again or cancel.
             self.match_file.entries = previous_entries;
             self.match_file.off = previous_off;
@@ -2244,7 +2085,7 @@ impl AppState {
         self.selection_rename(old, new);
         self.touch_list();
 
-        if self.persist_assignments() && self.save_and_reload(t.trigger_changed) {
+        if self.persist_assignments() && self.save_and_announce(t.trigger_changed) {
             self.record(before, true);
             true
         } else {
@@ -2258,13 +2099,12 @@ impl AppState {
         }
     }
 
-    /// Writes `base.yml`, says so, and has espanso restarted behind it. Returns whether the file was
-    /// written — a restart that later fails does not undo that, because the change is on disk and
-    /// will be picked up by the next espanso that starts.
-    fn save_and_reload(&mut self, success_message: impl Into<String>) -> bool {
+    /// Writes `base.yml` and says so. The typing watch picks the change up on the next frame
+    /// ([`Self::publish_typing`]). Returns whether the file was written.
+    fn save_and_announce(&mut self, success_message: impl Into<String>) -> bool {
         // The model never came from disk. Writing it back would put an empty file where one we
-        // could not read used to be, and every expansion in it would be gone from espanso. Say so
-        // instead, in the same words the dialog at startup used.
+        // could not read used to be, and every expansion in it would be gone. Say so instead, in
+        // the same words the dialog at startup used.
         if let Some(message) = self.load_error.clone() {
             self.set_error_banner(message);
             return false;
@@ -2272,7 +2112,7 @@ impl AppState {
         let t = self.t();
         match yaml_io::save(&self.match_file_path, &self.match_file, &self.backups_dir) {
             Ok(warnings) => {
-                self.announce_and_reload(success_message.into(), warnings.message(t));
+                self.announce(success_message.into(), warnings.message(t));
                 true
             }
             Err(e) => {
@@ -2282,38 +2122,11 @@ impl AppState {
         }
     }
 
-    /// Says what a write did, then has espanso pick it up — without waiting for it to.
-    ///
-    /// The edit is on disk either way, so the first line always says what was done: "1 añadida, 1
-    /// omitida" is the answer to what the user asked, and a failed restart used to replace it
-    /// outright. A warning goes under it, and so, later, does a restart that failed
-    /// ([`collect_reload`](Self::collect_reload)) — worth the red banner, because the moment it
-    /// matters is the moment nobody is looking.
-    fn announce_and_reload(&mut self, message: String, warning: Option<String>) {
+    /// Says what a write did, with any warning under it in the red banner.
+    fn announce(&mut self, message: String, warning: Option<String>) {
         match &warning {
-            None => self.set_info_banner(message.clone()),
+            None => self.set_info_banner(message),
             Some(warning) => self.set_error_banner(format!("{message}\n\n{warning}")),
-        }
-        if crate::install::native_engine() {
-            return;
-        }
-        self.reload_note = Some((message, warning));
-        self.reload.request(self.t());
-    }
-
-    /// Picks up how the last restart went, once it has. Called every frame; costs a lock.
-    pub fn collect_reload(&mut self) {
-        let Some(outcome) = self.reload.take_outcome() else {
-            return;
-        };
-        self.espanso_confirmed = outcome.is_ok();
-        let note = self.reload_note.take();
-        if let Err(e) = outcome {
-            self.set_error_banner(match note {
-                Some((message, None)) => format!("{message}\n\n{e}"),
-                Some((message, Some(warning))) => format!("{message}\n\n{e}\n\n{warning}"),
-                None => e,
-            });
         }
     }
 }
@@ -3161,10 +2974,9 @@ pub struct KhipuApp {
     theme_watch: Option<crate::sysevents::ThemeWatch>,
     /// The search window Alt+Space opens. See [`crate::ui::search_view`].
     search: crate::ui::search_view::SearchWindow,
-    questions: Option<std::sync::mpsc::Receiver<crate::typing_watch::Questions>>,
-    /// The window that had the keyboard when the search window opened, which is where the
-    /// expansion has to go back to.
-    search_return_to: isize,
+    questions: std::sync::mpsc::Receiver<crate::typing_watch::Questions>,
+    /// What arrived behind a Tab or an Enter in the launcher, kept for its next frame.
+    launcher_held: Vec<egui::Event>,
     /// While `now` is before this, the appearance is re-read every frame: Windows announces a
     /// change slightly before all the values behind it have settled.
     theme_recheck_until: Instant,
@@ -3187,8 +2999,6 @@ pub struct KhipuApp {
     quitting: bool,
     /// Holds each visible frame until the compositor's next pass. See [`crate::pacing`].
     pacer: crate::pacing::Pacer,
-    /// Pause and resume picked from the tray while espanso was restarting, kept until it is back.
-    held_menu: Vec<tray_icon::menu::MenuId>,
     /// The theme `sync_title_bar` last put on the title bar itself, and when.
     title_bar_set: Option<(winit::window::Theme, Instant)>,
     /// Whether the font set installed now has the Devanagari face. See
@@ -3210,51 +3020,15 @@ pub struct StartupContext {
     pub backups_dir: PathBuf,
     pub settings: Settings,
     pub settings_store: SettingsStore,
-    pub ctl: EspansoCtl,
     pub exe_path: PathBuf,
-    pub config_path: PathBuf,
     pub tray: Tray,
     pub start_hidden: bool,
     /// What already went wrong before the window even opened, so we can surface it as soon as the
-    /// UI is visible instead of it being silently lost. Espanso's own failure to start goes after
-    /// these, and `config_warning` after that, which is the order they happened in.
+    /// UI is visible instead of it being silently lost.
     pub startup_warnings: Vec<String>,
-    pub config_warning: Option<String>,
     /// Set if the expansions file exists but could not be read. The model is the empty fallback,
     /// so saving stays refused until the app is restarted against a file it can parse.
     pub load_error: Option<String>,
-    pub espanso_start: EspansoStart,
-}
-
-/// Espanso being found running, or started, on a thread of its own while the window is made.
-pub struct EspansoStart {
-    asking: Option<std::thread::JoinHandle<Result<(), String>>>,
-    /// Why espanso could not be started, once [`Self::wait`] has the answer.
-    pub failure: Option<String>,
-    /// Whether espanso answered at startup. See [`AppState::espanso_confirmed`].
-    pub confirmed: bool,
-}
-
-impl EspansoStart {
-    pub fn inactive() -> Self {
-        Self { asking: None, failure: None, confirmed: true }
-    }
-
-    pub fn spawn(ask: impl FnOnce() -> Result<(), String> + Send + 'static) -> Self {
-        Self { asking: Some(std::thread::spawn(ask)), failure: None, confirmed: false }
-    }
-
-    /// Waits for the answer, the first time. Anything that restarts espanso calls this first, so
-    /// that the restart never runs into a start still under way.
-    pub fn wait(&mut self) -> &mut Self {
-        if let Some(asking) = self.asking.take() {
-            // `ensure_running` does not panic, and a panic would end the process anyway.
-            let answer = asking.join().unwrap_or_else(|_| Err(String::new()));
-            self.confirmed = answer.is_ok();
-            self.failure = answer.err();
-        }
-        self
-    }
 }
 
 impl KhipuApp {
@@ -3309,89 +3083,27 @@ impl KhipuApp {
         let devanagari_on = ctx.settings.lang == Lang::Hi;
         let font_status = fonts::install(&cc.egui_ctx, devanagari_on);
 
-        // Everything above ran while espanso was still being asked for — see `EspansoStart` — and
-        // nothing below may: the shortcut can restart it, and the banner has to say if it failed.
-        let espanso = ctx.espanso_start.wait();
-        let mut warnings = std::mem::take(&mut ctx.startup_warnings);
-        if let Some(e) = &espanso.failure {
-            warnings.push(crate::i18n::fill(ctx.settings.t().startup_espanso_warning, &[("err", e)]));
-        }
-        warnings.extend(ctx.config_warning.take());
-        let mut startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
-
-        // Whoever owns Alt+Space also owns the search window, and only one of us can.
-        //
-        // With [`OWN_LAUNCHER`] off, espanso keeps the shortcut and its own bar, and this app
-        // registers nothing at all — which is the one place ours could possibly get in the way.
-        // With it on, espanso's bar is switched off *first* and only then is the shortcut claimed:
-        // espanso holds the key while it is running, so asking for it first could only ever fail,
-        // and the restart is what makes it let go. Either way the setting is written on every
-        // start, so the two can never both be on.
-        let wanted = if OWN_LAUNCHER { "OFF" } else { "ALT+SPACE" };
-        let shortcut_update = if crate::install::native_engine() {
-            Ok(false)
-        } else {
-            crate::config_patch::set_search_shortcut(&ctx.config_path, wanted)
-        };
-        match shortcut_update {
-            Ok(true) => {
-                espanso.confirmed =
-                    ctx.ctl.restart_and_confirm(Duration::from_secs(6), ctx.settings.t()).is_ok();
-            }
-            Ok(false) => {}
-            // Joins whatever main.rs already had to say, since the banner that carries it has not
-            // been raised yet at this point. Silence here would mean the search bar quietly
-            // belonging to nobody.
-            //
-            // Not added twice, though. This is the same file main.rs failed on a moment ago, so
-            // when it is unreadable both attempts produce the identical paragraph, and a banner
-            // that says the same thing twice reads as a bug in the banner.
-            Err(e) => {
-                let text = crate::i18n::fill(
-                    ctx.settings.t().config_patch_warning,
-                    &[("err", &crate::i18n::explain_io(ctx.settings.t(), &e))],
-                );
-                startup_warning = Some(match startup_warning.take() {
-                    Some(existing) if existing.contains(&text) => existing,
-                    Some(existing) => format!("{existing}\n\n{text}"),
-                    None => text,
-                });
-            }
-        }
-        let hotkey = OWN_LAUNCHER.then(|| {
+        let warnings = std::mem::take(&mut ctx.startup_warnings);
+        let startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
+        let hotkey = {
             let chosen = ctx.settings.launcher_shortcut.as_deref();
             crate::hotkey::start(&cc.egui_ctx, chosen.and_then(crate::hotkey::Shortcut::from_config))
-        });
-
-        // Shared with Quit, which must not stop espanso under a restart that is still running.
-        let reload = {
-            let ctl = ctx.ctl.clone();
-            let wake = cc.egui_ctx.clone();
-            crate::reload::Reloader::new(
-                move |t| ctl.restart_and_confirm(Duration::from_secs(6), t),
-                move || wake.request_repaint(),
-            )
         };
         // Built before the tray is handed over to the app: the pump has to recognise the Quit item
         // by its own id, so that it can end the program without waiting for a frame that, hidden in
         // the tray, may never come.
         let tray_events = crate::tray::spawn_event_pumps(
             &cc.egui_ctx,
-            crate::tray::QuitPlan {
-                id: ctx.tray.quit_id(),
-                ctl: ctx.ctl.clone(),
-                reload: reload.clone(),
-            },
+            ctx.tray.quit_id(),
+
         );
 
         let mut state = AppState {
             match_file: ctx.match_file,
             match_file_path: ctx.match_file_path,
             backups_dir: ctx.backups_dir,
-            config_dir: ctx.config_path.parent().map(std::path::Path::to_path_buf).unwrap_or_default(),
             settings: ctx.settings,
             settings_store: ctx.settings_store,
-            ctl: ctx.ctl,
             view: View::List,
             settings_open: false,
             whats_new_open: false,
@@ -3408,10 +3120,7 @@ impl KhipuApp {
             selected: BTreeSet::new(),
             selection_anchor: None,
             paused: false,
-            espanso_confirmed: ctx.espanso_start.confirmed,
             pause_toggle_requested: false,
-            reload,
-            reload_note: None,
             renaming_folder: None,
             pending_confirm: None,
             history: History::default(),
@@ -3421,16 +3130,11 @@ impl KhipuApp {
             pending_language_refresh: false,
             pending_theme_refresh: false,
             khipu_spotlight: None,
-            onboarding_probe: String::new(),
             welcome_trial: Default::default(),
             onboarding_expanded: false,
-            espanso_version: None,
-            espanso_version_asked: false,
-            search_shortcut: hotkey
-                .as_ref()
-                .and_then(|watch| watch.current)
-                .unwrap_or(crate::hotkey::DEFAULT),
-            hotkey,
+            search_shortcut: hotkey.current.unwrap_or(crate::hotkey::DEFAULT),
+
+            hotkey: Some(hotkey),
             shortcut_capture: None,
             shortcut_taken: None,
             list_revision: 0,
@@ -3440,10 +3144,8 @@ impl KhipuApp {
             devanagari_cache: Default::default(),
             dialog_owner: DialogOwner::new(window.as_deref()),
         };
-        if crate::install::native_engine() {
-            state.library_issues = crate::transfer::library_issues(&state.match_file);
-            state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
-        }
+        state.library_issues = crate::transfer::library_issues(&state.match_file);
+        state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
         if state.library_issues.is_empty() {
             state.drop_orphan_folders();
         }
@@ -3452,10 +3154,7 @@ impl KhipuApp {
             state.set_error_banner(warning);
         }
 
-        // First run gets the one screen that stands in for espanso's three-window wizard. Every
-        // other run clears whatever an interrupted first run may have left behind, so its trial
-        // expansion can never quietly become a permanent match nobody can see.
-        // The preview build can be shown the first run again, in any saved language and theme, by
+        // First run gets the welcome screen. The preview build can be shown the first run again, in any saved language and theme, by
         // a file beside the exe — a real first run can only ever speak Windows' language.
         let replay = cfg!(feature = "preview")
             && std::env::current_exe()
@@ -3463,7 +3162,6 @@ impl KhipuApp {
                 .and_then(|exe| Some(exe.parent()?.join("preview-onboarding")))
                 .is_some_and(|flag| flag.exists());
         if state.settings.onboarding_done && !replay {
-            state.clear_onboarding_match();
             // After an update, the few new things worth trying, once. The studio shows it only when
             // asked, so that every other capture is of the screen it was meant to be of.
             let studio = cfg!(feature = "preview");
@@ -3479,7 +3177,6 @@ impl KhipuApp {
             if !replay {
                 state.enable_autostart();
             }
-            state.begin_onboarding();
             state.view = View::Onboarding;
         }
         // Only ever true for somebody who has chosen Hindi: it is the one case where the face is
@@ -3504,8 +3201,8 @@ impl KhipuApp {
             last_theme_check: Instant::now(),
             theme_watch: crate::sysevents::ThemeWatch::start(cc.egui_ctx.clone()),
             search: Default::default(),
-            questions: crate::install::native_engine().then(|| crate::typing_watch::start(cc.egui_ctx.clone())),
-            search_return_to: 0,
+            questions: crate::typing_watch::start(cc.egui_ctx.clone()),
+            launcher_held: Vec::new(),
             theme_recheck_until: Instant::now(),
             is_light,
             last_accent: read_system_accent(is_light),
@@ -3515,7 +3212,6 @@ impl KhipuApp {
             save_now: std::cell::Cell::new(false),
             quitting: false,
             pacer: Default::default(),
-            held_menu: Vec::new(),
             title_bar_set: None,
             devanagari_on,
             banner_leaving: None,
@@ -3622,14 +3318,11 @@ impl KhipuApp {
             return;
         }
         let over = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-        self.search_return_to = over.0 as isize;
         let prefix = self.state.settings.prefix.clone();
-        if crate::install::native_engine() {
-            if self.state.paused { return; }
-            let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
-            if crate::native_insert::Target::capture() != target { return; }
-            self.search.prepare_native(target, self.state.settings.lang, revision);
-        }
+        if self.state.paused { return; }
+        let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
+        if crate::native_insert::Target::capture() != target { return; }
+        self.search.prepare_native(target, self.state.settings.lang, revision);
         self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
     }
 
@@ -3654,36 +3347,21 @@ impl KhipuApp {
         self.search.open_for_studio(ctx, self.state.list_all(), self.state.t(), &prefix, query, at, enter);
     }
 
-    /// Keeps the search window alive, and performs the expansion once one is picked.
-    ///
-    /// The order matters: the window goes away, the keyboard goes back to where it came from, and
-    /// only then is espanso asked to type. Espanso injects into whatever has focus at the moment it
-    /// runs, so handing the focus back first is the whole trick. The window hides itself in its
-    /// own pass, the one that saw the pick, so by the time this collects it it is already gone.
+    /// Keeps the search window alive, and inserts the expansion once one is picked: on a thread
+    /// of its own, which confirms the original field is still there before anything is written.
     fn show_search_window(&mut self, ctx: &egui::Context) {
-        // Without the shortcut nothing can open it, and a window that cannot open is not worth
-        // its GL surface.
-        if self.state.hotkey.is_none() && self.questions.is_none() {
-            return;
-        }
         self.search.keep_alive(ctx);
-        if let Some(questions) = &self.questions {
-            if let Ok(request) = questions.try_recv() {
-                self.search.ask(ctx, request, self.state.settings.lang);
-            }
+        if let Ok(request) = self.questions.try_recv() {
+            self.search.ask(ctx, request, self.state.settings.lang);
         }
         match self.search.take_chosen() {
             Some(crate::ui::search_view::Chosen::Native(target, text, launcher, revision)) => {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
-            Some(crate::ui::search_view::Chosen::Expand(trigger)) => {
-                if !crate::install::native_engine() { self.hand_over_expansion(trigger); }
-            }
             Some(crate::ui::search_view::Chosen::Create(trigger)) => self.create_from_search(ctx, &trigger),
             None => {}
         }
     }
-
     /// A search that found nothing, left with Enter: the window comes up with a new expansion
     /// already holding that trigger, so all that is left is to write what it says. An expansion
     /// already being written, or the first-run screens, are left as they are: the window comes up
@@ -3700,69 +3378,6 @@ impl KhipuApp {
         if let View::Edit(edit) = &mut self.state.view {
             (edit.prefix, edit.word) = crate::ui::edit_form::split_trigger(trigger);
         }
-    }
-
-    /// Gives the keyboard back to the window the search was opened over, and asks espanso to
-    /// expand there.
-    ///
-    /// The trigger is typed out first, and it has to be. `RequestMatchExpansion` — the message
-    /// behind `espanso match exec`, and the only expansion entry point espanso offers to anything
-    /// outside itself — does not mean "type this expansion". It means "expand as though this
-    /// trigger had just been typed", so espanso sends one backspace per character of the trigger
-    /// to rub out what it assumes the person typed. Measured, not guessed: `:fe` eats exactly
-    /// three characters and `:testing` exactly eight. Espanso's own search bar never did this
-    /// because it picks a match by identity and tells its engine there was no trigger at all, but
-    /// that door is internal to espanso; from out here the only way to be right is to make its
-    /// assumption true. So the trigger goes in, espanso's backspaces take it out again, and what
-    /// the document is left with is the replacement and nothing else — exactly what it would hold
-    /// had the trigger been typed by hand. Espanso ignores injected keystrokes for its own
-    /// detection, so this cannot set off a second expansion of its own.
-    ///
-    /// If the keyboard never actually arrives, nothing is typed and the expansion is still
-    /// requested: a stray trigger left behind in someone's document is the worse outcome.
-    ///
-    /// The keyboard arriving and the typing being *refused* is a third case, and it goes the other
-    /// way. Windows blocks injected input into a window owned by a higher-integrity process, and
-    /// there the focus check passes while nothing is typed at all — so an expansion request would
-    /// have espanso backspace over as many characters of the user's own document as the trigger is
-    /// long. Nothing happening is the better failure.
-    fn hand_over_expansion(&mut self, trigger: String) {
-        let target = self.search_return_to;
-        let previous = windows::Win32::Foundation::HWND(target as *mut _);
-        if !previous.is_invalid() {
-            crate::display::bring_to_front(previous);
-        }
-
-        let ctl = self.state.ctl.clone();
-        let literal = self.state.literal_text(&trigger);
-        std::thread::spawn(move || {
-            let focused = target != 0
-                && crate::display::wait_until_foreground(
-                    target,
-                    Duration::from_millis(40),
-                    Duration::from_millis(600),
-                );
-            // Pasted whenever the text is known: typing it is what Notepad garbles. Only what
-            // espanso alone can produce — scripts, forms, global vars — still goes through espanso.
-            if let Some(text) = literal {
-                if focused {
-                    let mut pid = 0;
-                    let window = windows::Win32::Foundation::HWND(target as *mut _);
-                    unsafe {
-                        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
-                            window,
-                            Some(&mut pid),
-                        )
-                    };
-                    crate::paste::paste(&text, pid);
-                }
-                return;
-            }
-            if focused && !crate::display::type_text(&trigger) {
-                return;
-            }
-            let _ = ctl.match_exec(&trigger);
-        });
     }
 
     fn drain_tray_events(&self) {
@@ -3784,30 +3399,16 @@ impl KhipuApp {
         while let Ok(event) = self.tray_events.menu.try_recv() {
             if self.tray.is_quit(&event.id) {
                 // Only the polite half of quitting happens here: let the close through, so eframe
-                // shuts the window down in order and writes its saved size and position. Stopping
-                // espanso and ending the process belong to the menu pump — see `tray::finish_quit`
+                // shuts the window down in order and writes its saved size and position. Ending the
+                // process belongs to the menu pump — see `tray::finish_quit`
                 // — because those must happen whether or not this frame ever runs, and on a
                 // machine hiding in the tray with nothing to repaint, it may not.
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
             }
-            self.held_menu.push(event.id);
-        }
-        // A pause sent now would reach a daemon that is on its way out, or none at all. It waits;
-        // the restart wakes a frame when it is done.
-        if self.state.reload.busy() {
-            return;
-        }
-        for id in std::mem::take(&mut self.held_menu) {
-            match self.tray.handle_menu_id(&id, &self.state.ctl, t) {
-                Some(Ok(())) => self.state.espanso_confirmed = true,
-                Some(Err(message)) => {
-                    self.state.espanso_confirmed = false;
-                    self.state.set_error_banner(message);
-                }
-                None => {}
-            }
+            self.tray.handle_menu_id(&event.id, t);
+
         }
     }
 
@@ -4149,6 +3750,8 @@ impl eframe::App for KhipuApp {
     /// passed on: one lost notice used to leave every text box without its caret and highlight
     /// until the window was hidden and opened again. See [`crate::display::has_keyboard_focus`].
     /// The launcher's viewport keeps winit's answer: it is a window of its own, with its own focus.
+    /// Its questions hold back what is typed right behind a Tab or an Enter for the next frame, so
+    /// it lands in the field the key moved to. See [`crate::ui::keys::hold_after_focus_move`].
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // The glyph atlas is as wide as the largest texture the graphics card accepts, up to
         // 16 384 pixels, and only its height grows to fit. On an NVIDIA card that is a strip
@@ -4157,6 +3760,9 @@ impl eframe::App for KhipuApp {
         // default, holds them all. Set for every window, before the first frame builds the atlas.
         raw_input.max_texture_side = Some(raw_input.max_texture_side.map_or(2048, |side| side.min(2048)));
         if raw_input.viewport_id != egui::ViewportId::ROOT {
+            if crate::ui::keys::hold_after_focus_move(&mut raw_input.events, &mut self.launcher_held) {
+                ctx.request_repaint_of(raw_input.viewport_id);
+            }
             return;
         }
         if cfg!(feature = "preview") && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some() {
@@ -4202,18 +3808,8 @@ impl eframe::App for KhipuApp {
         self.studio_launcher(ctx);
         self.show_search_window(ctx);
 
-        self.state.collect_reload();
-        // The end of a timed pause waits for a restart in flight, like every other pause.
-        if !self.state.reload.busy() {
-            match self.tray.tick(&self.state.ctl, self.state.t()) {
-                Some(Ok(())) => self.state.espanso_confirmed = true,
-                Some(Err(message)) => {
-                    self.state.espanso_confirmed = false;
-                    self.state.set_error_banner(message);
-                }
-                None => {}
-            }
-        }
+        self.tray.tick(self.state.t());
+
 
         // Settings changes that need more than `AppState` to take effect are applied here, once,
         // rather than from inside the settings screen's own rendering.
@@ -4387,7 +3983,7 @@ impl eframe::App for KhipuApp {
 
         // The pause state belongs to the tray; the library only shows it. Copied in before the
         // frame is drawn and the request read back after, so a view never holds the tray and never
-        // runs `espanso` itself. See [`AppState::paused`].
+        // pauses typing itself. See [`AppState::paused`].
         self.state.paused = self.tray.is_paused();
 
         // The gutter is the first thing that gives on a narrow window — before any control is
@@ -4423,14 +4019,8 @@ impl eframe::App for KhipuApp {
             ui::list_view::rewind_new_button(ui.ctx());
         }
 
-        // Left set while espanso restarts: see `drain_menu_events`.
-        if !self.state.reload.busy() && std::mem::take(&mut self.state.pause_toggle_requested) {
-            let t = self.state.t();
-            let toggled = self.tray.toggle(&self.state.ctl, t);
-            self.state.espanso_confirmed = toggled.is_ok();
-            if let Err(e) = toggled {
-                self.state.set_error_banner(e);
-            }
+        if std::mem::take(&mut self.state.pause_toggle_requested) {
+            self.tray.toggle(self.state.t());
             self.state.paused = self.tray.is_paused();
         }
     }

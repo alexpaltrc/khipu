@@ -21,11 +21,10 @@
 //! then the clipboard handed back exactly as it was.
 //!
 //! Typing it is what does not work. Measured in Notepad 11.2607, bulk Unicode keystrokes lose most
-//! of a 90-character text, and espanso's own typed injection turns all but the first word into the
-//! last letter. Espanso itself pastes anything over 100 characters, and its answer to the same
-//! Notepad report (espanso#2628) is `backend: Clipboard`.
+//! of a 90-character text; in Brave, typing 600 characters took over a second, dropped the line
+//! breaks and left one undo step per word. One paste is one undo step, with every line intact.
 //!
-//! Three things are done more carefully than espanso does them, and they are the invariants here:
+//! Three things are the invariants here:
 //!
 //! - **Everything on the clipboard comes back**, not only its text: a copied image or a copied file
 //!   survives a paste. The formats that are GDI handles rather than memory cannot be copied, and are
@@ -69,15 +68,14 @@ const CF_UNICODETEXT: u32 = 13;
 /// only when it never reads it: an app with nothing to paste into, or one that ignores Ctrl+V.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// The wait used instead when the read cannot be seen, because someone else rendered the text
-/// first and the target's own read then comes from memory without asking. It is espanso's own
-/// figure for every paste (`restore_clipboard_delay`, 300 ms), doubled.
+/// first and the target's own read then comes from memory without asking: twice [`AFTER_READ`].
 const BLIND_WAIT: Duration = Duration::from_millis(600);
 /// How long the clipboard stays as it is after the target has read the text. Reading it is not the
 /// end of a paste: Chromium (Brave, Chrome, Edge) reads the text, then looks at the clipboard again
 /// before it inserts anything, and finding it already changed it inserts nothing at all. Measured
 /// in Brave: restored within a millisecond of the read, as this used to, the launcher pasted
-/// nothing in 10 tries out of 10; restored 20 ms after, 8 out of 8. This is espanso's own
-/// `restore_clipboard_delay`, which leaves a wide margin for a slow machine.
+/// nothing in 10 tries out of 10; restored 20 ms after, 8 out of 8. 300 ms leaves a wide margin
+/// for a slow machine.
 const AFTER_READ: Duration = Duration::from_millis(300);
 /// Another program may have the clipboard open for a moment; opening it is retried for this long.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(500);
@@ -92,14 +90,11 @@ thread_local! {
     static RENDERED: Cell<Option<Option<u32>>> = const { Cell::new(None) };
 }
 
-/// Pastes `text` into the foreground window, which belongs to process `target_pid`.
+/// Pastes `text` into the foreground window, which belongs to process `target_pid`, as long as
+/// `valid` still holds and, when given, `target` still has the keyboard.
 ///
 /// Blocks for as long as the paste takes, up to [`READ_TIMEOUT`]: call it off the interface
 /// thread. Returns whether the paste was sent. A `false` leaves the clipboard as it was.
-pub fn paste(text: &str, target_pid: u32) -> bool {
-    paste_checked(text, target_pid, None, &|| true)
-}
-
 pub fn paste_checked(text: &str, target_pid: u32, target: Option<crate::native_insert::Target>, valid: &dyn Fn() -> bool) -> bool {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|poison| poison.into_inner());
     if !valid() {

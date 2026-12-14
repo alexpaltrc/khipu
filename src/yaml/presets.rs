@@ -18,15 +18,15 @@
  */
 
 //! The four "insert today's date" shapes the form offers, and the round trip between one of them
-//! and the espanso variable that expresses it.
+//! and the `date` variable that expresses it.
 //!
-//! The point of this module is that nobody using the app ever has to learn that espanso has a
+//! The point of this module is that nobody using the app ever has to learn that the file has a
 //! variable syntax at all. `build_var` turns a choice into the YAML; `detect` reads the YAML back
 //! and recognises the choice, so reopening an expansion shows the same radio button that made it.
 //! Anything `detect` does not recognise is a custom format, and the form says so rather than
 //! silently rounding it to the nearest preset.
 //!
-//! The formats are chrono's, because that is what espanso passes them to — and the ones that spell
+//! The formats are chrono's, the long-standing syntax of the library file — and the ones that spell
 //! a month out carry a language with them. See [`crate::datefmt`] for why that language has to be
 //! stored in the file rather than read from the machine.
 
@@ -36,7 +36,7 @@ use crate::i18n::Lang;
 use serde_norway::{Mapping, Value};
 
 /// A built-in "insert current date/time" preset offered to the user, so they never have to know
-/// espanso's variable syntax exists.
+/// the file's variable syntax exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatePreset {
     IsoDateOnly,
@@ -106,7 +106,7 @@ impl DatePreset {
 }
 
 /// The month language a stored date var was created with. Falls back to English, which is both this
-/// app's default and what espanso itself does with a tag it doesn't recognise.
+/// app's default and what earlier versions did with a tag they did not recognise.
 pub fn month_lang_of(var: &VarEntry) -> Lang {
     datefmt::lang_from_locale_tag(var.param_str("locale"))
 }
@@ -134,8 +134,8 @@ pub fn build_custom_date_var(
 
 /// The one place a `date` var is assembled, so every path writes the same shape.
 ///
-/// `locale` is written only when the format actually spells something out in words. Espanso falls
-/// back to the *machine's* locale when the parameter is missing, so a written-out month would come
+/// `locale` is written only when the format actually spells something out in words. Without it, the
+/// month would follow the *machine's* language, so a written-out month would come
 /// out in a different language on a colleague's computer — pinning it here is what makes an
 /// expansion mean the same thing everywhere it's shared. For a purely numeric format there is
 /// nothing to pin, and the parameter is left out rather than adding noise to the file.

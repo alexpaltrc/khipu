@@ -344,8 +344,8 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
 
         // Second, because after making and finding expansions it is what they are used through.
         let mut search_body = crate::i18n::fill(t.tip_search_body, &[("keys", &keys)]);
-        // Only while the combination is ours: with espanso's own bar in charge, Settings has no box
-        // to change it in, and the guide must not send anyone looking for one.
+        // Only while the combination is ours: if Windows refused it, Settings has no box to change
+        // it in, and the guide must not send anyone looking for one.
         if state.hotkey.is_some() {
             search_body.push(' ');
             search_body.push_str(&crate::i18n::fill(

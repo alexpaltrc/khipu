@@ -27,9 +27,6 @@
 //! Under each step, one small line that answers a question nobody has asked yet (is it free, does
 //! it cost memory, can I pause it, can I change this later).
 //!
-//! Espanso's own wizard is suppressed rather than raced — see `main.rs`, which writes the flags it
-//! looks for before the daemon ever starts.
-//!
 //! **The way forward is always on screen.** The buttons and the tip are laid out first, against the
 //! bottom edge; the step is centred in what is left and scrolls only if the window is too short for
 //! it. **Every animation is drawn here, by the painter** — no image file, so nothing blurs on a
@@ -765,17 +762,8 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
     });
     ui.add_space(controls::GAP_STACK + controls::GAP_ROW);
     enter.reveal(ui, 2, |ui| {
-        let field = if crate::install::native_engine() {
-            let (response, expanded) = state.welcome_trial.welcome(ui, state.settings.lang, state.paused);
-            state.onboarding_expanded |= expanded;
-            response
-        } else {
-            ui.add(
-                controls::text_field(&mut state.onboarding_probe)
-                    .desired_width(ui.available_width().min(320.0))
-                    .hint_text(t.onboarding_try_placeholder),
-            )
-        };
+        let (field, expanded) = state.welcome_trial.welcome(ui, state.settings.lang, state.paused);
+        state.onboarding_expanded |= expanded;
         // Asked for until it holds: the first pass of a step is often thrown away to centre it,
         // and a request made in a discarded pass is lost with it.
         if *focus_pending {
@@ -786,12 +774,8 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
             }
         }
     });
-    let probe = if crate::install::native_engine() {
-        state.welcome_trial.text()
-    } else {
-        state.onboarding_expanded |= state.onboarding_probe.contains(probe_reply(state.settings.lang));
-        &state.onboarding_probe
-    };
+    let probe = state.welcome_trial.text();
+
     let stuck = typing_went_astray(ui.ctx(), probe, state.onboarding_expanded);
     ui.add_space(controls::GAP_SECTION);
     // One reserved line for two answers: the success, or the way back from a trigger that did not
@@ -836,9 +820,9 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
 /// held it long enough that the person typing has stopped to wait for something.
 ///
 /// A strict beginning of the trigger is somebody still typing, and is left alone however long it
-/// sits. Anything else is either a different word or the whole trigger left standing: espanso
-/// replaces the trigger on its last letter, so one still visible was not recognised — usually
-/// because a mistake was corrected half way through and espanso lost track of what came before.
+/// sits. Anything else is either a different word or the whole trigger left standing: the
+/// trigger is replaced on its last letter, so one still visible was not recognised — usually
+/// because it was typed somewhere expansions do not reach, or while they were paused.
 fn typing_went_astray(ctx: &egui::Context, probe: &str, expanded: bool) -> bool {
     const PATIENCE: f64 = 1.5;
     let now = ctx.input(|i| i.time);

@@ -36,7 +36,7 @@
 //!
 //! `shadowing_pair` warns about one relation only — one trigger being a prefix of another — and
 //! deliberately does not warn about the pair the prefix box itself produces. Read its own comment
-//! before adding a case to it; espanso's matcher makes most of the pairs that look dangerous safe.
+//! before adding a case to it; the matcher (`crates/typing`) makes most pairs that look dangerous safe.
 //!
 //! ## Two questions, in order
 //!
@@ -142,7 +142,7 @@ impl DateChoice {
         }
     }
 
-    /// The `date` variable espanso reads.
+    /// The `date` variable the file holds.
     fn var(&self) -> VarEntry {
         match self.preset {
             Some(p) => p.build_var(&self.name, self.month_lang),
@@ -224,11 +224,11 @@ pub struct EditState {
     pub word: String,
     /// The text it writes, with its blanks and the date as markers.
     pub replace: String,
-    /// What the user calls it, if anything. Written as espanso's `label`, which espanso itself
-    /// shows in its own search bar; empty means no `label` at all.
+    /// What the user calls it, if anything. Written as the library's `label`; empty means no
+    /// `label` at all.
     pub name: String,
-    /// Optional folder this expansion belongs to. Entirely our own bookkeeping, never written
-    /// into espanso's YAML.
+    /// Optional folder this expansion belongs to. Kept in `settings.json`, never written
+    /// into `base.yml`.
     pub folder: Option<String>,
     /// Whether the folder is still Khipu's guess from the trigger (see [`crate::folders::guess`]):
     /// true for a new expansion until somebody picks a folder, or opened from one.
@@ -352,7 +352,7 @@ impl EditState {
         }
     }
 
-    /// The trigger as espanso will see it: the prefix and the word joined back together.
+    /// The trigger as typing will match it: the prefix and the word joined back together.
     ///
     /// The word is stripped of any leading symbols first, by the same rule that splits a stored
     /// trigger into its two halves. Without that the two boxes fought each other: typing `:hola`
@@ -385,13 +385,13 @@ impl EditState {
         if !spec.fields.is_empty() {
             let trigger = self.trigger();
             return SimpleMatch {
-                vars: vec![if crate::install::native_engine() { spec.questions() } else { spec.to_var(&trigger) }],
+                vars: vec![spec.questions()],
                 replace: format!("{{{{{}}}}}", form::VAR_NAME),
                 trigger,
                 label: self.label(),
             };
         }
-        // The date, with no blanks, is espanso's own to fill in.
+        // The date, with no blanks, is a plain date variable.
         SimpleMatch {
             trigger: self.trigger(),
             replace: self.replace.clone(),
@@ -511,26 +511,19 @@ fn date_option(
     clicked
 }
 
-/// The pair of triggers that cannot both work, if this one makes such a pair with an existing
+/// The pair of triggers where one starts the other, if this one makes such a pair with an existing
 /// expansion — shortest first.
 ///
-/// Espanso fires a match the moment what you have typed ends with its trigger; it does not wait to
-/// see whether you were going to type something longer, because it has no way of knowing when you
-/// have stopped. So between `:test` and `:testing`, only `:test` can ever fire: by the fifth
-/// character it has already replaced itself, and the `ing` lands in whatever it left behind.
+/// A trigger fires the moment what you have typed ends with it — unless a longer trigger starts
+/// the same way. Then the short one waits for a space (or Enter, or Tab) after it, since until then
+/// nobody can know which of the two is being typed. So between `:test` and `:testing` both work,
+/// but `:test` no longer expands on its last letter, which is worth saying while it is being typed.
+/// See `crates/typing`.
 ///
-/// This matters in both directions, which is why the answer is a pair rather than a yes. Adding
-/// `:testing` next to an existing `:test` gives you an expansion that never works; adding `:test`
-/// next to an existing `:testing` silently breaks the one you already had. Naming the short one and
-/// the long one covers both of those directions without needing two different warnings.
-///
-/// Only the *prefix* relation is a conflict, and deliberately so. `:hola` and `::hola` look like
-/// they collide — typing the long one does end with the short one — but espanso's rolling matcher
-/// keeps one live path per position and returns on the first that completes, checking the paths
-/// that started earliest first; the longest trigger is therefore always the one that wins, and both
-/// expansions keep working. Warning about that pair would put a warning on exactly what the prefix
-/// box and "apply this prefix everywhere" produce, which is the one thing here that is not a
-/// mistake.
+/// Only the *prefix* relation counts. `:hola` and `::hola` end the same way, not start the same
+/// way: typing the long one completes it on its last letter, the longest match wins, and the short
+/// one still expands at once. The prefix box and "apply this prefix everywhere" produce exactly
+/// that pair, so it says nothing about it.
 fn shadowing_pair(
     entries: &[crate::yaml::model::MatchEntry],
     editing: Option<usize>,
@@ -615,8 +608,8 @@ enum Problem {
     /// construction no stored expansion can arrive in this state, so this only ever catches
     /// something typed here a moment ago.
     PrefixHasLetters,
-    /// Some other expansion already answers to this trigger. Espanso keeps the first match it finds
-    /// for a trigger, so the second one would never fire.
+    /// Some other expansion already answers to this trigger. Typing cannot tell the two apart, so
+    /// neither would fire.
     Duplicate(String),
     /// A blank set to be a list, with nothing in the list. The window would offer no choice at all.
     EmptyList(String),
@@ -1157,10 +1150,8 @@ fn when_you_type(
             }
         }
 
-        // Said here, while it is still being typed, rather than at save time. By the time you press
-        // Guardar you have already decided; the useful moment to learn that a trigger cannot work is
-        // the moment you are choosing it. It does not block saving — you may be about to delete the
-        // other one, and the app has no business guessing.
+        // Said here, while it is still being typed: the moment to learn that a trigger will wait for
+        // a space is the moment it is chosen. A note, not a warning — both expansions work.
         if let Some((short, long)) =
             shadowing_pair(&state.match_file.entries, edit.editing_index, &edit.trigger())
         {
@@ -1170,7 +1161,7 @@ fn when_you_type(
                     t.trigger_shadow,
                     &[("short", &short), ("long", &long)],
                 ))
-                .color(crate::app::caution(is_light)),
+                .color(crate::app::secondary_text(is_light)),
             );
         }
     });
@@ -1198,7 +1189,7 @@ fn appears_here(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, inlin
 // --- Blanks: a text with fields to fill in ------------------------------------------------------
 //
 // A blank is written `[[name]]` and the date `{{fecha}}`,
-// because that is what the file holds and what espanso reads. The box shows none of that: each
+// because that is what the file holds. The box shows none of that: each
 // marker is drawn as a pill with only its name in it, and an edit treats it as one character — it
 // goes whole or not at all, nothing typed lands inside it, and the caret steps over it. A blank, or
 // the date, is changed in the bubble a click on its pill opens, never by typing into its brackets.
@@ -2327,8 +2318,8 @@ fn date_options(
             // was touched: the same silent loss the advanced field below exists to prevent, which
             // is where such a format goes.
             //
-            // The comparison ignores case for the same reason the preview does: espanso accepts
-            // `tz: utc`, and the two must not disagree about what it means.
+            // The comparison ignores case for the same reason the preview does: `tz: utc` is read as
+            // UTC, and the two must not disagree about what it means.
             let tz = custom_tz.trim();
             let tz_is_utc = tz.eq_ignore_ascii_case("UTC");
             let expressible = tz.is_empty() || tz_is_utc;
@@ -2385,7 +2376,7 @@ fn date_options(
 /// trigger said in a sentence, and holding nothing to count or tune. For a date it is the only place
 /// the result can be seen at all — nobody reads `%-d de %B de %Y` and sees a date. The sample comes
 /// from [`crate::datefmt`], which is the code that runs when the expansion is used, so what is on
-/// screen is what espanso will write.
+/// screen is what will be written.
 ///
 /// A text with questions can be tried out right in it: each answer is clicked, an option to the next
 /// one and a typed answer to a box where another is typed. None of it is kept.
@@ -2898,8 +2889,7 @@ mod tests {
 
     #[test]
     fn the_same_word_under_a_different_prefix_is_not_a_warning() {
-        // espanso's matcher completes the longest live path first, so `::hola` wins over `:hola`
-        // and both keep working. This is what the prefix box produces on purpose; warning about it
+        // The longest match wins, so `::hola` completes over `:hola` and both expand at once. This is what the prefix box produces on purpose; warning about it
         // would be warning about the feature.
         assert_eq!(shadowing_pair(&stored(&[":hola"]), None, "::hola"), None);
         assert_eq!(shadowing_pair(&stored(&["::hola"]), None, ":hola"), None);
@@ -2965,7 +2955,7 @@ mod tests {
         }
     }
 
-    /// A date pill is espanso's own date variable when nothing needs filling in, the form's `date`
+    /// A date pill is a plain `date` variable when nothing needs filling in, the form's `date`
     /// when something does, and either way reopens as the same text with the same format.
     #[test]
     fn a_date_pill_survives_the_editor_alone_and_in_a_form() {

@@ -20,7 +20,7 @@
 //! The search window: Alt+Space anywhere in Windows, pick an expansion, and it lands where the
 //! cursor was.
 //!
-//! Espanso's own version of this is what it replaces. It is the library's list, made small: the
+//! It is the library's list, made small: the
 //! same search box, the same rows — trigger in its column, what it writes beside it, quietly — and
 //! the same neutral fill with the accent bar on the chosen one. Nothing else: no title, no hints
 //! underneath. Up, Down, Enter and Esc are what every launcher answers to.
@@ -47,8 +47,7 @@
 //! page stops being one. Keeping it that short used to mean throwing away every result past the
 //! last row, which quietly hid expansions from a search that had genuinely found them. Now every
 //! match is kept and the list scrolls through the window — with the
-//! arrows, with the wheel, and with the selection dragging the view along behind it, which is how
-//! espanso's own bar behaves.
+//! arrows, with the wheel, and with the selection dragging the view along behind it.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -85,7 +84,8 @@ const TRIGGER_SHARE: f32 = 0.4;
 const APPEAR: f32 = 0.12;
 
 pub struct Hit {
-    pub native: Option<crate::yaml::model::SimpleMatch>,
+    /// The expansion itself; None only for the row that offers to create one.
+    pub entry: Option<crate::yaml::model::SimpleMatch>,
     pub trigger: String,
     /// The name the user gave it, if any: drawn ahead of the text and searched like the trigger.
     pub name: Option<String>,
@@ -103,7 +103,6 @@ fn viewport_id() -> egui::ViewportId {
 #[derive(Default)]
 struct Launcher {
     open: bool,
-    native: bool,
     revision: usize,
     lang: crate::i18n::Lang,
     target: Option<crate::native_insert::Target>,
@@ -200,7 +199,6 @@ impl SearchWindow {
 
     pub fn prepare_native(&self, target: Option<crate::native_insert::Target>, lang: crate::i18n::Lang, revision: usize) {
         let mut launcher = self.lock();
-        launcher.native = true;
         launcher.revision = revision;
         launcher.target = target;
         launcher.lang = lang;
@@ -296,7 +294,7 @@ impl SearchWindow {
             l.form = Some((request.spec, answers, true));
             size
         } else {
-            if l.native && let Some(target) = l.target && !target.direct() {
+            if let Some(target) = l.target && !target.direct() {
                 l.reply = crate::typing_watch::bind_launcher(target, l.revision);
                 if l.reply.is_none() {
                     l.target = None;
@@ -365,7 +363,7 @@ impl SearchWindow {
         if !l.open {
             return;
         }
-        if l.native && l.hwnd == 0 {
+        if l.hwnd == 0 {
             l.hwnd = own_hwnd();
         }
         if let Some(scale) = ctx.input(|i| i.viewport().native_pixels_per_point) {
@@ -391,8 +389,7 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
 
-        // Clicking anywhere else dismisses it, the way every launcher on every platform behaves —
-        // including espanso's own. Gated on having held the keyboard first, because the frame
+        // Clicking anywhere else dismisses it, the way every launcher on every platform behaves. Gated on having held the keyboard first, because the frame
         // between asking for focus and getting it also reports "not focused", and closing there
         // would make the window flash and vanish.
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
@@ -408,7 +405,7 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             outcome = Outcome::Dismiss;
         }
-        if l.native && !crate::typing_watch::still_active(l.revision) {
+        if !crate::typing_watch::still_active(l.revision) {
             outcome = Outcome::Dismiss;
         } else if l.reply.is_some() && !focused && !l.had_focus {
             let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
@@ -439,10 +436,10 @@ impl SearchWindow {
                 .inner;
         }
 
-        if l.native {
+        {
             if let Outcome::Pick(trigger) = &outcome {
                 let entry = l.entries.iter().find(|hit| hit.trigger == *trigger)
-                    .and_then(|hit| hit.native.as_ref());
+                    .and_then(|hit| hit.entry.as_ref());
                 if let Some(spec) = entry.and_then(crate::native_insert::form) {
                     let answers = super::form_view::initial_answers(&spec);
                     let size = question_size(&spec);
@@ -492,7 +489,6 @@ impl SearchWindow {
                         None
                     }
                     (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd, l.revision)),
-                    (None, Outcome::Pick(trigger)) => Some(Chosen::Expand(trigger)),
                     (_, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
                     _ => None,
                 };
@@ -518,7 +514,6 @@ enum Outcome {
 /// with.
 pub enum Chosen {
     Native(crate::native_insert::Target, String, isize, usize),
-    Expand(String),
     Create(String),
 }
 
@@ -819,7 +814,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                 // Nothing has it yet: the one row left is the expansion it could be, already
                 // chosen, so Enter makes it.
                 let band = glide_selection(ui, &mut l.glide, 0, true, animate, is_light);
-                let hit = Hit { native: None, trigger, name: None, preview: t.new_expansion.to_owned(), live: false };
+                let hit = Hit { entry: None, trigger, name: None, preview: t.new_expansion.to_owned(), live: false };
                 if row(ui, &hit, &needle, true, columns, band, is_light).clicked() {
                     outcome = Outcome::Create(hit.trigger);
                 }
@@ -1014,7 +1009,6 @@ mod tests {
             {
                 let mut l = search.lock();
                 l.reply = Some(reply);
-                l.native = true;
                 l.open = true;
                 l.had_focus = true;
                 l.t = Some(crate::i18n::Lang::Es.strings());

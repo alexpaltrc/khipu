@@ -17,10 +17,10 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! `settings.json` — everything that is this app's own preference rather than espanso's.
+//! `settings.json` — every preference, and everything about an expansion that `base.yml` has no place for.
 //!
-//! The one piece here that is not a plain preference is `folder_by_trigger`. Folders exist only in
-//! this app; espanso has no idea they exist, and `base.yml` has nowhere to put them. So a folder is
+//! The one piece here that is not a plain preference is `folder_by_trigger`. `base.yml` has nowhere
+//! to put folders. So a folder is
 //! an assignment *keyed by trigger*, which means every operation that changes a trigger has to move
 //! its assignment with it — `rename_trigger`, `remove_trigger` — or the folder quietly detaches.
 //!
@@ -45,8 +45,8 @@ pub const PREFIX_SUGGESTIONS: [&str; 5] = [";", ":", "::", "?", "//"];
 /// The prefix a new install starts with.
 ///
 /// It was `:` until 0.0.7. Outlook, Teams, WhatsApp, Discord and Slack all read a colon followed by a
-/// word as the start of an emoji code, and open their emoji picker over `:hi` before espanso can
-/// replace it. A semicolon followed by a letter means nothing in any of them.
+/// word as the start of an emoji code, and open their emoji picker over `:hi` before it can be
+/// replaced. A semicolon followed by a letter means nothing in any of them.
 pub const DEFAULT_PREFIX: &str = ";";
 
 /// What a settings file written before 0.0.7 meant by saying nothing: those versions always wrote
@@ -62,8 +62,7 @@ pub struct Settings {
     pub prefix: String,
     pub window_pos: Option<(f32, f32)>,
     pub window_size: Option<(f32, f32)>,
-    /// Optional folder grouping, entirely our own bookkeeping — never written into espanso's own
-    /// YAML — keyed by the match's current trigger.
+    /// Optional folder grouping, never written into `base.yml`, keyed by the match's current trigger.
     pub folder_by_trigger: BTreeMap<String, String>,
     /// Folders that exist because somebody made them, rather than because something is filed in
     /// them.
@@ -113,7 +112,7 @@ pub struct Settings {
     /// get. Something unreadable here also starts with the default.
     pub launcher_shortcut: Option<String>,
     /// The expansions marked with a star, by trigger — kept here for the same reason folders are:
-    /// espanso has nowhere to put it. Every operation that changes a trigger carries its star along,
+    /// `base.yml` has nowhere to put it. Every operation that changes a trigger carries its star along,
     /// exactly as it carries its folder.
     pub favorites: BTreeSet<String>,
     /// The release whose «Novedades» card has been closed. Nothing, as in a file from before the
@@ -121,8 +120,12 @@ pub struct Settings {
     pub whats_new_seen: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub library_review_seen: bool,
-    /// The programs espanso stays off in, which [`crate::exclusions`] writes into espanso's own
-    /// configuration. Kept here as well so the list shows each one by the name it had when chosen.
+    /// Expansion files beside the library that this version does not read, already pointed out
+    /// once. See [`crate::install::Layout::unread_libraries`].
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub unread_libraries_seen: BTreeSet<String>,
+    /// The programs expansions stay off in (see [`crate::exclusions`]), each with the name it had
+    /// when chosen, so the list shows it the same way even once the program is closed.
     pub excluded_apps: Vec<crate::exclusions::ExcludedApp>,
 }
 
@@ -146,6 +149,7 @@ impl Default for Settings {
             favorites: BTreeSet::new(),
             whats_new_seen: None,
             library_review_seen: false,
+            unread_libraries_seen: BTreeSet::new(),
             excluded_apps: Vec::new(),
         }
     }
@@ -302,11 +306,11 @@ impl SettingsStore {
     /// defaults straight over the file it came from. Losing all of it is survivable. Losing all of
     /// it without a word, and with the first-run screen suppressed so there is not even that hint,
     /// is not.
+    ///
+    /// A file that cannot be opened is reported as [`SettingsIssue::Unreadable`] and startup stops
+    /// there: it is very probably still good, and the first save would write defaults over it. One
+    /// that opens but is not settings any more is copied aside first, then reported.
     pub fn load(&self) -> (Settings, Option<SettingsIssue>) {
-        self.read(crate::install::native_engine())
-    }
-
-    fn read(&self, preserve: bool) -> (Settings, Option<SettingsIssue>) {
         let (mut settings, issue) = match std::fs::read_to_string(&self.path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return (Settings { lang: Lang::of_windows(), ..Settings::default() }, None);
@@ -322,10 +326,6 @@ impl SettingsStore {
                     }
                     (settings, None)
                 }
-                Err(_) if preserve => (
-                    Settings::default(),
-                    Some(SettingsIssue::Unreadable(std::io::ErrorKind::InvalidData.into())),
-                ),
                 Err(_) => (
                     Settings::default(),
                     Some(SettingsIssue::Damaged {
@@ -416,18 +416,21 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn native_startup_leaves_malformed_or_locked_preferences_in_place() {
+    fn malformed_preferences_are_kept_and_locked_ones_left_in_place() {
         use std::os::windows::fs::OpenOptionsExt;
         let dir = scratch("preserve-settings");
         let store = SettingsStore::new(&dir);
         std::fs::write(&store.path, "{").unwrap();
-        assert!(matches!(store.read(true).1, Some(SettingsIssue::Unreadable(_))));
-        assert_eq!(std::fs::read(&store.path).unwrap(), b"{");
+        let Some(SettingsIssue::Damaged { kept_at: Some(kept) }) = store.load().1 else {
+            panic!("a malformed file has to be reported and kept");
+        };
+        assert_eq!(std::fs::read(&kept).unwrap(), b"{");
         std::fs::write(&store.path, r#"{"favorites":[";demo"]}"#).unwrap();
         let locked = std::fs::OpenOptions::new().read(true).share_mode(0).open(&store.path).unwrap();
-        assert!(matches!(store.read(true).1, Some(SettingsIssue::Unreadable(_))));
+        assert!(matches!(store.load().1, Some(SettingsIssue::Unreadable(_))));
         drop(locked);
-        let (settings, issue) = store.read(true);
+        assert_eq!(std::fs::read(&store.path).unwrap(), br#"{"favorites":[";demo"]}"#);
+        let (settings, issue) = store.load();
         assert!(issue.is_none() && settings.is_favorite(";demo"));
     }
 
@@ -654,13 +657,8 @@ mod tests {
         let damaged = r#"{"folder_by_trigger": {":firma": "Trab"#;
         std::fs::write(dir.join("settings.json"), damaged).unwrap();
 
-        if crate::install::native_engine() {
-            let (_, issue) = store.load();
-            assert!(matches!(issue, Some(SettingsIssue::Unreadable(_))));
-            assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), damaged);
-        }
-        // The legacy reader still quarantines the damaged file.
-        let (settings, issue) = store.read(false);
+        let (settings, issue) = store.load();
+
         assert!(settings.folder_by_trigger.is_empty());
         let Some(SettingsIssue::Damaged { kept_at: Some(path) }) = issue else {
             panic!("a file that will not parse has to be reported as damaged, and kept");

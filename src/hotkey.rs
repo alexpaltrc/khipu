@@ -19,11 +19,8 @@
 
 //! The global shortcut that opens the search window, and the capture that changes it.
 //!
-//! Espanso has a search bar of its own on the same shortcut, and it is good — but it is espanso's
-//! window, drawn by espanso's toolkit, and there is no seam to reach into. So this app takes the
-//! shortcut over and draws its own, then hands the chosen expansion back to espanso to actually
-//! insert (see [`crate::espanso_ctl::EspansoCtl::match_exec`]). We own the face; espanso keeps the
-//! part that is genuinely hard.
+//! The search window is drawn by [`crate::ui::search_view`], and the chosen expansion goes back
+//! into the window it was opened over through [`crate::native_insert`].
 //!
 //! **One thread owns everything here.** Windows delivers a hot key to the thread that registered
 //! it, and calls a low-level hook on the thread that installed it, so the registration, the mouse
@@ -367,9 +364,9 @@ impl HotkeyWatch {
 /// `RegisterHotKey` swallows the Space, so from that window's point of view Alt went down and, a
 /// moment later, Alt came up with nothing at all in between. That is the definition of "Alt was
 /// tapped", and a Windows app answers it by activating its menu bar. From then on everything
-/// espanso types into that window is read as a menu shortcut instead of as text — in Notepad the
-/// letter "e" is the settings gear, which is exactly why picking almost any expansion opened
-/// Notepad's settings and typed nothing at all. Win does the same with the Start menu.
+/// arrives in that window is read as a menu shortcut instead of as text — in Notepad the letter
+/// "e" is the settings gear, which is exactly why picking an expansion once opened Notepad's
+/// settings and inserted nothing at all. Win does the same with the Start menu.
 ///
 /// One keystroke is enough to fix it, sent while the modifier is still held: the chord stops being
 /// "Alt on its own", so the release means nothing. `VK_NONAME` is Microsoft's own reserved no-op
@@ -744,12 +741,12 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                 WM_HOTKEY if msg.wParam.0 as i32 == HOTKEY_ID && !capturing() => {
                     // First, and on this thread, because it has to reach the window underneath
                     // while that window still has the keyboard — a moment later it will be ours.
-                    let target = crate::install::native_engine().then(crate::native_insert::Target::capture).flatten();
+                    let target = crate::native_insert::Target::capture();
                     break_modifier_tap();
                     tell(Event::Pressed(target));
                 }
                 WM_MOUSE_PRESSED => {
-                    let target = crate::install::native_engine().then(crate::native_insert::Target::capture).flatten();
+                    let target = crate::native_insert::Target::capture();
                     break_modifier_tap();
                     tell(Event::Pressed(target));
                 }

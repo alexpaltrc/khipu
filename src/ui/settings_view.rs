@@ -356,18 +356,14 @@ fn sections(ui: &mut egui::Ui, state: &mut AppState) {
         controls::card_divider(ui);
 
         excluded_apps(ui, state);
-        if crate::install::native_engine() {
-            controls::card_divider(ui);
-            let hint = studio::text(state, "Prueba un atajo de texto o fecha", "Try a text or date trigger",
-                "Subukan ang shortcut para sa teksto o petsa", "टेक्स्ट या तारीख का शॉर्टकट आज़माएँ");
-            ui.add_space(controls::CARD_PAD_Y);
-            state.typing_trial.show(ui, &state.match_file, state.paused, hint);
-            ui.add_space(controls::CARD_PAD_Y);
-        }
+        controls::card_divider(ui);
+        let hint = studio::text(state, "Prueba un atajo de texto o fecha", "Try a text or date trigger",
+            "Subukan ang shortcut para sa teksto o petsa", "टेक्स्ट या तारीख का शॉर्टकट आज़माएँ");
+        ui.add_space(controls::CARD_PAD_Y);
+        state.typing_trial.show(ui, &state.match_file, state.paused, hint);
+        ui.add_space(controls::CARD_PAD_Y);
     });
 
-    // Only while this app owns the shortcut. With espanso's own bar in charge there is nothing of
-    // ours for it to change.
     if state.hotkey.is_some() {
         ui.add_space(GROUP_GAP);
         controls::card_heading(ui, studio::text(state, "Buscador", "Search", "Paghahanap", "खोज"));
@@ -448,20 +444,11 @@ fn sections(ui: &mut egui::Ui, state: &mut AppState) {
     });
 
     ui.add_space(GROUP_GAP);
-    let quiet = text_tertiary(is_light);
-    // Espanso's version, stated and left alone. No comparison against what this build was tested
-    // with, and no nudge to update: in an office the right thing is usually to stay on a version
-    // that works, and a badge implying otherwise would manufacture a worry nobody needs.
-    // Three steps down in weight: Khipu and its version, who made it, and — set a little apart,
-    // smallest and quietest — the engine under it.
+    // Two steps down in weight: Khipu and its version, then who made it.
     ui.vertical_centered(|ui| {
         let khipu = crate::install::version_label();
         ui.add(egui::Label::new(controls::muted(khipu, is_light)).wrap());
         ui.add(egui::Label::new(controls::small_muted(t.made_by, is_light)).wrap());
-        if let Some(espanso) = &state.espanso_version {
-            ui.add_space(controls::GAP);
-            ui.add(egui::Label::new(egui::RichText::new(format!("Espanso {espanso}")).small().color(quiet)).wrap());
-        }
     });
 }
 

@@ -17,17 +17,16 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Reading and writing `base.yml` — the user's own file, which espanso is watching at the same
-//! time.
+//! Reading and writing `base.yml` — the user's own file, which they may also open by hand.
 //!
-//! And the file beside it that holds the expansions switched off, `_disabled.yml`: espanso skips
-//! any file whose name starts with an underscore. One library in memory, two files on disk; see
+//! And the file beside it that holds the expansions switched off, `_disabled.yml` (see
+//! [`crate::yaml::model::OFF_FILE`]). One library in memory, two files on disk; see
 //! [`save`] for the order they are written in.
 //!
 //! A save is: validate, serialize, re-parse the result as a self-check, back the old library up —
 //! one folder per save, holding both files — write to a scratch file beside it, flush, then rename
 //! over the top. The rename is what makes it safe
-//! against espanso opening the file mid-write; the flush is what makes it safe against the power
+//! against anything opening the file mid-write — an editor, a sync client, an antivirus; the flush is what makes it safe against the power
 //! going out, since NTFS journals the directory entry and not the contents.
 //!
 //! **Nothing in this module may write to the console.** There is none: the `windows_subsystem`
@@ -154,8 +153,6 @@ impl SaveError {
 /// gone wrong.
 #[derive(Debug, Default)]
 pub struct SaveWarnings {
-    /// The previous file could not be copied into `backups/` before being replaced.
-    pub backup: Option<std::io::Error>,
     /// The bytes were written but Windows would not confirm they reached the disk. Expected on a
     /// USB stick or a network share, which this app is carried on.
     pub flush: Option<std::io::Error>,
@@ -165,9 +162,6 @@ impl SaveWarnings {
     /// The warnings as one block of text, in the order they happened, or `None` if there are none.
     pub fn message(&self, t: &'static Strings) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
-        if let Some(e) = &self.backup {
-            parts.push(fill(t.save_backup_failed, &[("err", &crate::i18n::explain_io(t, e))]));
-        }
         if let Some(e) = &self.flush {
             parts.push(fill(t.save_flush_failed, &[("err", &crate::i18n::explain_io(t, e))]));
         }
@@ -189,10 +183,6 @@ impl SaveWarnings {
 /// as on. The file of switched-off expansions is only rewritten when it changes, and removed when
 /// it would be empty, so a library that never switches anything off never has one.
 pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarnings, SaveError> {
-    save_library(path, mf, backups_dir, crate::install::native_engine())
-}
-
-fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -> Result<SaveWarnings, SaveError> {
     let issues = validate(mf);
     if !issues.is_empty() {
         return Err(SaveError::Validation(issues));
@@ -218,7 +208,7 @@ fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -
         Err(e) => return Err(SaveError::Io(e)),
     };
     // A file can become inaccessible or malformed after startup.
-    if strict && path.try_exists().map_err(SaveError::Io)? {
+    if path.try_exists().map_err(SaveError::Io)? {
         let current = std::fs::read_to_string(path).map_err(SaveError::Io)?;
         MatchFile::from_str(&current)
             .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
@@ -227,13 +217,9 @@ fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -
         .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
     let mut warnings = SaveWarnings::default();
     // One backup for the whole save, taken before either file is touched — see [`backup`].
-    if let Err(e) = backup(&[path, &off_path], backups_dir, &mut warnings) {
-        if strict {
-            return Err(SaveError::Io(e));
-        }
-        warnings.backup = Some(e);
-    }
-    if strict && let Some(e) = warnings.flush.take() {
+    // No backup, no save: the copy is what makes every save recoverable.
+    backup(&[path, &off_path], backups_dir, &mut warnings).map_err(SaveError::Io)?;
+    if let Some(e) = warnings.flush.take() {
         return Err(SaveError::Io(e));
     }
     if off_rendered == off_on_disk {
@@ -264,8 +250,8 @@ fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -
 /// Replaces one file atomically with `rendered`. The backup was taken by the caller, once for the
 /// whole save.
 fn write_one(path: &Path, rendered: &str, warnings: &mut SaveWarnings) -> Result<(), SaveError> {
-    // The rename is what makes this safe against a reader — espanso is watching this folder and
-    // may open the file at any instant — but it is not, on its own, safe against the power going
+    // The rename is what makes this safe against a reader — a sync client or an editor may open
+    // the file at any instant — but it is not, on its own, safe against the power going
     // out. NTFS journals the directory entry, not the file's contents, so a rename can survive a
     // hard reset while the bytes it points at have not been written yet: the expansions file
     // comes back empty. The flush is what closes that window.
@@ -283,7 +269,7 @@ fn write_one(path: &Path, rendered: &str, warnings: &mut SaveWarnings) -> Result
     } // The handle closes here: renaming a file still open can fail with a sharing violation.
 
     // And if the rename fails, the temporary file does not stay behind. It would be sitting in
-    // espanso's own match folder, which espanso reads.
+    // the user's library folder, which they may open.
     if let Err(e) = std::fs::rename(&tmp_path, path) {
         let _ = std::fs::remove_file(&tmp_path);
         return Err(SaveError::Io(e));
@@ -484,8 +470,8 @@ expansions:
         let reloaded = load(&path).unwrap();
         assert_eq!(reloaded.entries.len(), 1);
         assert_eq!(reloaded.entries[0].trigger_str(), ":uno");
-        // The temporary file the atomic replace goes through must never be left in the folder
-        // espanso watches.
+        // The temporary file the atomic replace goes through must never be left in the
+        // library folder.
         assert!(!path.with_extension("yml.tmp").exists());
     }
 
@@ -594,12 +580,11 @@ expansions:
         let dir = scratch("quiet");
         let path = dir.join("base.yml");
         let warnings = save(&path, &one_match(":uno"), &dir.join("backups")).unwrap();
-        assert!(warnings.backup.is_none());
         assert!(warnings.flush.is_none());
     }
 
     #[test]
-    fn native_save_never_proceeds_without_a_readable_disabled_file_and_backup() {
+    fn a_save_never_proceeds_without_a_readable_disabled_file_and_backup() {
         use std::os::windows::fs::OpenOptionsExt;
         let dir = scratch("strict-backup");
         let path = dir.join("base.yml");
@@ -611,28 +596,30 @@ expansions:
         std::fs::write(&off, disabled).unwrap();
         let next = one_match(":next");
         let locked = std::fs::OpenOptions::new().read(true).share_mode(0).open(&off).unwrap();
-        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert!(save(&path, &next, &backups).is_err());
         drop(locked);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
         assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
         std::fs::write(&backups, "blocked").unwrap();
-        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert!(save(&path, &next, &backups).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
         assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
         std::fs::remove_file(&backups).unwrap();
         std::fs::write(&off, "matches: [").unwrap();
-        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert!(save(&path, &next, &backups).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
         assert_eq!(std::fs::read_to_string(&off).unwrap(), "matches: [");
         std::fs::write(&off, disabled).unwrap();
         std::fs::write(&path, "matches: [").unwrap();
-        assert!(save_library(&path, &next, &backups, true).is_err());
+        assert!(save(&path, &next, &backups).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "matches: [");
         assert_eq!(std::fs::read_to_string(&off).unwrap(), disabled);
     }
 
+    /// Every save is recoverable from `backups/`; one that could not make its copy does not
+    /// happen, and the library stays as it was.
     #[test]
-    fn a_backup_that_cannot_be_made_is_handed_back_rather_than_printed() {
+    fn a_backup_that_cannot_be_made_stops_the_save() {
         let dir = scratch("nobackup");
         let path = dir.join("base.yml");
         // There has to be a previous file for a backup to be attempted at all.
@@ -642,22 +629,9 @@ expansions:
         let blocker = dir.join("blocker");
         std::fs::write(&blocker, b"not a directory").unwrap();
 
-        if crate::install::native_engine() {
-            assert!(save(&path, &one_match(":dos"), &blocker.join("backups")).is_err());
-            assert_eq!(load(&path).unwrap().entries[0].trigger_str(), ":uno");
-        }
-        // Exercise the legacy warning policy separately from the strict Dev save.
-        let warnings = save_library(&path, &one_match(":dos"), &blocker.join("backups"), false).unwrap();
-        assert!(
-            warnings.backup.is_some(),
-            "the failure has to come back to the caller"
-        );
-        // And the edit still went through, which is the whole reason it is a warning and not an
-        // error.
-        let reloaded = load(&path).unwrap();
-        assert_eq!(reloaded.entries[0].trigger_str(), ":dos");
+        assert!(save(&path, &one_match(":dos"), &blocker.join("backups")).is_err());
+        assert_eq!(load(&path).unwrap().entries[0].trigger_str(), ":uno");
     }
-
     fn two_matches() -> MatchFile {
         let mut mf = one_match(":uno");
         mf.entries.extend(one_match(":dos").entries);
@@ -665,7 +639,7 @@ expansions:
     }
 
     #[test]
-    fn switching_off_moves_the_expansion_to_the_file_espanso_skips_and_back() {
+    fn switching_off_moves_the_expansion_to_its_own_file_and_back() {
         let dir = scratch("off");
         let path = dir.join("base.yml");
         let backups = dir.join("backups");

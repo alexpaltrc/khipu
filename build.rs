@@ -20,8 +20,7 @@
 //! Stamps Windows version metadata and the multi-size application icon onto the executable.
 //!
 //! Without it the binary reports **nothing** — no company, no product, no description, no
-//! version. Measured on the 0.0.1 build: every one of those fields came back empty, while
-//! `espansod.exe` sitting next to it in the same folder reports a product and a version. An
+//! version. Measured on the 0.0.1 build: every one of those fields came back empty. An
 //! executable that identifies itself is easier to recognise in Task Manager, and a wholly
 //! anonymous unsigned binary scores worse with antivirus heuristics than a described one.
 //!
@@ -51,7 +50,7 @@ fn main() {
     res.set("FileDescription", "Khipu");
     res.set("InternalName", "Khipu");
     res.set("OriginalFilename", "Khipu.exe");
-    res.set("Comments", "Desktop manager for espanso text expansions.");
+    res.set("Comments", "Text expansions for Windows.");
 
     // Alex Palacios has no company, and inventing one would put a false statement in the single
     // field an antivirus vendor might actually read. His own name is the true answer.

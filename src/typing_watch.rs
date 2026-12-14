@@ -17,7 +17,7 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Dev's expansions as you type in other programs, with no espanso process.
+//! Expansions as you type in other programs.
 //!
 //! **Keys only say *when* to look, never *what* was typed.** A low-level keyboard hook notices a
 //! key went down and wakes a worker; the worker reads the real text before the caret through
@@ -837,7 +837,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "native-dev")]
     fn old_questions_follow_a_prefix_change_in_the_live_index_and_after_restart() {
         use crate::yaml::model::{MatchEntry, MatchFile};
         use crate::transfer::{build_export, library_issues, prepare_native};

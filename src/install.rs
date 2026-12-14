@@ -19,24 +19,26 @@
 
 //! Where everything lives: beside the executable, or in the app's own corner of the user profile.
 //!
-//! One binary, two ways of being on a machine. **Portable**: unzipped anywhere, and everything —
-//! espanso, its folders, ours — sits beside the executable, as it always has. **Installed**, as an
-//! MSIX package from the Microsoft Store: Windows puts the executable in a folder nobody may write
-//! to, replaces that folder whole on every update, and deletes it on uninstall. So nothing the user
-//! owns can live there. Their expansions, our settings and espanso's runtime go to the package's
-//! `LocalState` folder instead, which Windows keeps across updates.
+//! One binary, two ways of being on a machine. **Portable**: unzipped anywhere, and everything the
+//! user owns sits in the folder beside the executable. **Installed**, as an MSIX package (the
+//! Microsoft Store, or Khipu Dev): Windows puts the executable in a folder nobody may write to,
+//! replaces that folder whole on every update, and deletes it on uninstall. So the user's files go
+//! to the package's `LocalState` folder instead, which Windows keeps across updates.
 //!
 //! The invariant: **every path in the program comes from [`Layout`]**, and the two layouts differ
-//! only in where `data` is. Below `data` the shape is the same in both — `.espanso`,
-//! `.espanso-runtime`, `.khipu` — so nothing downstream has to know which one it is in.
+//! only in where `data` is. Below `data` the shape is the same in both.
 //!
-//! espanso is told where `data` is through its own variables, `ESPANSO_CONFIG_DIR` and
-//! `ESPANSO_RUNTIME_DIR` (read by espanso 2.4.1 in `get_path_override`, and handed on by its daemon
-//! to the worker it starts). Without them, an installed espanso would look for a `.espanso` beside
-//! itself, find none, and quietly fall back to `%APPDATA%\espanso` — a second, empty library.
+//! ## Names kept from before 0.0.12
 //!
-//! What does **not** go here: anything about the start-at-login switch (`autostart`), or about
-//! talking to espanso once it knows where to look (`espanso_ctl`).
+//! Until 0.0.11 Khipu shipped a separate expansion engine, and the library lived in that engine's
+//! folders. The names stay exactly as they were, so an update finds every file where the previous
+//! version left it, with nothing to convert or move: `.espanso/match/base.yml` (the expansions),
+//! `.espanso/match/_disabled.yml` (the ones switched off) and `.khipu/` (settings, backups). The
+//! rest of what that engine kept (`.espanso/config/`, `.espanso-runtime/`) is left untouched and is
+//! no longer read, so going back to 0.0.11 still finds it.
+//!
+//! Before this engine first runs on a library, [`Layout::prepare`] keeps a byte-for-byte copy of
+//! those three files in `.khipu/before-native-v1`, outside the rotation of ordinary backups.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -44,90 +46,90 @@ use windows::core::PWSTR;
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
 
-/// Subfolder holding everything that is not the executable: `espansod.exe`, its DLLs, the two
-/// `.espanso` folders, ours, and the text files. Named the way Windows names such a folder, so
-/// that a person who has never seen this program reads it as "not for me" without being told.
-///
-/// The installed package keeps the same layout, so both find espanso the same way.
+/// The portable copy's subfolder for everything that is not the executable, named the way Windows
+/// names such a folder, so a person who has never seen this program reads it as "not for me".
 pub const RESOURCES_DIR: &str = "Program Files";
 
-/// Inside [`RESOURCES_DIR`] of the installed package only: a pristine `.espanso` and
-/// `.espanso-runtime`, copied into `data` the first time. Not named `.espanso` itself on purpose —
-/// espanso treats a `.espanso` beside its own executable as "portable mode", and in the package
-/// that folder is read-only.
-const SEED_DIR: &str = "seed";
+/// The legacy folder holding the library. See the module notes.
+const LIBRARY_ROOT: &str = ".espanso";
+
+/// Where the untouched copy taken before the first run of this engine goes, inside `.khipu`.
+pub const BEFORE_NATIVE: &str = "before-native-v1";
 
 pub struct Layout {
-    /// Where `espansod.exe` and its DLLs are. Read-only in the installed package.
-    pub resources: PathBuf,
-    /// Where `.espanso`, `.espanso-runtime` and `.khipu` are. Always writable.
+    /// Where `.espanso` and `.khipu` are. Always writable.
     pub data: PathBuf,
     /// Set when running from an MSIX package.
     pub packaged: bool,
 }
 
 impl Layout {
-    pub fn espansod(&self) -> PathBuf {
-        self.resources.join("espansod.exe")
+    /// `base.yml`, the user's expansions.
+    pub fn library(&self) -> PathBuf {
+        self.library_dir().join("base.yml")
     }
 
-    pub fn espanso_config(&self) -> PathBuf {
-        self.data.join(".espanso")
-    }
-
-    pub fn espanso_runtime(&self) -> PathBuf {
-        self.data.join(".espanso-runtime")
+    /// The folder `base.yml` lives in.
+    pub fn library_dir(&self) -> PathBuf {
+        self.data.join(LIBRARY_ROOT).join("match")
     }
 
     pub fn manager_dir(&self) -> PathBuf {
         self.data.join(".khipu")
     }
 
-    /// The variables every run of `espansod` needs. None in the portable layout: there espanso finds
-    /// its folders beside itself, and setting them would only override the same answer.
-    pub fn espanso_env(&self) -> Vec<(&'static str, PathBuf)> {
-        if !self.packaged {
-            return Vec::new();
+    /// Expansion files kept beside the library that this version does not read, as paths relative
+    /// to the library's folder, sorted.
+    ///
+    /// The engine before 0.0.12 loaded every `.yml` in that folder and below it, so a file someone
+    /// added there by hand expanded even though the list never showed it. This version reads
+    /// `base.yml` and its switched-off file only; the rest are left exactly as they are and named
+    /// once, so nobody loses an expansion without being told. A name starting with an underscore was
+    /// never loaded by anyone and is not counted.
+    pub fn unread_libraries(&self) -> Vec<String> {
+        fn walk(dir: &Path, root: &Path, found: &mut Vec<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('_') {
+                    continue;
+                }
+                if path.is_dir() {
+                    walk(&path, root, found);
+                } else {
+                    let yaml = name.ends_with(".yml") || name.ends_with(".yaml");
+                    let library = path.parent() == Some(root) && name == "base.yml";
+                    if yaml && !library && let Ok(relative) = path.strip_prefix(root) {
+                        found.push(relative.to_string_lossy().replace('\\', "/"));
+                    }
+                }
+            }
         }
-        vec![
-            ("ESPANSO_CONFIG_DIR", self.espanso_config()),
-            ("ESPANSO_RUNTIME_DIR", self.espanso_runtime()),
-        ]
+        let root = self.library_dir();
+        let mut found = Vec::new();
+        walk(&root, &root, &mut found);
+        found.sort();
+        found
     }
 
-    /// Fills `data` with whatever it lacks from the package's seed. Installed layout only.
+    /// Keeps a copy of the library as the previous version left it, then makes sure there is a
+    /// library to open. Runs on every start, before settings are read; doing nothing when the copy
+    /// is already complete.
     ///
-    /// Only missing files are copied, never one that exists: the user's `base.yml` and espanso's
-    /// `default.yml` as we patched it must survive every start. That same rule is what makes this
-    /// safe to run on every start, not only the first — an update that ships a new icon gets it in.
-    ///
-    /// The two folders espanso is pointed at are created even when the seed is missing, because
-    /// espanso refuses to start when `ESPANSO_CONFIG_DIR` names a folder that does not exist.
-    pub fn seed(&self) -> std::io::Result<()> {
-        if !self.packaged {
-            return Ok(());
-        }
-        if native_engine() {
-            return self.seed_native();
-        }
-        std::fs::create_dir_all(self.espanso_config())?;
-        std::fs::create_dir_all(self.espanso_runtime())?;
-        copy_missing(&self.resources.join(SEED_DIR), &self.data)
-    }
-
-    /// Keep the existing library location across Dev upgrades. A fresh Dev install
-    /// needs neither a portable archive nor a copy of the user's Store library.
-    fn seed_native(&self) -> std::io::Result<()> {
+    /// A library that has gone missing since the copy was taken is an error rather than a fresh
+    /// start: an empty list saved over it would read as if every expansion had been deleted, and
+    /// the copy is right there to recover them from.
+    pub fn prepare(&self) -> std::io::Result<()> {
         use std::io::{ErrorKind, Write};
-        let config = self.espanso_config();
-        let matches = config.join("match");
-        let base = matches.join("base.yml");
+        let base = self.library();
+        let Some(matches) = base.parent() else {
+            return Err(ErrorKind::NotFound.into());
+        };
         let disabled = crate::yaml::io::off_path(&base);
         let manager = self.manager_dir();
         let settings = manager.join("settings.json");
-        // Before even reading settings (which may quarantine a damaged file).
-        // Never feed a backup back to the matcher or rotate it with ordinary saves.
-        let snapshot = manager.join("before-native-v1");
+        let snapshot = manager.join(BEFORE_NATIVE);
         preserve_originals(&snapshot, &[&base, &disabled, &settings])?;
         let has_base = base.try_exists()?;
         let has_disabled = disabled.try_exists()?;
@@ -139,8 +141,8 @@ impl Layout {
         if has_base || has_disabled {
             return Ok(());
         }
-        std::fs::create_dir_all(&matches)?;
-        match std::fs::File::create_new(base) {
+        std::fs::create_dir_all(matches)?;
+        match std::fs::File::create_new(&base) {
             Ok(mut file) => {
                 file.write_all(b"matches: []\n")?;
                 file.sync_all()
@@ -151,8 +153,8 @@ impl Layout {
     }
 }
 
-/// Publish the complete set by renaming a sibling directory. No serialization,
-/// no command execution, and no partial snapshot is ever accepted as complete.
+/// Publish the complete set by renaming a sibling directory. No serialization, no command
+/// execution, and no partial copy is ever accepted as complete.
 fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<()> {
     use std::fs;
     use std::io::{Error, Write};
@@ -198,44 +200,42 @@ fn preserve_originals(destination: &Path, inputs: &[&Path]) -> std::io::Result<(
 
 /// The folder every other path in this program is derived from, in the portable layout.
 ///
-/// Two layouts have to work at once. The tidy one ships everything except the executable inside
-/// [`RESOURCES_DIR`], so unzipping produces exactly one thing to double-click. The old one — the
-/// one already on other people's machines — has the executable sitting among nineteen DLLs, and
-/// the documented way to update it is "replace only `Khipu.exe`". That instruction has to
-/// keep being true: a new binary dropped into an old folder finds no subfolder, falls through to
-/// the executable's own directory, and carries on exactly as before.
+/// Three shapes have to work. The tidy one keeps everything except the executable inside
+/// [`RESOURCES_DIR`], so unzipping produces exactly one thing to double-click. The old one — still
+/// on other people's machines — has the executable sitting beside `.espanso` and `.khipu`, and the
+/// documented way to update it is "replace only `Khipu.exe`". A new binary dropped there has to
+/// find the library beside itself. And a fresh folder, with nothing yet, gets the tidy shape.
 ///
-/// The subfolder is only believed if it holds something of ours. A bare directory that happens to
-/// share the name is not enough, because being wrong here does not fail loudly — it would silently
-/// look for the user's expansions in a folder that has none, and offer to start them a fresh empty
-/// one.
+/// The old flat shape wins whenever its library is there, because being wrong does not fail
+/// loudly: it would open a subfolder with no expansions in it and offer to start an empty list.
 fn resolve_base_dir(exe_dir: PathBuf) -> PathBuf {
     let nested = exe_dir.join(RESOURCES_DIR);
-    let is_ours = nested.join("espansod.exe").is_file()
-        || nested.join(".espanso").is_dir()
-        || nested.join(".khipu").is_dir();
-    if is_ours {
+    let holds_library = |dir: &Path| dir.join(LIBRARY_ROOT).is_dir() || dir.join(".khipu").is_dir();
+    if holds_library(&nested) {
         nested
-    } else {
+    } else if holds_library(&exe_dir) {
         exe_dir
+    } else {
+        nested
     }
 }
 
 pub fn resolve(exe_path: &Path) -> Layout {
-    let exe_dir = exe_path
-        .parent()
-        .expect("the executable should have a containing folder")
-        .to_path_buf();
-    // Dev has a fixed MSIX layout. Do not probe the package for old executables.
-    let resources = if native_engine() {
-        exe_dir.join(RESOURCES_DIR)
-    } else {
-        resolve_base_dir(exe_dir)
-    };
     match package_family_name() {
-        Some(family) => Layout { data: local_state(family), resources, packaged: true },
-        None => Layout { data: resources.clone(), resources, packaged: false },
+        Some(family) => Layout { data: local_state(family), packaged: true },
+        None => {
+            let exe_dir = exe_path
+                .parent()
+                .expect("the executable should have a containing folder")
+                .to_path_buf();
+            Layout { data: resolve_base_dir(exe_dir), packaged: false }
+        }
     }
+}
+
+/// The package family this copy was installed as, if it was.
+pub fn package_family() -> Option<&'static str> {
+    package_family_name()
 }
 
 /// Whether this process was started from an MSIX package. Asked once; it cannot change.
@@ -247,12 +247,6 @@ pub fn is_packaged() -> bool {
 /// on its icon and in its title so it is never taken for the Store's copy.
 pub fn is_dev() -> bool {
     package_family_name().is_some_and(|family| family.starts_with("AlexPalacios.Khipu.Dev_"))
-}
-
-/// Engine selection also applies to unpackaged unit tests. Never use this
-/// flag for package identity, branding or locating a user's files.
-pub fn native_engine() -> bool {
-    cfg!(feature = "native-dev") || is_dev()
 }
 
 /// The name on this copy's windows and dialogs.
@@ -322,27 +316,6 @@ pub fn launched_at_login() -> bool {
         .is_ok_and(|kind| kind == ActivationKind::StartupTask)
 }
 
-/// Copies every file under `from` into the same place under `to`, unless it is already there.
-/// A missing `from` is not an error: there is simply nothing to add.
-fn copy_missing(from: &Path, to: &Path) -> std::io::Result<()> {
-    let entries = match std::fs::read_dir(from) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    std::fs::create_dir_all(to)?;
-    for entry in entries {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_missing(&entry.path(), &target)?;
-        } else if !target.exists() {
-            std::fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,8 +331,8 @@ mod tests {
     fn upgrade_keeps_the_actual_library_and_recovery_set_across_backup_rotation() {
         use crate::{settings::SettingsStore, yaml::{io, model::MatchEntry}};
         use std::fs;
-        let layout = Layout { resources: PathBuf::new(), data: scratch("upgrade-v1"), packaged: true };
-        let folder = layout.espanso_config().join("match");
+        let layout = Layout { data: scratch("upgrade-v1"), packaged: false };
+        let folder = layout.library().parent().unwrap().to_path_buf();
         let manager = layout.manager_dir();
         fs::create_dir_all(&folder).unwrap();
         fs::create_dir_all(&manager).unwrap();
@@ -397,7 +370,7 @@ matches:
         let originals = [(path.clone(), base), (io::off_path(&path), disabled),
             (manager.join("settings.json"), settings)];
         for (file, contents) in &originals { fs::write(file, contents).unwrap(); }
-        layout.seed_native().unwrap();
+        layout.prepare().unwrap();
         for (file, contents) in &originals { assert_eq!(fs::read(file).unwrap(), contents.as_bytes()); }
         let mut library = io::load(&path).unwrap();
         let store = SettingsStore::new(&manager);
@@ -422,7 +395,7 @@ matches:
             a.replace = format!("Edit {n}");
             io::save(&path, &library, &manager.join("backups")).unwrap();
         }
-        layout.seed_native().unwrap();
+        layout.prepare().unwrap();
         let reopened = io::load(&path).unwrap();
         assert_eq!(library_issues(&reopened), issues);
         let MatchEntry::Simple(q) = &reopened.entries[1] else { panic!() };
@@ -445,51 +418,186 @@ matches:
         fs::remove_dir_all(layout.data).unwrap();
     }
 
+    /// A library and preferences as 0.0.11 wrote them, frozen here rather than produced by today's
+    /// writer: every shape it could save is typed after the upgrade, and every preference survives.
+    #[test]
+    fn every_shape_0_0_11_wrote_is_typed_after_the_upgrade() {
+        use crate::{settings::SettingsStore, typing_watch::supported, yaml::{io, model::MatchEntry}};
+        use std::fs;
+        let layout = Layout { data: scratch("upgrade-0011"), packaged: true };
+        let folder = layout.library_dir();
+        let manager = layout.manager_dir();
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(&manager).unwrap();
+        let mut base = String::from(r#"# Managed by Khipu — you can still edit this file by hand;
+# Khipu preserves any match it cannot show in its interface.
+
+matches:
+- trigger: ;hola
+  replace: Hola, ¿cómo estás?
+- trigger: ;café☕
+  replace: "¡Listo! 👋 ñandú\r\n\r\nSegunda línea"
+  label: Saludo largo
+- trigger: ;iso
+  replace: '{{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%Y-%m-%d'}}]
+- trigger: ;utc
+  replace: '{{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%Y-%m-%dT%H:%M:%SZ', tz: UTC}}]
+- trigger: ;en
+  replace: 'Today is {{fecha}}.'
+  vars: [{name: fecha, type: date, params: {format: '%B %-d, %Y', locale: en-US}}]
+- trigger: ;es
+  replace: 'Lima, {{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%-d %B %Y', locale: es-ES}}]
+- trigger: ;fil
+  replace: '{{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%-d %B %Y', locale: fil-PH}}]
+- trigger: ;hi
+  replace: '{{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%-d %B %Y', locale: hi-IN}}]
+- trigger: ;hora
+  replace: '{{fecha}}'
+  vars: [{name: fecha, type: date, params: {format: '%d/%m/%Y %H:%M'}}]
+- trigger: ;pedido
+  replace: '{{khipu}}'
+  label: Pedido
+  vars:
+  - name: khipu
+    type: script
+    params:
+      args: ['%CONFIG%\khipu-form.cmd', '3b70656469646f']
+      trim: false
+      template: "{{day}}\nCliente: [[cliente]]\nTalla: [[talla]]"
+      date: {name: day, format: '%-d %B %Y', locale: es-ES}
+      fields:
+        cliente: {type: text, multiline: true}
+        talla: {type: choice, values: [S, M, L], default: M}
+"#);
+        // A large library: everything above, and three thousand plain ones.
+        for n in 0..3000 {
+            base.push_str(&format!("- trigger: ;n{n}\n  replace: 'Texto número {n}'\n"));
+        }
+        let disabled = "matches:\n- trigger: ;apagada\n  replace: Sigue guardada\n";
+        let settings = r#"{"prefix":";","folder_by_trigger":{";pedido":"Ventas",";hola":"Saludos"},
+"folders":["Ventas","Saludos","Vacía"],"compact_view":true,"grid_view":false,"lang":"Es",
+"theme_mode":"Light","khipu_theme":true,"khipu_theme_found":true,"ultra_dark":false,
+"onboarding_done":true,"launcher_shortcut":"Ctrl+Shift+Space","favorites":[";café☕",";apagada"],
+"whats_new_seen":"0.0.11","excluded_apps":[{"exe":"KeePass.exe","name":"KeePass"}]}"#;
+        let path = layout.library();
+        fs::write(&path, &base).unwrap();
+        fs::write(io::off_path(&path), disabled).unwrap();
+        fs::write(manager.join("settings.json"), settings).unwrap();
+
+        layout.prepare().unwrap();
+        let library = io::load(&path).unwrap();
+        assert_eq!(library.entries.len(), 10 + 3000 + 1);
+        assert!(crate::transfer::library_issues(&library).is_empty());
+        for entry in &library.entries {
+            assert!(supported(entry), "{} would stop expanding", entry.trigger_str());
+        }
+        let simple = |trigger: &str| match library.entries.iter().find(|e| e.trigger_str() == trigger) {
+            Some(MatchEntry::Simple(m)) => m.clone(),
+            _ => panic!("{trigger} is missing"),
+        };
+        assert_eq!(simple(";café☕").literal_text().as_deref(), Some("¡Listo! 👋 ñandú\n\nSegunda línea"));
+        assert_eq!(simple(";café☕").label.as_deref(), Some("Saludo largo"));
+        for trigger in [";iso", ";utc", ";en", ";es", ";fil", ";hi", ";hora"] {
+            let text = simple(trigger).literal_text().unwrap_or_else(|| panic!("{trigger}"));
+            assert!(!text.contains('{') && !text.contains('%'), "{trigger}: {text}");
+        }
+        let order = crate::native_insert::form(&simple(";pedido")).expect("the questions survive");
+        assert_eq!(order.fields.len(), 2);
+        assert!(library.is_off(";apagada"));
+
+        let (prefs, issue) = SettingsStore::new(&manager).load();
+        assert!(issue.is_none());
+        assert_eq!(prefs.prefix, ";");
+        assert_eq!(prefs.folder_of(";pedido"), Some("Ventas"));
+        assert!(prefs.folders.contains("Vacía"));
+        assert!(prefs.is_favorite(";café☕") && prefs.is_favorite(";apagada"));
+        assert_eq!(prefs.launcher_shortcut.as_deref(), Some("Ctrl+Shift+Space"));
+        assert_eq!(prefs.excluded_apps.len(), 1);
+        assert_eq!(prefs.excluded_apps[0].exe, "KeePass.exe");
+        assert_eq!(prefs.lang, crate::i18n::Lang::Es);
+
+        // Saving changes nothing anyone typed, and the copy from before stays as it was.
+        io::save(&path, &library, &manager.join("backups")).unwrap();
+        let reopened = io::load(&path).unwrap();
+        assert_eq!(reopened.entries.len(), library.entries.len());
+        assert_eq!(crate::native_insert::form(&match &reopened.entries[9] {
+            MatchEntry::Simple(m) => m.clone(),
+            _ => panic!(),
+        }), Some(order));
+        assert_eq!(fs::read_to_string(manager.join(BEFORE_NATIVE).join("base.yml")).unwrap(), base);
+        fs::remove_dir_all(layout.data).unwrap();
+    }
+
     #[test]
     fn failed_upgrade_never_replaces_a_source_or_publishes_half_a_copy() {
         use std::fs;
-        let layout = Layout { resources: PathBuf::new(), data: scratch("upgrade-failure"), packaged: true };
-        let folder = layout.espanso_config().join("match");
+        let layout = Layout { data: scratch("upgrade-failure"), packaged: true };
+        let folder = layout.library().parent().unwrap().to_path_buf();
         let snapshot = layout.manager_dir().join("before-native-v1");
         let path = folder.join("base.yml");
         let off = crate::yaml::io::off_path(&path);
         fs::create_dir_all(&off).unwrap();
         fs::write(&path, "matches: [").unwrap();
-        assert!(layout.seed_native().is_err());
+        assert!(layout.prepare().is_err());
         assert!(!snapshot.exists());
         assert_eq!(fs::read_to_string(&path).unwrap(), "matches: [");
         fs::remove_dir(&off).unwrap();
-        layout.seed_native().unwrap();
+        layout.prepare().unwrap();
         assert!(crate::yaml::io::load(&path).is_err());
         assert_eq!(fs::read_to_string(snapshot.join("base.yml")).unwrap(), "matches: [");
         fs::remove_file(&path).unwrap();
-        assert!(layout.seed_native().is_err());
+        assert!(layout.prepare().is_err());
         assert!(!path.exists());
         fs::remove_dir_all(layout.data).unwrap();
     }
 
     #[test]
-    fn native_dev_starts_empty_and_never_overwrites_an_existing_library() {
-        let root = scratch("native-dev");
-        let layout = Layout {
-            resources: root.join("missing"),
-            data: root.join("data"),
-            packaged: true,
-        };
-        layout.seed_native().unwrap();
-        let path = layout.espanso_config().join("match/base.yml");
+    fn a_new_library_starts_empty_and_an_existing_one_is_never_overwritten() {
+        let root = scratch("fresh");
+        let layout = Layout { data: root.join("data"), packaged: true };
+        layout.prepare().unwrap();
+        let path = layout.library();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(crate::yaml::model::MatchFile::from_str(&text).unwrap().entries.is_empty());
-        assert!(!layout.espanso_runtime().exists());
-        assert!(!layout.espanso_config().join("config").exists());
+        // Nothing of the old engine's is created for a new library.
+        assert!(!layout.data.join(".espanso-runtime").exists());
+        assert!(!layout.data.join(".espanso").join("config").exists());
         std::fs::write(&path, b"existing data").unwrap();
-        layout.seed_native().unwrap();
+        layout.prepare().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"existing data");
     }
 
+    /// The files the old engine kept beside the library are neither read nor removed, so going
+    /// back to 0.0.11 finds them as it left them.
     #[test]
-    fn an_old_folder_without_the_subfolder_stays_on_the_executables_own_directory() {
+    fn the_old_engines_own_files_are_left_exactly_as_they_were() {
+        let layout = Layout { data: scratch("legacy-files"), packaged: false };
+        let config = layout.data.join(".espanso").join("config");
+        let runtime = layout.data.join(".espanso-runtime");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir_all(layout.library().parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&runtime).unwrap();
+        std::fs::write(config.join("default.yml"), "show_icon: false\n").unwrap();
+        std::fs::write(config.join("00-khipu-excluded-apps.yml"), "enable: false\n").unwrap();
+        std::fs::write(runtime.join("espanso.log"), "log\n").unwrap();
+        std::fs::write(layout.library(), "matches: []\n").unwrap();
+        layout.prepare().unwrap();
+        layout.prepare().unwrap();
+        assert_eq!(std::fs::read_to_string(config.join("default.yml")).unwrap(), "show_icon: false\n");
+        assert_eq!(std::fs::read_to_string(config.join("00-khipu-excluded-apps.yml")).unwrap(), "enable: false\n");
+        assert_eq!(std::fs::read_to_string(runtime.join("espanso.log")).unwrap(), "log\n");
+        std::fs::remove_dir_all(layout.data).unwrap();
+    }
+
+    #[test]
+    fn an_old_flat_folder_stays_on_the_executables_own_directory() {
         let dir = scratch("old-layout");
+        std::fs::create_dir_all(dir.join(".espanso").join("match")).unwrap();
         assert_eq!(resolve_base_dir(dir.clone()), dir);
     }
 
@@ -501,58 +609,45 @@ matches:
         assert_eq!(resolve_base_dir(dir), nested);
     }
 
-    /// An empty directory of the same name must not capture the lookup: doing so would send the
-    /// program off to read expansions from a folder that has none, which fails silently rather
-    /// than loudly.
+    /// An empty directory of the same name must not capture the lookup when the library is beside
+    /// the executable: that would open a folder with no expansions in it, silently.
     #[test]
     fn a_folder_that_only_shares_the_name_is_not_mistaken_for_ours() {
         let dir = scratch("name-clash");
         std::fs::create_dir_all(dir.join(RESOURCES_DIR)).unwrap();
+        std::fs::create_dir_all(dir.join(".khipu")).unwrap();
         assert_eq!(resolve_base_dir(dir.clone()), dir);
     }
 
-    /// The daemon alone is enough, because that is what a folder looks like before the app has
-    /// ever been run in it — the `.khipu` folder does not exist until the first save.
+    /// A new portable folder holds nothing yet, and gets the tidy shape.
     #[test]
-    fn the_daemon_on_its_own_is_enough_to_recognise_the_subfolder() {
-        let dir = scratch("daemon-only");
-        let nested = dir.join(RESOURCES_DIR);
-        std::fs::create_dir_all(&nested).unwrap();
-        std::fs::write(nested.join("espansod.exe"), b"not really an exe").unwrap();
-        assert_eq!(resolve_base_dir(dir), nested);
+    fn a_fresh_folder_keeps_its_files_in_the_subfolder() {
+        let dir = scratch("fresh-portable");
+        assert_eq!(resolve_base_dir(dir.clone()), dir.join(RESOURCES_DIR));
     }
 
-    /// `cargo test` runs unpackaged, so this is the portable answer: data beside espanso, and no
-    /// variables to override what espanso already finds there.
+    /// Every other expansion file the old engine would have loaded is named, and nothing else.
     #[test]
-    fn a_test_run_is_portable_and_sets_no_espanso_variables() {
+    fn expansion_files_beside_the_library_are_named_and_left_alone() {
+        let layout = Layout { data: scratch("unread"), packaged: false };
+        let root = layout.library_dir();
+        std::fs::create_dir_all(root.join("packages").join("emoji")).unwrap();
+        std::fs::create_dir_all(root.join("_archive")).unwrap();
+        for file in ["base.yml", "_disabled.yml", "work.yml", "base.yml.tmp", "notes.txt", "x.yaml",
+            "packages/emoji/package.yml", "_archive/old.yml", "_hidden.yml"]
+        {
+            std::fs::write(root.join(file), "matches: []\n").unwrap();
+        }
+        assert!(Layout { data: scratch("unread-empty"), packaged: false }.unread_libraries().is_empty());
+        assert_eq!(layout.unread_libraries(), ["packages/emoji/package.yml", "work.yml", "x.yaml"]);
+        assert_eq!(std::fs::read_to_string(root.join("work.yml")).unwrap(), "matches: []\n");
+    }
+    /// `cargo test` runs unpackaged, so this is the portable answer.
+    #[test]
+    fn a_test_run_is_portable() {
         let dir = scratch("portable-resolve");
         let layout = resolve(&dir.join("Khipu.exe"));
         assert!(!layout.packaged);
-        assert_eq!(layout.data, layout.resources);
-        assert!(layout.espanso_env().is_empty());
-    }
-
-    /// The seed fills gaps and nothing else: the user's own library is never replaced by the
-    /// starter one, however many times the app starts.
-    #[test]
-    fn the_seed_never_overwrites_what_is_already_there() {
-        let dir = scratch("seed");
-        let seed = dir.join("seed");
-        std::fs::create_dir_all(seed.join(".espanso").join("match")).unwrap();
-        std::fs::write(seed.join(".espanso").join("match").join("base.yml"), "starter").unwrap();
-        std::fs::create_dir_all(seed.join(".espanso-runtime")).unwrap();
-        std::fs::write(seed.join(".espanso-runtime").join("normalv2.ico"), "icon").unwrap();
-
-        let data = dir.join("data");
-        std::fs::create_dir_all(data.join(".espanso").join("match")).unwrap();
-        std::fs::write(data.join(".espanso").join("match").join("base.yml"), "mine").unwrap();
-
-        copy_missing(&seed, &data).unwrap();
-        let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
-        assert_eq!(read(data.join(".espanso").join("match").join("base.yml")), "mine");
-        assert_eq!(read(data.join(".espanso-runtime").join("normalv2.ico")), "icon");
-        // A seed that is not there is nothing to add, not a failure.
-        copy_missing(&dir.join("absent"), &data).unwrap();
+        assert_eq!(layout.data, dir.join(RESOURCES_DIR));
     }
 }
