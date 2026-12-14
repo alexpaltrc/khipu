@@ -33,7 +33,7 @@ Everything stays on your PC. Khipu has no account, no cloud, no ads, no tracking
 SAFE TO CHANGE YOUR MIND
 Every save keeps a backup of your library, and you can export the folders you choose to take them to another PC or share them with a colleague.
 
-Khipu is free and open source, under the GNU GPL. It is built on espanso, the open-source expansion engine by Federico Terzi, which is included and set up for you.
+Khipu is free and open source, under the GNU GPL.
 
 ## Features (one per line, up to 20; 200 characters each) · «Características del producto»
 Type a short trigger like ;sig and the full text appears, in almost any app.
@@ -72,18 +72,18 @@ snippets
 autotext
 typing shortcuts
 text replacement
-espanso
+text templates
 productivity
 
 ## Copyright and trademark info · «Información adicional › Información de copyright y marca registrada»
-© 2026 Alex Palacios. Khipu is free software under the GNU GPL v3 or later. Includes espanso © Federico Terzi, GPL v3.
+© 2026 Alex Palacios. Khipu is free software under the GNU GPL v3 or later.
 
 ## Additional license terms · «Información adicional › Términos de licencia adicionales»
 Khipu is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details: https://www.gnu.org/licenses/gpl-3.0.html
 
 Source code: https://github.com/alexpaltrc/khipu
 
-Khipu includes espanso (https://espanso.org) by Federico Terzi, also under the GNU GPL v3; its source code is at https://github.com/espanso/espanso. The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
+The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
 ## What's new in this version (0.0.11) · «Novedades de esta versión»
 Copy some text in any program and press Ctrl+V in Khipu: a new expansion opens with it. You can also drag the text onto the list.

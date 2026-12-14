@@ -4,12 +4,12 @@
 
 # Khipu
 
-**A small desktop window for your text expansions — [espanso](https://espanso.org) included.**
+**Text expansions for Windows: type a short trigger, get the whole text.**
 
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-1.98-CE422B?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-1.100-CE422B?logo=rust&logoColor=white)
 ![egui](https://img.shields.io/badge/egui-0.36-7B68EE)
-![Version](https://img.shields.io/badge/version-0.0.11-blue)
+![Version](https://img.shields.io/badge/version-0.0.12-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-or%20portable-0078D4)
 ![Free](https://img.shields.io/badge/free-forever-2EA043)
@@ -19,13 +19,13 @@
 
 <a href="https://apps.microsoft.com/detail/9NXXV15RJ94T?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
 
-<sub>Signed by Microsoft · no administrator password · updates itself · espanso is in the box</sub>
+<sub>Signed by Microsoft · no administrator password · updates itself</sub>
 
 **or**
 
-### [⬇️ Download the portable ZIP](https://github.com/alexpaltrc/khipu/releases/download/v0.0.11/Khipu-Portable-0.0.11.zip)
+### [⬇️ Download the portable ZIP](https://github.com/alexpaltrc/khipu/releases/download/v0.0.12/Khipu-Portable-0.0.12.zip)
 
-<sub>10 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
+<sub>3 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
 
 <sub>The ZIP is not signed, so its first run shows *"Windows protected your PC"* → **More info** → **Run anyway**.</sub>
 
@@ -47,20 +47,15 @@
 ## ✨ What it does
 
 You type `;sig`, and your whole signature appears. You type `;today`, and today's date
-appears. That is espanso, and it works everywhere you type — email, chat, a document, the
-browser.
+appears. It works everywhere you type — email, chat, a document, the browser.
 
-The only awkward part is setting those up: normally it means opening a configuration file
-and editing it by hand. Khipu is the window that does that for you. You write the
-short thing, you write the long thing, and it is ready.
-
-**espanso itself comes with it**, already set up and started for you. There is no second
-program to go and fetch. Install it from the Microsoft Store, or take the portable ZIP: unzip it
+Setting them up takes no file and no syntax: you write the short thing, you write the long
+thing, and it is ready. Install it from the Microsoft Store, or take the portable ZIP: unzip it
 and open the one `.exe` inside. The two keep their data apart; Export and Import move your
 expansions from one to the other.
 
-> 💡 Nothing is hidden away, though. It writes espanso's own `.espanso/match/base.yml`, so
-> the file stays perfectly readable and you can still edit it by hand whenever you want to.
+> 💡 Nothing is hidden away, though. Your expansions are a plain, readable file
+> (`.espanso/match/base.yml`, the name it has always had), and you can still edit it by hand.
 
 ---
 
@@ -73,12 +68,13 @@ expansions from one to the other.
 | 📁 | Keep them tidy in folders, and find any of them as you type. |
 | ⌨️ | Work from the keyboard: new, search, the list, delete and save all have a shortcut. |
 | ⏸️ | Pause for ten minutes when they are in the way — or until you say otherwise. |
+| 🙈 | Stay off in the programs you choose, and never in a password field. |
+| ↩️ | Come out as one step of the program's own Undo, with your clipboard handed back as it was. |
 | 🎨 | Look like Windows 11: its own light and dark colours, your accent colour, contrast themes, and Windows' animation switch. |
 | 📅 | Insert today's date in the format you like, without learning any syntax. |
 | 📝 | Ask for the blanks before writing — a name, a choice from a list — in a small window of its own. |
 | ⭐ | Star the ones you use most, and see them as cards, as a list, or one line each. |
 | 🔔 | Live quietly in the tray, and start with Windows if you want it to. |
-| 🪶 | Stay small while it waits there: about 70 MB of memory, and a few hundredths of one percent of one CPU core. |
 | 📤 | Export the folders you choose and send them to a colleague. |
 | 🌍 | Speak English, Spanish, Filipino or Hindi. |
 | 💾 | Keep a backup of every save, in case you change your mind. |
@@ -105,11 +101,6 @@ Khipu's own violet, title bar included. Once found, it stays there for good.
 </details>
 </details>
 
-> 📏 Those two numbers are measured, not estimated, on version 0.0.3 with the app hidden in the
-> tray: 69.9–70.5 MB of working set, and 0–47 ms of CPU per 150 seconds across five samples,
-> handle count 332–340. Taken on the author's machine, so yours will read
-> differently — but idle is meant to cost nothing, and it is checked rather than assumed.
-
 ---
 
 ## 🔒 Free, and yours
@@ -118,17 +109,34 @@ Khipu's own violet, title bar included. Once found, it stays there for good.
 |---|---|
 | 💚 | **Free forever.** No price, no trial, no paid version waiting further down the road. |
 | 🔌 | **No internet.** There is no networking code in it at all — nothing in `Cargo.toml` is even capable of opening a connection. |
-| 🏠 | **Your text never leaves your computer.** No account, no sync, no telemetry, no analytics. Your expansions are a plain file on your own disk, and that is the only place they are. |
+| 🏠 | **Your text never leaves your computer.** No account, no sync, no telemetry, no analytics. What you type is read only to spot a trigger and is never saved or logged. Your expansions are a plain file on your own disk, and that is the only place they are. |
+
+---
+
+## 🧭 How it works
+
+Up to 0.0.11, Khipu was a window for [espanso](https://espanso.org), which it shipped and
+started for you. Since 0.0.12 it has an engine of its own, and the package holds a single
+program, `Khipu.exe`:
+
+- A keyboard hook only says *when* to look. The text before the caret is read through Windows'
+  own accessibility interface (UI Automation) or the standard edit-box messages, so accents,
+  dead keys and input methods arrive exactly as they landed.
+- Nothing is replaced on a guess: the window, the field, the caret and the trigger itself are
+  checked again right before the replacement, which is one paste (or one native edit), never a
+  count of backspaces.
+- Password fields, paused expansions, the programs you excluded and Khipu's own windows are
+  skipped before anything is read.
+
+The library file keeps the format espanso defined, so a 0.0.11 library opens as it was, and a
+copy of it is kept aside the first time 0.0.12 starts. Thanks to
+[Federico Terzi](https://federicoterzi.com) and espanso's contributors for the years Khipu ran
+on top of their work. Khipu contains no espanso code.
 
 ---
 
 ## 🙏 Credits
 
-None of this would exist without two things:
-
-- 🧠 **[espanso](https://espanso.org)** and the extraordinary work of its developer,
-  [Federico Terzi](https://federicoterzi.com). espanso does all the real work — the
-  keyboard hooks, the matching, the text injection. This app only gives it a window.
 - 🤖 **[Claude Code](https://claude.com/claude-code)**, which wrote this program.
 
 > ⚠️ The author, **Alex Palacios**, has **no programming knowledge whatsoever**. Every line
@@ -142,29 +150,15 @@ None of this would exist without two things:
 
 ---
 
-## 🚫 What this is not
-
-This is **not a fork of espanso** and contains none of its code. Khipu is a
-separate program that talks to espanso from the outside, by launching `espansod.exe` as a
-child process and reading what it prints (`src/espanso_ctl.rs`). The two are shipped in the
-same folder; they are not the same work. Sharing espanso's GPL-3.0 licence is a choice made out
-of respect for it, not something the code required.
-
----
-
 ## 📦 Repository scope
 
-This repository is the **source only** — under 1 MB. It deliberately does not contain:
+This repository is the **source only**. It deliberately does not contain:
 
 | Not here | Why |
 |---|---|
 | 🏗️ `Khipu.exe`, the distribution ZIP, the MSIX | Build outputs. The ZIP lives in [Releases](https://github.com/alexpaltrc/khipu/releases), the MSIX in the [Microsoft Store](https://apps.microsoft.com/detail/9NXXV15RJ94T); `packaging/build-msix.ps1` builds it. |
-| 🧩 `espansod.exe`, `msvcp140*.dll`, … | Not our code. |
-| 🔒 `.espanso/`, `.khipu/`, `.espanso-runtime/` | The user's real expansions and settings. |
-| 🗑️ `target/` | 1.3 GB build cache; regenerates in ~3 minutes. |
-
-All of those live one level above this folder in a working copy, outside the repository —
-see the note in `.gitignore` for why the root is drawn here and not higher.
+| 🔒 `.espanso/`, `.khipu/` | The user's real expansions and settings. |
+| 🗑️ `target/` | Build cache; regenerates in a few minutes. |
 
 > 🔏 The screenshots above were taken from a throwaway copy holding invented expansions,
 > never from a real one.
@@ -173,27 +167,26 @@ see the note in `.gitignore` for why the root is drawn here and not higher.
 
 ## 🔨 Building
 
-Requires a stable Rust toolchain (built with 1.98, edition 2021) on Windows.
+Requires a stable Rust toolchain (edition 2024) on Windows.
 
 ```sh
 cargo build --release
 ```
 
-The binary lands at `target/release/Khipu.exe`, the name it ships under. In a distribution
-folder it stands alone at the top level, with `espansod.exe`, the DLLs and the `.espanso*` folders one level
-down in `Program Files`, so that unzipping leaves exactly one thing to double-click.
-`resolve_base_dir` in `main.rs` finds that subfolder — and still falls back to the
-executable's own directory, which is the older layout where the two executables sat side by
-side, so dropping a new binary into an existing folder keeps working.
+The binary lands at `target/release/Khipu.exe`, the name it ships under, with the C runtime
+linked in. In the portable ZIP it stands alone at the top level, with the licence texts and
+your data one level down in `Program Files`, so that unzipping leaves exactly one thing to
+double-click. `install.rs` finds that subfolder — and still opens a folder from an older
+release where the data sat beside the executable.
 
 ```sh
-cargo test                            # 104 tests
+cargo test --workspace
 cargo clippy --release --all-targets
 ```
 
 Both are expected to be clean. `profile.release` uses `panic = "abort"`; the panic hook in
-`main.rs` still runs and still shows its dialog, which is verified on the built binary — see
-the comment in `Cargo.toml` before changing it.
+`main.rs` still runs and still shows its dialog — see the comment in `Cargo.toml` before
+changing it.
 
 ---
 
@@ -208,7 +201,7 @@ file — it is the real documentation, and it is kept true.
 | `main.rs` | Startup order. |
 | `app.rs` | All state, and every write to disk. |
 | `yaml/` | The shape of `base.yml`, and the promise that anything the interface cannot display is preserved untouched. |
-| `espanso_ctl.rs` | Everything said to the daemon — all of it blocking, all of it on a deadline. |
+| `typing_watch.rs` · `crates/typing` | Spotting a trigger as you type, and replacing it only once everything is checked again. |
 | `ui/` | The screens. Nothing here ever touches the disk. |
 
 ---
@@ -224,9 +217,7 @@ speaker.
 
 ## 📄 License
 
-Khipu was created by **Alex Palacios** and is licensed under the
-[GPL-3.0 license](LICENSE) — the same licence [espanso](https://espanso.org) uses, matched on
-purpose rather than by obligation.
+Khipu was created by **Alex Palacios** and is licensed under the [GPL-3.0 license](LICENSE).
 
 Use it, study it, change it, share it. If you pass on a changed version, it travels with its
 source and the same licence, so whoever receives it keeps every freedom you had.

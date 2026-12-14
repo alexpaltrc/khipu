@@ -33,7 +33,7 @@ Todo se queda en tu equipo. Khipu no tiene cuentas, ni nube, ni anuncios, ni ras
 PUEDES CAMBIAR DE OPINIÓN
 Cada vez que guardas, Khipu respalda tu biblioteca, y puedes exportar las carpetas que elijas para llevarlas a otro equipo o compartirlas con un colega.
 
-Khipu es gratuito y de código abierto, bajo la GPL de GNU. Está construido sobre espanso, el motor de expansión de código abierto de Federico Terzi, que viene incluido y listo para usar.
+Khipu es gratuito y de código abierto, bajo la GPL de GNU.
 
 ## Características (una por línea, hasta 20; 200 caracteres cada una) · «Características del producto»
 Escribe un atajo corto como ;firma y aparece el texto completo, en casi cualquier aplicación.
@@ -72,18 +72,18 @@ atajos de texto
 autotexto
 fragmentos de texto
 escribir más rápido
-espanso
+plantillas de texto
 productividad
 
 ## Copyright y marca registrada · «Información adicional › Información de copyright y marca registrada»
-© 2026 Alex Palacios. Khipu es software libre bajo la GPL de GNU v3 o posterior. Incluye espanso © Federico Terzi, GPL v3.
+© 2026 Alex Palacios. Khipu es software libre bajo la GPL de GNU v3 o posterior.
 
 ## Términos de licencia adicionales · «Información adicional › Términos de licencia adicionales»
 Khipu es software libre: puedes redistribuirlo y/o modificarlo según los términos de la Licencia Pública General de GNU publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a tu elección) cualquier versión posterior. Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA; ni siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR. Consulta la Licencia Pública General de GNU para más detalles: https://www.gnu.org/licenses/gpl-3.0.html
 
 Código fuente: https://github.com/alexpaltrc/khipu
 
-Khipu incluye espanso (https://espanso.org), de Federico Terzi, también bajo la GPL de GNU v3; su código fuente está en https://github.com/espanso/espanso. Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
+Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
 ## Novedades de esta versión (0.0.11) · «Novedades de esta versión»
 Copia un texto en cualquier programa y pulsa Ctrl+V en Khipu: se abre una expansión nueva con él. También puedes arrastrar el texto a la lista.

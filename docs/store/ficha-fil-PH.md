@@ -35,7 +35,7 @@ Nananatili ang lahat sa PC mo. Walang account, walang cloud, walang ads, walang 
 LIGTAS MAGBAGO NG ISIP
 Sa bawat pag-save, may backup ang library mo, at puwede mong i-export ang mga folder na pipiliin mo para dalhin sa ibang PC o ibahagi sa kasamahan.
 
-Libre at open source ang Khipu, sa ilalim ng GNU GPL. Nakabatay ito sa espanso, ang open-source na expansion engine ni Federico Terzi, na kasama na at naka-set up para sa iyo.
+Libre at open source ang Khipu, sa ilalim ng GNU GPL.
 
 ## Mga feature (isa bawat linya, hanggang 20; 200 character bawat isa) · «Características del producto»
 Mag-type ng maikling trigger tulad ng ;sig at lalabas ang buong teksto, sa halos anumang app.
@@ -74,11 +74,11 @@ snippets
 autotext
 typing shortcuts
 mabilis mag-type
-espanso
+text templates
 productivity
 
 ## Copyright at trademark · «Información adicional › Información de copyright y marca registrada»
-© 2026 Alex Palacios. Ang Khipu ay free software sa ilalim ng GNU GPL v3 o mas bago. Kasama ang espanso © Federico Terzi, GPL v3.
+© 2026 Alex Palacios. Ang Khipu ay free software sa ilalim ng GNU GPL v3 o mas bago.
 
 ## Karagdagang tuntunin ng lisensya · «Información adicional › Términos de licencia adicionales»
 Ang tekstong legal ay iniiwan sa English, ang wika ng GNU GPL:
@@ -87,7 +87,7 @@ Khipu is free software: you can redistribute it and/or modify it under the terms
 
 Source code: https://github.com/alexpaltrc/khipu
 
-Khipu includes espanso (https://espanso.org) by Federico Terzi, also under the GNU GPL v3; its source code is at https://github.com/espanso/espanso. The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
+The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
 ## Ano ang bago sa bersyong ito (0.0.11) · «Novedades de esta versión»
 Kopyahin ang isang text sa anumang program at pindutin ang Ctrl+V sa Khipu: bubukas ang bagong expansion na may laman nito. Puwede mo ring i-drag ang text sa listahan.

@@ -35,7 +35,7 @@ Windows 11 के लिए बना
 मन बदलना भी सुरक्षित
 हर बार सहेजने पर आपकी लाइब्रेरी का बैकअप बनता है, और आप अपने चुने हुए फ़ोल्डर निर्यात करके दूसरे पीसी पर ले जा सकते हैं या किसी सहकर्मी के साथ साझा कर सकते हैं।
 
-Khipu मुफ़्त और ओपन सोर्स है, GNU GPL के तहत। यह espanso पर बना है, जो Federico Terzi का ओपन-सोर्स एक्सपैंशन इंजन है, और यह साथ में शामिल और पहले से सेट है।
+Khipu मुफ़्त और ओपन सोर्स है, GNU GPL के तहत।
 
 ## सुविधाएँ (हर पंक्ति में एक, अधिकतम 20; हर एक 200 अक्षर तक) · «Características del producto»
 ;sig जैसा छोटा ट्रिगर टाइप करें और पूरा टेक्स्ट आ जाए, लगभग हर ऐप में।
@@ -74,11 +74,11 @@ text expander
 snippets
 autotext
 typing shortcuts
-espanso
+text templates
 productivity
 
 ## कॉपीराइट और ट्रेडमार्क · «Información adicional › Información de copyright y marca registrada»
-© 2026 Alex Palacios. Khipu, GNU GPL v3 या बाद के संस्करण के तहत मुक्त सॉफ़्टवेयर है। इसमें espanso © Federico Terzi, GPL v3 शामिल है।
+© 2026 Alex Palacios. Khipu, GNU GPL v3 या बाद के संस्करण के तहत मुक्त सॉफ़्टवेयर है।
 
 ## अतिरिक्त लाइसेंस शर्तें · «Información adicional › Términos de licencia adicionales»
 कानूनी पाठ अंग्रेज़ी में रखा गया है, जो GNU GPL की भाषा है:
@@ -87,7 +87,7 @@ Khipu is free software: you can redistribute it and/or modify it under the terms
 
 Source code: https://github.com/alexpaltrc/khipu
 
-Khipu includes espanso (https://espanso.org) by Federico Terzi, also under the GNU GPL v3; its source code is at https://github.com/espanso/espanso. The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
+The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
 ## इस संस्करण में नया (0.0.11) · «Novedades de esta versión»
 किसी भी प्रोग्राम में टेक्स्ट कॉपी करें और Khipu में Ctrl+V दबाएँ: उसी के साथ नया विस्तार खुल जाता है। आप टेक्स्ट को सूची पर खींचकर भी ला सकते हैं।

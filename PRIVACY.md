@@ -1,6 +1,6 @@
 # Khipu — Privacy policy
 
-*Effective 5 October 2026.*
+*Effective 13 December 2026.*
 
 Khipu is a text expander for Windows, made by Alex Palacios. This policy covers the Microsoft
 Store edition and the portable edition alike.
@@ -15,6 +15,11 @@ it never connects to the internet. Everything you create in it stays on your com
 - **Your expansions** (each trigger and its text), your **folders** and your **settings**
   (language, theme, prefix, launcher shortcut, start with Windows).
 - **Backups** of your expansions, one per save; the last 20 are kept.
+- **A copy of your expansions and settings as they were before 0.0.12**, taken once, the first
+  time 0.0.12 starts, so the update can always be undone.
+- **A support file**, only if you choose to save one from Settings › Help. It holds the
+  version, the edition, the version of Windows and how many expansions and excluded programs you
+  have — none of their text.
 
 They are ordinary files on your own disk. In the Store edition they live in the app's own
 folder that Windows keeps for it (`%LOCALAPPDATA%\Packages\…\LocalState`) and are deleted when
@@ -25,11 +30,20 @@ Nothing is sent to the author or to anyone else. There is no networking code in 
 
 ## What you type
 
-To expand a trigger, the included espanso engine reads the keyboard while it runs, the way every
-text expander has to, so that it can notice when you have typed one of your triggers and replace
-it with its text. This happens on your computer only. Khipu does not record or store what you
-type, and neither Khipu nor espanso sends it anywhere. You can pause expansions at any time from
-the tray icon.
+To expand a trigger, Khipu notices when a key is pressed, the way every text expander has to,
+and then reads the few characters just before your cursor in the field you are typing in, so it
+can tell whether you have typed one of your triggers. Only those last characters are looked at,
+only in memory, and they are discarded as you go on typing. Khipu never records, stores, logs or
+sends what you type.
+
+It reads nothing in password fields, in the programs you have chosen in "Don't expand in", in
+its own windows, or while expansions are paused from the tray icon.
+
+To put an expansion in, Khipu writes it straight into simple text boxes; elsewhere it uses the
+clipboard for an instant, the way Win+V does: it puts the
+text there, pastes it, and hands back what you had on the clipboard, exactly as it was. The
+expansion is marked so that it stays out of the Windows clipboard history and the cloud
+clipboard. If you copy something yourself in that instant, what you copied is kept.
 
 ## Exports
 
@@ -53,7 +67,7 @@ Questions about this policy: https://github.com/alexpaltrc/khipu/issues
 
 # Khipu — Política de privacidad
 
-*Vigente desde el 5 de octubre de 2026.*
+*Vigente desde el 13 de diciembre de 2026.*
 
 Khipu es un expansor de texto para Windows, hecho por Alex Palacios. Esta política aplica por
 igual a la edición de Microsoft Store y a la edición portable.
@@ -68,6 +82,11 @@ conecta a internet. Todo lo que creas en él se queda en tu equipo.
 - **Tus expansiones** (cada atajo y su texto), tus **carpetas** y tus **ajustes** (idioma, tema,
   prefijo, atajo del buscador, inicio con Windows).
 - **Respaldos** de tus expansiones, uno por cada vez que guardas; se conservan los últimos 20.
+- **Una copia de tus expansiones y ajustes tal como estaban antes de la 0.0.12**, hecha una sola
+  vez, la primera vez que abre la 0.0.12, para que la actualización siempre se pueda deshacer.
+- **Un archivo para soporte**, solo si eliges guardarlo desde Ajustes › Ayuda. Lleva la versión,
+  la edición, la versión de Windows y cuántas expansiones y programas excluidos tienes; nunca su
+  texto.
 
 Son archivos comunes en tu propio disco. En la edición de la Store viven en la carpeta que
 Windows reserva para la aplicación (`%LOCALAPPDATA%\Packages\…\LocalState`) y se borran al
@@ -78,11 +97,20 @@ No se envía nada al autor ni a nadie más. Khipu no contiene código de red.
 
 ## Lo que escribes
 
-Para expandir un atajo, el motor espanso incluido lee el teclado mientras está en marcha, como lo
-hace cualquier expansor de texto, para notar cuándo escribiste uno de tus atajos y reemplazarlo
-por su texto. Esto ocurre solo en tu equipo. Khipu no registra ni guarda lo que escribes, y ni
-Khipu ni espanso lo envían a ningún lado. Puedes pausar las expansiones en cualquier momento
-desde el icono de la bandeja.
+Para expandir un atajo, Khipu nota cuándo se pulsa una tecla, como lo hace cualquier expansor de
+texto, y entonces lee los pocos caracteres justo antes del cursor en el campo donde escribes,
+para saber si escribiste uno de tus atajos. Solo mira esos últimos caracteres, solo en memoria, y
+los descarta a medida que sigues escribiendo. Khipu nunca registra, guarda ni envía lo que
+escribes.
+
+No lee nada en campos de contraseña, en los programas que elegiste en «No expandir en», en sus
+propias ventanas ni mientras las expansiones están en pausa desde el icono de la bandeja.
+
+Para poner una expansión, Khipu la escribe directamente en los cuadros de texto sencillos; en los
+demás usa el portapapeles por un instante, como Win+V: pone ahí el
+texto, lo pega y te devuelve lo que tenías en el portapapeles, tal como estaba. La expansión va
+marcada para que no quede en el historial del portapapeles de Windows ni en el portapapeles en la
+nube. Si copias algo tú en ese instante, se conserva lo que copiaste.
 
 ## Exportaciones
 

@@ -1,6 +1,8 @@
 # Khipu
 
-GUI de escritorio (Rust + egui) para espanso en Windows. Convive con `espansod.exe`.
+Expansor de texto para Windows (Rust + egui), con motor propio desde la 0.0.12: el paquete es un solo
+programa, `Khipu.exe`. Hasta la 0.0.11 era una ventana para espanso; de eso solo quedan los
+nombres heredados que se listan en «Nombres heredados».
 El repo es `github.com/alexpaltrc/khipu`.
 
 Estas son las reglas para trabajar en esta app. Las leen Claude Code (por `CLAUDE.md`, que solo
@@ -18,7 +20,8 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
   miembro, en la misma raíz; `vendor/` queda fuera. Los demás crates viven en `crates/` (entran
   solos en `members`). Va a un crate lo que es Rust puro, para que sus pruebas corran también en
   Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas) y
-  `khipu-datefmt` (la vista previa de fechas). Los siguientes candidatos (`yaml/`, `folders.rs`)
+  `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing` (reconocer
+  un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
   aún dependen de pantallas y hay que separarlos antes.
 
 ## Decisiones de producto
@@ -90,7 +93,8 @@ Linux, `rustup target add x86_64-pc-windows-msvc`. Con eso:
 
 - `cargo wcheck` — compila (sin enlazar) todo el crate y sus pruebas para Windows: tipos,
   préstamos y warnings.
-- `cargo test -p khipu-i18n -p khipu-datefmt` — las pruebas de `crates/`, que sí corren en Linux.
+- `cargo test -p khipu-i18n -p khipu-datefmt -p khipu-typing` — las pruebas de `crates/`, que sí corren en
+  Linux.
 - No se puede: ejecutar las pruebas de la app, abrirla, medir, ni tomar capturas. Decirlo así,
   nunca darlo por probado.
 - **GitHub Actions** (`.github/workflows/ci.yml`) compila en Windows, corre `cargo test` y deja
@@ -117,8 +121,9 @@ Khipu\                   este repo (solo código y documentos)
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.
 - Datos: `.khipu/`.
 - **MSIX**: `packaging/build-msix.ps1` (`-Channel Store` por defecto, `-Channel Dev` para Khipu
-  Dev). Sale en `target\msix\out\`. Toma espanso del ZIP portable de la última versión de GitHub
-  Releases (se baja una vez a `target\msix\`), o de `-RuntimeZip`. La de la Store va sin firmar
+  Dev). Sale en `target\msix\out\`. Las dos llevan solo `Khipu.exe`, `LICENSE.txt` y
+  `THIRD-PARTY-NOTICES.txt` (`packaging/third-party-notices.ps1`, rehacerlo si cambia `Cargo.lock`); el
+  script se niega a empaquetar otro programa. El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
   (la firma la Store); no instalarla en un equipo que la vaya a recibir de la Store. Canales:
   Store, winget (solo fuente msstore) y el ZIP.
 - **Icono**: el paquete de identidad vive tal cual en `assets/khipu/` (su `README.md` e
@@ -126,6 +131,20 @@ Khipu\                   este repo (solo código y documentos)
   copia `msix/Assets/*.png`; bandeja, ventana y bienvenida los dibuja `src/icons.rs` desde el
   vector, y sus pruebas los comparan con los PNG del paquete.
 
+## Nombres heredados
+
+Lo que todavía dice «espanso» y por qué se queda. No se renombra: cambiarlo rompería la vuelta a la
+0.0.11 o los datos de quien actualiza.
+
+- `.espanso/match/base.yml` y `_disabled.yml`: la biblioteca, con su ruta y su formato de siempre.
+- `.espanso/config/` y `.espanso-runtime/`: de la 0.0.11. No se leen ni se borran, para que volver a
+  ella funcione.
+- `.khipu/before-native-v1/`: la copia intacta de antes del primer arranque de la 0.0.12. No rota.
+- `espansod.exe` en `legacy.rs`: solo para cerrar el que una copia anterior dejó abierto.
+- «Espanso Manager» en `autostart.rs`: el nombre viejo de la entrada de inicio, que se adopta.
+- `espanso_manager_export` en `transfer.rs`: las exportaciones antiguas siguen importándose.
+- El formato de preguntas de la 0.0.11 (`script` con `khipu-form.cmd`) se lee como datos y nunca se
+  ejecuta; la exportación v1 lo sigue escribiendo para versiones viejas.
 ## Mapa del código
 
 Cada archivo de `src/` abre con una cabecera `//!` que dice qué le toca decidir, qué invariante
@@ -136,28 +155,27 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | Archivo | Qué manda |
 |---|---|
 | `main.rs` | El orden del arranque: idioma → hook de pánico → mutex de instancia única → ventana |
-| `install.rs` | Portable o instalada (MSIX): dónde están los recursos, dónde los datos, y la semilla del primer arranque |
+| `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` antes del primer arranque de la 0.0.12, y los archivos de expansiones que esta versión no lee |
+| `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `app.rs` | Cuatro barrios: `AppState` (toda mutación y todo guardado), la paleta de Windows 11, la geometría de ventana y el `App` de eframe |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
 | `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
-| `reload.rs` | Reiniciar espanso tras guardar en otro hilo: uno a la vez, y Pausa y Salir lo esperan |
 | `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
 | `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes |
 
-**Espanso**
+**Expandir**
 
 | Archivo | Qué manda |
 |---|---|
-| `espanso_ctl.rs` | Todo lo que se le dice a `espansod`. Todo bloquea el hilo de la interfaz: nada sin plazo |
-| `espanso_log.rs` · `support.rs` | El último error de espanso, guardado antes de cada arranque; el archivo de registros de Ajustes › Ayuda |
-| `config_patch.rs` | Retoques quirúrgicos al `default.yml` de espanso, que es archivo ajeno |
-| `exclusions.rs` | «No expandir en»: el único archivo propio en la carpeta `config` de espanso (`enable: false` por programa) y los programas abiertos para elegir |
+| `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas. El gancho solo avisa; el texto se lee con UI Automation o mensajes EDIT y nada se reemplaza sin comprobar ventana, campo, cursor y disparador. Nada de lo escrito se guarda |
+| `native_insert.rs` | Dónde va el texto: el destino capturado, la edición directa en controles EDIT y la vuelta tras las preguntas |
+| `support.rs` | El archivo de soporte de Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |
+| `exclusions.rs` | «No expandir en»: los programas abiertos para elegir |
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |
 | `paste.rs` | Pegar un texto en la ventana de enfrente como Win+V: portapapeles, Ctrl+V y devolverlo como estaba |
-| `typing_watch.rs` | Solo en Dev: expandir al escribir en otros programas sin espanso. El gancho solo avisa; el texto se lee con UI Automation y nada se reemplaza sin comprobarlo |
 | `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda para el siguiente fotograma de la lista |
 
 **Los datos del usuario**
@@ -167,7 +185,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `yaml/model.rs` | La forma de `base.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
-| `yaml/form.rs` | Expansiones con campos por rellenar, y el ayudante que hace que espanso abra la ventana de Khipu |
+| `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |
 | `folders.rs` | Carpetas y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
 | `transfer.rs` | Exportar e importar entre máquinas |
 
@@ -180,7 +198,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `settings_view.rs` · `tips_view.rs` · `onboarding_view.rs` | Ajustes, consejos, primera vez |
 | `folder_view.rs` | Las opciones de una carpeta: renombrar, borrar |
 | `search_view.rs` · `controls.rs` | El launcher de expansiones; los controles compartidos |
-| `form_view.rs` | La ventana que abre un formulario (`Khipu.exe --form`): sus campos y el texto resultante |
+| `form_view.rs` | Los campos de unas preguntas y el texto resultante, compartidos por el launcher y «Probar» |
 | `island.rs` | La píldora del pie: cada mensaje de Khipu, con Deshacer o con ✕; sale del «+» (que se queda al lado) o sube desde el borde de Ajustes |
 | `selection_island.rs` | La píldora de elegir varias: casilla con el número, y las acciones sobre lo elegido |
 | `drop_island.rs` | La píldora de soltar: al levantar una expansión sale del «+» con las carpetas como destinos |

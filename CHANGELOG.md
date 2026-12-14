@@ -5,190 +5,90 @@ was published.
 
 ## Unreleased
 
-### Native Dev workflow
-
-- Build Dev with the native-dev feature and exercise the same strict settings,
-  backup, import and indexing paths in unpackaged tests. Refuse to launch this
-  binary outside the Dev identity. Reject unexpected programs and legacy
-  daemon markers in the Dev package before signing.
-- Keep existing questions usable immediately after renaming a trigger or
-  changing a prefix. Verify the old wrapper before detaching the fields from
-  the trigger. Preserve mismatched arguments when saving other expansions.
-- Show a stopped typing worker in the status indicator. Keep manual search
-  available and distinguish a worker failure from a pause.
-- Ignore the transient default button when Save As opens. Check the
-  accessibility provider before collecting the final batch of typed
-  characters so slow responses cannot split a shortcut. Test startup
-  against real Windows focus events scoped to the fixture process.
-- Expand typed shortcuts in standard Windows EDIT controls, including the
-  filename in Save As. Capture the initial selection before UI Automation
-  starts, verify the inserted UTF-16 range, and replace it with one undoable
-  edit. After questions, accept a dialog's automatic select-all only if the
-  full value and original target still match. Exercise the Windows file
-  dialog in the opt-in desktop test without saving anything.
-
-- Bind Alt+Space to the original UI Automation element on shared surfaces.
-  Verify the element after activation and before paste, and drop the reply
-  on dismissal. Prevent a web page from redirecting a pick to another field
-  in the same window. Dedicated native edits keep their direct insertion.
-- Reject pending launcher picks across pause, library and exclusion changes.
-  Exercise selection and insertion in an opt-in, two-process Windows fixture
-  with duplicate fields, cancellation, long text and clipboard checks.
-- Refuse to replace malformed or locked settings with defaults in Dev. Check
-  both library files and the backup before replacing them. Roll back editor
-  and trigger changes if folder assignments or favorites cannot be persisted.
-- Preserve the original active and disabled libraries and settings byte for
-  byte before Dev startup. Publish a verified recovery directory outside
-  normal backup rotation and stop on a failed copy. Read the same library
-  in place, including old questions, without invoking helper commands.
-- List unsupported rules and ambiguous shortcuts on upgrade and in Settings.
-  Keep their originals, skip metadata pruning when review is needed and
-  abort a Dev import if its folders or stars cannot be saved.
-- Compare native imports using the matcher's canonical spelling without
-  rewriting accepted triggers. Report surrounding spaces before a legacy
-  merge could strip them. Apply the same comparison to Dev edits, renames
-  and prefix changes. Keep case and unaccented variants distinct.
-- Publish edits in the same frame as the save. Report a failed Dev tray
-  startup in all four languages without claiming a fallback engine is active.
-- Run the welcome trial through the local matcher in all four languages without
-  creating a temporary rule. Skip legacy startup, configuration, helper mode,
-  restarts, exclusion files and shutdown commands in Dev.
-- Generate a minimal Dev support report from versions, counts and pause state.
-  Do not read prior logs, helper files or config folders or include user text.
-- Review skipped entries in the themed folder picker, including duplicate
-  triggers. Test a fixed v1 fixture through disk import, save and reload.
-
-### Typed questions in Dev
-
-- On explicit submit in a cross-process editor, request its original visible
-  host while Questions is still foreground. Require 40 ms of stable native
-  focus before rechecking the UI Automation field, caret and trigger.
-- Capture a focus baseline immediately without draining the first queued
-  edit. Discard mixed batches if focus changes during an edit.
-- Allow the original input queue to reappear during activation, abort on
-  a different target, and refresh the original editor's selection after
-  rendering. Check both endpoints and the exact trigger before pasting.
-- Account for embedded editors replacing their initial hint on the first
-  keystroke. Require the same editor, a reversed caret boundary, a bounded
-  input batch and an exact document suffix before restarting the matcher.
-
-- Bind the typing baseline to both the host and the focused Win32 editor.
-  Accept a separate editor thread only when both queues agree on the active
-  window and focus, check both exclusions and revalidate both identities.
-
-- Check Dev imports against the native engine before choosing folders. Identify
-  unsupported entries separately from duplicates, allow cancellation and convert
-  validated legacy questions in memory. Leave the original file intact.
-
-- Open Khipu questions from typed triggers. Keep the original trigger intact while
-  answering and recheck the window, field, caret and exact text before replacing it.
-  The launcher shares the preview, scrollable fields and fixed action row.
-- Read earlier Khipu forms that omit the variable injection flag while checking
-  the expected helper arguments. No imported command is run.
-- Restore the original prefix hints. Do not change other users' libraries.
-- Save new and edited Dev questions as data without helper arguments. Read legacy
-  questions in place and keep v1 exports compatible. Preserve unknown nested keys
-  and reject lookalike helpers instead of rewriting them as Khipu questions.
-- Grid-fit system text at whole pixel origins while retaining antialiasing, font
-  weights, shaped advances and palette.
-- Use one scrolling highlight across folder filters. Tips headings now have continuous
-  hit areas, with separators drawn inside the row rather than between controls.
-
-### Fixed
-
-- Extend the Windows backdrop into the client area and tint the page for legibility
-  when the compositor returns black. Restore the selected appearance after contrast mode.
-- Dev establishes an empty caret on focus and navigation before matching typed text.
-  A space delivered with the last letter survives the replacement.
-- Preserve line endings in opaque external variables and omit malformed input values
-  from YAML shape errors.
-
-### Library
-
-- Cycle comfortable, compact and grid layouts from a single toolbar button with
-  reduced-motion support. Remove the obsolete engine credit from Tips.
-
 ### Changed
 
-- The Dev MSIX builds without fetching or unpacking a portable release. It contains
-  Khipu alone, its assets and applicable notices. New Dev profiles start with an empty
-  YAML library. Existing libraries keep their paths. Store packaging retains its runtime.
-- View sits at the top of the library menu, outside the sequence of commands. Shared
-  hover springs shed momentum on reversal and settle exactly on the target rectangle.
+- **Khipu has its own engine; espanso is gone from every edition.** The Store MSIX, the
+  portable ZIP and Khipu Dev carry one program, `Khipu.exe`, plus its licence and the
+  third-party notices; the build refuses a package with any other program in it. Removed:
+  `espansod.exe` and its DLLs, the IPC client (`espanso_ctl.rs`), its log (`espanso_log.rs`),
+  the restart after every save (`reload.rs`), the patches to espanso's `default.yml`
+  (`config_patch.rs`), the exclusions file written into its config, the `--form` helper window
+  that espanso ran, the runtime download in `build-msix.ps1`, the `native-dev` feature and the
+  espanso strings in all four languages. The normal build is the definitive engine and the one
+  every test exercises. Store package: 11.2 MB → 3.9 MB.
+- How it works (`typing_watch.rs`, `crates/typing`, `native_insert.rs`, `paste.rs`): a
+  low-level keyboard hook only signals that a key went down; a worker reads the text added
+  before the caret through UI Automation or the standard EDIT messages and feeds the matcher.
+  Before replacing anything it checks that the window, the focused element (and, for embedded
+  editors, both the host and the editor), the empty caret and the exact trigger are still
+  there, selects the trigger and waits for the app to report the selection. Native edit
+  controls get one undoable `EM_REPLACESEL`; other apps get one paste through delayed rendering
+  that hands the clipboard back format by format and keeps the text out of Win+V history.
+  Injected keys, the tray pause, «Don't expand in», password fields and Khipu's own windows are
+  left alone. Matching compares canonically equivalent Unicode, keeps case and accents
+  distinct, and a trigger that starts a longer one waits for a space. Nothing typed is logged.
+- Questions (forms) open in the launcher's window from a typed trigger or Alt+Space; the trigger
+  stays in the document until they are answered, and cancelling leaves it as it was. New and
+  edited questions are saved as data (`khipu.questions`); questions from earlier versions are
+  read in place and never run, and become data when edited or renamed. v1 exports still write
+  the shape older versions read.
+- Alt+Space inserts where it was opened, bound to the original field even on pages with several
+  fields; picks are dropped across pause, library and exclusion changes.
+- Every save needs its backup: one that cannot make its copy does not happen, and the library
+  stays as it was. Both library files are re-read before being replaced.
+- A malformed `settings.json` is kept aside and Khipu starts with defaults, saying so; one that
+  cannot be read at all still stops startup without touching it.
+- A trigger that starts a longer one now gets a quiet note that it expands after a space, in
+  place of the old warning that one of the two could never work — with this engine both do.
+- `Khipu.exe` links the C runtime statically: it no longer needs the Visual C++ Redistributable,
+  which the package does not carry.
+- Third-party notices regenerated without espanso and the VC++ runtime. The licence stays
+  GPL-3.0-or-later; only the description in its notice line changed.
+- Exported expansions are named in the app's language; choosing one folder puts its name in.
+- View sits at the top of the library menu, and cycles comfortable, compact and grid from one
+  toolbar button. Shared hover springs shed momentum on reversal and settle exactly.
+- **Carrying several expansions shows all of them** flying to the hand and back (`list_view::Ride`).
 
-### Fixed in Dev
+### Upgrading from 0.0.11
 
-- Normalize doubled carriage returns, mixed line endings and trailing line breaks
-  before insertion, retaining blank lines between paragraphs and trailing spaces.
+- The library keeps its paths and format (`.espanso/match/base.yml`, `_disabled.yml`,
+  `.khipu/`). Before the first run, an untouched copy of both library files and `settings.json`
+  is published atomically in `.khipu/before-native-v1/` — now for the portable edition too — and
+  startup stops, saying why, if it cannot be made. It is never rotated away.
+- An `espansod.exe` left running from this copy's own folder or package is stopped at start
+  (`legacy.rs`), so no trigger expands twice; other copies are left alone. Nothing of the old
+  engine's (`.espanso/config/`, `.espanso-runtime/`, the Run entry's old name) is deleted, so
+  0.0.11 still finds its files after a rollback.
+- Entries the engine cannot type (shell or script commands, unsupported date codes, regex,
+  several triggers…) are kept untouched and listed once on upgrade and in Settings, with
+  ambiguous triggers.
+- Other `.yml` files in the library folder, which the old engine also loaded, are named once at
+  start; Import now reads a plain library file, so they can be brought in.
+- Tested on a frozen 0.0.11 library: plain and multi-line texts, emoji and accents, every date
+  preset in four languages, custom formats, names, questions, a switched-off expansion, 3 000
+  more entries, folders, stars, prefix, shortcut, language, theme and exclusions.
 
 ### Fixed
 
-- Dev now checks the original UI Automation element, caret and selection endpoints
-  for typed expansions. Matching text elsewhere cannot confirm a replacement.
-  Pause, resume and library updates invalidate pending work. Only a confirmation
-  separator is carried into the output. The paste worker releases its temporary
-  text buffer after each attempt and checks clipboard ownership before sending.
+- **An update from the Store no longer leaves Khipu closed:** it registers with
+  `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot).
+- **The tray icon stays pinned across updates:** the installed copies register it with a fixed
+  GUID (`NIF_GUID`), one for the Store and one for Dev, and fall back to none if the shell
+  refuses it. tray-icon 0.24 → 0.27. The update that brings this starts unpinned once.
+- Mica extends into the client area, with a tint when the compositor returns black; the chosen
+  appearance comes back after contrast mode.
+- Text from opaque variables keeps its line endings; malformed values are left out of YAML
+  shape errors. Doubled carriage returns and trailing line breaks are normalised before
+  insertion, keeping blank lines between paragraphs.
+- System text is grid-fitted at whole-pixel origins, keeping antialiasing and weights.
+- Tips headings have continuous hit areas; one scrolling highlight runs across folder filters.
+- `update-dev.ps1` no longer opens a second Khipu Dev when Windows already reopened it.
 
-### Added
+### Known
 
-- Dev Settings now has a scratch field for typing saved text and date triggers. The
-  matcher compares canonically equivalent Unicode and replaces the original spelling.
-  A space confirms a trigger that could still become a longer one.
-- Khipu Dev resolves launcher text, dates and Khipu forms locally. Native edit controls
-  receive an undoable insertion addressed to the original focused control. Other editors
-  use a clipboard paste after rechecking the foreground window and keyboard focus. Dev
-  skips the paste if the clipboard snapshot cannot preserve the available formats.
-  Settings displays the installed Dev package revision. Dev disables espansod commands and worker IPC.
-- Khipu Dev expands text and date triggers typed in other programs, without espansod
-  (`typing_watch`). A low-level keyboard hook only signals that a key went down. A worker
-  then reads, through UI Automation, the text added between the previous and current caret
-  of the focused element, and feeds the existing matcher. Before replacing anything it
-  checks that the window is still in front, the element still has focus, the caret is
-  empty and the trigger (with its separator) sits before it. It then selects that range
-  and waits until the app reports the selection. Native edit controls receive the text
-  directly; other apps get a paste that restores the clipboard. Injected keys, the tray
-  pause, «Don't expand in», password fields and Khipu's own windows are left alone. Forms
-  stay in the launcher. Verified in Brave with a probe: one Undo restores the trigger and
-  the clipboard comes back format by format. Not yet tried by typing in the installed
-  Dev.
-
-### Fixed (Dev tooling)
-
-- `update-dev.ps1` no longer opens a second Khipu Dev when Windows has already restarted
-  it in the tray. Opening it again only produced the single-instance notice. The script now
-  waits up to 5 s for Windows before opening Dev itself.
-
-### Fixed
-
-- **An update from the Store no longer leaves Khipu closed.** Khipu registers with
-  `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot), so when the
-  update closes it through the Restart Manager, Windows starts it again, hidden in the tray.
-  Checked with a simulated Restart Manager shutdown and restart: it came back with `--tray`.
-- **The tray icon stays pinned across updates.** Windows keeps the pinned state per exe path,
-  and a packaged exe's path carries its version, so every update put Khipu back under the
-  arrow. The installed copies now register their icon with a fixed GUID (`NIF_GUID`), one for
-  the Store and one for Dev; the shell then moves the same entry, pin included, to the new path.
-  Checked by moving an unsigned exe between two folders: same entry, still promoted. Should the
-  shell refuse the GUID while the taskbar is up, the icon is rebuilt without it. The portable
-  copy keeps its path and needs none. tray-icon 0.24 → 0.27 for `with_guid`. The update that
-  brings this still starts from an unpinned icon, once.
-
-### Changed
-
-- **Exported expansions are named in the app's language.** Choose just one folder and its name
-  is included. You can still rename the file before saving, and old exports still import.
-
-- **Carrying several expansions shows all of them.** The held card used to turn into a «Moving
-  N expansions» label while the others stayed put, so it looked like only one was moving. Now
-  the held card follows the hand as when carried alone, every other chosen one leaves its place
-  empty and flies to the hand one after another (spring with a small overshoot, 45 ms apart),
-  and they wait in a small pile under it, two edges peeking out. A count in the accent pops onto
-  the held card's corner. Over another expansion the pile hides, so the card that lights to take
-  the drop shows through. Let go, every card flies back to its place, the held one too, and its
-  surface fades into the card's own as it lands. With «Efectos de animación» off it all happens
-  at once. The riders are laid out where they stand and painted on one non-interactive layer
-  (`list_view::Ride`), moved to the hand once the frame knows where the hand is; cards that
-  joined stay drawn wherever they are until they are back. The unused `moving_n` string is gone.
+- Hidden in the tray on the author's machine, about 100 MB of working set and about 1 s of CPU
+  per minute, most of it in threads of the NVIDIA OpenGL driver that the window's renderer
+  loads. Not changed by this release; a renderer that does not load it is the way to lower it.
 
 ## 0.0.11 — 2026-12-02
 
