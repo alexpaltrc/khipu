@@ -431,9 +431,77 @@ enum Editor {
 struct Automation {
     element: IUIAutomationElement,
     caret: IUIAutomationTextRange,
+    position: Option<CaretAnchor>,
     // Some embedded editors expose a hint as a document around the empty caret.
     // Retain just the relation, never the hint or the document.
     end_relation: Option<i32>,
+}
+
+// Some providers move previously returned ranges along with the caret. Measure
+// distances on a clone, without fetching the document or looking at its text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CaretPosition {
+    left: i32,
+    right: i32,
+}
+
+struct CaretAnchor {
+    position: CaretPosition,
+    span: IUIAutomationTextRange,
+}
+
+impl CaretAnchor {
+    fn read(caret: &IUIAutomationTextRange) -> Option<Self> {
+        unsafe {
+            let span = caret.Clone().ok()?;
+            let unit = TextUnit_Character;
+            let left = span.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, unit, -CaretPosition::LIMIT).ok()?.checked_neg()?;
+            let right = span.MoveEndpointByUnit(TextPatternRangeEndpoint_End, unit, CaretPosition::LIMIT).ok()?;
+            Some(Self { position: CaretPosition { left, right }, span })
+        }
+    }
+
+    fn added(&self, now: &Self, caret: &IUIAutomationTextRange, batch: usize) -> Option<String> {
+        if self.position.right != now.position.right {
+            return None;
+        }
+        if now.position.left < CaretPosition::LIMIT {
+            let count = self.position.insertion(now.position, batch)?;
+            if count == 0 {
+                return Some(String::new());
+            }
+            let suffix = before_caret(caret, count)?;
+            return (suffix.chars().count() == count).then_some(suffix);
+        }
+        // Far from the start, use the previous span's left edge as a local
+        // landmark. Walk forward to the old insertion point, never across the
+        // whole document. Only fetch the gap, with a hard limit on its size.
+        unsafe {
+            let gap = caret.Clone().ok()?;
+            let start = TextPatternRangeEndpoint_Start;
+            gap.MoveEndpointByRange(start, &self.span, start).ok()?;
+            let distance = self.position.left;
+            if gap.MoveEndpointByUnit(start, TextUnit_Character, distance).ok()? != distance
+                || gap.CompareEndpoints(start, caret, start).ok()? > 0
+            {
+                return None;
+            }
+            let text = gap.GetText((2 * batch + 1) as i32).ok()?.to_string();
+            (text.chars().count() <= batch).then_some(text)
+        }
+    }
+}
+
+impl CaretPosition {
+    const LIMIT: i32 = 32;
+
+    fn insertion(self, now: Self, batch: usize) -> Option<usize> {
+        if self.right != now.right || now.left >= Self::LIMIT {
+            return None;
+        }
+        let n = usize::try_from(now.left.checked_sub(self.left)?).ok()?;
+        (n <= batch.min(MAX_ADDED)).then_some(n)
+    }
 }
 
 // A focus notification describes the field before typing. Sleeping on it and
@@ -715,7 +783,7 @@ fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
         None
     };
     (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen {
-        target, editor: Editor::Automation(Automation { element, caret, end_relation })
+        target, editor: Editor::Automation(Automation { element, position: CaretAnchor::read(&caret), caret, end_relation })
     })
 }
 
@@ -776,13 +844,17 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
             (Editor::Automation(old), Editor::Automation(new)) => (old, new),
             _ => return None,
         };
-        let Automation { element, caret, end_relation } = now;
+        let Automation { element, caret, end_relation, position } = now;
         if !uia.CompareElements(&s.element, element).ok()?.as_bool() {
             return None;
         }
         // From where the caret was to where it is: exactly what was typed in between.
         let between = caret.Clone().ok()?;
-        if between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()? < 0 {
+        let direction = between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
+        if direction == 0 && let (Some(old), Some(new)) = (&s.position, position) {
+            return old.added(new, caret, batch);
+        }
+        if direction < 0 {
             run.reset();
             if changed_hint(s.end_relation, *end_relation, batch) {
                 return first_fragment(element, caret, batch);
@@ -964,6 +1036,19 @@ mod desktop_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_ranges_require_bounded_growth_at_the_same_distance_from_the_end() {
+        let old = CaretPosition { left: 17, right: 3 };
+        let change = |left, right| old.insertion(CaretPosition { left, right }, 2);
+        assert_eq!(change(18, 3), Some(1));
+        assert_eq!(change(19, 3), Some(2));
+        assert_eq!(change(20, 3), None);
+        assert_eq!(change(18, 2), None);
+        assert_eq!(change(16, 3), None);
+        let near = CaretPosition { left: CaretPosition::LIMIT - 1, right: 0 };
+        assert_eq!(near.insertion(CaretPosition { left: CaretPosition::LIMIT, right: 0 }, 1), None);
+    }
 
     #[test]
     fn focus_alone_never_matches_and_does_not_consume_the_first_edit() {

@@ -3,6 +3,15 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
+## Unreleased
+
+- Detect typed triggers in editors that move previously reported UI Automation
+  ranges with the caret. Measure short offsets and retain a nearby range for
+  longer documents, without fetching the document text. Keep the existing
+  field, trigger and selection checks before replacement.
+- Add a local browser fixture covering thirteen editing and safety scenarios
+  in `docs/pruebas-editores.html`.
+
 ## 0.0.12 — 2026-12-13
 
 ### Changed
