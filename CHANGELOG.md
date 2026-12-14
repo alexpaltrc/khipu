@@ -87,6 +87,10 @@ was published.
 - **Keys other programs send now count** (touch and on-screen keyboards, remote support,
   AutoHotkey): only Khipu's own input, tagged in `dwExtraInfo`, is skipped. The document is still
   what gets read.
+- **Text is drawn in the cut of Segoe UI Variable made for its size**, as Windows does: Small
+  (`opsz` 8) up to 12.5 pt, Display (36) for titles from 20 pt, Text (10.5) between, at real
+  weights (400 and 600). Requested through `FontTweak::coords` with a vendored epaint change
+  (`vendor/README.md`).
 - **Shortcuts typed while Teams is still opening, or in a field it rebuilds, still expand.** Teams and Outlook announce focus and replace the field's element while someone types (support files showed 301 of 310 focus notices dropping the run). A focus notice now keeps the run while it stays in the window being typed in, and when there is no element to compare against, the keys are read back from the text just before the caret — exactly as many characters as keys were pressed, continuing the run only if the text in front of them is what it remembers (`Run::resume`). Keys that arrive while the field cannot be read at all are kept and read back the same way. The selection wait before inserting is 600 ms instead of 300. The support file also counts unreadable looks and recoveries.
 - **Shortcuts typed in Teams, Outlook and Save As no longer get lost halfway.** These editors announce focus while someone types without moving it, and every notice made the watch forget what was typed. A focus notice now starts over only when the window, the control or the UI Automation element really changed. Keys whose text a slow editor had not shown yet carry over to the next look instead of making it look like a paste. Text added beyond the keys pressed (a click past existing text) is refused in UI Automation editors too, as it already was in classic edit boxes. The support file counts reads, slow reads, focus notices kept and reset, matches, insertions and give-ups — numbers only.
 - **An update from the Store no longer leaves Khipu closed:** it registers with

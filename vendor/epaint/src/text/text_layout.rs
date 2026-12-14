@@ -501,7 +501,8 @@ fn layout_section(
                 flags |= harfrust::BufferFlags::END_OF_TEXT;
             }
 
-            let glyph_buffer = shape_text(font_face, run_text, &format.coords, shape_buffer, flags);
+            let glyph_buffer =
+                shape_text(font_face, run_text, font_size, &format.coords, shape_buffer, flags);
 
             layout_shaped_run(
                 font,
@@ -1400,6 +1401,7 @@ fn segment_into_runs(font: &mut Font<'_>, text: &str, out: &mut Vec<TextRun>) {
 fn shape_text(
     font_face: &FontFace,
     text: &str,
+    font_size: f32,
     coords: &VariationCoords,
     mut buffer: harfrust::UnicodeBuffer,
     flags: harfrust::BufferFlags,
@@ -1408,7 +1410,11 @@ fn shape_text(
     let tweak = font_face.tweak();
 
     // Build shaper with variable font instance if variation coordinates are set.
-    let variations: Vec<harfrust::Variation> = iter::chain(tweak.coords.as_ref(), coords.as_ref())
+    // Khipu: shaped at the same optical size the glyphs are drawn at (see `font::optical_size`).
+    let optical = super::font::optical_size(tweak, font_size, coords);
+    let variations: Vec<harfrust::Variation> = super::font::tweak_coords(tweak)
+        .chain(optical.iter())
+        .chain(coords.as_ref())
         .map(|&(tag, value)| harfrust::Variation { tag, value })
         .collect();
 

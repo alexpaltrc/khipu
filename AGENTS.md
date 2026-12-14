@@ -110,7 +110,7 @@ Khipu\                   este repo (solo código y documentos)
 ├─ src/                  la app (mapa abajo)
 ├─ crates/               lo que es Rust puro: i18n (las cadenas) y datefmt (fechas)
 ├─ assets/khipu/         el paquete de identidad, tal cual se entregó
-├─ vendor/               eframe y epaint con un cambio cada uno (vendor/README.md)
+├─ vendor/               eframe con un cambio y epaint con dos (vendor/README.md)
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
 ├─ docs/                 capturas del README, roadmap, maquetas pendientes (docs/disenos/) y Store (docs/store/)
 └─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`

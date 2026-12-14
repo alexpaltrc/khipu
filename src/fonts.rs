@@ -113,10 +113,22 @@ pub fn fluent_family() -> egui::FontFamily {
 /// in two faces on one baseline stays on one baseline.
 pub const TEXT_LIFT: f32 = 1.0;
 
-/// A text face's tweak: lifted (see [`TEXT_LIFT`]) and, for a variable face, pinned to a weight.
-fn text_tweak(wght: Option<f32>) -> egui::FontTweak {
+/// A text face's tweak: lifted (see [`TEXT_LIFT`]) and, for a variable face, pinned to a real
+/// weight â€” 400 or 600, never a bolder-looking fake.
+///
+/// Segoe UI Variable also gets the cut Windows draws each size in: Small for
+/// small print, Text for the body, Display for titles. Each is drawn for its size: Small opens up
+/// the letters and spacing so 12 px stays readable, Display tightens them so a title stays crisp
+/// instead of looking like enlarged body text.
+fn text_tweak(wght: Option<f32>, optical: bool) -> egui::FontTweak {
+    use egui::epaint::text::{AUTOMATIC_OPTICAL_SIZE, VariationCoords};
+    let coords = match (wght, optical) {
+        (Some(w), true) => VariationCoords::new([(b"wght", w), (b"opsz", AUTOMATIC_OPTICAL_SIZE)]),
+        (Some(w), false) => VariationCoords::new([(b"wght", w)]),
+        (None, _) => VariationCoords::default(),
+    };
     egui::FontTweak {
-        coords: wght.map_or_else(Default::default, |w| egui::epaint::text::VariationCoords::new([(b"wght", w)])),
+        coords,
         // Grid-fit both axes, then let Vello antialias the outline. A fractional
         // origin would blur the aligned stems again. Layout still uses shaped advances.
         hinting_target: egui::epaint::text::HintingTarget::Mono,
@@ -240,12 +252,12 @@ pub fn install(ctx: &egui::Context, want_devanagari: bool) -> FontStatus {
     // system sets its own interface in.
     let (regular, semibold) = match cached_bytes(TEXT_VARIABLE) {
         Some(bytes) => (
-            Some(egui::FontData::from_static(bytes).tweak(text_tweak(Some(400.0)))),
-            Some(egui::FontData::from_static(bytes).tweak(text_tweak(Some(600.0)))),
+            Some(egui::FontData::from_static(bytes).tweak(text_tweak(Some(400.0), true))),
+            Some(egui::FontData::from_static(bytes).tweak(text_tweak(Some(600.0), true))),
         ),
         None => (
-            cached_bytes(TEXT_REGULAR).map(|b| egui::FontData::from_static(b).tweak(text_tweak(None))),
-            cached_bytes(TEXT_SEMIBOLD).map(|b| egui::FontData::from_static(b).tweak(text_tweak(None))),
+            cached_bytes(TEXT_REGULAR).map(|b| egui::FontData::from_static(b).tweak(text_tweak(None, false))),
+            cached_bytes(TEXT_SEMIBOLD).map(|b| egui::FontData::from_static(b).tweak(text_tweak(None, false))),
         ),
     };
     if let Some(face) = regular {
@@ -284,7 +296,7 @@ pub fn install(ctx: &egui::Context, want_devanagari: bool) -> FontStatus {
     // Both sit beside Segoe UI far better than the bundled Hack, which is drawn to another measure.
     if let Some((path, bytes)) = MONO.iter().find_map(|p| cached_bytes(p).map(|b| (p, b))) {
         let face = egui::FontData::from_static(bytes);
-        let face = face.tweak(text_tweak(path.contains("Cascadia").then_some(400.0)));
+        let face = face.tweak(text_tweak(path.contains("Cascadia").then_some(400.0), false));
         fonts.font_data.insert("studio-mono".into(), std::sync::Arc::new(face));
         fonts
             .families
@@ -422,7 +434,7 @@ fn add_face(fonts: &mut egui::FontDefinitions, candidates: &[&'static str], plac
     };
     fonts.font_data.insert(
         name.clone(),
-        std::sync::Arc::new(egui::FontData::from_static(bytes).tweak(text_tweak(None))),
+        std::sync::Arc::new(egui::FontData::from_static(bytes).tweak(text_tweak(None, false))),
     );
     // A `Place::Last` face goes into the icon family as well. That family exists to keep Segoe UI
     // Symbol from winning the pencil — see [`install`] — not to keep whole *scripts* out, and a face
@@ -490,6 +502,35 @@ mod tests {
     /// in the middle of their own line — or every label sits low and every icon beside it looks
     /// lifted, which is what [`TEXT_LIFT`] was measured to undo. A new Windows font, a new egui, or
     /// a change to the lift that brings that back fails here instead of on screen.
+    /// Each size is drawn in its own cut of Segoe UI Variable: small print in Small, the body in
+    /// Text, titles in Display — the same as asking for that cut by hand. Skipped where the
+    /// variable face is not installed (Windows 10), which falls back to static Segoe UI.
+    #[test]
+    fn every_size_is_drawn_in_its_own_cut() {
+        if cached_bytes(TEXT_VARIABLE).is_none() {
+            return;
+        }
+        let ctx = egui::Context::default();
+        install(&ctx, false);
+        pass(&ctx, |_| {});
+        pass(&ctx, |ctx| {
+            let width = |size: f32, opsz: Option<f32>| {
+                let mut job = egui::text::LayoutJob::default();
+                let mut format = egui::TextFormat::simple(egui::FontId::proportional(size), egui::Color32::WHITE);
+                if let Some(opsz) = opsz {
+                    format.coords = egui::epaint::text::VariationCoords::new([(b"opsz", opsz)]);
+                }
+                job.append("Hamburgefonstiv, ¿cómo estás?", 0.0, format);
+                ctx.fonts_mut(|f| f.layout_job(job)).size().x
+            };
+            for (size, cut) in [(12.0, 8.0), (14.0, 10.5), (20.0, 36.0)] {
+                assert_eq!(width(size, None), width(size, Some(cut)), "{size} pt is not in the {cut} cut");
+            }
+            // And the cuts really differ: small print is set wider, so it reads at 12 pt.
+            assert!(width(12.0, Some(8.0)) > width(12.0, Some(10.5)));
+        });
+    }
+
     #[test]
     fn capitals_stand_in_the_middle_of_their_line() {
         let ctx = egui::Context::default();

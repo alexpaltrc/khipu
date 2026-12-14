@@ -47,11 +47,12 @@ second viewport (the search window, when it is on) still gets its context made c
    `diff -r` to see the whole change.
 4. `cargo build --release` with no warnings. Measure hover over a big list before and after.
 
-## epaint 0.36.1, with one comparison changed
+## epaint 0.36.1, with two changes
 
-`epaint/` is epaint 0.36.1 exactly as published, with a single change in `src/text/font.rs`,
-function `allocate_glyph_uncached`, marked with a comment that starts `Khipu:`. Same
-licence and author as eframe above, same notice kept.
+`epaint/` is epaint 0.36.1 exactly as published, with two changes, each marked with a comment
+that starts `Khipu:`: one comparison in `src/text/font.rs` (`allocate_glyph_uncached`), and the
+optical size of variable faces (`src/text/font.rs`, `src/text/text_layout.rs`, one re-export in
+`src/text/mod.rs`). Same licence and author as eframe above, same notice kept.
 
 ### What changed and why
 
@@ -73,8 +74,21 @@ frame, with 15 rows on screen:
 - drawing those 300 glyphs took 31 ms, and takes 7.5 ms;
 - the first frame, from building the interface to showing it, went from 77–85 ms to 40–43 ms.
 
+### Optical size: what changed and why
+
+Segoe UI Variable is drawn in three cuts, chosen by its `opsz` axis: Small for small print, Text
+for the body, Display for titles. Windows picks the cut by size on its own; egui does not, so all
+of Khipu's text was the Text cut, the face's default. epaint takes no per-size coordinates, and
+`FontTweak` cannot gain a field (egui destructures it whole), so the request travels in the
+coordinates it already has: an `opsz` of `AUTOMATIC_OPTICAL_SIZE` (-1) in `FontTweak::coords`
+means "the cut for this size" — `opsz` 8 up to 12.5 points, 36 from 20, 10.5 between. The same
+coordinate goes to shaping and to drawing, so advances and outlines agree, and a text's own
+`opsz` still wins. Faces that do not ask are untouched. `fonts::every_size_is_drawn_in_its_own_cut`
+checks it.
+
 ### Upgrading epaint
 
 Same steps as eframe. If `hinting_instance.location().coords() != location.coords()` is still
 there in the new version, redo the change; if it compares in some other way, check upstream fixed
 it (a first frame over a long list is the measurement) and drop the copy and its patch line.
+Redo the optical-size change unless the new version picks an `opsz` by size itself.

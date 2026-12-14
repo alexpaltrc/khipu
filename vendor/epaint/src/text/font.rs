@@ -578,7 +578,9 @@ impl FontFace {
         let axes = font_data.skrifa.axes();
         // Override the default coordinates with ones specified via FontTweak, then the ones specified directly via the
         // argument (probably from TextFormat).
-        let settings = std::iter::chain(self.tweak.coords.as_ref(), coords.as_ref());
+        // Khipu: the optical size for this size, unless the text sets one itself.
+        let optical = optical_size(&self.tweak, font_size, coords);
+        let settings = tweak_coords(&self.tweak).chain(optical.iter()).chain(coords.as_ref());
         let location = axes.location(settings);
         let location_hash = LocationHash::new(&location);
 
@@ -886,4 +888,34 @@ pub(super) fn is_cjk(c: char) -> bool {
 pub(super) fn is_cjk_break_allowed(c: char) -> bool {
     // See: https://en.wikipedia.org/wiki/Line_breaking_rules_in_East_Asian_languages#Characters_not_permitted_on_the_start_of_a_line.
     !")]｝〕〉》」』】〙〗〟'\"｠»ヽヾーァィゥェォッャュョヮヵヶぁぃぅぇぉっゃゅょゎゕゖㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ々〻‐゠–〜?!‼⁇⁈⁉・、:;,。.".contains(c)
+}
+
+/// Khipu: an `opsz` of [`AUTOMATIC_OPTICAL_SIZE`] in [`FontTweak::coords`] asks for the optical
+/// size to follow the text's size, the way Windows picks Segoe UI Variable's cuts: Small (`opsz`
+/// 8) up to 12.5 points, Display (36) from 20, Text (10.5) between. The text's own coordinates
+/// still win if they set the axis.
+pub const AUTOMATIC_OPTICAL_SIZE: f32 = -1.0;
+
+const OPSZ: font_types::Tag = font_types::Tag::new(b"opsz");
+
+/// Khipu: the tweak's coordinates without the automatic-size request, which is not a real value.
+pub(super) fn tweak_coords(tweak: &FontTweak) -> impl Iterator<Item = &(font_types::Tag, f32)> {
+    tweak
+        .coords
+        .as_ref()
+        .iter()
+        .filter(|(tag, value)| !(*tag == OPSZ && *value == AUTOMATIC_OPTICAL_SIZE))
+}
+
+/// Khipu: the `opsz` coordinate for `font_size`, when the tweak asks for it automatically and the
+/// text does not set it.
+pub(super) fn optical_size(
+    tweak: &FontTweak,
+    font_size: f32,
+    coords: &VariationCoords,
+) -> Option<(font_types::Tag, f32)> {
+    let automatic = tweak.coords.as_ref().iter().any(|&(tag, value)| tag == OPSZ && value == AUTOMATIC_OPTICAL_SIZE);
+    let set = coords.as_ref().iter().any(|(tag, _)| *tag == OPSZ);
+    let cut = if font_size <= 12.5 { 8.0 } else if font_size >= 20.0 { 36.0 } else { 10.5 };
+    (automatic && !set).then_some((OPSZ, cut))
 }

@@ -3,6 +3,8 @@
 pub mod cursor;
 mod font;
 mod fonts;
+// Khipu: the automatic optical-size request (see `font::optical_size`).
+pub use font::AUTOMATIC_OPTICAL_SIZE;
 mod index;
 mod text_layout;
 mod text_layout_types;
