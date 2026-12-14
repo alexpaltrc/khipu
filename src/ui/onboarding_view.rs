@@ -765,7 +765,7 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
     });
     ui.add_space(controls::GAP_STACK + controls::GAP_ROW);
     enter.reveal(ui, 2, |ui| {
-        let field = if crate::install::is_dev() {
+        let field = if crate::install::native_engine() {
             let (response, expanded) = state.welcome_trial.welcome(ui, state.settings.lang, state.paused);
             state.onboarding_expanded |= expanded;
             response
@@ -786,7 +786,7 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
             }
         }
     });
-    let probe = if crate::install::is_dev() {
+    let probe = if crate::install::native_engine() {
         state.welcome_trial.text()
     } else {
         state.onboarding_expanded |= state.onboarding_probe.contains(probe_reply(state.settings.lang));

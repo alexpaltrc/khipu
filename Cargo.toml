@@ -34,6 +34,8 @@ name = "Khipu"
 path = "src/main.rs"
 
 [features]
+# Select the installed Dev engine in both the binary and standalone test harness.
+native-dev = []
 # Isolated visual QA: no daemon commands, autostart or shared instance mutex.
 preview = []
 

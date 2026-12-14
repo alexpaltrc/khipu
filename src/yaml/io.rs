@@ -189,7 +189,7 @@ impl SaveWarnings {
 /// as on. The file of switched-off expansions is only rewritten when it changes, and removed when
 /// it would be empty, so a library that never switches anything off never has one.
 pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarnings, SaveError> {
-    save_library(path, mf, backups_dir, crate::install::is_dev())
+    save_library(path, mf, backups_dir, crate::install::native_engine())
 }
 
 fn save_library(path: &Path, mf: &MatchFile, backups_dir: &Path, strict: bool) -> Result<SaveWarnings, SaveError> {
@@ -642,7 +642,12 @@ expansions:
         let blocker = dir.join("blocker");
         std::fs::write(&blocker, b"not a directory").unwrap();
 
-        let warnings = save(&path, &one_match(":dos"), &blocker.join("backups")).unwrap();
+        if crate::install::native_engine() {
+            assert!(save(&path, &one_match(":dos"), &blocker.join("backups")).is_err());
+            assert_eq!(load(&path).unwrap().entries[0].trigger_str(), ":uno");
+        }
+        // Exercise the legacy warning policy separately from the strict Dev save.
+        let warnings = save_library(&path, &one_match(":dos"), &blocker.join("backups"), false).unwrap();
         assert!(
             warnings.backup.is_some(),
             "the failure has to come back to the caller"

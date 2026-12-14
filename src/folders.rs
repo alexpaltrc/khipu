@@ -6,7 +6,7 @@ use crate::{settings::Settings, yaml::model::MatchEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub fn reservation(trigger: &str) -> String {
-    if crate::install::is_dev() {
+    if crate::install::native_engine() {
         khipu_typing::trigger_key(trigger)
     } else {
         trigger.to_owned()

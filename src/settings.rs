@@ -303,7 +303,7 @@ impl SettingsStore {
     /// it without a word, and with the first-run screen suppressed so there is not even that hint,
     /// is not.
     pub fn load(&self) -> (Settings, Option<SettingsIssue>) {
-        self.read(crate::install::is_dev())
+        self.read(crate::install::native_engine())
     }
 
     fn read(&self, preserve: bool) -> (Settings, Option<SettingsIssue>) {
@@ -654,7 +654,13 @@ mod tests {
         let damaged = r#"{"folder_by_trigger": {":firma": "Trab"#;
         std::fs::write(dir.join("settings.json"), damaged).unwrap();
 
-        let (settings, issue) = store.load();
+        if crate::install::native_engine() {
+            let (_, issue) = store.load();
+            assert!(matches!(issue, Some(SettingsIssue::Unreadable(_))));
+            assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), damaged);
+        }
+        // The legacy reader still quarantines the damaged file.
+        let (settings, issue) = store.read(false);
         assert!(settings.folder_by_trigger.is_empty());
         let Some(SettingsIssue::Damaged { kept_at: Some(path) }) = issue else {
             panic!("a file that will not parse has to be reported as damaged, and kept");

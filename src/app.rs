@@ -664,7 +664,7 @@ impl AppState {
     /// Puts the trial expansion in place. Espanso watches the match folder, so it becomes live on
     /// its own within a moment — no restart, and nothing touched that the user owns.
     pub fn begin_onboarding(&mut self) {
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             return;
         }
         let path = self.onboarding_match_path();
@@ -696,7 +696,7 @@ impl AppState {
     }
 
     pub fn clear_onboarding_match(&self) {
-        if !crate::install::is_dev() {
+        if !crate::install::native_engine() {
             let _ = std::fs::remove_file(self.onboarding_match_path());
         }
     }
@@ -709,7 +709,7 @@ impl AppState {
     /// its equals without beating a trigger typed out in full.
     pub fn list_all(&self) -> Vec<crate::ui::search_view::Hit> {
         let t = self.t();
-        let native = crate::install::is_dev();
+        let native = crate::install::native_engine();
         let mut hits: Vec<_> = self
             .match_file
             .entries
@@ -795,7 +795,7 @@ impl AppState {
     /// Saves the list both where Khipu keeps it and where espanso reads it, and restarts espanso
     /// when the second changed.
     fn write_exclusions(&mut self, done: String) {
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
         }
         if let Err(e) = self.settings_store.save(&self.settings) {
@@ -809,7 +809,7 @@ impl AppState {
             self.set_error_banner(msg);
             return;
         }
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             self.set_info_banner(done);
             return;
         }
@@ -843,7 +843,7 @@ impl AppState {
     /// Blocking here is fine in a way it was not at startup: the user has just clicked Ajustes and
     /// the window is up and drawn. Called from [`AppState::open_settings`].
     pub fn ensure_espanso_version(&mut self) {
-        if crate::install::is_dev() || self.espanso_version_asked {
+        if crate::install::native_engine() || self.espanso_version_asked {
             return;
         }
         self.espanso_version_asked = true;
@@ -867,7 +867,7 @@ impl AppState {
     /// Hands Dev's typing watch the expansions, once per change to them. Called every frame with a
     /// window; with none, nothing can change them.
     pub fn publish_typing(&mut self) {
-        if self.typing_published != self.list_revision && crate::install::is_dev() {
+        if self.typing_published != self.list_revision && crate::install::native_engine() {
             self.typing_published = self.list_revision;
             self.library_issues = crate::transfer::library_issues(&self.match_file);
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
@@ -1148,7 +1148,7 @@ impl AppState {
         for entry in &mut self.match_file.entries {
             if let MatchEntry::Simple(m) = entry {
                 if let Some(new) = by_old.get(m.trigger.as_str()) {
-                    m.trigger = (*new).to_owned();
+                    m.rename(new);
                 }
             }
         }
@@ -1693,7 +1693,7 @@ impl AppState {
         let mut candidate = self.match_file.clone();
         let mut settings = self.settings.clone();
         for change in &changes {
-            if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.trigger.clone_from(&change.new); }
+            if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.rename(&change.new); }
         }
         candidate.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         crate::folders::apply_assignments(&mut settings, &changes);
@@ -1783,7 +1783,7 @@ impl AppState {
         else {
             return;
         };
-        let report = if crate::install::is_dev() {
+        let report = if crate::install::native_engine() {
             crate::support::native_report(&self.match_file, self.paused, self.settings.excluded_apps.len())
         } else {
             self.ensure_espanso_version();
@@ -1841,7 +1841,7 @@ impl AppState {
             }
         };
 
-        let issues = if crate::install::is_dev() {
+        let issues = if crate::install::native_engine() {
             crate::transfer::prepare_native(&self.match_file.entries, &mut export)
         } else {
             Vec::new()
@@ -2042,7 +2042,7 @@ impl AppState {
                         self.set_error_banner(warning);
                     }
                     self.reload_note = None;
-                    if !crate::install::is_dev() {
+                    if !crate::install::native_engine() {
                         self.reload.request(t);
                     }
                 }
@@ -2117,7 +2117,7 @@ impl AppState {
     }
 
     pub fn trigger_taken(&self, trigger: &str, except: Option<usize>) -> bool {
-        let native = crate::install::is_dev();
+        let native = crate::install::native_engine();
         self.match_file.entries.iter().enumerate().any(|(i, entry)| {
             let existing = entry.trigger_str();
             Some(i) != except && if native {
@@ -2131,7 +2131,7 @@ impl AppState {
     /// Do not commit a new trigger if its folder or star could not follow it.
     /// Each caller restores its snapshot on failure.
     fn persist_assignments(&mut self) -> bool {
-        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::is_dev() {
+        if let Err(error) = self.settings_store.save(&self.settings) && crate::install::native_engine() {
             let t = self.t();
             self.set_error_banner(format!("{}\n{}", t.view_save_error, crate::i18n::explain_io(t, &error)));
             return false;
@@ -2230,7 +2230,7 @@ impl AppState {
         let before = self.snapshot();
 
         if let MatchEntry::Simple(m) = &mut self.match_file.entries[index] {
-            m.trigger = new.to_owned();
+            m.rename(new);
         }
         self.match_file.rename_trigger(old, new);
         self.settings.rename_trigger(old, new);
@@ -2287,7 +2287,7 @@ impl AppState {
             None => self.set_info_banner(message.clone()),
             Some(warning) => self.set_error_banner(format!("{message}\n\n{warning}")),
         }
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             return;
         }
         self.reload_note = Some((message, warning));
@@ -3321,7 +3321,7 @@ impl KhipuApp {
         // and the restart is what makes it let go. Either way the setting is written on every
         // start, so the two can never both be on.
         let wanted = if OWN_LAUNCHER { "OFF" } else { "ALT+SPACE" };
-        let shortcut_update = if crate::install::is_dev() {
+        let shortcut_update = if crate::install::native_engine() {
             Ok(false)
         } else {
             crate::config_patch::set_search_shortcut(&ctx.config_path, wanted)
@@ -3433,7 +3433,7 @@ impl KhipuApp {
             devanagari_cache: Default::default(),
             dialog_owner: DialogOwner::new(window.as_deref()),
         };
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             state.library_issues = crate::transfer::library_issues(&state.match_file);
             state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
         }
@@ -3497,7 +3497,7 @@ impl KhipuApp {
             last_theme_check: Instant::now(),
             theme_watch: crate::sysevents::ThemeWatch::start(cc.egui_ctx.clone()),
             search: Default::default(),
-            questions: crate::install::is_dev().then(|| crate::typing_watch::start(cc.egui_ctx.clone())),
+            questions: crate::install::native_engine().then(|| crate::typing_watch::start(cc.egui_ctx.clone())),
             search_return_to: 0,
             theme_recheck_until: Instant::now(),
             is_light,
@@ -3617,7 +3617,7 @@ impl KhipuApp {
         let over = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
         self.search_return_to = over.0 as isize;
         let prefix = self.state.settings.prefix.clone();
-        if crate::install::is_dev() {
+        if crate::install::native_engine() {
             if self.state.paused { return; }
             let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
             if crate::native_insert::Target::capture() != target { return; }
@@ -3670,7 +3670,7 @@ impl KhipuApp {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
             Some(crate::ui::search_view::Chosen::Expand(trigger)) => {
-                if !crate::install::is_dev() { self.hand_over_expansion(trigger); }
+                if !crate::install::native_engine() { self.hand_over_expansion(trigger); }
             }
             Some(crate::ui::search_view::Chosen::Create(trigger)) => self.create_from_search(ctx, &trigger),
             None => {}

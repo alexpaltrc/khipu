@@ -78,11 +78,8 @@ pub struct CtlResult {
     pub stderr: String,
 }
 
-/// Only meaningful in the studio build: the three guards it checks exist only when `preview` is
-/// on. Compiled into the ordinary build it asserted a refusal nothing had promised, so the three
-/// calls really ran, really failed on a drive Z: that is not there, and `cargo test` came back red
-/// for every change anyone made anywhere — which is a broken alarm, not a test.
-#[cfg(all(test, feature = "preview"))]
+/// Only builds that forbid engine processes can assert this before any OS call.
+#[cfg(all(test, any(feature = "preview", feature = "native-dev")))]
 mod studio_tests {
     use super::*;
 
@@ -171,7 +168,7 @@ fn quote(arg: &std::ffi::OsStr) -> OsString {
 /// The pipe espanso's worker listens on, named exactly as espanso names it itself.
 const WORKER_PIPE: &str = r"\\.\pipe\espansoworkerv2";
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct EspansoCtl {
     exe_path: PathBuf,
     /// Set on every run of espansod. Empty in the portable layout; see `install::Layout::espanso_env`.
@@ -230,7 +227,7 @@ impl EspansoCtl {
         deadline: Instant,
         t: &'static Strings,
     ) -> std::io::Result<CtlResult> {
-        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "engine commands are disabled")); }
+        if crate::EXPERIMENTAL || crate::install::native_engine() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "engine commands are disabled")); }
         let child = self.launch(args, true)?;
 
         // The pipes are drained on a thread of their own, and this is not tidiness — it is the
@@ -305,7 +302,7 @@ impl EspansoCtl {
 
     /// Launches an espansod subcommand detached, without waiting for it to exit.
     fn spawn_detached(&self, args: &[&str]) -> std::io::Result<()> {
-        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "process launch is disabled")); }
+        if crate::EXPERIMENTAL || crate::install::native_engine() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "process launch is disabled")); }
         self.launch(args, false).map(drop)
     }
 
@@ -451,7 +448,7 @@ impl EspansoCtl {
     }
 
     fn request_expansion(&self, trigger: &str) -> std::io::Result<()> {
-        if crate::EXPERIMENTAL || crate::install::is_dev() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "worker IPC is disabled")); }
+        if crate::EXPERIMENTAL || crate::install::native_engine() { return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "worker IPC is disabled")); }
         use std::io::Write;
 
         let event = serde_json::json!({
@@ -555,7 +552,7 @@ impl EspansoCtl {
     /// Best-effort startup sequence: make sure the daemon is actually running. Never panics;
     /// returns the last failing step's detail so the caller can show a friendly banner.
     pub fn ensure_running(&self, t: &'static Strings) -> Result<(), String> {
-        if crate::EXPERIMENTAL || crate::install::is_dev() { return Ok(()); }
+        if crate::EXPERIMENTAL || crate::install::native_engine() { return Ok(()); }
         if !self.exe_exists() {
             return Err(t.err_espansod_missing.to_string());
         }
@@ -603,7 +600,7 @@ impl EspansoCtl {
         timeout: Duration,
         t: &'static Strings,
     ) -> Result<(), String> {
-        if crate::EXPERIMENTAL || crate::install::is_dev() { return Ok(()); }
+        if crate::EXPERIMENTAL || crate::install::native_engine() { return Ok(()); }
         self.keep_render_error();
         let _ = self.spawn_detached(&["service", "restart"]);
         // Mid-restart, `service status` may briefly report "not running" — give it a beat before

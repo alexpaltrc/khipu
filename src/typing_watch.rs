@@ -43,7 +43,7 @@
 use crate::native_insert::Target;
 mod classic;
 use khipu_typing::{Run, Triggers};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -64,7 +64,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetForegroundWindow, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
-    EVENT_OBJECT_FOCUS, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_FOCUS, MSG, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
     WM_KEYDOWN, WM_SYSKEYDOWN,
 };
 
@@ -213,6 +213,25 @@ pub fn set_paused(paused: bool) {
 }
 // Questions can stay open indefinitely. Cap the queue and never block the input thread.
 static KEYS: OnceLock<SyncSender<Key>> = OnceLock::new();
+static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Both workers live for the entire process. A stopped worker cannot be
+/// revived by toggling pause, and must not disable the independent launcher.
+pub fn failed() -> bool {
+    FAILED.load(Ordering::Acquire)
+}
+
+fn start_worker(name: &str, ctx: &egui::Context, run: impl FnOnce() + Send + 'static) {
+    let repaint = ctx.clone();
+    if std::thread::Builder::new().name(name.into()).spawn(move || {
+        run();
+        FAILED.store(true, Ordering::Release);
+        repaint.request_repaint_of(egui::ViewportId::ROOT);
+    }).is_err() {
+        FAILED.store(true, Ordering::Release);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+}
 
 /// Called by `AppState` with the expansions and «No expandir en» as they are now. Only expansions
 /// Khipu can write by itself take part: forms are answered in the launcher.
@@ -293,25 +312,23 @@ pub fn start(ctx: egui::Context) -> Receiver<Questions> {
     if KEYS.set(send).is_err() {
         return inbox;
     }
-    let _ = std::thread::Builder::new()
-        .name("typing-hook".into())
-        .spawn(|| unsafe {
-            let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok();
-            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0).is_err() {
-                return;
-            }
-            // Same message loop, out of process. Without focus notifications the safe
-            // fallback remains to establish a baseline on the first observation.
-            let _focus = SetWinEventHook(
-                EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, None, Some(focus_changed),
-                0, 0, WINEVENT_OUTOFCONTEXT,
-            );
+    start_worker("typing-hook", &ctx, || unsafe {
+        let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok();
+        let Ok(hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0)
+            else { return };
+        let focus = SetWinEventHook(
+            EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, None, Some(focus_changed),
+            0, 0, WINEVENT_OUTOFCONTEXT,
+        );
+        if !focus.is_invalid() {
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
-        });
-    let _ = std::thread::Builder::new()
-        .name("typing-watch".into())
-        .spawn(move || watch(receive, Prompts { ctx, send: requests }));
+            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
+            let _ = windows::Win32::UI::Accessibility::UnhookWinEvent(focus);
+        }
+        let _ = UnhookWindowsHookEx(hook);
+    });
+    let prompts = Prompts { ctx: ctx.clone(), send: requests };
+    start_worker("typing-watch", &ctx, move || watch(receive, prompts));
     inbox
 }
 
@@ -817,6 +834,66 @@ mod tests {
         assert!(!allowed(1, 2, &["host.exe".into()], name));
         assert!(!allowed(1, 2, &["editor.exe".into()], name));
         assert!(!allowed(1, 3, &["other.exe".into()], name));
+    }
+
+    #[test]
+    #[cfg(feature = "native-dev")]
+    fn old_questions_follow_a_prefix_change_in_the_live_index_and_after_restart() {
+        use crate::yaml::model::{MatchEntry, MatchFile};
+        use crate::transfer::{build_export, library_issues, prepare_native};
+        // Frozen input using Khipu's v1 wrapper, independent of today's writer.
+        let source = r#"matches:
+- trigger: ';b'
+  replace: '{{khipu}}'
+  label: Pedido
+  vars:
+  - name: khipu
+    type: script
+    params:
+      args: ['%CONFIG%\khipu-form.cmd', '3b62']
+      trim: false
+      template: '{{day}} [[name]] [[size]]'
+      date: {name: day, format: '%Y-%m-%d'}
+      fields:
+        name: {type: text, multiline: true}
+        size: {type: choice, values: [Small, Large], default: Small}
+"#;
+        let mut file = MatchFile::from_str(source).unwrap();
+        let MatchEntry::Simple(m) = &mut file.entries[0] else { panic!() };
+        let spec = crate::native_insert::form(m).unwrap();
+        m.rename(";ñuevo");
+        let verify = |lib: &MatchFile| {
+            assert!(library_issues(lib).is_empty());
+            let index = Library::new(lib, &[]);
+            for (trigger, fires) in [(";b", false), (";ñuevo", true)] {
+                let result = match_added(&mut Run::default(), &index.triggers, trigger);
+                assert_eq!(matches!(result, Look::Fire { rule: 0, .. }), fires);
+            }
+            let MatchEntry::Simple(saved) = &lib.entries[0] else { panic!() };
+            assert_eq!(crate::native_insert::form(saved).as_ref(), Some(&spec));
+            assert_eq!(saved.label.as_deref(), Some("Pedido"));
+            let mut export = build_export(&lib.entries, |_| Some("Demo".into()), |_| false, |_| true);
+            assert!(prepare_native(&[], &mut export).is_empty());
+            assert_eq!(export.expansions.len(), 1);
+            assert_eq!(export.expansions[0].vars, vec![spec.questions()]);
+        };
+        verify(&file);
+        let text = file.to_string_with_banner().unwrap();
+        assert!(!text.contains(".cmd") && !text.contains("script"));
+        verify(&MatchFile::from_str(&text).unwrap());
+
+        // A structurally valid wrapper belonging to a different shortcut is
+        // never repaired into a trusted form during an unrelated save.
+        let mismatch = source.replace("';b'", "';wrong'");
+        let mut incompatible = MatchFile::from_str(&mismatch).unwrap();
+        assert_eq!(library_issues(&incompatible).len(), 1);
+        incompatible.entries.extend(file.entries);
+        let saved = incompatible.to_string_with_banner().unwrap();
+        let reopened = MatchFile::from_str(&saved).unwrap();
+        assert_eq!(library_issues(&reopened).len(), 1);
+        let MatchEntry::Simple(kept) = &reopened.entries[0] else { panic!() };
+        assert_eq!(kept.vars[0].params["args"][1].as_str(), Some("3b62"));
+        assert!(!supported(&reopened.entries[0]));
     }
 
     #[test]

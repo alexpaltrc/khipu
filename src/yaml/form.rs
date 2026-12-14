@@ -440,6 +440,17 @@ impl FormField {
 }
 
 impl SimpleMatch {
+    /// Validate the legacy wrapper against the old trigger before changing it.
+    /// The live index, exported document and saved library must agree immediately.
+    pub fn rename(&mut self, trigger: &str) {
+        if crate::install::native_engine() && !self.is_native_form()
+            && let Some(spec) = crate::native_insert::form(self)
+        {
+            self.vars = vec![spec.questions()];
+        }
+        self.trigger = trigger.to_owned();
+    }
+
     pub fn is_native_form(&self) -> bool {
         matches!(self.vars.as_slice(), [var] if var.var_type == QUESTIONS)
     }
@@ -651,17 +662,28 @@ mod tests {
         assert!(file.to_string_with_banner().unwrap().contains("depends_on"));
     }
 
-    /// A trigger renamed by something that knows nothing of forms — a folder's prefix — is put
-    /// back into the argument the moment the match is written.
+    /// Renaming a legacy question must keep it usable before and after a restart.
     #[test]
     fn the_argument_follows_the_trigger_when_written() {
         let mut m = form_match(":cliente");
-        m.trigger = "//cliente".to_string();
+        let spec = m.as_form().unwrap();
+        m.rename("//cliente");
+        if crate::install::native_engine() {
+            assert!(m.is_native_form());
+            assert_eq!(crate::native_insert::form(&m).as_ref(), Some(&spec));
+        }
         let mut file = MatchFile::default();
         file.entries.push(MatchEntry::Simple(m));
         let text = file.to_string_with_banner().unwrap();
-        assert!(text.contains(&encode_trigger("//cliente")), "{text}");
+        if crate::install::native_engine() {
+            assert!(!text.contains("script") && !text.contains(".cmd"));
+        } else {
+            assert!(text.contains(&encode_trigger("//cliente")), "{text}");
+        }
         assert!(!text.contains(&encode_trigger(":cliente")), "{text}");
+        let back = MatchFile::from_str(&text).unwrap();
+        let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
+        assert_eq!(crate::native_insert::form(saved), Some(spec));
     }
 
     /// Anything added by hand that this module does not write keeps the match out of the editor,

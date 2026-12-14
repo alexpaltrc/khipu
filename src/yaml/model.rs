@@ -76,6 +76,16 @@ pub struct SimpleMatch {
 }
 
 impl SimpleMatch {
+    // A recognizable template with modified command arguments must not be
+    // normalized into a trusted question by an unrelated library save.
+    fn editable_questions(&self) -> bool {
+        if crate::install::native_engine() {
+            crate::native_insert::form(self).is_some()
+        } else {
+            self.as_form().is_some()
+        }
+    }
+
     /// If this match is a text the editor shows as it is — with, at most, the date in it, one
     /// variable named in the text — returns `Some` of that date, or `Some(None)` for a plain text.
     /// `None` for anything else in `vars`.
@@ -220,7 +230,7 @@ impl MatchEntry {
     /// doesn't model those, so it must not be allowed to silently drop them on save.
     pub fn is_safely_editable(&self) -> bool {
         match self {
-            MatchEntry::Simple(m) => m.text_vars().is_some() || m.as_form().is_some(),
+            MatchEntry::Simple(m) => m.text_vars().is_some() || m.editable_questions(),
             MatchEntry::Advanced(_) => false,
         }
     }
@@ -251,7 +261,7 @@ fn classify(value: &Value) -> MatchEntry {
             };
             // A command or external variable is opaque. Even its trailing line endings
             // may carry meaning, so leave those bytes alone when editing another rule.
-            if m.text_vars().is_some() || m.as_form().is_some() {
+            if m.text_vars().is_some() || m.editable_questions() {
                 m.replace = m.replace.replace("\r\n", "\n");
             }
             return MatchEntry::Simple(m);

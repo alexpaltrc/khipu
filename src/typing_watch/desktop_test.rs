@@ -149,6 +149,20 @@ fn fixture() {
             match rx.try_recv() {
                 Ok(op) => {
                     match op.as_str() {
+                        "worker-exit" => {
+                            // Isolate the process-lifetime failure flag in this child.
+                            assert!(!failed());
+                            start_worker("test-exit", &egui::Context::default(), || {});
+                            let until = Instant::now() + Duration::from_secs(2);
+                            while !failed() {
+                                assert!(Instant::now() < until);
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            set_paused(true);
+                            assert!(launcher_revision(None).is_none());
+                            set_paused(false);
+                            assert!(failed() && launcher_revision(None).is_some());
+                        }
                         "save" => {
                             std::thread::spawn(|| {
                                 let _ = rfd::FileDialog::new()
@@ -237,6 +251,7 @@ impl Drop for Fixture {
 #[ignore = "Needs an interactive Windows desktop"]
 fn desktop_round_trip() {
     let mut fixture = Fixture::start();
+    fixture.step("worker-exit");
     let uia: IUIAutomation = unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
         CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap()

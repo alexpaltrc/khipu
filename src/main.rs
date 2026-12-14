@@ -157,11 +157,15 @@ fn report_startup_failure(err: &std::io::Error) {
 }
 
 fn main() {
+    // A Dev-only build must never fall through to the portable or Store layout.
+    if cfg!(feature = "native-dev") && !install::is_dev() {
+        return;
+    }
     let exe_path = std::env::current_exe().expect("could not determine the executable's path");
     // Portable or installed: see `install`. Every path below comes from here.
     let layout = install::resolve(&exe_path);
     // A failed Dev checkpoint must stop startup before any settings are written.
-    if let Err(err) = layout.seed() && install::is_dev() {
+    if let Err(err) = layout.seed() && install::native_engine() {
         report_startup_failure(&err);
         return;
     }
@@ -174,7 +178,7 @@ fn main() {
     // choice was in the file that could not be read. Nothing can be done about that, and it is
     // still far better than the silence this replaced.
     let (settings, settings_issue) = settings_store.load();
-    if install::is_dev() && let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
+    if install::native_engine() && let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
         report_startup_failure(err);
         return;
     }
@@ -186,7 +190,7 @@ fn main() {
     // in the tray is very likely running. See `ui::form_view`.
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--form") {
-        if !install::is_dev() {
+        if !install::native_engine() {
             ui::form_view::run(&layout, &settings, &args.next().unwrap_or_default());
         }
         return;
@@ -251,7 +255,12 @@ fn main() {
         autostart::adopt_legacy(&exe_path);
     }
 
-    let ctl = EspansoCtl::new(layout.espansod(), layout.espanso_env(), layout.espanso_runtime());
+    let native = install::native_engine();
+    let ctl = if native {
+        EspansoCtl::default()
+    } else {
+        EspansoCtl::new(layout.espansod(), layout.espanso_env(), layout.espanso_runtime())
+    };
 
     // Asking espanso where it keeps its state and whether it is running is two runs of espansod,
     // 50 ms together when it is already up, and nothing before the window needs the answers. So they
@@ -259,7 +268,6 @@ fn main() {
     // and the app waits for them just before its first frame — see `EspansoStart`. The wizard's
     // flags are still written before espanso is started, because it is the same thread, in order.
     // Every restart below waits for this first, so no two starts of espanso ever overlap.
-    let native = install::is_dev();
     let mut espanso_start = if native {
         EspansoStart::inactive()
     } else {
@@ -278,7 +286,7 @@ fn main() {
     // The helper a form runs, naming this copy of Khipu wherever it now is. Written on every start
     // because the folder may have moved since the last one. A failure only matters to forms, and
     // espanso itself says so the moment one is used, so it is not raised here as well.
-    if !EXPERIMENTAL && !install::is_dev() {
+    if !EXPERIMENTAL && !install::native_engine() {
         let _ = yaml::form::write_helper(&layout.espanso_config(), &exe_path);
     }
 
@@ -431,7 +439,7 @@ fn main() {
     };
 
     // Dev expands as you type in other programs by itself, with no espanso process.
-    if install::is_dev() {
+    if install::native_engine() {
         typing_watch::publish(&match_file, &settings.excluded_apps);
     }
 

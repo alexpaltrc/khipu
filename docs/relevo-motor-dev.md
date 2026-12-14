@@ -1,5 +1,38 @@
 # Relevo para Claude Code · motor propio de Khipu
 
+**Dev 0.0.12.28 · Motor y prueba de migración.** La opción de Cargo `native-dev`
+permite ejecutar el mismo motor en las pruebas fuera del paquete. El
+ejecutable con esta opción comprueba la identidad Dev antes de determinar
+las rutas. No se debe usar como ejecutable portable o de la Store.
+La compilación de Dev deja de buscar un proceso externo y el empaquetado
+comprueba que solo se incluye el programa de Khipu. Los nombres heredados
+que identifican las Preguntas de versiones anteriores y la ubicación de la
+biblioteca siguen siendo necesarios para leer los datos existentes.
+
+Al cambiar el activador o un prefijo, las Preguntas antiguas se validan con
+el activador original y se mantienen como datos independientes del nombre
+nuevo. La prueba comprueba el índice en memoria, la reapertura, la etiqueta,
+la fecha, el campo multilínea, las opciones y la exportación. Si el argumento
+pertenece a otro activador, guardar otra expansión no lo hace ejecutable.
+
+Para validar en Windows sin instalar ni abrir la estable, usar
+`cargo test --workspace --locked --features native-dev` y
+`cargo test -p khipu --release --locked --features native-dev desktop_round_trip -- --ignored --test-threads=1`.
+La segunda orden requiere un escritorio interactivo. Un proceso hijo simula
+la interrupción de un hilo y verifica que reanudar no oculte el fallo y que
+el buscador siga independiente. No se escriben pulsaciones ni respuestas en
+los registros. El canal de la Store conserva su motor hasta autorizar la
+transición. No se ha preparado un envío.
+
+En Windows pasaron 200 pruebas del motor propio y las dos de escritorio
+en desarrollo y en release. El ejecutable instalado coincidió con el de
+release. La actualización de .27 a .28 conservó las seis comprobaciones de
+la biblioteca, los ajustes y su respaldo. El paquete firmado pasó de
+4 029 028 a 3 982 684 bytes. Solo incluye Khipu.exe como programa.
+En la .28 se abrió el buscador sobre el diálogo de Brave, se comprobó la
+lista de cinco expansiones y la vista previa de Preguntas con fecha y se
+canceló. La comprobación física del activador corresponde a la .27.
+
 **Dev 0.0.12.27 · Foco inicial en Guardar como.** El ensayo de la .26 indicaba al motor
 que el nombre ya tenía el foco cuando la selección estaba lista. Al sustituir
 ese aviso por los eventos reales de Windows, la .26 perdió el primer atajo.
@@ -21,7 +54,8 @@ release. Se repitió el diálogo tres veces más en release. En Brave, con la
 .27 instalada, se comprobó que Alt + Espacio sustituyera el nombre sugerido
 por la fecha exacta y que Ctrl + Z recuperara el nombre anterior. Se verificó
 la firma, la coincidencia con el ejecutable compilado y las seis comprobaciones
-de integridad de Dev. Falta confirmación con teclado físico en este campo.
+de integridad de Dev. Alex confirmó con teclado físico en el diálogo de
+Brave que `;pedido` abrió Preguntas y reemplazó el activador correctamente.
 
 **Dev 0.0.12.26 · Guardar como.** En la .25 el campo de nombre podía recibir texto
 desde el buscador, pero el detector dependía de un patrón de accesibilidad

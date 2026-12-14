@@ -107,7 +107,7 @@ impl Layout {
         if !self.packaged {
             return Ok(());
         }
-        if is_dev() {
+        if native_engine() {
             return self.seed_native();
         }
         std::fs::create_dir_all(self.espanso_config())?;
@@ -226,7 +226,12 @@ pub fn resolve(exe_path: &Path) -> Layout {
         .parent()
         .expect("the executable should have a containing folder")
         .to_path_buf();
-    let resources = resolve_base_dir(exe_dir);
+    // Dev has a fixed MSIX layout. Do not probe the package for old executables.
+    let resources = if native_engine() {
+        exe_dir.join(RESOURCES_DIR)
+    } else {
+        resolve_base_dir(exe_dir)
+    };
     match package_family_name() {
         Some(family) => Layout { data: local_state(family), resources, packaged: true },
         None => Layout { data: resources.clone(), resources, packaged: false },
@@ -242,6 +247,12 @@ pub fn is_packaged() -> bool {
 /// on its icon and in its title so it is never taken for the Store's copy.
 pub fn is_dev() -> bool {
     package_family_name().is_some_and(|family| family.starts_with("AlexPalacios.Khipu.Dev_"))
+}
+
+/// Engine selection also applies to unpackaged unit tests. Never use this
+/// flag for package identity, branding or locating a user's files.
+pub fn native_engine() -> bool {
+    cfg!(feature = "native-dev") || is_dev()
 }
 
 /// The name on this copy's windows and dialogs.

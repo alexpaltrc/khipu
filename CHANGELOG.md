@@ -7,6 +7,15 @@ was published.
 
 ### Native Dev workflow
 
+- Build Dev with the native-dev feature and exercise the same strict settings,
+  backup, import and indexing paths in unpackaged tests. Refuse to launch this
+  binary outside the Dev identity. Reject unexpected programs and legacy
+  daemon markers in the Dev package before signing.
+- Keep existing questions usable immediately after renaming a trigger or
+  changing a prefix. Verify the old wrapper before detaching the fields from
+  the trigger. Preserve mismatched arguments when saving other expansions.
+- Show a stopped typing worker in the status indicator. Keep manual search
+  available and distinguish a worker failure from a pause.
 - Ignore the transient default button when Save As opens. Check the
   accessibility provider before collecting the final batch of typed
   characters so slow responses cannot split a shortcut. Test startup

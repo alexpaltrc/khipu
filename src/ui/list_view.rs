@@ -874,7 +874,7 @@ const STATUS_DOT: f32 = 8.0;
 /// «Activo» is only said once espanso has actually replied (see [`AppState::espanso_confirmed`]);
 /// a daemon that never answered is not described as running because nobody paused it.
 fn status_parts(state: &AppState, is_light: bool) -> (egui::Color32, &'static str, bool) {
-    if !state.espanso_confirmed {
+    if crate::typing_watch::failed() || !state.espanso_confirmed {
         (
             crate::app::danger(is_light),
             studio::text(state, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
@@ -937,7 +937,15 @@ fn status(ui: &mut egui::Ui, state: &AppState, is_light: bool) {
         galley,
         egui::Color32::PLACEHOLDER,
     );
-    if !state.espanso_confirmed {
+    if crate::typing_watch::failed() {
+        response.on_hover_text(studio::text(
+            state,
+            "Las expansiones al escribir se detuvieron. Cierra Khipu desde la bandeja y vuelve a abrirlo.",
+            "Typing shortcuts stopped working. Quit Khipu from the system tray and open it again.",
+            "Huminto ang mga shortcut sa pag-type. Isara ang Khipu mula sa system tray at buksan itong muli.",
+            "टाइप करते समय शॉर्टकट काम नहीं कर रहे हैं। सिस्टम ट्रे से Khipu बंद करके दोबारा खोलें।",
+        ));
+    } else if !state.espanso_confirmed {
         let t = state.t();
         let why = studio::text(
             state,

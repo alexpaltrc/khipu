@@ -114,7 +114,7 @@ fn finish_quit(quit: &QuitPlan) {
     // Sent and not waited for: see `service_stop_detached` for why waiting was worse than useless
     // here. The child outlives this process either way, so nothing is lost by leaving before it
     // reports back — and the grace below is longer than the stop takes on a machine that is well.
-    if !crate::install::is_dev() {
+    if !crate::install::native_engine() {
         let _ = quit.ctl.service_stop_detached();
     }
 
@@ -205,7 +205,7 @@ fn ctl_result_to_message(
 fn tray_guid() -> Option<u128> {
     if !crate::install::is_packaged() {
         None
-    } else if crate::install::is_dev() {
+    } else if crate::install::native_engine() {
         Some(0x8d3b6f41_27ac_4e95_b0d2_6a1c9e4f7b58)
     } else {
         Some(0x5f0c2a7e_9b1d_4c3e_8a64_2d7f1e9b3c11)
@@ -339,7 +339,7 @@ impl Tray {
     }
 
     pub fn pause_timed(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
-        if !crate::install::is_dev() {
+        if !crate::install::native_engine() {
             ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause_timed, t)?;
         }
         self.state = PauseState::PausedTimed(Instant::now() + PAUSE_DURATION);
@@ -350,13 +350,13 @@ impl Tray {
     pub fn toggle(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Result<(), String> {
         match self.state {
             PauseState::Active => {
-                if !crate::install::is_dev() {
+                if !crate::install::native_engine() {
                     ctl_result_to_message(ctl.cmd_disable(t), t.verb_pause, t)?;
                 }
                 self.state = PauseState::PausedIndefinite;
             }
             PauseState::PausedIndefinite | PauseState::PausedTimed(_) => {
-                if !crate::install::is_dev() {
+                if !crate::install::native_engine() {
                     ctl_result_to_message(ctl.cmd_enable(t), t.verb_resume, t)?;
                 }
                 self.state = PauseState::Active;
@@ -381,7 +381,7 @@ impl Tray {
     pub fn tick(&mut self, ctl: &EspansoCtl, t: &'static Strings) -> Option<Result<(), String>> {
         if let PauseState::PausedTimed(until) = self.state {
             if Instant::now() >= until {
-                let result = if crate::install::is_dev() { Ok(()) } else {
+                let result = if crate::install::native_engine() { Ok(()) } else {
                     ctl_result_to_message(ctl.cmd_enable(t), t.verb_auto_resume, t)
                 };
                 // The pause is over either way, and that is the point: leaving it armed with its

@@ -62,7 +62,14 @@ $msixVersion = "$numeric.$Revision"
 
 # --- Build.
 Push-Location $repo
-try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw "cargo build failed" } } finally { Pop-Location }
+try {
+    if ($Channel -eq "Dev") {
+        cargo build --release --locked --features native-dev
+    } else {
+        cargo build --release
+    }
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+} finally { Pop-Location }
 
 $stage = Join-Path $work "layout"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -181,6 +188,18 @@ if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 $outDir = Join-Path $work "out"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir "$DisplayName $msixVersion.msix"
+if ($Channel -eq "Dev") {
+    # A stale build or an unexpected runtime payload must not reach the Dev install.
+    $programs = @(Get-ChildItem -LiteralPath $stage -Recurse -File |
+        Where-Object { $_.Extension -in '.exe', '.dll', '.cmd', '.bat', '.ps1' })
+    if ($programs.Count -ne 1 -or $programs[0].FullName -ne (Join-Path $stage $exeName)) {
+        throw "Unexpected executable payload in Khipu Dev"
+    }
+    $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($programs[0].FullName))
+    foreach ($marker in 'espansoworkerv2', 'RequestMatchExpansion', 'ESPANSO_RUNTIME_DIR', 'espansod.exe') {
+        if ($binary.Contains($marker)) { throw "Legacy engine marker in Khipu Dev: $marker" }
+    }
+}
 & $sdk.FullName pack /d $stage /p $out /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
 Write-Host "package: $out"
