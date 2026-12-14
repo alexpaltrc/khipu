@@ -93,4 +93,5 @@ Las expansiones con preguntas se abren al escribir su atajo; si cancelas, el tex
 Alt+Espacio escribe en el campo exacto donde estabas, aunque la página tenga varios.
 Si dos atajos empiezan igual, el corto se expande al pulsar espacio.
 Tras una actualización, Khipu vuelve solo a la bandeja, y su icono fijado no se pierde.
+El texto se ve más nítido en toda la app, sobre todo en Alt+Espacio y sus preguntas.
 Tus expansiones y ajustes se conservan tal cual, y Khipu guarda una copia intacta antes del primer arranque.

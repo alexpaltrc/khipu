@@ -97,4 +97,5 @@ Bumubukas ang mga expansion na may tanong habang tina-type mo ang trigger; kapag
 Sinusulat ng Alt+Space ang text sa mismong field kung nasaan ka, kahit marami ang field sa page.
 Kapag pareho ang simula ng dalawang trigger, lumalabas ang mas maikli kapag pinindot mo ang space.
 Pagkatapos ng update, kusang bumabalik ang Khipu sa tray, at nananatiling naka-pin ang icon nito.
+Mas malinaw ang text sa buong app, lalo na sa Alt+Space at sa mga tanong nito.
 Nananatili ang mga expansion at setting mo, at nagse-save ang Khipu ng buong kopya bago ito unang magbukas.

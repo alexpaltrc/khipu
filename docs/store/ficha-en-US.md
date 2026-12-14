@@ -93,4 +93,5 @@ Expansions with questions open as you type their trigger; cancel and the text st
 Alt+Space writes into the exact field you were in, even on a page with several.
 When two triggers start the same way, the shorter one expands when you press space.
 After an update, Khipu comes back to the tray by itself, and its pinned icon stays pinned.
+Text is sharper across the app, most of all in Alt+Space and its questions.
 Your expansions and settings are kept as they are, and Khipu saves an untouched copy before its first start.
