@@ -72,12 +72,12 @@ fn items(state: &AppState) -> Vec<Item> {
     vec![
         Item {
             icon: Glyph::Sparkle,
-            title: s("Más ligero", "Lighter", "Mas magaan", "हल्का"),
+            title: s("Solo Khipu", "Only Khipu", "Khipu lang", "सिर्फ़ Khipu"),
             line: s(
-                "Khipu escribe tus expansiones por sí solo. La descarga pesa casi tres veces menos.",
-                "Khipu writes your expansions by itself. The download is almost three times smaller.",
-                "Ang Khipu na mismo ang nagsusulat ng mga expansion mo. Halos tatlong beses na mas maliit ang download.",
-                "Khipu अब आपके विस्तार खुद लिखता है। डाउनलोड लगभग तीन गुना छोटा है।",
+                "Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.",
+                "Khipu no longer relies on anyone else's software: it does everything itself, and the download is almost three times smaller.",
+                "Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat, at halos tatlong beses na mas maliit ang download.",
+                "Khipu अब किसी दूसरे के सॉफ़्टवेयर पर निर्भर नहीं: सब कुछ खुद करता है, और डाउनलोड लगभग तीन गुना छोटा है।",
             ),
             path: vec![],
         },

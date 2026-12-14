@@ -90,7 +90,7 @@ Source code: https://github.com/alexpaltrc/khipu
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
 ## Ano ang bago sa bersyong ito (0.0.12) · «Novedades de esta versión»
-Ang Khipu na mismo ang nagsusulat ng mga expansion mo: halos tatlong beses na mas maliit ang download.
+Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat, at halos tatlong beses na mas maliit ang download.
 Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.
 Hindi gumagana ang mga expansion habang nagta-type ka ng password.
 Bumubukas ang mga expansion na may tanong habang tina-type mo ang trigger; kapag kinansela mo, walang nagbabago sa text.

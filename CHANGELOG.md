@@ -7,7 +7,7 @@ was published.
 
 ### Changed
 
-- **A new «Novedades» card for 0.0.12.** Lighter, Ctrl+Z in one go, never in passwords, and
+- **A new «Novedades» card for 0.0.12.** Only Khipu, Ctrl+Z in one go, never in passwords, and
   updates that reopen Khipu where it was.
 - **Khipu has its own engine; espanso is gone from every edition.** The Store MSIX, the
   portable ZIP and Khipu Dev carry one program, `Khipu.exe`, plus its licence and the
@@ -72,6 +72,7 @@ was published.
 
 ### Fixed
 
+- **Shortcuts typed in Teams, Outlook and Save As no longer get lost halfway.** These editors announce focus while someone types without moving it, and every notice made the watch forget what was typed. A focus notice now starts over only when the window, the control or the UI Automation element really changed. Keys whose text a slow editor had not shown yet carry over to the next look instead of making it look like a paste. Text added beyond the keys pressed (a click past existing text) is refused in UI Automation editors too, as it already was in classic edit boxes. The support file counts reads, slow reads, focus notices kept and reset, matches, insertions and give-ups — numbers only.
 - **An update from the Store no longer leaves Khipu closed:** it registers with
   `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot).
 - **The tray icon stays pinned across updates:** the installed copies register it with a fixed

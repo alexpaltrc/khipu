@@ -86,7 +86,7 @@ Código fuente: https://github.com/alexpaltrc/khipu
 Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
 ## Novedades de esta versión (0.0.12) · «Novedades de esta versión»
-Khipu ahora escribe tus expansiones por sí solo: la descarga pesa casi tres veces menos.
+Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.
 Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.
 Las expansiones no se activan al escribir una contraseña.
 Las expansiones con preguntas se abren al escribir su atajo; si cancelas, el texto queda como estaba.

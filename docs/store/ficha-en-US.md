@@ -86,7 +86,7 @@ Source code: https://github.com/alexpaltrc/khipu
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
 ## What's new in this version (0.0.12) · «Novedades de esta versión»
-Khipu now writes your expansions by itself: the download is almost three times smaller.
+Khipu no longer relies on anyone else's software: it does everything itself, and the download is almost three times smaller.
 Ctrl+Z undoes an expansion in one step, and what you had copied is still there.
 Expansions never fire while you type a password.
 Expansions with questions open as you type their trigger; cancel and the text stays as it was.

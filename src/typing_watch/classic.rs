@@ -132,12 +132,12 @@ impl Position {
         original: &str,
         value: &str,
         valid: impl Fn() -> bool,
-    ) {
+    ) -> bool {
         let Some(start) = self.end.checked_sub(original.encode_utf16().count()) else {
-            return;
+            return false;
         };
         let Some(limit) = message(target, EM_GETLIMITTEXT, 0, 0) else {
-            return;
+            return false;
         };
         if self.start != self.end
             || start == self.end
@@ -146,12 +146,14 @@ impl Position {
             || self.fragment(target, start).as_deref() != Some(original)
             || message(target, EM_SETSEL, start, self.end as isize).is_none()
         {
-            return;
+            return false;
         }
         let selected = Self { start, ..self };
         let exact = || selected.fragment(target, start).as_deref() == Some(original);
-        if !target.insert_now(value, &|| valid() && exact()) && exact() {
+        let inserted = target.insert_now(value, &|| valid() && exact());
+        if !inserted && exact() {
             let _ = message(target, EM_SETSEL, self.end, self.end as isize);
         }
+        inserted
     }
 }

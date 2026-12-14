@@ -208,6 +208,63 @@ impl Revision {
 
 static REVISION: Revision = Revision(AtomicUsize::new(0));
 
+/// How the watch has fared since Khipu started: counts and milliseconds only, for the support
+/// file. Never a key, a character, a trigger or a program's name.
+struct Stats {
+    reads: AtomicUsize,
+    slow_reads: AtomicUsize,
+    slowest_ms: AtomicUsize,
+    focus_kept: AtomicUsize,
+    focus_reset: AtomicUsize,
+    matched: AtomicUsize,
+    inserted: AtomicUsize,
+    gave_up: AtomicUsize,
+}
+
+static STATS: Stats = Stats {
+    reads: AtomicUsize::new(0),
+    slow_reads: AtomicUsize::new(0),
+    slowest_ms: AtomicUsize::new(0),
+    focus_kept: AtomicUsize::new(0),
+    focus_reset: AtomicUsize::new(0),
+    matched: AtomicUsize::new(0),
+    inserted: AtomicUsize::new(0),
+    gave_up: AtomicUsize::new(0),
+};
+
+/// A read slower than this is one a person typing at speed would outrun.
+const SLOW_READ: Duration = Duration::from_millis(150);
+
+impl Stats {
+    fn read(&self, took: Duration) {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        if took >= SLOW_READ {
+            self.slow_reads.fetch_add(1, Ordering::Relaxed);
+        }
+        self.slowest_ms.fetch_max(took.as_millis() as usize, Ordering::Relaxed);
+    }
+
+    fn focus(&self, kept: bool) {
+        let counter = if kept { &self.focus_kept } else { &self.focus_reset };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn bump(counter: &AtomicUsize) {
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// One line for the support file.
+pub fn report() -> String {
+    let n = |a: &AtomicUsize| a.load(Ordering::Relaxed);
+    let s = &STATS;
+    format!(
+        "Typing: reads {} (slow {}, slowest {} ms), focus kept {} reset {}, matched {}, inserted {}, gave up {}",
+        n(&s.reads), n(&s.slow_reads), n(&s.slowest_ms), n(&s.focus_kept), n(&s.focus_reset),
+        n(&s.matched), n(&s.inserted), n(&s.gave_up),
+    )
+}
+
 pub fn set_paused(paused: bool) {
     REVISION.pause(paused);
 }
@@ -353,18 +410,35 @@ struct Automation {
 
 // A focus notification describes the field before typing. Sleeping on it and
 // draining the channel would discard the first edit along with the reset.
+//
+// Teams, Word and the shell's autocomplete announce focus while someone types without
+// moving it. A focus notice inside a batch of keys is therefore not a reset: `look`
+// still refuses any text unless the window, the element and the caret are the ones seen.
 fn text_batch(first: Key, keys: &Receiver<Key>, settle: impl FnOnce()) -> Option<usize> {
     if first == Key::Focus {
         return None;
     }
     settle();
-    let mut count = 1;
-    let mut clean = first == Key::Text;
+    let mut count = usize::from(first == Key::Text);
+    let mut clean = first != Key::Reset;
     for key in keys.try_iter() {
-        clean &= key == Key::Text;
-        count += 1;
+        clean &= key != Key::Reset;
+        count += usize::from(key == Key::Text);
     }
-    clean.then_some(count)
+    (clean && count > 0).then_some(count)
+}
+
+/// Whether a fresh look is at the very field already being watched: same window, same
+/// focused control and, for UI Automation, the same element. A focus notice there moved nothing.
+fn same_field(uia: &IUIAutomation, old: &Seen, new: &Seen) -> bool {
+    old.target == new.target
+        && match (&old.editor, &new.editor) {
+            (Editor::Classic(_), Editor::Classic(_)) => true,
+            (Editor::Automation(a), Editor::Automation(b)) => unsafe {
+                uia.CompareElements(&a.element, &b.element).is_ok_and(|same| same.as_bool())
+            },
+            _ => false,
+        }
 }
 
 fn watch(keys: Receiver<Key>, prompts: Prompts) {
@@ -380,6 +454,9 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
     let mut run = Run::default();
     let mut seen: Option<Seen> = None;
     let mut previous = None;
+    // Keys whose text the editor had not shown yet at the last look. A slow editor (Word in
+    // Outlook, Teams) can publish two keys' text at once; both belong to the next look.
+    let mut pending = 0;
     while let Ok(first) = keys.recv() {
         let revision = REVISION.active();
         // Check accessibility before closing the input batch. Characters
@@ -393,9 +470,11 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             run.reset();
         }
         let batch = text_batch(first, &keys, || std::thread::sleep(SETTLE));
-        if batch.is_none() || revision != previous {
+        let focus_only = batch.is_none() && first == Key::Focus && revision == previous;
+        if (batch.is_none() && !focus_only) || revision != previous {
             run.reset();
             seen = None;
+            pending = 0;
         }
         previous = revision;
         let Some(revision) = revision else { continue };
@@ -406,25 +485,41 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
         // After focus or navigation, sample only the selection. Never interpret
         // existing text or an edit batched with a reset as a newly typed shortcut.
         let Some(batch) = batch else {
-            seen = baseline(&uia, &library);
+            let mut fresh = baseline(&uia, &library);
             // An activating editor may not expose a caret on the first query.
-            if first == Key::Focus && seen.is_none() {
+            if first == Key::Focus && fresh.is_none() && seen.is_none() {
                 std::thread::sleep(SETTLE);
                 if still_active(revision) {
-                    seen = baseline(&uia, &library);
+                    fresh = baseline(&uia, &library);
                 }
+            }
+            // Focus announced on the field already watched: keep what was typed so far, and the
+            // caret it was typed from, so the next key still completes the shortcut.
+            let kept = focus_only && matches!((&seen, &fresh), (Some(old), Some(new)) if same_field(&uia, old, new));
+            STATS.focus(kept);
+            if !kept {
+                run.reset();
+                pending = 0;
+                seen = fresh;
             }
             continue;
         };
-        let mut outcome = look(&uia, &library, &mut run, &mut seen, batch);
+        pending += batch;
+        let started = Instant::now();
+        let mut outcome = look(&uia, &library, &mut run, &mut seen, pending);
         if outcome == Look::Unchanged {
             std::thread::sleep(RETRY);
             if REVISION.active() != Some(revision) {
                 continue;
             }
-            outcome = look(&uia, &library, &mut run, &mut seen, batch);
+            outcome = look(&uia, &library, &mut run, &mut seen, pending);
+        }
+        STATS.read(started.elapsed());
+        if outcome != Look::Unchanged {
+            pending = 0;
         }
         if let Look::Fire { rule, original, separator } = outcome {
+            Stats::bump(&STATS.matched);
             if let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule)
                 && let Some(source) = seen.as_ref()
                 && let Some(value) = prompts.resolve(entry, revision, source, &uia)
@@ -440,6 +535,7 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             // Ignore input from the answer window, including the key that closed it.
             for _ in keys.try_iter() {}
             run.reset();
+            pending = 0;
             seen = if REVISION.active() == Some(revision) {
                 baseline(&uia, &library)
             } else {
@@ -649,7 +745,8 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
     if added.is_empty() {
         return Look::Unchanged;
     }
-    if added.chars().count() > MAX_ADDED {
+    // More characters than keys is not typing: a click moved the caret past existing text.
+    if added.chars().count() > MAX_ADDED.min(batch) {
         run.reset();
         return Look::Nothing;
     }
@@ -717,8 +814,11 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
     let target = source.target;
     let automation = match &source.editor {
         Editor::Classic(pos) => {
-            pos.replace(target, original, value, || still_active(revision)
-                && focused_element(uia, target).is_some());
+            if pos.replace(target, original, value, || still_active(revision)
+                && focused_element(uia, target).is_some())
+            {
+                Stats::bump(&STATS.inserted);
+            }
             return;
         }
         Editor::Automation(s) => s,
@@ -778,7 +878,9 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
                 Some(Selection::Confirmed) => {
                     // insert_now independently rechecks the Win32 target after this callback.
                     let valid = || check() == Some(Selection::Confirmed) && source.current(uia, revision);
-                    if !target.insert_now(value, &valid) && valid() {
+                    if target.insert_now(value, &valid) {
+                        Stats::bump(&STATS.inserted);
+                    } else if valid() {
                         // A refused paste must not leave the trigger selected for the next key.
                         let _ = caret.Select();
                     }
@@ -788,6 +890,7 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
             }
         }
         // Never force a stale selection back after a timeout or focus change.
+        Stats::bump(&STATS.gave_up);
     }
 }
 
@@ -805,10 +908,25 @@ mod tests {
         assert_eq!(text_batch(Key::Focus, &rx, || panic!("late baseline")), None);
         let first = rx.try_recv().unwrap();
         assert_eq!(text_batch(first, &rx, || tx.send(Key::Text).unwrap()), Some(2));
-        for change in [Key::Focus, Key::Reset] {
-            assert_eq!(text_batch(Key::Text, &rx, || tx.send(change).unwrap()), None);
-        }
+        assert_eq!(text_batch(Key::Text, &rx, || tx.send(Key::Reset).unwrap()), None);
         assert_eq!(text_batch(Key::Reset, &rx, || tx.send(Key::Text).unwrap()), None);
+    }
+
+    /// Teams, Word and Save As announce focus while someone types without moving it. Inside a
+    /// batch that notice counts as no key at all — `look` still demands the same window, element
+    /// and caret — so it can neither end a shortcut halfway nor let one extra character in.
+    #[test]
+    fn a_focus_notice_among_keys_is_not_a_key_and_not_a_reset() {
+        let (tx, rx) = channel();
+        assert_eq!(text_batch(Key::Text, &rx, || tx.send(Key::Focus).unwrap()), Some(1));
+        assert_eq!(text_batch(Key::Text, &rx, || {
+            tx.send(Key::Focus).unwrap();
+            tx.send(Key::Text).unwrap();
+        }), Some(2));
+        assert_eq!(text_batch(Key::Text, &rx, || {
+            tx.send(Key::Focus).unwrap();
+            tx.send(Key::Reset).unwrap();
+        }), None);
     }
 
     #[test]

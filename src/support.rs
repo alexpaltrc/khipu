@@ -33,8 +33,8 @@ pub fn report(file: &MatchFile, paused: bool, exclusions: usize) -> String {
     let unsupported = file.entries.iter().filter(|e| !crate::typing_watch::supported(e)).count();
     let edition = if crate::install::is_packaged() { "installed" } else { "portable" };
     format!(
-        "{} ({edition})\n{}\nWritten {}\nPaused: {paused}\nExclusions: {exclusions}\nExpansions: {total}\nDisabled: {disabled}\nUnsupported: {unsupported}\n",
-        crate::install::version_label(), windows_version(), stamp(" ")
+        "{} ({edition})\n{}\nWritten {}\nPaused: {paused}\nExclusions: {exclusions}\nExpansions: {total}\nDisabled: {disabled}\nUnsupported: {unsupported}\n{}\n",
+        crate::install::version_label(), windows_version(), stamp(" "), crate::typing_watch::report()
     )
 }
 
@@ -82,7 +82,7 @@ mod tests {
             "matches:\n- trigger: PRIVATE_TRIGGER\n  label: PRIVATE_NAME\n  replace: PRIVATE_BODY\n- trigger: PRIVATE_ADVANCED\n  markdown: PRIVATE_VALUE\n"
         ).unwrap();
         let report = report(&file, true, 2);
-        assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1"));
+        assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1\nTyping: reads "));
         assert!(!report.contains("PRIVATE") && !report.to_lowercase().contains("espanso"));
     }
 }
