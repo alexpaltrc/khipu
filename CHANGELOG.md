@@ -12,6 +12,12 @@ was published.
   ranges with the caret. Measure short offsets and retain a nearby range for
   longer documents, without fetching the document text. Keep the existing
   field, trigger and selection checks before replacement.
+- Expand in list paragraphs whose bullet UI Automation reports as text: a leading `•` is
+  dropped only when moving one character skips both it and the first letter, so a typed
+  bullet still counts. Read the first edit of an empty paragraph from the caret offsets
+  when the provider replaces the paragraph. A focus notice that finds an empty field
+  resets the shortcut only when no keys are still waiting to be read, so a field that
+  shows its text late (Teams while loading) keeps them.
 - Add a local browser fixture covering thirteen editing and safety scenarios
   in `docs/pruebas-editores.html`.
 

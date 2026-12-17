@@ -472,7 +472,7 @@ impl CaretAnchor {
                 return Some(String::new());
             }
             let suffix = before_caret(caret, count)?;
-            return (suffix.chars().count() == count).then_some(suffix);
+            return (suffix.is_empty() || suffix.chars().count() == count).then_some(suffix);
         }
         // Far from the start, use the previous span's left edge as a local
         // landmark. Walk forward to the old insertion point, never across the
@@ -487,7 +487,7 @@ impl CaretAnchor {
             {
                 return None;
             }
-            let text = gap.GetText((2 * batch + 1) as i32).ok()?.to_string();
+            let text = editable_text(&gap, batch)?;
             (text.chars().count() <= batch).then_some(text)
         }
     }
@@ -495,6 +495,17 @@ impl CaretAnchor {
 
 impl CaretPosition {
     const LIMIT: i32 = 32;
+
+    fn empty(self) -> bool {
+        self.left == 0 && self.right == 0
+    }
+
+    // Some providers replace an empty paragraph on the first edit. Even if
+    // CompareEndpoints reports forward motion, moving to the old endpoint
+    // can yield an empty range. Trust only a complete, bounded first edit.
+    fn first_edit(self, now: Self, batch: usize) -> bool {
+        self.empty() && self.insertion(now, batch).is_some_and(|count| count > 0)
+    }
 
     fn insertion(self, now: Self, batch: usize) -> Option<usize> {
         if self.right != now.right || now.left >= Self::LIMIT {
@@ -525,8 +536,14 @@ fn text_batch(first: Key, keys: &Receiver<Key>, settle: impl FnOnce()) -> Option
     (clean && count > 0).then_some(count)
 }
 
-/// Whether a fresh look is at the very field already being watched: same window, same
-/// focused control and, for UI Automation, the same element. A focus notice there moved nothing.
+/// Whether a fresh look found an empty field. One window can hold several boxes, and an empty
+/// one cannot continue what was typed in another; but a slow editor (Teams while it loads) can
+/// also show an empty field for a moment after keys went into it, so the caller only trusts
+/// this when no keys are still waiting to be read.
+fn empty_editor(fresh: &Seen) -> bool {
+    matches!(&fresh.editor, Editor::Automation(editor)
+        if editor.position.as_ref().is_some_and(|p| p.position.empty()))
+}
 
 fn watch(keys: Receiver<Key>, prompts: Prompts) {
     unsafe {
@@ -588,7 +605,8 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             // caret it was typed from. The next look still checks the field; if it is another
             // one, only the keys typed into it can count (see `look`).
             let now = fresh.as_ref().map(|f| f.target).or_else(Target::capture);
-            let kept = focus_only && typing_in.is_some() && now == typing_in;
+            let kept = focus_only && typing_in.is_some() && now == typing_in
+                && !(pending == 0 && fresh.as_ref().is_some_and(empty_editor));
             STATS.focus(kept);
             if !kept {
                 run.reset();
@@ -613,6 +631,11 @@ fn watch(keys: Receiver<Key>, prompts: Prompts) {
             outcome = look(&uia, &library, &mut run, &mut seen, pending);
         }
         STATS.read(started.elapsed());
+        // An editor can acquire native focus during the first keystroke.
+        // Subsequent focus notices refer to the target that received it.
+        if let Some(sample) = &seen {
+            typing_in = Some(sample.target);
+        }
         match outcome {
             // Keys the field could not show yet are read back from it at the next look.
             Look::Unchanged => {}
@@ -890,6 +913,11 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         if !uia.CompareElements(&s.element, element).ok()?.as_bool() {
             return None;
         }
+        if let (Some(old), Some(new)) = (&s.position, position)
+            && old.position.first_edit(new.position, batch)
+        {
+            return old.added(new, caret, batch);
+        }
         // From where the caret was to where it is: exactly what was typed in between.
         let between = caret.Clone().ok()?;
         let direction = between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
@@ -904,16 +932,18 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
             return None;
         }
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
-        Some(between.GetText(MAX_ADDED as i32 + 1).ok()?.to_string())
+        editable_text(&between, batch)
     });
+    // An endpoint can move before the provider exposes its text. Preserve
+    // the old baseline for the retry so that edit is not lost.
+    if added.as_deref() == Some("") {
+        return Look::Unchanged;
+    }
     *seen = Some(next);
     let Some(added) = added else {
         run.reset();
         return Look::Nothing;
     };
-    if added.is_empty() {
-        return Look::Unchanged;
-    }
     // More characters than keys is not typing: a click moved the caret past existing text.
     if added.chars().count() > MAX_ADDED.min(batch) {
         run.reset();
@@ -922,12 +952,41 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
     match_added(run, &library.triggers, &added)
 }
 
+// A list marker can appear in GetText without occupying an editable position.
+// Only omit it if moving ONE character removes both the marker and the first
+// character. A literal bullet leaves the first character in place.
+fn without_marker<'a>(full: &'a str, after_one: &str) -> Option<&'a str> {
+    let body = full.strip_prefix('•')?;
+    let first = body.chars().next()?;
+    (body[first.len_utf8()..] == *after_one).then_some(body)
+}
+
+fn editable_text(range: &IUIAutomationTextRange, limit: usize) -> Option<String> {
+    let cap = i32::try_from(limit.checked_mul(2)?.checked_add(2)?).ok()?;
+    unsafe {
+        let raw = range.GetText(cap).ok()?;
+        if raw.len() >= cap as usize {
+            return None;
+        }
+        let full = raw.to_string();
+        if full.starts_with('•') && full.len() > '•'.len_utf8() {
+            let rest = range.Clone().ok()?;
+            if rest.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, 1).ok()? == 1
+                && let Some(body) = without_marker(&full, &rest.GetText(cap).ok()?.to_string())
+            {
+                return Some(body.to_owned());
+            }
+        }
+        Some(full)
+    }
+}
+
 /// The last `chars` characters before an empty caret, fewer at the start of the text.
 fn before_caret(caret: &IUIAutomationTextRange, chars: usize) -> Option<String> {
     unsafe {
         let range = caret.Clone().ok()?;
         range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(chars as i32)).ok()?;
-        Some(range.GetText(-1).ok()?.to_string())
+        editable_text(&range, chars)
     }
 }
 
@@ -1012,7 +1071,7 @@ fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revisio
         let Ok(range) = caret.Clone() else { return };
         let units = original.encode_utf16().count() as i32;
         let matches = |r: &IUIAutomationTextRange| {
-            r.GetText(units + 1).is_ok_and(|s| s.iter().copied().eq(original.encode_utf16()))
+            editable_text(r, units as usize).is_some_and(|s| s == original)
         };
         let source_current = || source.current(uia, revision)
             && Target::capture() == Some(target) && REVISION.active() == Some(revision);
@@ -1099,6 +1158,30 @@ mod desktop_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_non_editable_bullets_are_list_markers() {
+        assert_eq!(without_marker("•;date", "date"), Some(";date"));
+        assert_eq!(without_marker("•;", ""), Some(";"));
+        assert_eq!(without_marker("•á", ""), Some("á"));
+        assert_eq!(without_marker("•;date", ";date"), None);
+        assert_eq!(without_marker("•;date", "ate"), None);
+        assert_eq!(without_marker("•", ""), None);
+        assert_eq!(without_marker(";date", "date"), None);
+    }
+
+    #[test]
+    fn first_edit_requires_the_whole_field_to_fit_the_observed_keys() {
+        let p = |left, right| CaretPosition { left, right };
+        let empty = p(0, 0);
+        assert!(empty.first_edit(p(1, 0), 1));
+        assert!(empty.first_edit(p(3, 0), 3));
+        assert!(!empty.first_edit(empty, 1));
+        assert!(!empty.first_edit(p(2, 0), 1));
+        assert!(!empty.first_edit(p(1, 1), 1));
+        assert!(!p(0, 1).first_edit(p(1, 0), 1));
+        assert!(!p(1, 0).first_edit(p(2, 0), 1));
+    }
 
     #[test]
     fn only_the_in_cell_editor_can_consult_the_formula_bar() {
