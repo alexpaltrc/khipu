@@ -19,6 +19,7 @@ use windows::Win32::UI::{
 use windows::core::w;
 
 const TRIGGER: &str = ";khipuqa";
+const UNICODE_TRIGGER: &str = ";cafe\u{301}🌙";
 fn sample() -> FormSpec {
     FormSpec {
         template: "Cita [[nombre]]\n\n{{fecha}}".into(),
@@ -178,6 +179,9 @@ fn fixture() {
                             put(first, "");
                         }
                         "add" => put(first, TRIGGER),
+                        "prefix" => put(first, "Antes "),
+                        "unicode" => put(first, UNICODE_TRIGGER),
+                        "unicode-result" => assert!(content(first) == "Antes después"),
                         "field" => focus(parent, second),
                         "window" => focus(other, third),
                         "classic" => focus(other, classic),
@@ -186,6 +190,8 @@ fn fixture() {
                         "move" => {
                             SendMessageW(first, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(0)));
                         }
+                        "repeat" => put(first, &format!(" {TRIGGER}")),
+                        "repeated" => assert!(content(first) == format!("{TRIGGER} {TRIGGER}")),
                         "replace" => {
                             SendMessageW(first, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
                             put(first, ";another");
@@ -300,6 +306,23 @@ fn desktop_round_trip() {
     original_target.insert_after_launcher(0, "stale", resumed);
     publish(&file, &[]);
     let fresh = launcher_revision(Some(original_target)).unwrap();
+    // A nonempty prefix exposes providers that count characters differently
+    // from UTF-16 code units. Never select even one extra leading character.
+    fixture.step("prefix");
+    let mut unicode = Library::new(&file, &[]);
+    unicode.triggers = Triggers::new([(0, ";café🌙")]);
+    let mut seen = baseline(&uia, &unicode);
+    fixture.step("unicode");
+    std::thread::sleep(SETTLE);
+    let Look::Fire { original, .. } = look(
+        &uia, &unicode, &mut Run::default(), &mut seen, UNICODE_TRIGGER.chars().count(),
+    ) else {
+        panic!("Unicode shortcut was not recognized")
+    };
+    assert!(original == UNICODE_TRIGGER);
+    fire(&uia, "después", &original, seen.as_ref().unwrap(), fresh);
+    fixture.step("unicode-result");
+    fixture.step("reset");
     fixture.step("field");
     original_target.insert_after_launcher(0, "redirected", fresh);
     fixture.step("back");
@@ -335,7 +358,7 @@ fn desktop_round_trip() {
         }
     }
     for action in [
-        "cancel", "field", "window", "move", "replace", "pause", "insert", "long",
+        "cancel", "field", "window", "move", "repeat", "replace", "pause", "insert", "long",
     ] {
         fixture.step("reset");
         std::thread::sleep(Duration::from_millis(80));
@@ -368,6 +391,23 @@ fn desktop_round_trip() {
         let source = seen.as_ref().unwrap();
         assert_eq!(source.target, target);
         assert_eq!(target.edit_pid(), fixture.0.id());
+        if action == "insert" {
+            let Editor::Automation(editor) = &source.editor else {
+                panic!("Expected a Rich Edit text provider")
+            };
+            let start = TextPatternRangeEndpoint_Start;
+            let end = TextPatternRangeEndpoint_End;
+            let caret = &editor.caret;
+            let previous = unsafe {
+                let range = caret.Clone().unwrap();
+                range.MoveEndpointByUnit(start, TextUnit_Character, -(TRIGGER.len() as i32)).unwrap();
+                range.MoveEndpointByRange(end, &range, start).unwrap();
+                range
+            };
+            assert!(gap_from_caret(&previous, caret, TRIGGER.len() - 1).is_none());
+            assert!(gap_from_caret(&previous, caret, TRIGGER.len()).as_deref() == Some(TRIGGER));
+            assert!(gap_from_caret(caret, caret, 1).is_none());
+        }
         let revision = REVISION.active().unwrap();
         if action == "long" {
             fire(&uia, &"á🌙".repeat(4000), &original, source, revision);
@@ -405,6 +445,7 @@ fn desktop_round_trip() {
         });
         fixture.step(match action {
             "insert" => "result",
+            "repeat" => "repeated",
             "replace" => "changed",
             _ => "original",
         });

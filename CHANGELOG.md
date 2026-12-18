@@ -5,6 +5,11 @@ was published.
 
 ## Unreleased
 
+- Recover the first edit after a paragraph break when a Windows text provider
+  reports forward movement but returns an empty interval. For long documents
+  verify the former endpoint by walking back from the new caret within the
+  number of pending keys. Cover decomposed accents, emoji and a repeated
+  trigger during questions in a separate Rich Edit process.
 - Expand triggers typed directly into Excel cells. Verify the selection in
   the same window's formula bar, including the focus transfer made by Excel
   when selecting the trigger. Refuse ambiguous providers and other windows.

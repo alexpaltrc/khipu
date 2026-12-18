@@ -507,6 +507,14 @@ impl CaretPosition {
         self.empty() && self.insertion(now, batch).is_some_and(|count| count > 0)
     }
 
+    // A new paragraph can replace the old endpoint anywhere in the document.
+    // If an offset saturates we still have to prove the exact start directly.
+    fn can_recover_gap(self, now: Self, batch: usize) -> bool {
+        (1..=MAX_ADDED).contains(&batch) && self.right == now.right
+            && ((now.left == Self::LIMIT && self.left >= Self::LIMIT - batch as i32)
+                || self.insertion(now, batch).is_some_and(|count| count > 0))
+    }
+
     fn insertion(self, now: Self, batch: usize) -> Option<usize> {
         if self.right != now.right || now.left >= Self::LIMIT {
             return None;
@@ -932,7 +940,19 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
             return None;
         }
         between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
-        editable_text(&between, batch)
+        let delta = editable_text(&between, batch)?;
+        // PowerPoint can report forward motion but expose an empty interval
+        // at the start of a list item. Read back only the verified growth.
+        if delta.is_empty() && direction > 0
+            && let (Some(old), Some(new)) = (&s.position, position)
+            && old.position.can_recover_gap(new.position, batch)
+        {
+            if new.position.left < CaretPosition::LIMIT {
+                return old.added(new, caret, batch);
+            }
+            return gap_from_caret(&s.caret, caret, batch);
+        }
+        Some(delta)
     });
     // An endpoint can move before the provider exposes its text. Preserve
     // the old baseline for the retry so that edit is not lost.
@@ -950,6 +970,34 @@ fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option
         return Look::Nothing;
     }
     match_added(run, &library.triggers, &added)
+}
+
+// Across paragraph boundaries some providers collapse MoveEndpointByRange
+// onto the new caret even though comparisons still distinguish the two.
+// Rebuild the range backwards, stopping only at the exact former endpoint.
+fn gap_from_caret(
+    previous: &IUIAutomationTextRange,
+    caret: &IUIAutomationTextRange,
+    batch: usize,
+) -> Option<String> {
+    unsafe {
+        let gap = caret.Clone().ok()?;
+        let start = TextPatternRangeEndpoint_Start;
+        for count in 1..=batch.min(MAX_ADDED) {
+            if gap.MoveEndpointByUnit(start, TextUnit_Character, -1).ok()? != -1 {
+                return None;
+            }
+            let offset = gap.CompareEndpoints(start, previous, start).ok()?;
+            if offset < 0 {
+                return None;
+            }
+            if offset == 0 {
+                let value = editable_text(&gap, count)?;
+                return (value.is_empty() || value.chars().count() == count).then_some(value);
+            }
+        }
+        None
+    }
 }
 
 // A list marker can appear in GetText without occupying an editable position.
@@ -1158,6 +1206,22 @@ mod desktop_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_intervals_in_later_paragraphs_require_verified_growth() {
+        let p = |left, right| CaretPosition { left, right };
+        let prev = p(19, 0);
+        assert!(prev.can_recover_gap(p(20, 0), 1));
+        assert!(prev.can_recover_gap(p(22, 0), 3));
+        assert!(!prev.can_recover_gap(p(21, 0), 1));
+        assert!(!prev.can_recover_gap(p(19, 0), 1));
+        assert!(!prev.can_recover_gap(p(18, 0), 1));
+        assert!(!p(19, 1).can_recover_gap(p(20, 0), 1));
+        let far = p(CaretPosition::LIMIT, 0);
+        assert!(!prev.can_recover_gap(far, 1));
+        assert!(far.can_recover_gap(far, 1));
+        assert!(!far.can_recover_gap(far, 0));
+    }
 
     #[test]
     fn only_non_editable_bullets_are_list_markers() {
