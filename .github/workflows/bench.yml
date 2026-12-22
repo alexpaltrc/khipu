@@ -46,16 +46,22 @@ jobs:
           "KHIPU_BENCH_RIVAL=$($cmd.DirectoryName)" >> $env:GITHUB_ENV
       - run: cargo test --bin Khipu --locked --no-run
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
-        env:
-          KHIPU_BENCH_ONLY: edit
-          KHIPU_BENCH_CASE: Caps
-          KHIPU_BENCH_TIMES: 2
+      # The keys typed while an expansion goes in, handed back in order: Caps Lock tells at once.
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
-        if: always()
+        if: matrix.engine == 'khipu'
         env:
           KHIPU_BENCH_ONLY: page-input
           KHIPU_BENCH_CASE: Caps
           KHIPU_BENCH_TIMES: 400
+      # What fails one time in ten does not show in one run: a browser that has just opened is the
+      # slowest there is to answer.
+      - name: A browser just opened, ten times
+        if: matrix.engine == 'khipu'
+        shell: bash
+        run: |
+          bad=0
+          for i in $(seq 10); do KHIPU_BENCH_ONLY=page-input cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1 || bad=1; done
+          exit $bad
       - name: What espanso says of itself
         if: always() && matrix.engine == 'espanso'
         shell: pwsh

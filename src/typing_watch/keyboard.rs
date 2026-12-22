@@ -191,6 +191,9 @@ struct Gate {
     hold: Option<usize>,
     last: usize,
     waiting: Vec<Key>,
+    /// Keys kept while going down that have not come up. The release waits too, even if the press
+    /// is already on its way back: ahead of it, the key would stay down for good.
+    down: Vec<u16>,
     /// The key that finished the trigger: its repeats are not typing.
     finisher: Option<u16>,
     /// Keys are being handed over; if they contain another trigger, the rest waits again.
@@ -199,7 +202,7 @@ struct Gate {
 }
 
 static GATE: Mutex<Gate> = Mutex::new(Gate {
-    hold: None, last: 0, waiting: Vec::new(), finisher: None, handing: false, again: None,
+    hold: None, last: 0, waiting: Vec::new(), down: Vec::new(), finisher: None, handing: false, again: None,
 });
 
 fn gate() -> MutexGuard<'static, Gate> {
@@ -237,8 +240,14 @@ impl Gate {
         }
         // A key that went down before the hold comes up as usual. Not Shift and the like: let go in
         // the middle of Shift + Left, it would undo the selection.
-        if key.up && !MODIFIERS.iter().any(|m| m.0 == key.vk) && !self.waiting.iter().any(|k| !k.up && k.vk == key.vk) {
-            return false;
+        if key.up {
+            let kept = self.down.iter().position(|vk| *vk == key.vk);
+            if kept.is_none() && !MODIFIERS.iter().any(|m| m.0 == key.vk) {
+                return false;
+            }
+            kept.map(|at| self.down.remove(at));
+        } else if !self.down.contains(&key.vk) {
+            self.down.push(key.vk);
         }
         self.waiting.push(key);
         true
@@ -255,6 +264,7 @@ impl Gate {
         }
         if self.waiting.is_empty() {
             self.hold = None;
+            self.down.clear();
             self.finisher = None;
             self.handing = false;
             return None;
@@ -675,6 +685,9 @@ mod tests {
         assert!(!gate.takes(key(1, false), true));
         assert!(gate.takes(key(2, false), false));
         assert_eq!(codes(&gate.next_batch().unwrap()), [(2, false)]);
+        // Let go while its press is on the way back: the release does not overtake it.
+        assert!(gate.takes(key(2, true), false));
+        assert_eq!(codes(&gate.next_batch().unwrap()), [(2, true)]);
         assert!(gate.next_batch().is_none() && gate.hold.is_none());
         assert!(!gate.takes(key(3, false), false));
     }

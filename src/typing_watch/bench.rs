@@ -7,7 +7,9 @@
 //! It types with the keyboard of the computer it runs on, into windows of its own, and stops the
 //! moment any other window is in front. Run it with nobody at the keyboard:
 //!
-//! `cargo test --release bench -- --ignored --nocapture --test-threads=1`
+//! `cargo test --release bench::bench -- --ignored --nocapture --test-threads=1`
+//!
+//! `.github/workflows/bench.yml` runs it on a computer nobody is using, except for Office.
 
 use super::*;
 use crate::yaml::model::{MatchEntry, MatchFile, SimpleMatch};

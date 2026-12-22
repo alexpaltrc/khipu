@@ -21,6 +21,9 @@ was published.
 - Paste with Shift + Insert in mintty, PuTTY, KiTTY and VirtualBox consoles, and type the text
   into classic consoles. A program that does not read the clipboard within a second gets a
   one-line text typed; one of several lines puts the trigger back, since Enter could send it.
+- Where the document can be read, a paste is over when the text shows in it, not after a fixed
+  300 ms: a browser that had just opened could still lose it. A program that lets two pastes go
+  by gets one-line texts typed at once.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused
@@ -28,7 +31,8 @@ was published.
 - Add a compatibility bench (`typing_watch/bench.rs`, ignored by default): real key events into
   one program of each kind (native, read-only and password fields, programs that draw their own
   text, do not paste or are slow, WPF, WinForms, five kinds of web editor, three terminals, Word,
-  Excel and PowerPoint).
+  Excel and PowerPoint). `.github/workflows/bench.yml` runs it on GitHub for Khipu and, with the
+  same cases and as a yardstick only, for espanso downloaded from its own releases.
 - Recover the first edit after a paragraph break when a Windows text provider
   reports forward movement but returns an empty interval. For long documents
   verify the former endpoint by walking back from the new caret within the
