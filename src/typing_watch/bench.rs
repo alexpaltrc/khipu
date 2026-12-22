@@ -437,6 +437,9 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
         ("mintty", "C:/Program Files/Git/usr/bin/mintty.exe", &["-t", "KhipuBench mintty", "-h", "never", "-o", "ConfirmExit=no", "-e"]),
     ];
     for (kind, program, args) in terminals {
+        if kind == "wt" && !Command::new("where").arg(program).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+            continue;
+        }
         if program.contains('/') && !std::path::Path::new(program).exists() { continue; }
         let (me, file) = (me.clone(), scratch(kind));
         all.push((kind, Box::new(move || {
@@ -532,7 +535,7 @@ fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
     ]
 }
 
-struct Bench { lines: Vec<String>, failed: usize }
+struct Bench { lines: Vec<String>, failed: usize, rival: bool }
 
 impl Bench {
     fn run(&mut self, name: &str, program: &mut dyn Program, skip: &[&str], unchanged: bool) {
@@ -543,7 +546,7 @@ impl Bench {
         cases.reverse();
         let mut again = 3;
         while let Some((case, keys, pace, expected)) = cases.pop() {
-            if skip.contains(&case) { continue; }
+            if skip.contains(&case) || self.rival && case == "questions" { continue; }
             program.front();
             let ours = unsafe { GetForegroundWindow() };
             let whole = expected.clone();
@@ -608,16 +611,40 @@ fn engine() {
     std::thread::sleep(Duration::from_millis(200));
 }
 
+/// Puts another text expander through the same bench: the folder of an espanso download, run from
+/// outside with a library that says the same as [`library`]. Only what it does is looked at.
+fn rival(folder: &std::ffi::OsStr) {
+    let home = std::env::temp_dir().join("khipu-bench-rival");
+    std::fs::create_dir_all(home.join("config")).unwrap();
+    std::fs::create_dir_all(home.join("match")).unwrap();
+    // It leaves out the keys of other programs unless told not to, and the bench is one.
+    std::fs::write(home.join("config/default.yml"), "win32_exclude_orphan_events: false\nshow_notifications: false\n").unwrap();
+    let matches: String = library().entries.iter().filter_map(|entry| match entry {
+        MatchEntry::Simple(m) if m.vars.is_empty() => Some(format!(
+            "  - trigger: {}\n    replace: {}\n", serde_json::to_string(&m.trigger).unwrap(), serde_json::to_string(&m.replace).unwrap(),
+        )),
+        _ => None,
+    }).collect();
+    std::fs::write(home.join("match/base.yml"), format!("matches:\n{matches}")).unwrap();
+    Command::new("cmd").arg("/c").arg(std::path::Path::new(folder).join("espanso.cmd")).args(["start", "--unmanaged"])
+        .env("ESPANSO_CONFIG_DIR", &home).stdin(Stdio::null()).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(15));
+}
+
 #[test]
 #[ignore = "Types on the real keyboard of an unattended Windows desktop"]
 fn bench() {
     while std::env::var_os("KHIPU_BENCH_NOW").is_none() && !alone() {
         std::thread::sleep(Duration::from_secs(5));
     }
-    engine();
+    let rival_folder = std::env::var_os("KHIPU_BENCH_RIVAL");
+    match &rival_folder {
+        Some(folder) => rival(folder),
+        None => engine(),
+    }
     let clipboard = crate::paste::clipboard_text();
     let only = std::env::var("KHIPU_BENCH_ONLY").unwrap_or_default();
-    let mut bench = Bench { lines: Vec::new(), failed: 0 };
+    let mut bench = Bench { lines: Vec::new(), failed: 0, rival: rival_folder.is_some() };
     for (name, kind) in KINDS {
         if !name.contains(&only) { continue; }
         let mut window = Window::open(name);
@@ -627,7 +654,8 @@ fn bench() {
                 window.front();
                 type_keys(";qa", Duration::from_millis(30));
                 std::thread::sleep(Duration::from_millis(500));
-                assert_eq!(window.read(), "");
+                let read = window.read();
+                assert!(read.is_empty(), "{read}");
             }
             Kind::Password => bench.run(name, &mut window, &["the caret moved"], true),
             // It has no caret to move, and several lines are never sent as Enter keys.
@@ -642,6 +670,11 @@ fn bench() {
         // The terminals write down keys, among them the one that moves the caret.
         let skip: &[&str] = if matches!(program.way, Way::Terminal | Way::Cell) || name == "page-drawn" { &["the caret moved"] } else { &[] };
         bench.run(name, &mut program, skip, false);
+    }
+    println!("{} right, {} wrong", bench.lines.len() - bench.failed, bench.failed);
+    if bench.rival {
+        println!("clipboard given back: {}", clipboard == crate::paste::clipboard_text());
+        return;
     }
     println!("{}", report());
     let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("khipu-bench-{}-profile", std::process::id())));

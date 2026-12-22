@@ -1,0 +1,48 @@
+# The compatibility bench (src/typing_watch/bench.rs) on a computer nobody is using: real keys into
+# one program of each kind. Then the same with espanso, only as a yardstick: it is downloaded, run
+# from outside and thrown away with the machine. Nothing of it reaches the package.
+name: Compatibility bench
+
+on:
+  push:
+    branches: [motor-hibrido]
+    paths: ["src/typing_watch/**", "src/typing_watch.rs", "src/paste.rs", "src/native_insert.rs", "crates/typing/**", ".github/workflows/bench.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: ${{ matrix.engine }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [khipu, espanso]
+    env:
+      KHIPU_BENCH_NOW: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: bench-${{ hashFiles('Cargo.lock') }}
+          restore-keys: bench-
+      - name: Download espanso
+        if: matrix.engine == 'espanso'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.4.1 -R espanso/espanso -p Espanso-Win-Portable-x86_64.zip -D $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP/Espanso-Win-Portable-x86_64.zip" "$env:RUNNER_TEMP/rival"
+          $cmd = Get-ChildItem "$env:RUNNER_TEMP/rival" -Recurse -Filter espanso.cmd | Select-Object -First 1
+          "KHIPU_BENCH_RIVAL=$($cmd.DirectoryName)" >> $env:GITHUB_ENV
+      - run: cargo test --bin Khipu --locked --no-run
+      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
