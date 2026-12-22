@@ -12,7 +12,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::{
-    Controls::{EM_REPLACESEL, EM_SETSEL},
+    Controls::{EM_REPLACESEL, EM_SETLIMITTEXT, EM_SETSEL},
     Input::KeyboardAndMouse::{SetFocus, VkKeyScanW},
     WindowsAndMessaging::*,
 };
@@ -94,7 +94,7 @@ fn fixture() {
             Default::default(),
             w!("EDIT"),
             w!(""),
-            WS_CHILD | WS_VISIBLE,
+            WS_CHILD | WS_VISIBLE | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32),
             8,
             74,
             298,
@@ -121,7 +121,7 @@ fn fixture() {
         )
         .unwrap();
         let content = |edit| {
-            let mut buf = vec![0; 32768];
+            let mut buf = vec![0; 72_000];
             let len = GetWindowTextW(edit, &mut buf) as usize;
             String::from_utf16_lossy(&buf[..len])
         };
@@ -141,7 +141,7 @@ fn fixture() {
         put(second, TRIGGER);
         put(third, TRIGGER);
         let mut msg = MSG::default();
-        let deadline = Instant::now() + Duration::from_secs(45);
+        let deadline = Instant::now() + Duration::from_secs(90);
         while Instant::now() < deadline {
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 let _ = TranslateMessage(&msg);
@@ -185,6 +185,27 @@ fn fixture() {
                         "field" => focus(parent, second),
                         "window" => focus(other, third),
                         "classic" => focus(other, classic),
+                        "large" => {
+                            SendMessageW(classic, EM_SETLIMITTEXT, Some(WPARAM(71_000)), None);
+                            put(classic, &"x".repeat(70_000));
+                            assert_eq!(GetWindowTextLengthW(classic), 70_000);
+                        }
+                        "large-add" => put(classic, TRIGGER),
+                        "live-large" => {
+                            SetWindowTextW(other, w!("Khipu Dev QA 70000")).unwrap();
+                            SetWindowPos(other, Some(HWND_TOPMOST), 0, 0, 0, 0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW).unwrap();
+                            focus(other, classic);
+                        }
+                        "live-check" => {
+                            let value = content(classic);
+                            let suffix = value.strip_prefix(&"x".repeat(70_000)).expect("Prefix changed");
+                            assert!(suffix.len() == 10 && suffix.bytes().enumerate().all(|(i, b)| {
+                                if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }
+                            }), "ISO date missing; literal trigger retained: {}", suffix == ";date");
+                        }
+                        "large-original" => assert!(content(classic) == "x".repeat(70_000) + TRIGGER),
+                        "large-result" => assert!(content(classic) == "x".repeat(70_000) + "OK"),
                         "private" => focus(other, private),
                         "back" => focus(parent, first),
                         "move" => {
@@ -253,6 +274,19 @@ impl Drop for Fixture {
     }
 }
 
+/// Optional end-to-end check with the installed Dev and its ISO date rule.
+/// Type ;date at the end of the focused QA edit within one minute.
+#[test]
+#[ignore = "Requires installed Dev and keyboard input in the large QA field"]
+fn live_large_edit() {
+    let mut fixture = Fixture::start();
+    fixture.step("classic");
+    fixture.step("large");
+    fixture.step("live-large");
+    std::thread::sleep(Duration::from_secs(60));
+    fixture.step("live-check");
+}
+
 #[test]
 #[ignore = "Needs an interactive Windows desktop"]
 fn desktop_round_trip() {
@@ -284,6 +318,29 @@ fn desktop_round_trip() {
         look(&uia, &library, &mut Run::default(), &mut initial, 1),
         Look::Nothing
     ));
+    fixture.step("large");
+    let mut large = baseline(&uia, &library);
+    assert!(large.is_some(), "No caret in large native edit");
+    fixture.step("large-add");
+    std::thread::sleep(SETTLE);
+    let Look::Fire { original, .. } = look(&uia, &library, &mut Run::default(), &mut large, TRIGGER.len()) else {
+        panic!("Trigger missed in large native edit")
+    };
+    let source = large.as_ref().unwrap();
+    let revision = REVISION.active().unwrap();
+    let Editor::Classic(pos) = source.editor else {
+        panic!("Expected an EDIT control")
+    };
+    let bookmark = pos.bookmark(classic).unwrap();
+    fixture.step("window");
+    assert!(!source.current(&uia, revision));
+    fixture.step("classic");
+    assert!(bookmark.restore(classic).is_some());
+    fire(&uia, &"z".repeat(1001), &original, source, revision);
+    fixture.step("large-original");
+    fire(&uia, "OK", &original, source, revision);
+    fixture.step("large-result");
+    assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
     fixture.step("private");
     assert!(Target::capture().is_none());
     fixture.step("reset");

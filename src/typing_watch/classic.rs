@@ -5,7 +5,10 @@
 use super::{MAX_ADDED, Target};
 use std::hash::{BuildHasher, RandomState};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::Controls::{EM_GETLIMITTEXT, EM_GETPASSWORDCHAR, EM_GETSEL, EM_SETSEL};
+use windows::Win32::UI::Controls::{
+    EM_GETLIMITTEXT, EM_GETLINE, EM_GETPASSWORDCHAR, EM_GETSEL, EM_LINEFROMCHAR, EM_LINEINDEX,
+    EM_SETSEL,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
     SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT, WM_GETTEXTLENGTH,
@@ -39,16 +42,25 @@ fn message(target: Target, msg: u32, w: usize, l: isize) -> Option<usize> {
     (sent.0 != 0).then_some(result)
 }
 
+// Keep the existing bound for temporary prefixes and dialog bookmarks.
+const PREFIX_LIMIT: usize = 32_767;
+
 pub(super) fn position(target: Target) -> Option<Position> {
     if message(target, EM_GETPASSWORDCHAR, 0, 0)? != 0 {
         return None;
     }
     let len = message(target, WM_GETTEXTLENGTH, 0, 0)?;
-    let pair = message(target, EM_GETSEL, 0, 0)?;
-    let start = pair & 0xffff;
-    let end = pair >> 16;
-    // The packed selection is ambiguous past 65535. Bound temporary reads too.
-    (start <= end && end <= len && len <= 32767).then_some(Position { start, end, len })
+    // The packed result overflows at 65535. The two output parameters
+    // contain full offsets even when EM_GETSEL itself returns -1.
+    let (mut start, mut end) = (u32::MAX, u32::MAX);
+    message(
+        target,
+        EM_GETSEL,
+        (&mut start as *mut u32) as usize,
+        (&mut end as *mut u32) as isize,
+    )?;
+    let (start, end) = (start as usize, end as usize);
+    (start <= end && end <= len && len <= i32::MAX as usize).then_some(Position { start, end, len })
 }
 
 // Save As can select the entire filename when reactivated. Keep a fresh,
@@ -56,13 +68,18 @@ pub(super) fn position(target: Target) -> Option<Position> {
 pub(super) struct Bookmark {
     pos: Position,
     key: RandomState,
-    digest: u64,
+    digest: Option<u64>,
 }
 
 impl Bookmark {
     pub(super) fn restore(self, target: Target) -> Option<()> {
         let now = position(target)?;
-        if now.len != self.pos.len || self.key.hash_one(now.read(target, now.len)?) != self.digest {
+        let Some(digest) = self.digest else {
+            // Do not infer a new selection in a large document. Replacement
+            // independently verifies the trigger and the exact selection.
+            return (now == self.pos).then_some(());
+        };
+        if now.len != self.pos.len || self.key.hash_one(now.read(target, now.len)?) != digest {
             return None;
         }
         if now == self.pos {
@@ -79,7 +96,11 @@ impl Bookmark {
 impl Position {
     pub(super) fn bookmark(self, target: Target) -> Option<Bookmark> {
         let key = RandomState::new();
-        let digest = key.hash_one(self.read(target, self.len)?);
+        let digest = if self.len <= PREFIX_LIMIT {
+            Some(key.hash_one(self.read(target, self.len)?))
+        } else {
+            None
+        };
         Some(Bookmark {
             pos: self,
             key,
@@ -88,7 +109,7 @@ impl Position {
     }
 
     fn read(self, target: Target, until: usize) -> Option<Vec<u16>> {
-        if position(target)? != self {
+        if until > PREFIX_LIMIT || position(target)? != self {
             return None;
         }
         // EDIT lacks a ranged read. Only request the necessary prefix.
@@ -107,7 +128,37 @@ impl Position {
     }
 
     fn fragment(self, target: Target, from: usize) -> Option<String> {
-        String::from_utf16(self.read(target, self.end)?.get(from..)?).ok()
+        if self.end <= PREFIX_LIMIT {
+            return String::from_utf16(self.read(target, self.end)?.get(from..)?).ok();
+        }
+        // EDIT exposes lines, including visual wraps. Refuse gaps such as
+        // paragraph breaks, incomplete reads and oversized individual lines.
+        if position(target)? != self || self.end.checked_sub(from)? > PREFIX_LIMIT {
+            return None;
+        }
+        let mut at = from;
+        let mut text = Vec::new();
+        while at < self.end {
+            let line = message(target, EM_LINEFROMCHAR, at, 0)?;
+            let start = message(target, EM_LINEINDEX, line, 0)?;
+            let skip = at.checked_sub(start)?;
+            let size = (self.end - start).min(PREFIX_LIMIT);
+            if skip >= size {
+                return None;
+            }
+            let mut buf = vec![0u16; size + 1];
+            buf[0] = size as u16;
+            let n = message(target, EM_GETLINE, line, buf.as_mut_ptr() as isize)?;
+            if n <= skip || n > size {
+                return None;
+            }
+            text.extend_from_slice(&buf[skip..n]);
+            at = start + n;
+        }
+        if position(target)? != self {
+            return None;
+        }
+        String::from_utf16(&text).ok()
     }
 
     pub(super) fn added(self, target: Target, next: Self, batch: usize) -> Option<String> {
