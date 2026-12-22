@@ -1,0 +1,588 @@
+//! The compatibility bench: the whole engine, from real key events to the text on screen, against
+//! one program of each *kind* there is. Programs do not differ in name but in how they take text,
+//! and there are few ways: a control Windows can read, one that draws its own text, one that does
+//! not paste, one that is slow, a terminal, a web page. A program that fails is a kind missing
+//! here.
+//!
+//! It types with the keyboard of the computer it runs on, into windows of its own, and stops the
+//! moment any other window is in front. Run it with nobody at the keyboard:
+//!
+//! `cargo test --release bench -- --ignored --nocapture --test-threads=1`
+
+use super::*;
+use crate::yaml::model::{MatchEntry, MatchFile, SimpleMatch};
+use crate::yaml::form::{FormField, FormSpec};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{PCWSTR, w};
+
+const LONG: &str = "Primera línea con acentos: áéíóú ñ.\nSegunda, con un emoji 🦜 y símbolos «» €.\n\nCuarta, \
+    tras un renglón vacío, bastante más larga que las demás para que el texto entero pase de los \
+    doscientos caracteres que alguien espera ver llegar completos.";
+
+/// The kinds of window this file makes itself.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Edit,
+    Rich,
+    Password,
+    ReadOnly,
+    /// Draws its own text and tells nobody: Java, Qt, games, most code editors.
+    Drawn,
+    /// The same, and it does not paste.
+    KeysOnly,
+    /// The same, and it takes its time with every key.
+    Slow,
+}
+
+const KINDS: [(&str, Kind); 7] = [
+    ("edit", Kind::Edit), ("rich", Kind::Rich), ("password", Kind::Password), ("readonly", Kind::ReadOnly),
+    ("drawn", Kind::Drawn), ("keys-only", Kind::KeysOnly), ("slow", Kind::Slow),
+];
+
+// ---- The other process ------------------------------------------------------------------------
+
+thread_local! {
+    static DRAWN: std::cell::RefCell<(String, Option<Kind>)> = const { std::cell::RefCell::new((String::new(), None)) };
+}
+
+fn pasted() -> String {
+    unsafe {
+        for _ in 0..50 {
+            if OpenClipboard(None).is_ok() {
+                let text = GetClipboardData(13).ok().map(|handle| {
+                    let memory = windows::Win32::Foundation::HGLOBAL(handle.0);
+                    let data = windows::Win32::System::Memory::GlobalLock(memory) as *const u16;
+                    let text = PCWSTR(data).to_string().unwrap_or_default();
+                    let _ = windows::Win32::System::Memory::GlobalUnlock(memory);
+                    text
+                });
+                let _ = CloseClipboard();
+                return text.unwrap_or_default();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        String::new()
+    }
+}
+
+unsafe extern "system" fn drawn(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let kind = DRAWN.with_borrow(|d| d.1);
+    match message {
+        WM_KEYDOWN => {
+            if kind == Some(Kind::Slow) {
+                std::thread::sleep(Duration::from_millis(60));
+            }
+            let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+            if ctrl && w.0 as u16 == VK_V.0 && kind != Some(Kind::KeysOnly) {
+                let text = pasted();
+                DRAWN.with_borrow_mut(|d| d.0.push_str(&text));
+            }
+        }
+        WM_CHAR => DRAWN.with_borrow_mut(|d| match w.0 as u16 {
+            8 => { d.0.pop(); }
+            13 => d.0.push_str("\r\n"),
+            c if c < 32 => {}
+            c => {
+                // Halves of an emoji come one by one.
+                thread_local!(static HALF: std::cell::Cell<u16> = const { std::cell::Cell::new(0) });
+                if (0xD800..0xDC00).contains(&c) {
+                    HALF.set(c);
+                } else {
+                    let units = [HALF.take(), c];
+                    d.0.push_str(&String::from_utf16_lossy(if units[0] == 0 { &units[1..] } else { &units }));
+                }
+            }
+        }),
+        _ => return unsafe { DefWindowProcW(hwnd, message, w, l) },
+    }
+    LRESULT(0)
+}
+
+#[test]
+#[ignore = "The other process of the bench"]
+fn bench_window() {
+    let Ok(name) = std::env::var("KHIPU_BENCH") else { return };
+    let kind = KINDS.iter().find(|(n, _)| *n == name).unwrap().1;
+    unsafe {
+        let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap();
+        windows::Win32::System::LibraryLoader::LoadLibraryW(w!("Msftedit.dll")).unwrap();
+        let class = WNDCLASSW { lpfnWndProc: Some(drawn), hInstance: module.into(), lpszClassName: w!("KhipuBench"), ..Default::default() };
+        RegisterClassW(&class);
+        DRAWN.with_borrow_mut(|d| d.1 = Some(kind));
+        let window = CreateWindowExW(WS_EX_TOPMOST, w!("KhipuBench"), w!("Khipu bench"), WS_POPUP | WS_CAPTION | WS_VISIBLE,
+            60, 60, 420, 160, None, None, None, None).unwrap();
+        let style = |more: i32| WS_CHILD | WS_VISIBLE | WINDOW_STYLE(more as u32);
+        let control = match kind {
+            Kind::Edit | Kind::ReadOnly => Some((w!("EDIT"), style(ES_MULTILINE | ES_AUTOVSCROLL))),
+            Kind::Password => Some((w!("EDIT"), style(ES_PASSWORD | ES_AUTOHSCROLL))),
+            Kind::Rich => Some((w!("RICHEDIT50W"), style(ES_MULTILINE))),
+            _ => None,
+        }.map(|(class, style)| CreateWindowExW(Default::default(), class, w!(""), style, 4, 4, 390, 110, Some(window), None, None, None).unwrap());
+        if kind == Kind::ReadOnly {
+            SendMessageW(control.unwrap(), windows::Win32::UI::Controls::EM_SETREADONLY, Some(WPARAM(1)), None);
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                if tx.send(line).is_err() { break; }
+            }
+        });
+        let mut msg = MSG::default();
+        loop {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            match rx.try_recv().as_deref() {
+                Ok("front") => {
+                    crate::display::bring_to_front(window);
+                    let _ = SetFocus(Some(control.unwrap_or(window)));
+                    println!("\nBENCH ok");
+                }
+                Ok("clear") => {
+                    DRAWN.with_borrow_mut(|d| d.0.clear());
+                    if let Some(control) = control { let _ = SetWindowTextW(control, w!("")); }
+                    println!("\nBENCH ok");
+                }
+                Ok("read") => {
+                    let text = match control {
+                        None => DRAWN.with_borrow(|d| d.0.clone()),
+                        Some(control) => {
+                            let mut buffer = [0u16; 4096];
+                            let n = SendMessageW(control, WM_GETTEXT, Some(WPARAM(4096)), Some(LPARAM(buffer.as_mut_ptr() as isize))).0;
+                            String::from_utf16_lossy(&buffer[..n as usize])
+                        }
+                    };
+                    println!("\nBENCH {}", serde_json::to_string(&text).unwrap());
+                }
+                Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                Err(_) => { MsgWaitForMultipleObjects(None, false, 3, QS_ALLINPUT); }
+            }
+        }
+    }
+}
+
+// ---- Programs under test ----------------------------------------------------------------------
+
+trait Program {
+    fn front(&mut self);
+    fn clear(&mut self);
+    fn read(&mut self) -> String;
+    /// How long an expansion may take to show.
+    fn patience(&self) -> Duration { Duration::from_secs(3) }
+}
+
+struct Window(Child, std::io::Lines<BufReader<std::process::ChildStdout>>);
+
+impl Window {
+    fn open(name: &str) -> Self {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["typing_watch::bench::bench_window", "--exact", "--ignored", "--nocapture"])
+            .env("KHIPU_BENCH", name)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        Self(child, lines)
+    }
+
+    fn ask(&mut self, what: &str) -> String {
+        writeln!(self.0.stdin.as_mut().unwrap(), "{what}").unwrap();
+        self.1.by_ref().map_while(Result::ok).find_map(|line| line.strip_prefix("BENCH ").map(str::to_owned)).expect("bench window gone")
+    }
+}
+
+impl Program for Window {
+    fn front(&mut self) { self.ask("front"); }
+    fn clear(&mut self) { self.ask("clear"); }
+    fn read(&mut self) -> String { serde_json::from_str(&self.ask("read")).unwrap() }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        self.0.stdin.take();
+        let _ = self.0.wait();
+    }
+}
+
+/// A program that says what it has in the title of its window or in a file.
+struct Other {
+    child: Child,
+    title: String,
+    file: Option<std::path::PathBuf>,
+    /// A terminal hands over keys, not text: Backspace is one more of them.
+    terminal: bool,
+    window: HWND,
+}
+
+fn titled(title: &str) -> Option<(HWND, String)> {
+    unsafe extern "system" fn visit(hwnd: HWND, found: LPARAM) -> windows::core::BOOL {
+        let mut buffer = [0u16; 4096];
+        let n = unsafe { GetWindowTextW(hwnd, &mut buffer) } as usize;
+        let all = unsafe { &mut *(found.0 as *mut Vec<(HWND, String)>) };
+        if n > 0 && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            all.push((hwnd, String::from_utf16_lossy(&buffer[..n])));
+        }
+        true.into()
+    }
+    let mut all: Vec<(HWND, String)> = Vec::new();
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut all as *mut _ as isize)) };
+    all.into_iter().find(|(_, t)| t.starts_with(title))
+}
+
+impl Other {
+    fn open(mut command: Command, title: &str, file: Option<std::path::PathBuf>, terminal: bool) -> Self {
+        assert!(titled(title).is_none(), "{title} is open from before");
+        if title.ends_with("mintty") {
+            // It hands its own handles to the shell, and those must not be a closed door.
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(windows::Win32::System::Threading::CREATE_NEW_CONSOLE.0);
+        } else {
+            command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        }
+        let child = command.spawn().unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        let window = loop {
+            if let Some((window, _)) = titled(title) { break window; }
+            assert!(Instant::now() < until, "{title} never opened");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        std::thread::sleep(Duration::from_millis(1500));
+        Self { child, title: title.into(), file, terminal, window }
+    }
+}
+
+impl Program for Other {
+    fn front(&mut self) {
+        if unsafe { GetForegroundWindow() } != self.window {
+            crate::display::bring_to_front(self.window);
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert_eq!(unsafe { GetForegroundWindow() }, self.window);
+    }
+
+    fn clear(&mut self) {
+        if self.terminal {
+            std::fs::write(self.file.as_ref().unwrap(), "").unwrap();
+        } else {
+            press(VK_F8, false);
+            press(VK_F8, true);
+        }
+    }
+
+    fn read(&mut self) -> String {
+        let Some(file) = &self.file else {
+            let title = titled(&self.title).expect("the page is gone").1;
+            let code = title[self.title.len()..].split(' ').find(|s| !s.is_empty() && *s != ".").unwrap_or_default();
+            return String::from_utf8_lossy(&base64(code)).into_owned();
+        };
+        let raw = std::fs::read(file).unwrap_or_default();
+        let mut text = String::new();
+        for c in String::from_utf8_lossy(&raw).replace("\x1b[200~", "").replace("\x1b[201~", "").chars() {
+            match c {
+                '\u{8}' | '\u{7F}' if self.terminal => { text.pop(); }
+                c => text.push(c),
+            }
+        }
+        text
+    }
+
+    fn patience(&self) -> Duration { Duration::from_secs(4) }
+}
+
+impl Drop for Other {
+    fn drop(&mut self) {
+        let _ = unsafe { PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        if let Some(file) = &self.file { let _ = std::fs::remove_file(file); }
+        std::thread::sleep(Duration::from_millis(400));
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn base64(code: &str) -> Vec<u8> {
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut bits, mut have) = (Vec::new(), 0u32, 0);
+    for value in code.bytes().filter_map(|b| ABC.iter().position(|a| *a == b)) {
+        bits = bits << 6 | value as u32;
+        have += 6;
+        if have >= 8 {
+            have -= 8;
+            out.push((bits >> have) as u8);
+        }
+    }
+    out
+}
+
+/// Inside a terminal: every key it hands over, to a file, until the terminal closes.
+#[test]
+#[ignore = "The program inside the terminals of the bench"]
+fn bench_console() {
+    use windows::Win32::System::Console::*;
+    let Ok(file) = std::env::var("KHIPU_BENCH_FILE") else { return };
+    unsafe {
+        let input = GetStdHandle(STD_INPUT_HANDLE).unwrap();
+        if std::env::var_os("WT_SESSION").is_none() {
+            SetConsoleTitleW(w!("KhipuBench conhost")).unwrap();
+        }
+        SetConsoleMode(input, ENABLE_VIRTUAL_TERMINAL_INPUT).unwrap();
+        // Pastes arrive between marks, as shells ask for: without them, Windows Terminal stops to
+        // ask before it pastes several lines.
+        let output = GetStdHandle(STD_OUTPUT_HANDLE).unwrap();
+        SetConsoleMode(output, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING).unwrap();
+        let marks: Vec<u16> = "\x1b[?2004h".encode_utf16().collect();
+        WriteConsoleW(output, &marks, None, None).unwrap();
+        let mut half = Vec::new();
+        loop {
+            let (mut buffer, mut n) = ([0u16; 256], 0);
+            ReadConsoleW(input, buffer.as_mut_ptr().cast(), 256, &mut n, None).unwrap();
+            half.extend_from_slice(&buffer[..n as usize]);
+            if half.last().is_some_and(|u| (0xD800..0xDC00).contains(u)) { continue; }
+            let text = String::from_utf16_lossy(&std::mem::take(&mut half));
+            let _ = std::fs::OpenOptions::new().append(true).create(true).open(&file).and_then(|mut f| f.write_all(text.as_bytes()));
+        }
+    }
+}
+
+/// The programs of this computer that the bench knows how to open; the ones missing are left out.
+fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
+    let scratch = |name: &str| std::env::temp_dir().join(format!("khipu-bench-{}-{name}", std::process::id()));
+    let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/typing_watch/bench");
+    let mut all: Vec<(&'static str, Box<dyn Fn() -> Other>)> = Vec::new();
+    for kind in ["wpf", "winforms"] {
+        let (script, file) = (sources.join("dotnet.ps1"), scratch(kind));
+        all.push((kind, Box::new(move || {
+            let mut command = Command::new("powershell");
+            command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(kind).arg(&file);
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), false)
+        })));
+    }
+    let browser = ["C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"]
+        .into_iter().find(|p| std::path::Path::new(p).exists());
+    if let Some(browser) = browser {
+        for kind in ["page-input", "page-text", "page-rich", "page-rebuilt", "page-drawn"] {
+            let (page, profile) = (sources.join("page.html"), scratch("profile"));
+            all.push((kind, Box::new(move || {
+                let mut command = Command::new(browser);
+                command.arg(format!("--user-data-dir={}", profile.display())).args(["--no-first-run", "--no-default-browser-check", "--window-size=520,320", "--window-position=60,60"])
+                    .arg(format!("--app=file:///{}#{kind}", page.display().to_string().replace('\\', "/")));
+                Other::open(command, &format!("KhipuBench {kind}"), None, false)
+            })));
+        }
+    }
+    let me = std::env::current_exe().unwrap();
+    let inside = ["typing_watch::bench::bench_console", "--exact", "--ignored", "--nocapture"];
+    let terminals: [(&'static str, &str, &[&str]); 3] = [
+        ("conhost", "conhost.exe", &[]),
+        ("wt", "wt.exe", &["-w", "new", "--title", "KhipuBench wt", "--suppressApplicationTitle"]),
+        ("mintty", "C:/Program Files/Git/usr/bin/mintty.exe", &["-t", "KhipuBench mintty", "-h", "never", "-o", "ConfirmExit=no", "-e"]),
+    ];
+    for (kind, program, args) in terminals {
+        if program.contains('/') && !std::path::Path::new(program).exists() { continue; }
+        let (me, file) = (me.clone(), scratch(kind));
+        all.push((kind, Box::new(move || {
+            let mut command = Command::new(if kind == "mintty" { program } else { "cmd" });
+            if kind != "mintty" {
+                // As from the Start menu: a console that inherits our output would write there.
+                command.args(["/c", "start", "", program]);
+            }
+            command.args(args).env("KHIPU_BENCH_FILE", &file);
+            if kind == "mintty" {
+                let path = file.display().to_string().replace('\\', "/");
+                command.args(["/usr/bin/bash", "-c"]).arg(format!("stty raw -echo; cat >> \"$(/usr/bin/cygpath -u '{path}')\""));
+            } else {
+                command.arg(&me).args(inside);
+            }
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), true)
+        })));
+    }
+    all
+}
+
+fn front() -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid
+}
+
+fn press(vk: VIRTUAL_KEY, up: bool) {
+    let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
+    let event = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
+        wVk: vk, wScan: scan, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: 0,
+    } } };
+    unsafe { SendInput(&[event], std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// Types as a person does, key by key, on the layout of the window in front; `⌫` and `←` are those
+/// keys. Nothing is typed if any window but the tested one is in front.
+fn type_keys(text: &str, pace: Duration) {
+    let window = unsafe { GetForegroundWindow() };
+    let layout = unsafe { GetKeyboardLayout(GetWindowThreadProcessId(window, None)) };
+    for c in text.chars() {
+        assert_eq!(unsafe { GetForegroundWindow() }, window, "Another window came to the front");
+        let code = match c {
+            '⌫' => VK_BACK.0 as i16,
+            '←' => VK_LEFT.0 as i16,
+            c => unsafe { VkKeyScanExW(c as u16, layout) },
+        };
+        assert_ne!(code, -1, "{c} is not on this keyboard");
+        let with: Vec<_> = [(1, VK_LSHIFT), (2, VK_LCONTROL), (4, VK_RMENU)].into_iter()
+            .filter(|(bit, _)| (code >> 8) & bit != 0).map(|(_, vk)| vk).collect();
+        let vk = VIRTUAL_KEY((code & 0xFF) as u16);
+        for m in &with { press(*m, false); }
+        press(vk, false);
+        std::thread::sleep(pace / 2);
+        press(vk, true);
+        for m in with.iter().rev() { press(*m, true); }
+        std::thread::sleep(pace / 2);
+    }
+}
+
+fn plain(trigger: &str, replace: &str) -> MatchEntry {
+    MatchEntry::Simple(SimpleMatch { trigger: trigger.into(), replace: replace.into(), label: None, vars: vec![] })
+}
+
+fn library() -> MatchFile {
+    let ask = FormSpec {
+        template: "Hola, [[nombre]].".into(),
+        fields: vec![FormField { name: "nombre".into(), ..Default::default() }],
+        date: None,
+    };
+    MatchFile {
+        entries: vec![
+            plain(";qa", "Listo ñ 🦜"), plain(";ql", LONG), plain(";q:", "Dos"),
+            MatchEntry::Simple(SimpleMatch { trigger: ";qp".into(), replace: "{{khipu}}".into(), label: None, vars: vec![ask.questions()] }),
+        ],
+        ..Default::default()
+    }
+}
+
+/// What is typed, how fast, and what has to be there afterwards.
+fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
+    vec![
+        ("a word before", "hola ;qa", 30, "hola Listo ñ 🦜".into()),
+        ("typing on", ";qa y sigue escribiendo", 8, "Listo ñ 🦜 y sigue escribiendo".into()),
+        ("a typo put right", ";qx⌫a", 30, "Listo ñ 🦜".into()),
+        ("two in a row", ";qa;qa", 8, "Listo ñ 🦜Listo ñ 🦜".into()),
+        ("ending with Shift down", "a;q:", 30, "aDos".into()),
+        ("long, several lines", ";ql", 30, LONG.into()),
+        ("questions", ";qp", 30, "Hola, Ana.".into()),
+        ("the caret moved", ";q←a", 30, ";aq".into()),
+    ]
+}
+
+struct Bench { lines: Vec<String>, failed: usize }
+
+impl Bench {
+    fn run(&mut self, name: &str, program: &mut dyn Program, skip: &[&str], unchanged: bool) {
+        program.front();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_ne!(front(), std::process::id());
+        let mut cases = cases();
+        cases.reverse();
+        let mut again = 3;
+        while let Some((case, keys, pace, expected)) = cases.pop() {
+            if skip.contains(&case) { continue; }
+            program.front();
+            let ours = unsafe { GetForegroundWindow() };
+            let whole = expected.clone();
+            program.clear();
+            std::thread::sleep(Duration::from_millis(120));
+            let expected = match name {
+                _ if unchanged => keys.replace("x⌫", ""),
+                // A field of one line has no others.
+                "page-input" => expected.replace('\n', " "),
+                _ => expected,
+            };
+            let started = Instant::now();
+            type_keys(keys, Duration::from_millis(pace));
+            let typed = started.elapsed();
+            let wait = Instant::now() + if unchanged { Duration::from_millis(900) } else { program.patience() };
+            let mut got = String::new();
+            while Instant::now() < wait {
+                got = program.read().replace("\r\n", "\n").replace('\r', "\n");
+                if !unchanged && got == expected { break; }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            let took = started.elapsed() - typed;
+            // Somebody or something came to the front: that proves nothing.
+            if got != expected && unsafe { GetForegroundWindow() } != ours && again > 0 {
+                println!("again {name:<12} {case}: another window came to the front");
+                again -= 1;
+                cases.push((case, keys, pace, whole));
+                continue;
+            }
+            let right = got == expected;
+            self.failed += usize::from(!right);
+            let line = if right { format!("ok    {name:<12} {case} ({} ms)", took.as_millis()) }
+                else { format!("FAIL  {name:<12} {case}: {got:?} instead of {expected:?}") };
+            println!("{line}");
+            self.lines.push(line);
+            // Past the clipboard being given back.
+            std::thread::sleep(Duration::from_millis(400));
+        }
+    }
+}
+
+/// Nobody has touched the computer for a while.
+fn alone() -> bool {
+    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let _ = unsafe { GetLastInputInfo(&mut last) };
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount() }.wrapping_sub(last.dwTime) > 20_000
+}
+
+/// The engine as the app starts it, with someone answering every question «Ana».
+fn engine() {
+    publish(&library(), &[]);
+    let questions = start(egui::Context::default());
+    std::thread::spawn(move || {
+        while let Ok(q) = questions.recv() {
+            let _ = q.reply.send((crate::ui::form_view::filled(&q.spec, &["Ana".into()]), 0));
+        }
+    });
+    std::thread::sleep(Duration::from_millis(200));
+}
+
+#[test]
+#[ignore = "Types on the real keyboard of an unattended Windows desktop"]
+fn bench() {
+    while std::env::var_os("KHIPU_BENCH_NOW").is_none() && !alone() {
+        std::thread::sleep(Duration::from_secs(5));
+    }
+    engine();
+    let clipboard = crate::paste::clipboard_text();
+    let only = std::env::var("KHIPU_BENCH_ONLY").unwrap_or_default();
+    let mut bench = Bench { lines: Vec::new(), failed: 0 };
+    for (name, kind) in KINDS {
+        if !name.contains(&only) { continue; }
+        let mut window = Window::open(name);
+        match kind {
+            // «Read only» shows nothing at all.
+            Kind::ReadOnly => {
+                window.front();
+                type_keys(";qa", Duration::from_millis(30));
+                std::thread::sleep(Duration::from_millis(500));
+                assert_eq!(window.read(), "");
+            }
+            Kind::Password => bench.run(name, &mut window, &["the caret moved"], true),
+            // It has no caret to move, and several lines are never sent as Enter keys.
+            Kind::KeysOnly => bench.run(name, &mut window, &["the caret moved", "long, several lines"], false),
+            Kind::Drawn | Kind::Slow => bench.run(name, &mut window, &["the caret moved"], false),
+            Kind::Edit | Kind::Rich => bench.run(name, &mut window, &[], false),
+        }
+    }
+    for (name, open) in others() {
+        if !name.contains(&only) { continue; }
+        let mut program = open();
+        // The terminals write down keys, among them the one that moves the caret.
+        let skip: &[&str] = if program.terminal || name == "page-drawn" { &["the caret moved"] } else { &[] };
+        bench.run(name, &mut program, skip, false);
+    }
+    println!("{}", report());
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("khipu-bench-{}-profile", std::process::id())));
+    assert!(clipboard == crate::paste::clipboard_text(), "The clipboard did not come back");
+    assert_eq!(bench.failed, 0, "\n{}", bench.lines.join("\n"));
+}

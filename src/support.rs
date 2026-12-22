@@ -82,7 +82,7 @@ mod tests {
             "matches:\n- trigger: PRIVATE_TRIGGER\n  label: PRIVATE_NAME\n  replace: PRIVATE_BODY\n- trigger: PRIVATE_ADVANCED\n  markdown: PRIVATE_VALUE\n"
         ).unwrap();
         let report = report(&file, true, 2);
-        assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1\nTyping: reads "));
+        assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1\nTyping: matched "));
         assert!(!report.contains("PRIVATE") && !report.to_lowercase().contains("espanso"));
     }
 }

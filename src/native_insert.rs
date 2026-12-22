@@ -49,6 +49,37 @@ pub struct Target {
     edit_thread: u32,
     direct: bool,
     classic: bool,
+    style: Style,
+}
+
+/// What kind of program the window is, as far as putting text in goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Everything that is not a terminal.
+    Editor,
+    /// Windows' own console. What runs in it may take Ctrl + V for itself, so text is typed.
+    Console,
+    /// Pastes with Ctrl + V.
+    WindowsTerminal,
+    /// Pastes with Shift + Insert only: Ctrl + V would reach the program inside as a key.
+    Terminal,
+}
+
+impl Style {
+    fn of(window_class: &str) -> Self {
+        match window_class {
+            "consolewindowclass" => Self::Console,
+            "cascadia_hosting_window_class" => Self::WindowsTerminal,
+            "mintty" | "putty" | "kitty" | "virtualconsoleclass" => Self::Terminal,
+            _ => Self::Editor,
+        }
+    }
+}
+
+fn class_of(window: HWND) -> String {
+    let mut name = [0; 64];
+    let count = unsafe { GetClassNameW(window, &mut name) };
+    String::from_utf16_lossy(&name[..count.max(0) as usize]).to_ascii_lowercase()
 }
 
 fn thread_focus(thread: u32) -> Option<(HWND, HWND)> {
@@ -76,6 +107,14 @@ fn verified_editor(window: HWND, edit: HWND, host_thread: u32) -> Option<(u32, u
 }
 
 impl Target {
+    #[cfg(test)]
+    pub fn nowhere() -> Self {
+        Self {
+            window: 10, edit: 11, pid: 12, thread: 13, edit_pid: 14, edit_thread: 15,
+            direct: false, classic: false, style: Style::Editor,
+        }
+    }
+
     pub fn capture() -> Option<Self> {
         let window = unsafe { GetForegroundWindow() };
         let mut pid = 0;
@@ -83,11 +122,16 @@ impl Target {
         if thread == 0 || pid == 0 || pid == std::process::id() {
             return None;
         }
-        let (active, edit) = thread_focus(thread)?;
-        if active != window {
-            return None;
-        }
-        let (edit_pid, edit_thread) = verified_editor(window, edit, thread)?;
+        // A console answers for the program inside it, and some programs never say which of
+        // their windows has the keyboard: then it is the window in front.
+        let (edit, edit_pid, edit_thread) = match thread_focus(thread) {
+            Some((active, _)) if active != window && !active.is_invalid() => return None,
+            Some((_, edit)) if !edit.is_invalid() => {
+                let (pid, thread) = verified_editor(window, edit, thread)?;
+                (edit, pid, thread)
+            }
+            _ => (window, pid, thread),
+        };
         use windows::Win32::UI::WindowsAndMessaging::{
             ES_PASSWORD, ES_READONLY, GWL_STYLE, GetWindowLongPtrW,
         };
@@ -95,9 +139,7 @@ impl Target {
             return None;
         }
         let style = unsafe { GetWindowLongPtrW(edit, GWL_STYLE) };
-        let mut name = [0; 64];
-        let count = unsafe { GetClassNameW(edit, &mut name) };
-        let class = String::from_utf16_lossy(&name[..count as usize]).to_ascii_lowercase();
+        let class = class_of(edit);
         // Save As initially focuses its default button while the shell
         // prepares the filename. A standard button cannot receive text.
         if class == "button" {
@@ -107,7 +149,7 @@ impl Target {
             class.as_str(),
             "edit" | "richedit20w" | "richedit50w" | "richeditd2dpt"
         );
-        if count == 0 || (direct && style & (ES_PASSWORD | ES_READONLY) as isize != 0) {
+        if class.is_empty() || (direct && style & (ES_PASSWORD | ES_READONLY) as isize != 0) {
             return None;
         }
         Some(Self {
@@ -119,25 +161,48 @@ impl Target {
             edit_thread,
             direct,
             classic: class == "edit",
+            style: Style::of(&class_of(window)),
         })
     }
 
     /// Replaces the selection in this target, which must still be the window in front. Native
     /// edit controls take the text directly; everything else gets a paste that restores the
-    /// clipboard.
-    pub fn insert_now(self, text: &str, valid: &dyn Fn() -> bool) -> bool {
-        if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') {
+    /// clipboard. `done` runs once the program has the text.
+    pub fn replace_selection(self, text: &str, valid: &dyn Fn() -> bool, done: &dyn Fn()) -> bool {
+        use crate::paste::{Order, Pasted, paste};
+        use crate::typing_watch::{Chord, Room, send_text};
+        const NONE: Room = Room::Erase(0);
+        if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') || !valid() {
             return false;
         }
         if self.direct {
-            if !valid() || Self::capture() != Some(self) {
-                return false;
-            }
             replace_selection(HWND(self.edit as *mut _), text);
-            true
-        } else {
-            crate::paste::paste_checked(text, self.pid, Some(self), valid)
+            done();
+            return true;
         }
+        let single = !text.contains('\n');
+        let chord = match self.style {
+            Style::Console => return send_text(NONE, text, valid),
+            Style::Terminal => Chord::ShiftInsert,
+            Style::Editor | Style::WindowsTerminal => Chord::CtrlV,
+        };
+        match paste(Order { text, target: self, room: NONE, chord, valid, done }) {
+            Pasted::Read => true,
+            Pasted::Refused | Pasted::Unread => single && valid() && send_text(NONE, text, valid),
+        }
+    }
+
+    pub fn insert_now(self, text: &str, valid: &dyn Fn() -> bool) -> bool {
+        self.replace_selection(text, valid, &|| ())
+    }
+
+    pub fn style(self) -> Style {
+        self.style
+    }
+
+    /// The window that has the keyboard, inside [`Self::window`] or that one itself.
+    pub fn editor(self) -> HWND {
+        HWND(self.edit as *mut _)
     }
 
     pub fn pid(self) -> u32 {
@@ -157,9 +222,7 @@ impl Target {
     }
 
     pub fn is_dialog(self) -> bool {
-        let mut name = [0; 32];
-        let n = unsafe { GetClassNameW(self.window(), &mut name) };
-        name[..n as usize].iter().copied().eq("#32770".encode_utf16())
+        class_of(self.window()) == "#32770"
     }
 
     pub fn insert_after_launcher(self, launcher: isize, text: &str, revision: usize) {
@@ -266,10 +329,7 @@ mod tests {
 
     #[test]
     fn only_wait_for_missing_focus_and_refuse_other_editors() {
-        let target = Target {
-            window: 10, edit: 11, pid: 12, thread: 13,
-            edit_pid: 14, edit_thread: 15, direct: false, classic: false,
-        };
+        let target = Target::nowhere();
         for front in [0, 20] {
             assert_eq!(target.return_status(front, 20, || panic!()), None);
         }
@@ -280,6 +340,14 @@ mod tests {
             assert_eq!(target.return_status(10, 20, || Some(other)), Some(false));
         }
         assert_eq!(target.return_status(10, 20, || Some(target)), Some(true));
+    }
+
+    #[test]
+    fn terminals_are_told_apart_by_how_they_paste() {
+        for (class, style) in [("consolewindowclass", Style::Console), ("mintty", Style::Terminal),
+            ("cascadia_hosting_window_class", Style::WindowsTerminal), ("chrome_widgetwin_1", Style::Editor)] {
+            assert_eq!(Style::of(class), style);
+        }
     }
 
     #[test]

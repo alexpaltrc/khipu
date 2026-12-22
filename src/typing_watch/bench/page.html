@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Khipu bench</title>
+<style>
+  body { font: 16px "Segoe UI", sans-serif; color-scheme: dark; background: #1f1f1f; color: #eee }
+  input, textarea, [contenteditable] { font: inherit; width: 95%; min-height: 60px }
+  #hidden { position: absolute; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; min-height: 0; resize: none }
+</style>
+<div id="place"></div>
+<script>
+// One kind of web editor per window, and its text in the title, where the bench reads it.
+const kind = location.hash.slice(1), place = document.querySelector('#place');
+let drawn = '';
+const field = () => place.querySelector('input,textarea,[contenteditable]');
+function text() {
+  if (kind === 'page-drawn') return drawn;
+  const el = field();
+  // A rich field counts an empty line twice, and one more at the end.
+  return el.value ?? el.innerText.replace(/\n$/, '').replace(/\n{3}/g, '\n\n').replaceAll('\u00a0', ' ');
+}
+function show() {
+  document.title = 'KhipuBench ' + kind + ' ' + btoa(String.fromCharCode(...new TextEncoder().encode(text()))) + ' .';
+}
+function reset() {
+  drawn = '';
+  place.innerHTML = {
+    'page-input': '<input>',
+    'page-text': '<textarea></textarea>',
+    'page-rich': '<div contenteditable="true" role="textbox"></div>',
+    'page-rebuilt': '<textarea></textarea>',
+    'page-drawn': '<textarea id="hidden"></textarea><pre></pre>',
+  }[kind];
+  field().focus();
+  show();
+}
+addEventListener('keydown', e => {
+  if (e.key === 'F8') { e.preventDefault(); reset(); }
+  else if (kind === 'page-drawn' && e.key === 'Backspace') { e.preventDefault(); drawn = [...drawn].slice(0, -1).join(''); draw(); }
+});
+addEventListener('paste', e => {
+  if (kind !== 'page-drawn') return;
+  e.preventDefault();
+  drawn += e.clipboardData.getData('text/plain').replaceAll('\r\n', '\n');
+  draw();
+});
+function draw() { place.querySelector('pre').textContent = drawn; show(); }
+place.addEventListener('input', e => {
+  if (kind === 'page-drawn') {
+    // Like a terminal in a page: the box is emptied, the text lives somewhere else.
+    drawn += e.data ?? ''; e.target.value = ''; draw();
+  } else if (kind === 'page-rebuilt') {
+    // Like a chat that builds its field again with every letter.
+    const old = e.target, at = old.selectionStart, next = old.cloneNode();
+    next.value = old.value; old.replaceWith(next); next.focus(); next.setSelectionRange(at, at); show();
+  } else show();
+});
+addEventListener('focus', () => field().focus());
+reset();
+</script>

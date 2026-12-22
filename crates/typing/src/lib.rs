@@ -1,4 +1,5 @@
-//! Match confirmed text at the caret. The host owns focus, document edits and rendering.
+//! Recognizing a trigger from the characters someone types, and finding it again in a document.
+//! The host owns the keyboard, focus, document edits and rendering.
 //! Reset the run whenever the caret moves or its editing context changes.
 
 use std::collections::BTreeMap;
@@ -14,6 +15,8 @@ struct Node {
 
 pub struct Triggers {
     nodes: Vec<Node>,
+    /// Every trigger, normalized and sorted: whether typing is on its way to one.
+    names: Vec<String>,
     max_units: usize,
 }
 
@@ -31,6 +34,7 @@ impl Triggers {
     pub fn new<'a>(entries: impl IntoIterator<Item = (usize, &'a str)>) -> Self {
         let mut index = Self {
             nodes: vec![Node::default()],
+            names: Vec::new(),
             max_units: 0,
         };
         let mut names: Vec<_> = entries
@@ -57,7 +61,17 @@ impl Triggers {
                 .get(i + 1)
                 .is_some_and(|(next, _)| next != name && next.starts_with(name));
         }
+        index.names = names.into_iter().map(|(name, _)| name).collect();
         index
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Characters of the longest trigger.
+    pub fn longest(&self) -> usize {
+        self.max_units
     }
 
     fn ending(&self, text: &str, separated: bool) -> Option<(usize, usize)> {
@@ -86,6 +100,9 @@ impl Triggers {
     }
 }
 
+/// Characters remembered beyond the longest trigger: how long a typo Backspace can undo.
+const TYPOS: usize = 8;
+
 #[derive(Default)]
 pub struct Run {
     tail: String,
@@ -95,6 +112,8 @@ pub struct Hit {
     pub rule: usize,
     /// Original spelling, checked against the current document before replacement.
     pub original: String,
+    /// What was typed right before it, as far back as is remembered.
+    pub lead: String,
     pub separator_bytes: usize,
 }
 
@@ -103,36 +122,27 @@ impl Run {
         self.tail.clear();
     }
 
-    /// How many characters the run remembers, to know how far back to read.
-    pub fn len(&self) -> usize {
-        self.tail.chars().count()
-    }
-
     pub fn is_empty(&self) -> bool {
         self.tail.is_empty()
     }
 
-    /// Picks up the thread from the text just before the caret, read as the last
-    /// `len() + typed` characters, when the editor gave nothing to compare against (it rebuilt
-    /// the field, or could not be read while the keys arrived). Returns the last `typed`
-    /// characters: what those keys wrote. The run goes on only if the text in front of them is
-    /// exactly what it remembers; otherwise it starts over from them alone, so nothing typed
-    /// elsewhere can complete a shortcut here.
-    pub fn resume<'a>(&mut self, before: &'a str, typed: usize) -> &'a str {
-        let split = match typed {
-            0 => before.len(),
-            n => before.char_indices().rev().nth(n - 1).map_or(0, |(at, _)| at),
-        };
-        let (earlier, added) = before.split_at(split);
-        if earlier != self.tail {
-            self.reset();
-        }
-        added
+    /// Backspace: the last character is gone, and a typo can be put right without starting over.
+    pub fn backspace(&mut self) {
+        self.tail.pop();
+    }
+
+    /// Whether what was typed last is the beginning of a trigger, so the next keys could end it.
+    pub fn awaiting(&self, index: &Triggers) -> bool {
+        self.tail.char_indices().any(|(at, _)| {
+            let start = trigger_key(&self.tail[at..]);
+            let next = index.names.partition_point(|name| *name < start);
+            index.names.get(next).is_some_and(|name| name.starts_with(&start))
+        })
     }
 
     pub fn push(&mut self, c: char, index: &Triggers) -> Option<Hit> {
         self.tail.push(c);
-        if let Some((at, _)) = self.tail.char_indices().rev().nth(index.max_units + 1) {
+        if let Some((at, _)) = self.tail.char_indices().rev().nth(index.max_units + TYPOS) {
             let end = at + self.tail[at..].chars().next()?.len_utf8();
             self.tail.drain(..end);
         }
@@ -149,13 +159,88 @@ impl Run {
         })?;
         let stop = self.tail.len() - separator_bytes;
         let original = self.tail[stop - bytes..stop].to_owned();
+        let lead = self.tail[..stop - bytes].to_owned();
         self.reset();
         Some(Hit {
             rule,
             original,
+            lead,
             separator_bytes,
         })
     }
+}
+
+/// What an accent key followed by `c` writes. `accent` is the character the key stands for alone,
+/// as the keyboard layout reports it. Where the two do not combine, Windows writes both.
+pub fn compose(accent: char, c: char) -> String {
+    if c == ' ' {
+        return accent.into();
+    }
+    let mark = match accent {
+        '`' => '\u{300}',
+        '´' | '\'' => '\u{301}',
+        '^' => '\u{302}',
+        '~' => '\u{303}',
+        '¯' => '\u{304}',
+        '˘' => '\u{306}',
+        '˙' => '\u{307}',
+        '¨' | '"' => '\u{308}',
+        '°' | '˚' => '\u{30A}',
+        '˝' => '\u{30B}',
+        'ˇ' => '\u{30C}',
+        '¸' => '\u{327}',
+        '˛' => '\u{328}',
+        _ => return [accent, c].iter().collect(),
+    };
+    let mut one = [c, mark].into_iter().nfc();
+    match (one.next(), one.next()) {
+        (Some(both), None) => both.into(),
+        _ => [accent, c].iter().collect(),
+    }
+}
+
+/// Spelling differences an editor introduces by itself: curly quotes, hard spaces, the invisible
+/// characters some editors keep around the caret, and how an accent is stored.
+fn plain(text: &str) -> String {
+    text.nfd()
+        .filter(|c| !matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}'))
+        .map(|c| match c {
+            '\u{A0}' | '\u{202F}' => ' ',
+            '‘' | '’' => '\'',
+            '“' | '”' => '"',
+            c => c,
+        })
+        .collect()
+}
+
+/// The end of `before` that spells `typed`, as the document has it. `None` if the text in front
+/// of the caret is anything else.
+pub fn typed_in<'a>(before: &'a str, typed: &str) -> Option<&'a str> {
+    let wanted = plain(typed);
+    if wanted.is_empty() {
+        return None;
+    }
+    before
+        .char_indices()
+        .rev()
+        .map(|(at, _)| &before[at..])
+        .take_while(|end| plain(end).len() <= wanted.len())
+        .find(|end| plain(end) == wanted)
+}
+
+/// Whether `before`, the text in front of the caret, is what the document said while `lead` and
+/// then `typed` were still being written: it ends at some letter of them, and not further. An
+/// editor that is only slow says this; one that turned the letters into others does not.
+pub fn catching_up(before: &str, lead: &str, typed: &str) -> bool {
+    /// Fewer letters than this say nothing about where they are from.
+    const CUT: usize = 3;
+    let before = plain(before);
+    let all = plain(lead) + &plain(typed);
+    (1..all.chars().count()).rev().any(|n| {
+        let so_far: String = all.chars().take(n).collect();
+        // `before` may be cut short, or the document have more in front than is remembered.
+        before.ends_with(&so_far) || before.chars().count() >= CUT && so_far.ends_with(&before)
+    })
 }
 
 #[cfg(test)]
@@ -209,38 +294,63 @@ mod tests {
         assert!(run.push('k', &index).is_none());
     }
 
-    /// The field was rebuilt between keys: the text before the caret still carries the run, so
-    /// the shortcut completes; text that does not carry it starts over from the new keys only.
+    /// A typo inside a trigger is put right with Backspace, the way people do it.
     #[test]
-    fn a_rebuilt_field_resumes_only_from_what_was_typed() {
-        let index = Triggers::new([(0, ";date")]);
+    fn backspace_takes_back_one_character_and_the_trigger_still_completes() {
+        let index = Triggers::new([(0, ";café")]);
         let mut run = Run::default();
-        for c in ";da".chars() {
+        for c in ";cax".chars() {
             assert!(run.push(c, &index).is_none());
         }
-        assert_eq!(run.len(), 3);
-        let added = run.resume(";date", 2).to_owned();
-        let hit = added.chars().find_map(|c| run.push(c, &index)).expect("completes");
-        assert_eq!(hit.original, ";date");
+        run.backspace();
+        assert!(run.push('f', &index).is_none());
+        assert_eq!(run.push('é', &index).map(|h| h.original), Some(";café".into()));
+        // Nothing left to take back: what was there before was not typed here.
+        run.backspace();
+        assert!(run.is_empty());
+    }
 
-        // Another field, or text that is not the run: only the new keys count.
-        for c in ";da".chars() {
-            run.push(c, &index);
+    #[test]
+    fn only_the_beginning_of_a_trigger_is_awaited() {
+        let index = Triggers::new([(0, ";date"), (1, "ñu")]);
+        for (typed, expected) in [("", false), ("x", false), ("x;", true), (";da", true), (";dx", false), ("ñ", true)] {
+            let mut run = Run::default();
+            for c in typed.chars() {
+                run.push(c, &index);
+            }
+            assert_eq!(run.awaiting(&index), expected, "{typed}");
         }
-        assert_eq!(run.resume("xyzte", 2), "te");
-        assert!(run.is_empty());
-        assert!("te".chars().all(|c| run.push(c, &index).is_none()));
+    }
 
-        // Keys typed while the field could not be read: all of them are read back.
-        let mut run = Run::default();
-        let added = run.resume(";date", 5).to_owned();
-        assert_eq!(added.chars().find_map(|c| run.push(c, &index)).map(|h| h.original), Some(";date".into()));
+    #[test]
+    fn accent_keys_write_what_windows_writes() {
+        for (accent, c, expected) in [
+            ('´', 'a', "á"), ('´', 'E', "É"), ('~', 'n', "ñ"), ('¨', 'u', "ü"), ('`', ' ', "`"),
+            ('´', 'x', "´x"), ('^', '^', "^^"), ('?', 'a', "?a"),
+        ] {
+            assert_eq!(compose(accent, c), expected);
+        }
+    }
 
-        // Fewer characters than asked (start of the text): what there is, and a fresh start.
-        let mut run = Run::default();
-        run.push('x', &index);
-        assert_eq!(run.resume("ab", 2), "ab");
-        assert!(run.is_empty());
-        assert_eq!(run.resume("ab", 0), "");
+    #[test]
+    fn a_slow_editor_is_told_from_one_that_wrote_something_else() {
+        for (before, lead, typed, expected) in [
+            ("hola ", "hola ", ";qa", true), ("o ñ 🦜", "Listo ñ 🦜", ";qa", true), ("la", "hola", ";qa", false), ("Nota: h", "hola ", ";qa", true), (";q", "", ";qa", true),
+            ("", "hola ", ";qa", false), ("；だ", "", ";qa", false), ("otro", "", ";qa", false), (";qa", "", ";qa", false),
+        ] {
+            assert_eq!(catching_up(before, lead, typed), expected, "{before}");
+        }
+    }
+
+    #[test]
+    fn a_document_may_spell_the_trigger_its_own_way() {
+        assert_eq!(typed_in("Hola ;date", ";date"), Some(";date"));
+        assert_eq!(typed_in("x;cafe\u{301}", ";café"), Some(";cafe\u{301}"));
+        assert_eq!(typed_in("a “b”", "\"b\""), Some("“b”"));
+        assert_eq!(typed_in(";a\u{A0}", ";a "), Some(";a\u{A0}"));
+        assert_eq!(typed_in(";DATE", ";date"), None);
+        assert_eq!(typed_in(";dat", ";date"), None);
+        assert_eq!(typed_in("", ";date"), None);
+        assert_eq!(typed_in("x", ""), None);
     }
 }

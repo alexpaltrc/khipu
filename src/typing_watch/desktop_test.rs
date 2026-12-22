@@ -10,10 +10,11 @@ use crate::yaml::{
 };
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::{
     Controls::{EM_REPLACESEL, EM_SETLIMITTEXT, EM_SETSEL},
-    Input::KeyboardAndMouse::{SetFocus, VkKeyScanW},
+    Input::KeyboardAndMouse::SetFocus,
     WindowsAndMessaging::*,
 };
 use windows::core::w;
@@ -29,6 +30,15 @@ fn sample() -> FormSpec {
         }],
         date: Some(DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es)),
     }
+}
+
+/// The place where `typed` stands right before the caret.
+fn found(uia: &IUIAutomation, typed: &str) -> Option<field::Place> {
+    field::find(uia, Clue { typed, ..Clue::default() }, &|_| true, &|| true)
+}
+
+fn write(place: &field::Place, uia: &IUIAutomation, value: &str, revision: usize) -> Written {
+    place.write(uia, value, &|| still_active(revision), &|| ())
 }
 
 fn answer(spec: &FormSpec) -> String {
@@ -292,10 +302,8 @@ fn live_large_edit() {
 fn desktop_round_trip() {
     let mut fixture = Fixture::start();
     fixture.step("worker-exit");
-    let uia: IUIAutomation = unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
-        CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap()
-    };
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().unwrap();
+    let uia = field::automation().unwrap();
     let entry = SimpleMatch {
         trigger: TRIGGER.into(),
         replace: "{{khipu}}".into(),
@@ -306,39 +314,28 @@ fn desktop_round_trip() {
         entries: vec![MatchEntry::Simple(entry.clone())],
         ..Default::default()
     };
-    let library = Library::new(&file, &[]);
     publish(&file, &[]);
     let before = unsafe { GetClipboardSequenceNumber() };
     fixture.step("classic");
     let classic = Target::capture().unwrap();
     assert_eq!(classic.pid(), fixture.0.id());
-    // Without a text pattern an existing abbreviation must never be inferred.
-    let mut initial = None;
-    assert!(matches!(
-        look(&uia, &library, &mut Run::default(), &mut initial, 1),
-        Look::Nothing
-    ));
+    // Nothing typed, nothing found.
+    assert!(found(&uia, TRIGGER).is_none());
     fixture.step("large");
-    let mut large = baseline(&uia, &library);
-    assert!(large.is_some(), "No caret in large native edit");
     fixture.step("large-add");
-    std::thread::sleep(SETTLE);
-    let Look::Fire { original, .. } = look(&uia, &library, &mut Run::default(), &mut large, TRIGGER.len()) else {
-        panic!("Trigger missed in large native edit")
-    };
-    let source = large.as_ref().unwrap();
+    let large = found(&uia, TRIGGER).expect("Trigger missed in large native edit");
     let revision = REVISION.active().unwrap();
-    let Editor::Classic(pos) = source.editor else {
+    let Way::Classic(pos, _) = &large.way else {
         panic!("Expected an EDIT control")
     };
     let bookmark = pos.bookmark(classic).unwrap();
     fixture.step("window");
-    assert!(!source.current(&uia, revision));
+    assert!(!large.current(&uia));
     fixture.step("classic");
     assert!(bookmark.restore(classic).is_some());
-    fire(&uia, &"z".repeat(1001), &original, source, revision);
+    assert_eq!(write(&large, &uia, &"z".repeat(1001), revision), Written::No);
     fixture.step("large-original");
-    fire(&uia, "OK", &original, source, revision);
+    assert_eq!(write(&large, &uia, "OK", revision), Written::Selected);
     fixture.step("large-result");
     assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
     fixture.step("private");
@@ -366,18 +363,13 @@ fn desktop_round_trip() {
     // A nonempty prefix exposes providers that count characters differently
     // from UTF-16 code units. Never select even one extra leading character.
     fixture.step("prefix");
-    let mut unicode = Library::new(&file, &[]);
-    unicode.triggers = Triggers::new([(0, ";café🌙")]);
-    let mut seen = baseline(&uia, &unicode);
     fixture.step("unicode");
-    std::thread::sleep(SETTLE);
-    let Look::Fire { original, .. } = look(
-        &uia, &unicode, &mut Run::default(), &mut seen, UNICODE_TRIGGER.chars().count(),
-    ) else {
-        panic!("Unicode shortcut was not recognized")
+    let place = found(&uia, ";café🌙").expect("Unicode shortcut was not recognized");
+    let Way::Select { text, .. } = &place.way else {
+        panic!("Expected a Rich Edit text provider")
     };
-    assert!(original == UNICODE_TRIGGER);
-    fire(&uia, "después", &original, seen.as_ref().unwrap(), fresh);
+    assert!(text == UNICODE_TRIGGER);
+    assert_eq!(write(&place, &uia, "después", fresh), Written::Selected);
     fixture.step("unicode-result");
     fixture.step("reset");
     fixture.step("field");
@@ -421,53 +413,17 @@ fn desktop_round_trip() {
         std::thread::sleep(Duration::from_millis(80));
         let target = Target::capture().expect("No foreground fixture");
         assert_eq!(target.pid(), fixture.0.id());
-        let mut excluded = Library::new(&file, &[]);
-        excluded
-            .excluded
-            .push(exe_name(target.pid()).unwrap().to_lowercase());
-        assert!(baseline(&uia, &excluded).is_none());
-        // Match the worker's one retry while Rich Edit initializes its provider.
-        let mut seen = baseline(&uia, &library).or_else(|| {
-            std::thread::sleep(SETTLE);
-            baseline(&uia, &library)
-        });
-        assert_eq!(seen.as_ref().unwrap().target, target);
+        let excluded = [exe_name(target.pid()).unwrap().to_lowercase()];
+        assert!(!allowed(target.pid(), target.edit_pid(), &excluded, exe_name));
         fixture.step("add");
-        std::thread::sleep(SETTLE);
         assert_eq!(Target::capture(), Some(target));
-        let Look::Fire { rule, original, .. } = look(
-            &uia,
-            &library,
-            &mut Run::default(),
-            &mut seen,
-            TRIGGER.len(),
-        ) else {
-            panic!("Trigger not recognized at {action}")
-        };
-        assert!(rule == 0 && original == TRIGGER);
-        let source = seen.as_ref().unwrap();
-        assert_eq!(source.target, target);
+        let place = found(&uia, TRIGGER).unwrap_or_else(|| panic!("Trigger not recognized at {action}"));
+        assert_eq!(place.target, target);
         assert_eq!(target.edit_pid(), fixture.0.id());
-        if action == "insert" {
-            let Editor::Automation(editor) = &source.editor else {
-                panic!("Expected a Rich Edit text provider")
-            };
-            let start = TextPatternRangeEndpoint_Start;
-            let end = TextPatternRangeEndpoint_End;
-            let caret = &editor.caret;
-            let previous = unsafe {
-                let range = caret.Clone().unwrap();
-                range.MoveEndpointByUnit(start, TextUnit_Character, -(TRIGGER.len() as i32)).unwrap();
-                range.MoveEndpointByRange(end, &range, start).unwrap();
-                range
-            };
-            assert!(gap_from_caret(&previous, caret, TRIGGER.len() - 1).is_none());
-            assert!(gap_from_caret(&previous, caret, TRIGGER.len()).as_deref() == Some(TRIGGER));
-            assert!(gap_from_caret(caret, caret, 1).is_none());
-        }
+        assert!(matches!(place.way, Way::Select { .. }), "Expected a Rich Edit text provider");
         let revision = REVISION.active().unwrap();
         if action == "long" {
-            fire(&uia, &"á🌙".repeat(4000), &original, source, revision);
+            assert_eq!(write(&place, &uia, &"á🌙".repeat(4000), revision), Written::Selected);
             fixture.step("long");
             assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
             continue;
@@ -496,8 +452,8 @@ fn desktop_round_trip() {
                 }
                 q.reply.send((answer(&q.spec), 0)).unwrap();
             });
-            if let Some(value) = prompts.resolve(&entry, revision, source, &uia) {
-                fire(&uia, &value, &original, source, revision);
+            if let Some((value, place)) = prompts.resolve(&entry, revision, place, &uia) {
+                write(&place, &uia, &value, revision);
             }
         });
         fixture.step(match action {
@@ -516,10 +472,8 @@ fn desktop_round_trip() {
 #[ignore = "Needs an interactive Windows desktop"]
 fn desktop_round_trip_save_as() {
     let mut fixture = Fixture::start();
-    let uia: IUIAutomation = unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
-        CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap()
-    };
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().unwrap();
+    let uia = field::automation().unwrap();
     let before = unsafe { GetClipboardSequenceNumber() };
     save_as(&mut fixture, &uia);
     assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
@@ -539,50 +493,10 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
         ..Default::default()
     };
     publish(&file, &[]);
-    let (keys, input) = channel();
-    let (send_question, _questions) = channel();
-    let worker = std::thread::spawn(move || {
-        watch(
-            input,
-            Prompts {
-                ctx: egui::Context::default(),
-                send: send_question,
-            },
-        )
-    });
-    // Listen only to this test's child. Forward the real focus notifications
-    // as they arrive, including any sent while the shell populates the name.
-    let (tx, events) = sync_channel(64);
-    KEYS.set(tx).unwrap();
-    let hook = unsafe {
-        SetWinEventHook(
-            EVENT_OBJECT_FOCUS,
-            EVENT_OBJECT_FOCUS,
-            None,
-            Some(focus_changed),
-            fixture.0.id(),
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        )
-    };
-    assert!(!hook.is_invalid());
-    let pump = || {
-        let mut msg = MSG::default();
-        unsafe {
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-        for key in events.try_iter() {
-            keys.send(key).unwrap();
-        }
-    };
     fixture.step("save");
     let deadline = Instant::now() + Duration::from_secs(5);
     let (window, edit) = loop {
         assert!(Instant::now() < deadline, "Missing filename edit");
-        pump();
         std::thread::sleep(Duration::from_millis(5));
         unsafe {
             let Ok(window) = FindWindowW(w!("#32770"), w!("Khipu Dev QA - Save")) else {
@@ -611,11 +525,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
             }
         }
     };
-    let ready = Instant::now() + Duration::from_millis(180);
-    while Instant::now() < ready {
-        pump();
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    std::thread::sleep(Duration::from_millis(180));
     let target = Target::capture().unwrap();
     assert_eq!(target.window(), window);
     assert_eq!(target.edit_pid(), fixture.0.id());
@@ -633,8 +543,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
     };
     assert!(matches("QA.jpg") || matches("QA"));
     assert_eq!(target.classic_edit(), Some(edit));
-    // Exercise the production worker with the shell's actual initial selection,
-    // including a burst of input, without enabling injected keystrokes in Dev.
+    // The shell's actual initial selection, and a burst of input.
     let selected = send(windows::Win32::UI::Controls::EM_GETSEL, 0, 0);
     assert_eq!(selected & 0xffff, 0);
     let suffix = if matches("QA.jpg") && selected >> 16 == 2 {
@@ -647,32 +556,11 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
     };
     let expected = format!("{}{suffix}", date.literal_text().unwrap());
     for c in b";date" {
-        assert_eq!(Target::capture(), Some(target));
-        pump();
-        let vk = unsafe { VkKeyScanW(*c as u16) };
-        assert_ne!(vk, -1);
-        let key = classify(
-            VIRTUAL_KEY(vk as u16 & 255),
-            vk & 512 != 0,
-            vk & 1024 != 0,
-            false,
-        );
-        keys.send(key.unwrap()).unwrap();
         send(WM_CHAR, *c as usize, 1);
-        if *c == b';' || *c == b'd' {
-            std::thread::sleep(Duration::from_millis(65));
-        }
     }
-    pump();
-    assert!(unsafe { windows::Win32::UI::Accessibility::UnhookWinEvent(hook) }.as_bool());
-    drop(keys);
-    let until = Instant::now() + Duration::from_secs(4);
-    while !worker.is_finished() {
-        assert!(Instant::now() < until, "Save As worker stalled");
-        assert_eq!(Target::capture(), Some(target));
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    worker.join().unwrap();
+    let place = found(uia, ";date").expect("Filename trigger missed over the suggested name");
+    let revision = REVISION.active().unwrap();
+    assert_eq!(write(&place, uia, &date.literal_text().unwrap(), revision), Written::Selected);
     assert!(matches(&expected), "Date failed over suggested name");
     send(WM_UNDO, 0, 0);
     assert!(
@@ -716,27 +604,19 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
             entries: vec![MatchEntry::Simple(entry.clone())],
             ..Default::default()
         };
-        let library = Library::new(&file, &[]);
         publish(&file, &[]);
         let revision = REVISION.active().unwrap();
         send(WM_SETTEXT, 0, w!("QA.jpg").as_ptr() as isize);
         send(EM_SETSEL, 0, 2);
-        let mut seen = baseline(uia, &library);
-        assert!(seen.is_some(), "Filename baseline unavailable at {kind}");
-        let mut run = Run::default();
-        let mut result = Look::Nothing;
         for c in TRIGGER.bytes() {
             send(WM_CHAR, c as usize, 1);
             std::thread::sleep(SETTLE);
-            result = look(uia, &library, &mut run, &mut seen, 1);
         }
+        let place = found(uia, TRIGGER);
         assert!(matches(&format!("{TRIGGER}.jpg")));
-        let Look::Fire { original, .. } = result else {
-            panic!("Filename trigger missed at {kind}")
-        };
-        let source = seen.as_ref().unwrap();
+        let place = place.unwrap_or_else(|| panic!("Filename trigger missed at {kind}"));
         if kind == "suffix" {
-            let Editor::Classic(pos) = source.editor else {
+            let Way::Classic(pos, _) = &place.way else {
                 unreachable!()
             };
             let bookmark = pos.bookmark(target).unwrap();
@@ -751,42 +631,47 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
             ctx: egui::Context::default(),
             send: tx,
         };
-        let value = std::thread::scope(|scope| {
-            if !entry.vars.is_empty() && entry.as_form().is_some() {
-                let child = &mut *fixture;
-                scope.spawn(move || {
-                    let q = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-                    if matches!(kind, "redirect" | "questions") {
-                        child.step("window");
-                        assert_ne!(Target::capture(), Some(target));
-                        if kind == "questions" {
-                            crate::display::bring_to_front(target.window());
-                            std::thread::sleep(Duration::from_millis(80));
-                        }
+        if entry.as_form().is_none() {
+            let value = entry.literal_text().unwrap();
+            assert!(!value.is_empty() && !value.contains("{{"));
+            write(&place, uia, &value, revision);
+            assert!(matches(&format!("{value}.jpg")), "Wrong filename at {kind}");
+            continue;
+        }
+        let answered = std::thread::scope(|scope| {
+            let child = &mut *fixture;
+            scope.spawn(move || {
+                let q = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+                if matches!(kind, "redirect" | "questions") {
+                    child.step("window");
+                    assert_ne!(Target::capture(), Some(target));
+                    if kind == "questions" {
+                        crate::display::bring_to_front(target.window());
+                        std::thread::sleep(Duration::from_millis(80));
                     }
-                    if kind != "cancel" {
-                        q.reply.send((answer(&q.spec), 0)).unwrap();
-                    }
-                });
-            }
-            prompts.resolve(&entry, revision, source, uia)
+                }
+                if kind != "cancel" {
+                    q.reply.send((answer(&q.spec), 0)).unwrap();
+                }
+            });
+            prompts.resolve(&entry, revision, place, uia)
         });
         if kind == "redirect" {
-            assert!(value.is_none());
+            assert!(answered.is_none());
             crate::display::bring_to_front(window);
             std::thread::sleep(Duration::from_millis(80));
             assert!(matches(&format!("{TRIGGER}.jpg")));
         } else if kind == "cancel" {
-            assert!(value.is_none() && matches(&format!("{TRIGGER}.jpg")));
+            assert!(answered.is_none() && matches(&format!("{TRIGGER}.jpg")));
         } else if kind == "changed" {
+            let (value, place) = answered.unwrap();
             send(WM_SETTEXT, 0, w!(";another.jpg").as_ptr() as isize);
             send(EM_SETSEL, TRIGGER.len(), TRIGGER.len() as isize);
-            fire(uia, &value.unwrap(), &original, source, revision);
+            write(&place, uia, &value, revision);
             assert!(matches(";another.jpg"));
         } else {
-            let value = value.unwrap();
-            assert!(!value.is_empty() && !value.contains("{{"));
-            fire(uia, &value, &original, source, revision);
+            let (value, place) = answered.unwrap();
+            write(&place, uia, &value, revision);
             assert!(matches(&format!("{value}.jpg")), "Wrong filename at {kind}");
         }
     }

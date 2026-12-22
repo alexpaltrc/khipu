@@ -27,8 +27,8 @@
 //! Three things are the invariants here:
 //!
 //! - **Everything on the clipboard comes back**, not only its text: a copied image or a copied file
-//!   survives a paste. The formats that are GDI handles rather than memory cannot be copied, and are
-//!   not needed — Windows rebuilds a bitmap from the DIB that is kept. See [`skip`].
+//!   survives a paste, and so do the cells and drawings Excel copies. See [`skip`] for the few that
+//!   Windows makes again by itself.
 //! - **The pasted text stays out of the Win+V history** and out of the cloud clipboard, through the
 //!   formats Windows defines for exactly that. The restored content is marked the same way, so the
 //!   history does not get a second copy of something it already has.
@@ -41,21 +41,20 @@
 //! And one rule: if anything else is put on the clipboard while this is in progress, it is the
 //! user's, and it is not overwritten with the old content.
 
+use crate::native_insert::Target;
+use crate::typing_watch::{Chord, Room};
 use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{CopyEnhMetaFileW, DeleteEnhMetaFile, HENHMETAFILE};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
     GetOpenClipboardWindow, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_CONTROL,
-};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetWindowThreadProcessId,
     MsgWaitForMultipleObjects, PeekMessageW, RegisterClassW, HWND_MESSAGE, MSG, PM_REMOVE,
@@ -63,10 +62,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const CF_UNICODETEXT: u32 = 13;
+const CF_ENHMETAFILE: u32 = 14;
 
 /// How long the target has to read the paste before the clipboard is given back anyway. Reached
 /// only when it never reads it: an app with nothing to paste into, or one that ignores Ctrl+V.
-const READ_TIMEOUT: Duration = Duration::from_secs(2);
+/// Shorter than the longest the keys typed meanwhile are held (`keyboard::LONGEST_HOLD`).
+const READ_TIMEOUT: Duration = Duration::from_millis(1000);
+/// After the read, how long before keys typed meanwhile may follow the text in.
+const SETTLED: Duration = Duration::from_millis(40);
 /// The wait used instead when the read cannot be seen, because someone else rendered the text
 /// first and the target's own read then comes from memory without asking: twice [`AFTER_READ`].
 const BLIND_WAIT: Duration = Duration::from_millis(600);
@@ -90,43 +93,65 @@ thread_local! {
     static RENDERED: Cell<Option<Option<u32>>> = const { Cell::new(None) };
 }
 
-/// Pastes `text` into the foreground window, which belongs to process `target_pid`, as long as
-/// `valid` still holds and, when given, `target` still has the keyboard.
+/// One paste: `text`, into `target`, in place of the characters `room` takes away.
+pub struct Order<'a> {
+    pub text: &'a str,
+    pub target: Target,
+    pub room: Room,
+    pub chord: Chord,
+    /// Asked again right before any key is sent.
+    pub valid: &'a dyn Fn() -> bool,
+    /// Runs once the program has the text, before the clipboard is given back.
+    pub done: &'a dyn Fn(),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pasted {
+    /// Nothing was sent, and the clipboard is as it was.
+    Refused,
+    /// The program took the text.
+    Read,
+    /// The keys were sent and nobody asked for the text: this program does not paste.
+    Unread,
+}
+
+/// Pastes into the foreground window, as long as `valid` still holds and `target` still has the
+/// keyboard.
 ///
 /// Blocks for as long as the paste takes, up to [`READ_TIMEOUT`]: call it off the interface
-/// thread. Returns whether the paste was sent. A `false` leaves the clipboard as it was.
-pub fn paste_checked(text: &str, target_pid: u32, target: Option<crate::native_insert::Target>, valid: &dyn Fn() -> bool) -> bool {
+/// thread.
+pub fn paste(order: Order) -> Pasted {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|poison| poison.into_inner());
-    if !valid() {
-        return false;
+    if !(order.valid)() {
+        return Pasted::Refused;
     }
-    let Some(window) = (unsafe { create_window() }) else { return false };
-    let sent = unsafe { paste_with(window, text, target_pid, target, valid) };
+    let Some(window) = (unsafe { create_window() }) else { return Pasted::Refused };
+    let outcome = unsafe { paste_with(window, &order) };
     unsafe {
         let _ = DestroyWindow(window);
     }
     // The typing worker can live for days. Release the last expansion even on cancellation.
     PENDING.with(|p| drop(p.take()));
-    sent
+    outcome
 }
 
-unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<crate::native_insert::Target>, valid: &dyn Fn() -> bool) -> bool {
+unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
     unsafe {
         // Windows wants CRLF on the clipboard; a bare LF arrives as nothing at all in some editors.
-        let normalized = text.replace("\r\n", "\n").replace('\n', "\r\n");
+        let normalized = order.text.replace("\r\n", "\n").replace('\n', "\r\n");
         PENDING.with(|p| *p.borrow_mut() = normalized.encode_utf16().chain(Some(0)).collect());
         RENDERED.with(|r| r.set(None));
 
         if !open(window) {
-            return false;
+            return Pasted::Refused;
         }
-        let Some(saved) = snapshot(target.is_some()) else {
+        let Some(saved) = snapshot() else {
             let _ = CloseClipboard();
-            return false;
+            return Pasted::Refused;
         };
-        if target.is_some() && crate::native_insert::Target::capture() != target {
+        if Target::capture() != Some(order.target) {
             let _ = CloseClipboard();
-            return false;
+            return Pasted::Refused;
         }
         // No data: Windows sends `WM_RENDERFORMAT` when somebody actually reads it. Its answer cannot
         // say whether that worked — success here *is* a null handle, which the binding reports as an
@@ -141,50 +166,61 @@ unsafe fn paste_with(window: HWND, text: &str, target_pid: u32, target: Option<c
         let _ = CloseClipboard();
         if !offered {
             restore(window, &saved);
-            return false;
+            return Pasted::Refused;
         }
 
         // UI Automation can call into the editor. Never hold the clipboard open across it.
-        if !valid()
-            || (target.is_some() && (GetClipboardOwner().ok() != Some(window)
-                || crate::native_insert::Target::capture() != target))
-            || !send_ctrl_v()
+        if !(order.valid)()
+            || GetClipboardOwner().ok() != Some(window)
+            || Target::capture() != Some(order.target)
+            || !crate::typing_watch::send_paste(order.room, order.chord)
         {
             restore(window, &saved);
-            return false;
+            return Pasted::Refused;
         }
 
         let start = Instant::now();
         let mut deadline = start + READ_TIMEOUT;
-        let mut read = false;
+        let mut taken: Option<Instant> = None;
+        let mut told = false;
         loop {
             pump();
             match RENDERED.with(Cell::get) {
                 // Read by the target, or by a reader Windows cannot name. The paste is under way, not
                 // done: see [`AFTER_READ`].
-                Some(None) if !read => {
-                    read = true;
-                    deadline = Instant::now() + AFTER_READ;
-                }
-                Some(Some(pid)) if pid == target_pid && !read => {
-                    read = true;
+                Some(reader) if taken.is_none()
+                    && reader.is_none_or(|pid| pid == order.target.pid() || pid == order.target.edit_pid()) =>
+                {
+                    taken = Some(Instant::now());
                     deadline = Instant::now() + AFTER_READ;
                 }
                 // Read by somebody else first. The target's own read will now come from memory without
                 // a word to us, so the only thing left is to give it time.
-                Some(Some(_)) if !read => deadline = deadline.min(start + BLIND_WAIT),
+                Some(Some(_)) if taken.is_none() => deadline = deadline.min(start + BLIND_WAIT),
                 _ => {}
             }
             let now = Instant::now();
+            if !told && taken.is_some_and(|at| now >= at + SETTLED) {
+                told = true;
+                (order.done)();
+            }
             if now >= deadline {
                 break;
             }
-            let left = (deadline - now).as_millis() as u32;
+            let next = match taken {
+                Some(at) if !told => deadline.min(at + SETTLED),
+                _ => deadline,
+            };
+            let left = next.saturating_duration_since(now).as_millis() as u32;
             MsgWaitForMultipleObjects(None, false, left.max(1), QS_ALLINPUT);
+        }
+        let read = RENDERED.with(Cell::get).is_some();
+        if read && !told {
+            (order.done)();
         }
 
         restore(window, &saved);
-        true
+        if read { Pasted::Read } else { Pasted::Unread }
     }
 }
 
@@ -233,41 +269,61 @@ unsafe fn open(window: HWND) -> bool {
     }
 }
 
-/// Formats whose data is a GDI handle or a pointer, not a block of memory: nothing to copy.
-/// The private ranges are handles their owner frees and nobody else can interpret.
-fn skip(format: u32) -> bool {
-    matches!(format, 2 | 3 | 9 | 14 | 0x80 | 0x82 | 0x83 | 0x8E | 0x200..=0x3FF)
+/// One thing the user had on the clipboard, to be put back.
+enum Kept {
+    Memory(u32, Vec<u8>),
+    /// A drawing, as Excel and Word copy them next to everything else.
+    Drawing(HENHMETAFILE),
 }
 
-/// Copies every memory format on the open clipboard. Delayed formats are rendered by their owner
-/// as they are asked for, which is the same thing a paste of them would do.
-unsafe fn snapshot(strict: bool) -> Option<Vec<(u32, Vec<u8>)>> {
+impl Drop for Kept {
+    fn drop(&mut self) {
+        if let Self::Drawing(drawing) = self {
+            let _ = unsafe { DeleteEnhMetaFile(Some(*drawing)) };
+        }
+    }
+}
+
+/// Formats nobody else can copy or needs: Windows makes the bitmap, the old metafile and the
+/// palette again from the DIB and the drawing that are kept, and the rest only means something to
+/// the window that put it there.
+fn skip(format: u32) -> bool {
+    matches!(format, 2 | 3 | 9 | 0x80..=0x8E | 0x200..=0x3FF)
+}
+
+/// Copies everything on the open clipboard. Delayed formats are rendered by their owner as they
+/// are asked for, which is the same thing a paste of them would do; one its owner cannot render
+/// would not paste either. `None` if there is something and none of it can be kept: then the
+/// clipboard is not touched.
+unsafe fn snapshot() -> Option<Vec<Kept>> {
     unsafe {
         let mut saved = Vec::new();
         let mut format = 0;
+        let mut any = false;
         loop {
             format = EnumClipboardFormats(format);
             if format == 0 {
-                return Some(saved);
+                return (!any || !saved.is_empty()).then_some(saved);
             }
+            any = true;
             if skip(format) {
-                if strict && !(format == 2 && IsClipboardFormatAvailable(8).is_ok()) {
-                    return None;
+                continue;
+            }
+            let Ok(handle) = GetClipboardData(format) else { continue };
+            if format == CF_ENHMETAFILE {
+                let copy = CopyEnhMetaFileW(HENHMETAFILE(handle.0), PCWSTR::null());
+                if !copy.is_invalid() {
+                    saved.push(Kept::Drawing(copy));
                 }
                 continue;
             }
-            let Ok(handle) = GetClipboardData(format) else {
-                if strict { return None; }
-                continue;
-            };
             let memory = HGLOBAL(handle.0);
             let size = GlobalSize(memory);
             let data = GlobalLock(memory);
             if data.is_null() {
-                if strict { return None; }
                 continue;
             }
-            saved.push((format, std::slice::from_raw_parts(data as *const u8, size).to_vec()));
+            saved.push(Kept::Memory(format, std::slice::from_raw_parts(data as *const u8, size).to_vec()));
             let _ = GlobalUnlock(memory);
         }
     }
@@ -313,7 +369,7 @@ unsafe fn mark_private() {
 
 /// Gives the clipboard back — unless it is no longer ours, in which case whatever is on it now was
 /// put there by somebody after the paste began, and is newer than what was saved.
-unsafe fn restore(window: HWND, saved: &[(u32, Vec<u8>)]) {
+unsafe fn restore(window: HWND, saved: &[Kept]) {
     unsafe {
         if GetClipboardOwner().ok() != Some(window) {
             return;
@@ -322,8 +378,19 @@ unsafe fn restore(window: HWND, saved: &[(u32, Vec<u8>)]) {
             return;
         }
         if GetClipboardOwner().ok() == Some(window) && EmptyClipboard().is_ok() {
-            for (format, bytes) in saved {
-                put(*format, bytes);
+            for kept in saved {
+                match kept {
+                    Kept::Memory(format, bytes) => {
+                        put(*format, bytes);
+                    }
+                    // The clipboard keeps the handle it is given; ours goes with `saved`.
+                    Kept::Drawing(drawing) => {
+                        let copy = CopyEnhMetaFileW(*drawing, PCWSTR::null());
+                        if !copy.is_invalid() && SetClipboardData(CF_ENHMETAFILE, Some(HANDLE(copy.0))).is_err() {
+                            let _ = DeleteEnhMetaFile(Some(copy));
+                        }
+                    }
+                }
             }
             if !saved.is_empty() {
                 mark_private();
@@ -331,25 +398,6 @@ unsafe fn restore(window: HWND, saved: &[(u32, Vec<u8>)]) {
         }
         let _ = CloseClipboard();
     }
-}
-
-/// Ctrl down, V down, V up, Ctrl up, in one call so nothing typed meanwhile lands between them.
-fn send_ctrl_v() -> bool {
-    let key = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: crate::typing_watch::OWN_INPUT },
-        },
-    };
-    let v = VIRTUAL_KEY(u16::from(b'V'));
-    let events = [
-        key(VK_CONTROL, KEYBD_EVENT_FLAGS(0)),
-        key(v, KEYBD_EVENT_FLAGS(0)),
-        key(v, KEYEVENTF_KEYUP),
-        key(VK_CONTROL, KEYEVENTF_KEYUP),
-    ];
-    let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
-    sent as usize == events.len()
 }
 
 /// Delivers whatever is waiting, including the `WM_RENDERFORMAT` that a reader is blocked on.

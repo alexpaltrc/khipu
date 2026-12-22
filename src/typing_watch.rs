@@ -19,68 +19,53 @@
 
 //! Expansions as you type in other programs.
 //!
-//! **Keys only say *when* to look, never *what* was typed.** A low-level keyboard hook notices a
-//! key went down and wakes a worker; the worker reads the real text before the caret through
-//! UI Automation or the standard EDIT messages. Translating keys ourselves would break dead keys and IME input in
-//! the target app; reading the document gets accents, AltGr and composed text exactly as they
-//! landed. Only what was added since the last look, at the same caret, reaches the matcher, so a
-//! shortcut that was already in the document never fires by being clicked next to.
+//! **Three steps, each with its own evidence.** The keys say a trigger was just typed
+//! (`keyboard`); the document says it is there, wherever it can be read (`field`); and nothing
+//! typed meanwhile gets in between, because the keys that follow wait until the expansion is in.
+//! Reading the document alone fails in the many programs that do not show their text; counting
+//! keys alone erases the wrong characters when a program changed them. Together, a program that
+//! cannot be read is no obstacle, and one that can is never trusted to be what the keys say.
 //!
-//! **Nothing is replaced on a guess.** Before touching the document: the window is still in front,
-//! the focused element is still the one that was watched, the caret is empty and the shortcut (and
-//! its separator) is exactly what sits before it. The shortcut is then selected in the editor,
-//! and only once the application reports that selection is the replacement put in —
-//! directly in a native edit control, or pasted with the clipboard handed back (`paste`). One
-//! paste is one step of the app's own Undo. Nothing is ever erased by counting key presses.
+//! **The place is never a guess**: same window, same field, no click and no caret movement since
+//! the trigger began. Otherwise it stays as it was typed.
 //!
-//! **Respected before reading anything:** the tray's pause, the «No expandir en» list, password
-//! fields and Khipu's own windows. Nothing typed is logged or kept beyond the few characters the
-//! matcher needs.
+//! **Respected before remembering anything:** the tray's pause, the «No expandir en» list, password
+//! fields and Khipu's own windows. Only the last few characters are kept, in memory, until the
+//! caret moves; nothing typed is logged.
+//!
+//! Triggers no keyboard writes by itself (another script through an input method, an emoji) are
+//! recognized in the document alone, as it is typed ([`Composed`]).
 //!
 //! Not here: drawing questions (the launcher answers them), and the matching rules themselves
 //! (`crates/typing`).
 
 use crate::native_insert::Target;
 mod classic;
+mod field;
+mod keyboard;
+use field::{Before, Clue, Focused, Way, Written};
+pub use keyboard::{Chord, Room, OWN_INPUT, send_paste, send_text};
+use keyboard::{Event, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::Accessibility::{
-    CUIAutomation, HWINEVENTHOOK, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange,
-    SetWinEventHook,
-    TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, TextUnit_Character, UIA_TextPatternId,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE,
-    VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR,
-    VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetForegroundWindow, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
-    EVENT_OBJECT_FOCUS, MSG, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
-    WM_KEYDOWN, WM_SYSKEYDOWN,
-};
+use windows::Win32::UI::Accessibility::IUIAutomation;
 
-/// How long a key gets to land in the target before its text is read, and how long a second look
-/// waits when the first saw nothing new yet.
+/// How long a key gets to land before its text is looked at.
 const SETTLE: Duration = Duration::from_millis(25);
-const RETRY: Duration = Duration::from_millis(60);
-/// How long the application has to report the shortcut as selected before nothing is done.
-const SELECT_TIMEOUT: Duration = Duration::from_millis(600);
-/// More than this many characters added between two looks is not typing: a paste, or a caret
-/// that jumped. The watch starts over instead of matching across it.
-const MAX_ADDED: usize = 16;
 
 /// The expansions the watcher may use, rebuilt by the window whenever they change.
 struct Library {
     triggers: Triggers,
+    /// The ones keys alone do not tell: written through an input method or picked, like an emoji.
+    composed: Triggers,
     /// Kept whole so a date is worked out at the moment its shortcut fires.
     file: crate::yaml::model::MatchFile,
     excluded: Vec<String>,
@@ -93,16 +78,22 @@ pub fn supported(entry: &crate::yaml::model::MatchEntry) -> bool {
             && (m.literal_text().is_some() || crate::native_insert::form(m).is_some()))
 }
 
+/// Every character is one a keyboard in a Latin script writes.
+fn written_by_keys(trigger: &str) -> bool {
+    trigger.chars().all(|c| matches!(c, '\0'..='\u{36F}' | '\u{1E00}'..='\u{1EFF}' | '\u{2010}'..='\u{20BF}'))
+}
+
 impl Library {
     fn new(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusions::ExcludedApp]) -> Self {
         use crate::yaml::model::MatchEntry;
-        let triggers = Triggers::new(file.entries.iter().enumerate().filter_map(|(i, e)| match e {
+        let typed: Vec<_> = file.entries.iter().enumerate().filter_map(|(i, e)| match e {
             MatchEntry::Simple(m) if !file.is_off(&m.trigger) && supported(e) =>
                 Some((i, m.trigger.as_str())),
             _ => None,
-        }));
+        }).collect();
         Self {
-            triggers,
+            triggers: Triggers::new(typed.iter().copied()),
+            composed: Triggers::new(typed.iter().copied().filter(|(_, name)| !written_by_keys(name))),
             file: file.clone(),
             excluded: excluded.iter().map(|a| a.exe.to_lowercase()).collect(),
         }
@@ -141,46 +132,45 @@ struct Prompts {
 }
 
 impl Prompts {
-    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, source: &Seen, uia: &IUIAutomation) -> Option<String> {
-        if let Some(text) = entry.literal_text() {
-            return Some(text);
-        }
+    /// Asks, and finds the trigger again where it was once there is an answer.
+    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation) -> Option<(String, field::Place)> {
         let spec = crate::native_insert::form(entry)?;
-        let target = source.target;
-        if !source.current(uia, revision) {
+        let target = place.target;
+        if !still_active(revision) || !place.current(uia) {
             return None;
         }
-        let bookmark = match &source.editor {
-            Editor::Classic(pos) => Some(pos.bookmark(target)?),
-            Editor::Automation(_) => None,
+        let bookmark = match &place.way {
+            Way::Classic(position, _) => Some(position.bookmark(target)?),
+            _ => None,
         };
         let (reply, receive) = channel();
         let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
+        // What is typed elsewhere while the questions wait is not for this field.
+        keyboard::mute(true);
         self.send.send(Questions { target, spec, title, reply, revision }).ok()?;
         self.ctx.request_repaint_of(egui::ViewportId::ROOT);
         // Closing the form drops its sender. No answers ever go to the ordinary paste path.
-        let (value, launcher) = receive.recv().ok()?;
+        let answered = receive.recv();
+        keyboard::mute(false);
+        let (value, launcher) = answered.ok()?;
         if !still_active(revision) || !target.wait_for_return(launcher) {
             return None;
         }
-        if target.pid() != target.edit_pid() {
-            // The native host can regain keyboard focus before the web editor
-            // finishes restoring its caret. Require stable focus before Select.
-            for _ in 0..4 {
-                std::thread::sleep(Duration::from_millis(10));
-                if !still_active(revision) || Target::capture() != Some(target) {
-                    return None;
-                }
+        // The window can have the keyboard again before the page inside has its caret back.
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_millis(10));
+            if !still_active(revision) || Target::capture() != Some(target) {
+                return None;
             }
         }
         if let Some(bookmark) = bookmark {
-            focused_element(uia, target)?;
-            if !still_active(revision) {
-                return None;
-            }
             bookmark.restore(target)?;
         }
-        Some(value)
+        if !place.current(uia) {
+            return None;
+        }
+        let place = place.again(uia, &|| still_active(revision))?;
+        Some((value, place))
     }
 }
 
@@ -211,46 +201,34 @@ static REVISION: Revision = Revision(AtomicUsize::new(0));
 /// How the watch has fared since Khipu started: counts and milliseconds only, for the support
 /// file. Never a key, a character, a trigger or a program's name.
 struct Stats {
-    reads: AtomicUsize,
-    slow_reads: AtomicUsize,
-    slowest_ms: AtomicUsize,
-    focus_kept: AtomicUsize,
-    focus_reset: AtomicUsize,
-    unreadable: AtomicUsize,
-    recovered: AtomicUsize,
     matched: AtomicUsize,
-    inserted: AtomicUsize,
-    gave_up: AtomicUsize,
+    selected: AtomicUsize,
+    erased: AtomicUsize,
+    refused: AtomicUsize,
+    unwritten: AtomicUsize,
+    slowest_ms: AtomicUsize,
 }
 
 static STATS: Stats = Stats {
-    reads: AtomicUsize::new(0),
-    slow_reads: AtomicUsize::new(0),
-    slowest_ms: AtomicUsize::new(0),
-    focus_kept: AtomicUsize::new(0),
-    focus_reset: AtomicUsize::new(0),
-    unreadable: AtomicUsize::new(0),
-    recovered: AtomicUsize::new(0),
     matched: AtomicUsize::new(0),
-    inserted: AtomicUsize::new(0),
-    gave_up: AtomicUsize::new(0),
+    selected: AtomicUsize::new(0),
+    erased: AtomicUsize::new(0),
+    refused: AtomicUsize::new(0),
+    unwritten: AtomicUsize::new(0),
+    slowest_ms: AtomicUsize::new(0),
 };
 
-/// A read slower than this is one a person typing at speed would outrun.
-const SLOW_READ: Duration = Duration::from_millis(150);
-
 impl Stats {
-    fn read(&self, took: Duration) {
-        self.reads.fetch_add(1, Ordering::Relaxed);
-        if took >= SLOW_READ {
-            self.slow_reads.fetch_add(1, Ordering::Relaxed);
-        }
+    fn found(&self, took: Duration) {
         self.slowest_ms.fetch_max(took.as_millis() as usize, Ordering::Relaxed);
     }
 
-    fn focus(&self, kept: bool) {
-        let counter = if kept { &self.focus_kept } else { &self.focus_reset };
-        counter.fetch_add(1, Ordering::Relaxed);
+    fn wrote(&self, how: Written) {
+        Self::bump(match how {
+            Written::Selected => &self.selected,
+            Written::Erased => &self.erased,
+            Written::No => &self.unwritten,
+        });
     }
 
     fn bump(counter: &AtomicUsize) {
@@ -263,9 +241,8 @@ pub fn report() -> String {
     let n = |a: &AtomicUsize| a.load(Ordering::Relaxed);
     let s = &STATS;
     format!(
-        "Typing: reads {} (slow {}, slowest {} ms), focus kept {} reset {}, unreadable {}, recovered {}, matched {}, inserted {}, gave up {}",
-        n(&s.reads), n(&s.slow_reads), n(&s.slowest_ms), n(&s.focus_kept), n(&s.focus_reset),
-        n(&s.unreadable), n(&s.recovered), n(&s.matched), n(&s.inserted), n(&s.gave_up),
+        "Typing: matched {}, replaced in the text {}, replaced with keys {}, not where expected {}, not written {}, slowest check {} ms",
+        n(&s.matched), n(&s.selected), n(&s.erased), n(&s.refused), n(&s.unwritten), n(&s.slowest_ms),
     )
 }
 
@@ -291,8 +268,6 @@ pub fn set_yielded(yielded: bool) {
 pub fn yielded() -> bool {
     HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).1
 }
-// Questions can stay open indefinitely. Cap the queue and never block the input thread.
-static KEYS: OnceLock<SyncSender<Key>> = OnceLock::new();
 static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// Both workers live for the entire process. A stopped worker cannot be
@@ -321,369 +296,186 @@ pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusio
     REVISION.changed();
     *current = Some(Arc::new(library));
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Key {
-    /// Take a baseline before waiting for text to land.
-    Focus,
-    /// Something that may have written text: look at the document.
-    Text,
-    /// The caret moved, text was deleted or a shortcut was used: start over.
-    Reset,
-}
-
-/// Marks the keys Khipu sends itself, so the watch can tell them from anyone else's.
-pub const OWN_INPUT: usize = 0x4B48_4950;
-
-/// What a key press means for the watch. `None` for keys that only modify others.
-fn classify(vk: VIRTUAL_KEY, ctrl: bool, alt: bool, win: bool) -> Option<Key> {
-    const MODIFIERS: [VIRTUAL_KEY; 12] = [
-        VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_MENU, VK_LMENU,
-        VK_RMENU, VK_LWIN, VK_RWIN, VK_CAPITAL,
-    ];
-    const MOVES: [VIRTUAL_KEY; 14] = [
-        VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_BACK, VK_DELETE,
-        VK_ESCAPE, VK_TAB, VK_RETURN, VK_INSERT,
-    ];
-    if MODIFIERS.contains(&vk) {
-        return None;
-    }
-    // Ctrl + Alt together is AltGr, which writes characters (`@` on a Spanish keyboard).
-    let shortcut = win || (ctrl != alt);
-    if shortcut || MOVES.contains(&vk) || (0x70..=0x87).contains(&vk.0) {
-        return Some(Key::Reset);
-    }
-    Some(Key::Text)
-}
-
-fn held(vk: VIRTUAL_KEY) -> bool {
-    (unsafe { GetAsyncKeyState(vk.0 as i32) }) < 0
-}
-
-unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code >= 0 && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
-        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        // Khipu's own keys (its Ctrl+V) are not someone typing. Keys other programs send are:
-        // the touch and on-screen keyboards, remote-support sessions, AutoHotkey. The document is
-        // still what gets read, so a synthetic key can only make Khipu look, never decide.
-        if !(info.flags.0 & LLKHF_INJECTED.0 != 0 && info.dwExtraInfo == OWN_INPUT)
-            && let Some(key) = classify(
-                VIRTUAL_KEY(info.vkCode as u16),
-                held(VK_CONTROL),
-                held(VK_MENU),
-                held(VK_LWIN) || held(VK_RWIN),
-            )
-            && let Some(keys) = KEYS.get()
-        {
-            let _ = keys.try_send(key);
-        }
-    }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
-}
-
-// The notification has no document content. Even focus in our own window breaks continuity.
-unsafe extern "system" fn focus_changed(
-    _: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32,
-) {
-    if let Some(keys) = KEYS.get() {
-        let _ = keys.try_send(Key::Focus);
-    }
-}
-
-/// Starts the watch: one thread parked in `GetMessageW` for the hook, one parked on its channel
-/// for the reading. Both cost nothing while nobody types.
+/// Starts the watch: one thread parked in `GetMessageW` for the keyboard, one parked on its
+/// channel for the fields. Both cost nothing while nobody types.
 pub fn start(ctx: egui::Context) -> Receiver<Questions> {
     let (requests, inbox) = channel();
     let (send, receive) = sync_channel(64);
-    if KEYS.set(send).is_err() {
+    if !keyboard::connect(send) {
         return inbox;
     }
-    start_worker("typing-hook", &ctx, || unsafe {
-        let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok();
-        let Ok(hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0)
-            else { return };
-        let focus = SetWinEventHook(
-            EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, None, Some(focus_changed),
-            0, 0, WINEVENT_OUTOFCONTEXT,
-        );
-        if !focus.is_invalid() {
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
-            let _ = windows::Win32::UI::Accessibility::UnhookWinEvent(focus);
-        }
-        let _ = UnhookWindowsHookEx(hook);
-    });
+    start_worker("typing-hook", &ctx, keyboard::run);
     let prompts = Prompts { ctx: ctx.clone(), send: requests };
     start_worker("typing-watch", &ctx, move || watch(receive, prompts));
     inbox
 }
 
-/// Where the watch is: the element being typed into and the caret it was last seen at.
-struct Seen {
-    target: Target,
-    editor: Editor,
+/// Triggers recognized in the text alone. Fires when the text before the caret ends with one and
+/// did not a moment ago.
+#[derive(Default)]
+struct Composed {
+    before: Option<Before>,
 }
 
-enum Editor {
-    Classic(classic::Position),
-    Automation(Automation),
-}
-
-struct Automation {
-    element: IUIAutomationElement,
-    provider: IUIAutomationElement,
-    caret: IUIAutomationTextRange,
-    position: Option<CaretAnchor>,
-    // Some embedded editors expose a hint as a document around the empty caret.
-    // Retain just the relation, never the hint or the document.
-    end_relation: Option<i32>,
-}
-
-// Some providers move previously returned ranges along with the caret. Measure
-// distances on a clone, without fetching the document or looking at its text.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct CaretPosition {
-    left: i32,
-    right: i32,
-}
-
-struct CaretAnchor {
-    position: CaretPosition,
-    span: IUIAutomationTextRange,
-}
-
-impl CaretAnchor {
-    fn read(caret: &IUIAutomationTextRange) -> Option<Self> {
-        unsafe {
-            let span = caret.Clone().ok()?;
-            let unit = TextUnit_Character;
-            let left = span.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, unit, -CaretPosition::LIMIT).ok()?.checked_neg()?;
-            let right = span.MoveEndpointByUnit(TextPatternRangeEndpoint_End, unit, CaretPosition::LIMIT).ok()?;
-            Some(Self { position: CaretPosition { left, right }, span })
-        }
-    }
-
-    fn added(&self, now: &Self, caret: &IUIAutomationTextRange, batch: usize) -> Option<String> {
-        if self.position.right != now.position.right {
-            return None;
-        }
-        if now.position.left < CaretPosition::LIMIT {
-            let count = self.position.insertion(now.position, batch)?;
-            if count == 0 {
-                return Some(String::new());
-            }
-            let suffix = before_caret(caret, count)?;
-            return (suffix.is_empty() || suffix.chars().count() == count).then_some(suffix);
-        }
-        // Far from the start, use the previous span's left edge as a local
-        // landmark. Walk forward to the old insertion point, never across the
-        // whole document. Only fetch the gap, with a hard limit on its size.
-        unsafe {
-            let gap = caret.Clone().ok()?;
-            let start = TextPatternRangeEndpoint_Start;
-            gap.MoveEndpointByRange(start, &self.span, start).ok()?;
-            let distance = self.position.left;
-            if gap.MoveEndpointByUnit(start, TextUnit_Character, distance).ok()? != distance
-                || gap.CompareEndpoints(start, caret, start).ok()? > 0
-            {
-                return None;
-            }
-            let text = editable_text(&gap, batch)?;
-            (text.chars().count() <= batch).then_some(text)
-        }
+impl Composed {
+    fn look(&mut self, uia: &IUIAutomation, library: &Library) -> Option<(usize, String)> {
+        let target = Target::capture()?;
+        let now = field::glance(uia, target, library.composed.longest() + 1).1?;
+        let was = self.before.replace(now);
+        let now = self.before.as_ref()?;
+        let earlier = was.as_ref().and_then(|was| was.text_in(uia, now))?;
+        let hit = ending(now.text(), &library.composed)?;
+        ending(earlier, &library.composed).is_none().then_some(hit)
     }
 }
 
-impl CaretPosition {
-    const LIMIT: i32 = 32;
-
-    fn empty(self) -> bool {
-        self.left == 0 && self.right == 0
-    }
-
-    // Some providers replace an empty paragraph on the first edit. Even if
-    // CompareEndpoints reports forward motion, moving to the old endpoint
-    // can yield an empty range. Trust only a complete, bounded first edit.
-    fn first_edit(self, now: Self, batch: usize) -> bool {
-        self.empty() && self.insertion(now, batch).is_some_and(|count| count > 0)
-    }
-
-    // A new paragraph can replace the old endpoint anywhere in the document.
-    // If an offset saturates we still have to prove the exact start directly.
-    fn can_recover_gap(self, now: Self, batch: usize) -> bool {
-        (1..=MAX_ADDED).contains(&batch) && self.right == now.right
-            && ((now.left == Self::LIMIT && self.left >= Self::LIMIT - batch as i32)
-                || self.insertion(now, batch).is_some_and(|count| count > 0))
-    }
-
-    fn insertion(self, now: Self, batch: usize) -> Option<usize> {
-        if self.right != now.right || now.left >= Self::LIMIT {
-            return None;
-        }
-        let n = usize::try_from(now.left.checked_sub(self.left)?).ok()?;
-        (n <= batch.min(MAX_ADDED)).then_some(n)
-    }
-}
-
-// A focus notification describes the field before typing. Sleeping on it and
-// draining the channel would discard the first edit along with the reset.
-//
-// Teams, Word and the shell's autocomplete announce focus while someone types without
-// moving it. A focus notice inside a batch of keys is therefore not a reset: `look`
-// still refuses any text unless the window, the element and the caret are the ones seen.
-fn text_batch(first: Key, keys: &Receiver<Key>, settle: impl FnOnce()) -> Option<usize> {
-    if first == Key::Focus {
-        return None;
-    }
-    settle();
-    let mut count = usize::from(first == Key::Text);
-    let mut clean = first != Key::Reset;
-    for key in keys.try_iter() {
-        clean &= key != Key::Reset;
-        count += usize::from(key == Key::Text);
-    }
-    (clean && count > 0).then_some(count)
-}
-
-/// Whether a fresh look found an empty field. One window can hold several boxes, and an empty
-/// one cannot continue what was typed in another; but a slow editor (Teams while it loads) can
-/// also show an empty field for a moment after keys went into it, so the caller only trusts
-/// this when no keys are still waiting to be read.
-fn empty_editor(fresh: &Seen) -> bool {
-    matches!(&fresh.editor, Editor::Automation(editor)
-        if editor.position.as_ref().is_some_and(|p| p.position.empty()))
-}
-
-fn watch(keys: Receiver<Key>, prompts: Prompts) {
-    unsafe {
-        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
-            return;
-        }
-    }
-    let Ok(uia) = (unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) })
-    else {
-        return;
-    };
+/// The trigger `text` ends with.
+fn ending(text: &str, triggers: &Triggers) -> Option<(usize, String)> {
     let mut run = Run::default();
-    let mut seen: Option<Seen> = None;
-    let mut previous = None;
-    // Keys whose text the editor had not shown yet at the last look. A slow editor (Word in
-    // Outlook, Teams) can publish two keys' text at once; both belong to the next look.
-    let mut pending = 0;
-    // The window the keys since the last reset went to. A focus notice that stays in it keeps
-    // them: Teams and Outlook announce focus, and rebuild the field, while someone types.
-    let mut typing_in: Option<Target> = None;
-    while let Ok(first) = keys.recv() {
-        let revision = REVISION.active();
-        // Check accessibility before closing the input batch. Characters
-        // arriving during the provider call belong to the same observation.
-        // Dropping the baseline prevents look from reading any fragment.
-        if first == Key::Text && revision.is_some() && revision == previous
-            && let Some(Seen { target, editor: Editor::Classic(_) }) = seen.as_ref()
-            && (Target::capture() != Some(*target) || focused_element(&uia, *target).is_none())
-        {
-            seen = None;
-            run.reset();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if let Some(hit) = run.push(c, triggers) && chars.peek().is_none() {
+            let mut typed = hit.original;
+            typed.extend((hit.separator_bytes > 0).then_some(c));
+            return Some((hit.rule, typed));
         }
-        let batch = text_batch(first, &keys, || std::thread::sleep(SETTLE));
-        let focus_only = batch.is_none() && first == Key::Focus && revision == previous;
-        if (batch.is_none() && !focus_only) || revision != previous {
-            run.reset();
-            seen = None;
-            pending = 0;
-            typing_in = None;
-        }
-        previous = revision;
-        let Some(revision) = revision else { continue };
-        let Some(library) = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone() else { continue };
-        if REVISION.active() != Some(revision) {
-            continue;
-        }
-        // After focus or navigation, sample only the selection. Never interpret
-        // existing text or an edit batched with a reset as a newly typed shortcut.
-        let Some(batch) = batch else {
-            let mut fresh = baseline(&uia, &library);
-            // An activating editor may not expose a caret on the first query.
-            if first == Key::Focus && fresh.is_none() && seen.is_none() {
-                std::thread::sleep(SETTLE);
-                if still_active(revision) {
-                    fresh = baseline(&uia, &library);
+    }
+    None
+}
+
+fn watch(events: Receiver<Event>, prompts: Prompts) {
+    if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
+        return;
+    }
+    let Some(uia) = field::automation() else { return };
+    let mut earlier: Option<Before> = None;
+    let mut composed = Composed::default();
+    let mut last = Last::default();
+    while let Ok(first) = events.recv() {
+        let mut look = false;
+        let mut wrote = false;
+        let mut typed = None;
+        // Several notices ask for one look. A trigger goes first, and the rest are about it.
+        let mut next = Some(first);
+        while let Some(event) = next {
+            match event {
+                Event::Focus => {
+                    earlier = None;
+                    composed.before = None;
+                    look = true;
                 }
+                Event::Started => look = true,
+                Event::Wrote => wrote = true,
+                Event::Trigger(trigger) => typed = Some(trigger),
             }
-            // Focus announced in the window being typed in: keep what was typed so far, and the
-            // caret it was typed from. The next look still checks the field; if it is another
-            // one, only the keys typed into it can count (see `look`).
-            let now = fresh.as_ref().map(|f| f.target).or_else(Target::capture);
-            let kept = focus_only && typing_in.is_some() && now == typing_in
-                && !(pending == 0 && fresh.as_ref().is_some_and(empty_editor));
-            STATS.focus(kept);
-            if !kept {
-                run.reset();
-                pending = 0;
-                typing_in = fresh.as_ref().map(|f| f.target);
-                seen = fresh;
+            if typed.is_some() {
+                break;
             }
-            continue;
-        };
-        // Bounded: more keys than this between two readings are never read back as one shortcut.
-        pending = (pending + batch).min(MAX_ADDED);
-        if typing_in.is_none() {
-            typing_in = Target::capture();
+            next = events.try_recv().ok();
         }
-        let started = Instant::now();
-        let mut outcome = look(&uia, &library, &mut run, &mut seen, pending);
-        if matches!(outcome, Look::Unchanged | Look::Unreadable) {
-            std::thread::sleep(RETRY);
-            if REVISION.active() != Some(revision) {
+        if let Some(typed) = typed {
+            expand(&uia, &prompts, typed, earlier.as_ref(), &mut last);
+            earlier = None;
+            composed.before = None;
+            continue;
+        }
+        let Some(revision) = REVISION.active() else { continue };
+        let Some(library) = LIBRARY.lock().unwrap_or_else(|p| p.into_inner()).clone() else { continue };
+        if look {
+            // The program first: it takes no time, and in an excluded one nothing else is asked.
+            let Some(target) = Target::capture() else { continue };
+            let excluded = !allowed_in(target, &library);
+            keyboard::mute(excluded);
+            if excluded {
                 continue;
             }
-            outcome = look(&uia, &library, &mut run, &mut seen, pending);
-        }
-        STATS.read(started.elapsed());
-        // An editor can acquire native focus during the first keystroke.
-        // Subsequent focus notices refer to the target that received it.
-        if let Some(sample) = &seen {
-            typing_in = Some(sample.target);
-        }
-        match outcome {
-            // Keys the field could not show yet are read back from it at the next look.
-            Look::Unchanged => {}
-            Look::Unreadable => Stats::bump(&STATS.unreadable),
-            _ => pending = 0,
-        }
-        if let Look::Fire { rule, original, separator } = outcome {
-            Stats::bump(&STATS.matched);
-            if let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule)
-                && let Some(source) = seen.as_ref()
-                && let Some(value) = prompts.resolve(entry, revision, source, &uia)
-            {
-                let mut value = crate::native_insert::expansion_lines(&value);
-                if let Some(c) = separator {
-                    if !value.is_empty() {
-                        value.push(c);
-                    }
-                }
-                fire(&uia, &value, &original, source, revision);
+            let (known, before) = field::glance(&uia, target, library.triggers.longest() + 2);
+            keyboard::mute(!known);
+            if before.is_some() {
+                earlier = before;
             }
-            // Ignore input from the answer window, including the key that closed it.
-            for _ in keys.try_iter() {}
-            run.reset();
-            pending = 0;
-            seen = if REVISION.active() == Some(revision) {
-                baseline(&uia, &library)
-            } else {
-                None
-            };
+        }
+        if wrote {
+            std::thread::sleep(SETTLE);
+            if let Some((rule, text)) = composed.look(&uia, &library) {
+                Stats::bump(&STATS.matched);
+                expand_composed(&uia, &prompts, &library, revision, rule, &text);
+                composed.before = None;
+            }
         }
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Look {
-    Nothing,
-    Unchanged,
-    /// The field could not be read at all (an editor still loading, or rebuilding itself).
-    Unreadable,
-    Fire { rule: usize, original: String, separator: Option<char> },
+/// The end of the last expansion, and the key that asked for it.
+#[derive(Default)]
+struct Last {
+    end: String,
+    typed: String,
+    stroke: usize,
+}
+
+fn allowed_in(target: Target, library: &Library) -> bool {
+    allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name)
+}
+
+/// Replaces a trigger the keyboard recognized.
+fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<&Before>, last: &mut Last) {
+    let Typed { library, revision, rule, text, mut lead, separator, stroke, hold } = typed;
+    let mut previous = String::new();
+    // Two triggers in a row: what came before this one is what the other wrote, and a slow editor
+    // may still be showing the other.
+    if lead.is_empty() && stroke == last.stroke + text.chars().count() {
+        (lead, previous) = (std::mem::take(&mut last.end), std::mem::take(&mut last.typed));
+    }
+    let started = Instant::now();
+    let valid = || still_active(revision) && hold.active();
+    let clue = Clue { typed: &text, lead: &lead, previous: &previous, stroke, earlier };
+    let place = field::find(uia, clue, &|target| allowed_in(target, &library), &valid);
+    STATS.found(started.elapsed());
+    let Some(place) = place else { return Stats::bump(&STATS.refused) };
+    let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule) else { return };
+    if let Some(value) = entry.literal_text() {
+        let value = with_separator(&value, separator);
+        let written = place.write(uia, &value, &valid, &|| hold.end());
+        if written != Written::No {
+            let from = value.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
+            *last = Last { end: value[from..].to_owned(), typed: lead + &text, stroke };
+        }
+        return STATS.wrote(written);
+    }
+    // The questions need the keyboard.
+    hold.end();
+    ask(uia, prompts, entry, revision, place, separator);
+}
+
+/// Replaces a trigger only the document shows. No key is held: the next ones are most often part
+/// of the same composition, and the text is always there to be checked.
+fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, revision: usize, rule: usize, text: &str) {
+    let valid = || still_active(revision);
+    let clue = Clue { typed: text, ..Clue::default() };
+    let Some(place) = field::find(uia, clue, &|target| allowed_in(target, library), &valid) else { return Stats::bump(&STATS.refused) };
+    let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule) else { return };
+    let separator = text.chars().last().filter(|c| c.is_whitespace() && !entry.trigger.ends_with(*c));
+    match entry.literal_text() {
+        Some(value) => STATS.wrote(place.write(uia, &with_separator(&value, separator), &valid, &|| ())),
+        None => ask(uia, prompts, entry, revision, place, separator),
+    }
+}
+
+fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>) {
+    if let Some((value, place)) = prompts.resolve(entry, revision, place, uia) {
+        let value = with_separator(&value, separator);
+        STATS.wrote(place.write(uia, &value, &|| still_active(revision), &|| ()));
+    }
+}
+
+/// The space that confirmed the trigger stays after the text.
+fn with_separator(value: &str, separator: Option<char>) -> String {
+    let mut value = crate::native_insert::expansion_lines(value);
+    if !value.is_empty() {
+        value.extend(separator);
+    }
+    value
 }
 
 /// A host exclusion applies to its embedded editor and vice versa.
@@ -735,16 +527,23 @@ fn guarded_pick(
     ready: Sender<()>,
     pick: Receiver<(String, isize)>,
 ) -> Option<()> {
-    let uia: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()? };
+    let uia = field::automation()?;
     if !still_active(revision) || Target::capture() != Some(target) {
         return None;
     }
-    let original = focused_element(&uia, target)?;
+    // A program that does not say which of its fields has the keyboard still has one window.
+    let original = match Focused::now(&uia, target) {
+        Focused::Secret => return None,
+        other => other.element(),
+    };
     let valid = || {
-        still_active(revision) && Target::capture() == Some(target)
-            && focused_element(&uia, target).is_some_and(|now| unsafe {
-                uia.CompareElements(&original, &now).is_ok_and(|same| same.as_bool())
-            })
+        still_active(revision) && Target::capture() == Some(target) && match (&original, Focused::now(&uia, target)) {
+            (_, Focused::Secret) => false,
+            (Some(original), Focused::Element(now, _)) => unsafe {
+                uia.CompareElements(original, &now).is_ok_and(|same| same.as_bool())
+            },
+            (original, _) => original.is_none(),
+        }
     };
     if !valid() {
         return None;
@@ -763,443 +562,8 @@ fn guarded_pick(
     Some(())
 }
 
-fn focused_element(uia: &IUIAutomation, target: Target) -> Option<IUIAutomationElement> {
-    unsafe {
-        let element = uia.GetFocusedElement().ok()?;
-        let provider = element.CurrentProcessId().ok()? as u32;
-        if (provider != target.pid() && provider != target.edit_pid()) || element.CurrentIsPassword().ok()?.as_bool() {
-            return None;
-        }
-        Some(element)
-    }
-}
-
-// The cell editor owns focus. Its synchronized text and selection are exposed
-// by the formula bar. Never search outside the editing window or use a value
-// from the grid, which can be stale, formatted or from a different cell.
-fn cell_editor(class: &str, executable: impl FnOnce() -> Option<String>) -> bool {
-    class == "EXCEL6" && executable().is_some_and(|name| name.eq_ignore_ascii_case("excel.exe"))
-}
-
-fn text_provider(uia: &IUIAutomation, target: Target, element: &IUIAutomationElement)
-    -> Option<(IUIAutomationElement, IUIAutomationTextPattern)>
-{
-    use windows::Win32::System::Variant::VARIANT;
-    use windows::Win32::UI::Accessibility::{TreeScope_Children, UIA_AutomationIdPropertyId};
-    unsafe {
-        if let Ok(pattern) = element.GetCurrentPatternAs(UIA_TextPatternId) {
-            return Some((element.clone(), pattern));
-        }
-        if target.pid() != target.edit_pid()
-            || !cell_editor(&element.CurrentClassName().ok()?.to_string(), || exe_name(target.pid()))
-            || !element.CurrentHasKeyboardFocus().ok()?.as_bool()
-        {
-            return None;
-        }
-        let window = uia.ElementFromHandle(target.window()).ok()?;
-        let condition = uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from("FormulaBar")).ok()?;
-        let bars = window.FindAll(TreeScope_Children, &condition).ok()?;
-        if bars.Length().ok()? != 1 {
-            return None;
-        }
-        let bar = bars.GetElement(0).ok()?;
-        if bar.CurrentProcessId().ok()? as u32 != target.pid()
-            || bar.CurrentIsPassword().ok()?.as_bool()
-            || bar.CurrentClassName().ok()?.to_string() != "XLFormulaBarEditor"
-            || Target::capture() != Some(target)
-        {
-            return None;
-        }
-        let pattern = bar.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
-        Some((bar, pattern))
-    }
-}
-
-/// Bind the keyboard target and the surface reporting its empty caret.
-fn focused(uia: &IUIAutomation, target: Target) -> Option<(IUIAutomationElement, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange)> {
-    unsafe {
-        let element = focused_element(uia, target)?;
-        let (provider, text) = text_provider(uia, target, &element)?;
-        let selection = text.GetSelection().ok()?;
-        if selection.Length().ok()? != 1 {
-            return None;
-        }
-        let caret = selection.GetElement(0).ok()?;
-        if caret.CompareEndpoints(TextPatternRangeEndpoint_Start, &caret, TextPatternRangeEndpoint_End).ok()? != 0 {
-            return None;
-        }
-        Some((element, provider, text, caret))
-    }
-}
-
-fn baseline(uia: &IUIAutomation, library: &Library) -> Option<Seen> {
-    let target = Target::capture()?;
-    if !allowed(target.pid(), target.edit_pid(), &library.excluded, exe_name) {
-        return None;
-    }
-    if target.classic_edit().is_some() {
-        // Save As can take several hundred milliseconds to initialize its UIA
-        // provider. Record only offsets before that call, or we can miss the
-        // entire first word. Every sample checks both native password flags.
-        // Check UIA before reading any text and before any replacement.
-        let pos = classic::position(target)?;
-        return Some(Seen { target, editor: Editor::Classic(pos) });
-    }
-    let (element, provider, text, caret) = focused(uia, target)?;
-    let end_relation = if target.pid() != target.edit_pid() {
-        unsafe {
-            text.DocumentRange().ok().and_then(|doc| {
-                caret.CompareEndpoints(TextPatternRangeEndpoint_Start, &doc, TextPatternRangeEndpoint_End).ok()
-            })
-        }
-    } else {
-        None
-    };
-    (unsafe { GetForegroundWindow() } == target.window()).then_some(Seen {
-        target, editor: Editor::Automation(Automation { element, provider, position: CaretAnchor::read(&caret), caret, end_relation })
-    })
-}
-
-fn changed_hint(before: Option<i32>, after: Option<i32>, batch: usize) -> bool {
-    matches!((before, after), (Some(a), Some(b)) if a < 0 && b > 0)
-        && (1..=MAX_ADDED).contains(&batch)
-}
-
-// Teams can discard its initial hint node. The old endpoint now compares *after*
-// the new one. Require the entire new document to fit the observed keystrokes
-// and to be exactly the same range of text immediately before the new caret.
-fn first_fragment(element: &IUIAutomationElement, caret: &IUIAutomationTextRange, batch: usize) -> Option<String> {
-    unsafe {
-        let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
-        let value = text.DocumentRange().ok()?.GetText((2 * batch + 1) as i32).ok()?.to_string();
-        let n = value.chars().count();
-        if n == 0 || n > batch || value.chars().any(char::is_control) {
-            return None;
-        }
-        let range = caret.Clone().ok()?;
-        range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(n as i32)).ok()?;
-        let left = range.GetText((2 * batch + 1) as i32).ok()?;
-        left.iter().copied().eq(value.encode_utf16()).then_some(value)
-    }
-}
-
-fn look(uia: &IUIAutomation, library: &Library, run: &mut Run, seen: &mut Option<Seen>, batch: usize) -> Look {
-    let Some(next) = baseline(uia, library) else {
-        *seen = None;
-        return Look::Unreadable;
-    };
-    // Nothing to compare against â€” the field was not readable before, or it is not the element
-    // that was (Teams and Outlook rebuild theirs as people type): the keys are read back from the
-    // text just before the caret, exactly as many as were pressed.
-    if let Editor::Automation(now) = &next.editor
-        && !seen.as_ref().is_some_and(|s| s.target == next.target && match &s.editor {
-            Editor::Automation(old) => unsafe {
-                uia.CompareElements(&old.element, &now.element).is_ok_and(|same| same.as_bool())
-            },
-            Editor::Classic(_) => false,
-        })
-    {
-        let typed = batch.min(MAX_ADDED);
-        let before = before_caret(&now.caret, run.len() + typed);
-        *seen = Some(next);
-        let Some(before) = before else {
-            run.reset();
-            return Look::Nothing;
-        };
-        Stats::bump(&STATS.recovered);
-        let added = run.resume(&before, typed).to_owned();
-        return match_added(run, &library.triggers, &added);
-    }
-    let added = seen.as_ref().filter(|s| s.target == next.target).and_then(|previous| unsafe {
-        let (s, now) = match (&previous.editor, &next.editor) {
-            (Editor::Classic(old), Editor::Classic(new)) =>
-                return old.added(next.target, *new, batch),
-            (Editor::Automation(old), Editor::Automation(new)) => (old, new),
-            _ => return None,
-        };
-        let Automation { element, caret, end_relation, position, provider } = now;
-        if !uia.CompareElements(&s.element, element).ok()?.as_bool() {
-            return None;
-        }
-        if let (Some(old), Some(new)) = (&s.position, position)
-            && old.position.first_edit(new.position, batch)
-        {
-            return old.added(new, caret, batch);
-        }
-        // From where the caret was to where it is: exactly what was typed in between.
-        let between = caret.Clone().ok()?;
-        let direction = between.CompareEndpoints(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
-        if direction == 0 && let (Some(old), Some(new)) = (&s.position, position) {
-            return old.added(new, caret, batch);
-        }
-        if direction < 0 {
-            run.reset();
-            if changed_hint(s.end_relation, *end_relation, batch) {
-                return first_fragment(provider, caret, batch);
-            }
-            return None;
-        }
-        between.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &s.caret, TextPatternRangeEndpoint_Start).ok()?;
-        let delta = editable_text(&between, batch)?;
-        // PowerPoint can report forward motion but expose an empty interval
-        // at the start of a list item. Read back only the verified growth.
-        if delta.is_empty() && direction > 0
-            && let (Some(old), Some(new)) = (&s.position, position)
-            && old.position.can_recover_gap(new.position, batch)
-        {
-            if new.position.left < CaretPosition::LIMIT {
-                return old.added(new, caret, batch);
-            }
-            return gap_from_caret(&s.caret, caret, batch);
-        }
-        Some(delta)
-    });
-    // An endpoint can move before the provider exposes its text. Preserve
-    // the old baseline for the retry so that edit is not lost.
-    if added.as_deref() == Some("") {
-        return Look::Unchanged;
-    }
-    *seen = Some(next);
-    let Some(added) = added else {
-        run.reset();
-        return Look::Nothing;
-    };
-    // More characters than keys is not typing: a click moved the caret past existing text.
-    if added.chars().count() > MAX_ADDED.min(batch) {
-        run.reset();
-        return Look::Nothing;
-    }
-    match_added(run, &library.triggers, &added)
-}
-
-// Across paragraph boundaries some providers collapse MoveEndpointByRange
-// onto the new caret even though comparisons still distinguish the two.
-// Rebuild the range backwards, stopping only at the exact former endpoint.
-fn gap_from_caret(
-    previous: &IUIAutomationTextRange,
-    caret: &IUIAutomationTextRange,
-    batch: usize,
-) -> Option<String> {
-    unsafe {
-        let gap = caret.Clone().ok()?;
-        let start = TextPatternRangeEndpoint_Start;
-        for count in 1..=batch.min(MAX_ADDED) {
-            if gap.MoveEndpointByUnit(start, TextUnit_Character, -1).ok()? != -1 {
-                return None;
-            }
-            let offset = gap.CompareEndpoints(start, previous, start).ok()?;
-            if offset < 0 {
-                return None;
-            }
-            if offset == 0 {
-                let value = editable_text(&gap, count)?;
-                return (value.is_empty() || value.chars().count() == count).then_some(value);
-            }
-        }
-        None
-    }
-}
-
-// A list marker can appear in GetText without occupying an editable position.
-// Only omit it if moving ONE character removes both the marker and the first
-// character. A literal bullet leaves the first character in place.
-fn without_marker<'a>(full: &'a str, after_one: &str) -> Option<&'a str> {
-    let body = full.strip_prefix('•')?;
-    let first = body.chars().next()?;
-    (body[first.len_utf8()..] == *after_one).then_some(body)
-}
-
-fn editable_text(range: &IUIAutomationTextRange, limit: usize) -> Option<String> {
-    let cap = i32::try_from(limit.checked_mul(2)?.checked_add(2)?).ok()?;
-    unsafe {
-        let raw = range.GetText(cap).ok()?;
-        if raw.len() >= cap as usize {
-            return None;
-        }
-        let full = raw.to_string();
-        if full.starts_with('•') && full.len() > '•'.len_utf8() {
-            let rest = range.Clone().ok()?;
-            if rest.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, 1).ok()? == 1
-                && let Some(body) = without_marker(&full, &rest.GetText(cap).ok()?.to_string())
-            {
-                return Some(body.to_owned());
-            }
-        }
-        Some(full)
-    }
-}
-
-/// The last `chars` characters before an empty caret, fewer at the start of the text.
-fn before_caret(caret: &IUIAutomationTextRange, chars: usize) -> Option<String> {
-    unsafe {
-        let range = caret.Clone().ok()?;
-        range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(chars as i32)).ok()?;
-        editable_text(&range, chars)
-    }
-}
-
-fn match_added(run: &mut Run, triggers: &Triggers, added: &str) -> Look {
-    let mut chars = added.chars().peekable();
-    while let Some(c) = chars.next() {
-        let Some(hit) = run.push(c, triggers) else { continue };
-        // A fast space may arrive in the same editor update as the final letter.
-        // Keep it in both the verified selection and the replacement.
-        let separator = match chars.peek().copied() {
-            None => (hit.separator_bytes > 0).then_some(c),
-            Some(' ') if hit.separator_bytes == 0 && chars.clone().nth(1).is_none() => Some(' '),
-            _ => continue,
-        };
-        let mut original = hit.original;
-        original.extend(separator);
-        return Look::Fire { rule: hit.rule, original, separator };
-    }
-    Look::Nothing
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Selection {
-    Waiting,
-    Confirmed,
-    Abort,
-}
-
-// Only the old empty caret is a legitimate intermediate state in an asynchronous editor.
-fn selection_state(exact_range: bool, old_caret: bool, text_matches: impl FnOnce() -> bool) -> Selection {
-    if exact_range && text_matches() {
-        Selection::Confirmed
-    } else if !exact_range && old_caret {
-        Selection::Waiting
-    } else {
-        Selection::Abort
-    }
-}
-
-impl Seen {
-    fn current(&self, uia: &IUIAutomation, revision: usize) -> bool {
-        unsafe {
-            REVISION.active() == Some(revision)
-                && Target::capture() == Some(self.target)
-                && match &self.editor {
-                    Editor::Classic(pos) => focused_element(uia, self.target).is_some()
-                        && classic::position(self.target) == Some(*pos),
-                    Editor::Automation(s) => uia.GetFocusedElement().is_ok_and(|now| {
-                        uia.CompareElements(&s.element, &now).is_ok_and(|same| same.as_bool())
-                            && now.CurrentIsPassword().is_ok_and(|password| !password.as_bool())
-                    }),
-                }
-        }
-    }
-}
-
-/// Select only at the original caret. A different field can share both HWND and process.
-fn fire(uia: &IUIAutomation, value: &str, original: &str, source: &Seen, revision: usize) {
-    if value.is_empty() || value.contains('\0') || !source.current(uia, revision) {
-        return;
-    }
-    let target = source.target;
-    let automation = match &source.editor {
-        Editor::Classic(pos) => {
-            if pos.replace(target, original, value, || still_active(revision)
-                && focused_element(uia, target).is_some())
-            {
-                Stats::bump(&STATS.inserted);
-            }
-            return;
-        }
-        Editor::Automation(s) => s,
-    };
-    let Some((element, provider, _, caret)) = focused(uia, target) else { return };
-    unsafe {
-        if !uia.CompareElements(&automation.element, &element).is_ok_and(|same| same.as_bool())
-            || !uia.CompareElements(&automation.provider, &provider).is_ok_and(|same| same.as_bool())
-            || !caret.Compare(&automation.caret).is_ok_and(|same| same.as_bool())
-        {
-            return;
-        }
-        let Ok(range) = caret.Clone() else { return };
-        let units = original.encode_utf16().count() as i32;
-        let matches = |r: &IUIAutomationTextRange| {
-            editable_text(r, units as usize).is_some_and(|s| s == original)
-        };
-        let source_current = || source.current(uia, revision)
-            && Target::capture() == Some(target) && REVISION.active() == Some(revision);
-        if range.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -units).is_err()
-            || !matches(&range) || !source_current() || range.Select().is_err()
-        {
-            return;
-        }
-
-        // Selecting the mirrored range switches Excel from in-cell editing to
-        // the very formula bar that supplied it. Pin that exact provider now.
-        // Any other focus change (including another workbook) invalidates it.
-        let Some(destination) = Target::capture() else { return };
-        let mirrored = uia.CompareElements(&element, &provider).is_ok_and(|same| !same.as_bool());
-        if destination != target && (!mirrored || destination.window() != target.window()
-            || destination.pid() != target.pid() || destination.edit_pid() != target.edit_pid())
-        {
-            return;
-        }
-        let current = || {
-            if destination == target {
-                return source_current();
-            }
-            still_active(revision) && Target::capture() == Some(destination)
-                && focused_element(uia, destination).is_some_and(|now| {
-                    uia.CompareElements(&now, &provider).is_ok_and(|same| same.as_bool())
-                        && now.CurrentHasKeyboardFocus().is_ok_and(|focus| focus.as_bool())
-                })
-        };
-        let check = || -> Option<Selection> {
-            if !current() {
-                return None;
-            }
-            // The embedded provider can refresh its text pattern after Select.
-            // Ask the original element again. Never substitute a different field.
-            let text: IUIAutomationTextPattern = provider.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
-            let selection = text.GetSelection().ok()?;
-            match selection.Length().ok()? {
-                0 => return Some(Selection::Waiting),
-                1 => {}
-                _ => return None,
-            }
-            let selected = selection.GetElement(0).ok()?;
-            let same = |other: &IUIAutomationTextRange| -> Option<bool> {
-                let a = TextPatternRangeEndpoint_Start;
-                let b = TextPatternRangeEndpoint_End;
-                Some(selected.CompareEndpoints(a, other, a).ok()? == 0
-                    && selected.CompareEndpoints(b, other, b).ok()? == 0)
-            };
-            let exact = same(&range)?;
-            let waiting = !exact && same(&caret)?;
-            Some(selection_state(exact, waiting, || matches(&selected)))
-        };
-        let start = Instant::now();
-        if target.pid() != target.edit_pid() {
-            // Give the renderer one frame to publish the selection after activation.
-            std::thread::sleep(Duration::from_millis(16));
-        }
-        while start.elapsed() < SELECT_TIMEOUT {
-            match check() {
-                Some(Selection::Waiting) => std::thread::sleep(Duration::from_millis(5)),
-                Some(Selection::Confirmed) => {
-                    // insert_now independently rechecks the Win32 target after this callback.
-                    let valid = || check() == Some(Selection::Confirmed) && current();
-                    if destination.insert_now(value, &valid) {
-                        Stats::bump(&STATS.inserted);
-                    } else if valid() {
-                        // A refused paste must not leave the trigger selected for the next key.
-                        let _ = caret.Select();
-                    }
-                    return;
-                }
-                _ => return,
-            }
-        }
-        // Never force a stale selection back after a timeout or focus change.
-        Stats::bump(&STATS.gave_up);
-    }
-}
-
+#[cfg(test)]
+mod bench;
 #[cfg(test)]
 mod desktop_test;
 
@@ -1207,104 +571,36 @@ mod desktop_test;
 mod tests {
     use super::*;
 
-    #[test]
-    fn empty_intervals_in_later_paragraphs_require_verified_growth() {
-        let p = |left, right| CaretPosition { left, right };
-        let prev = p(19, 0);
-        assert!(prev.can_recover_gap(p(20, 0), 1));
-        assert!(prev.can_recover_gap(p(22, 0), 3));
-        assert!(!prev.can_recover_gap(p(21, 0), 1));
-        assert!(!prev.can_recover_gap(p(19, 0), 1));
-        assert!(!prev.can_recover_gap(p(18, 0), 1));
-        assert!(!p(19, 1).can_recover_gap(p(20, 0), 1));
-        let far = p(CaretPosition::LIMIT, 0);
-        assert!(!prev.can_recover_gap(far, 1));
-        assert!(far.can_recover_gap(far, 1));
-        assert!(!far.can_recover_gap(far, 0));
-    }
-
-    #[test]
-    fn only_non_editable_bullets_are_list_markers() {
-        assert_eq!(without_marker("•;date", "date"), Some(";date"));
-        assert_eq!(without_marker("•;", ""), Some(";"));
-        assert_eq!(without_marker("•á", ""), Some("á"));
-        assert_eq!(without_marker("•;date", ";date"), None);
-        assert_eq!(without_marker("•;date", "ate"), None);
-        assert_eq!(without_marker("•", ""), None);
-        assert_eq!(without_marker(";date", "date"), None);
-    }
-
-    #[test]
-    fn first_edit_requires_the_whole_field_to_fit_the_observed_keys() {
-        let p = |left, right| CaretPosition { left, right };
-        let empty = p(0, 0);
-        assert!(empty.first_edit(p(1, 0), 1));
-        assert!(empty.first_edit(p(3, 0), 3));
-        assert!(!empty.first_edit(empty, 1));
-        assert!(!empty.first_edit(p(2, 0), 1));
-        assert!(!empty.first_edit(p(1, 1), 1));
-        assert!(!p(0, 1).first_edit(p(1, 0), 1));
-        assert!(!p(1, 0).first_edit(p(2, 0), 1));
-    }
-
-    #[test]
-    fn only_the_in_cell_editor_can_consult_the_formula_bar() {
-        assert!(cell_editor("EXCEL6", || Some("EXCEL.EXE".into())));
-        assert!(!cell_editor("EXCEL7", || panic!("do not inspect the grid")));
-        assert!(!cell_editor("EXCEL6", || Some("other.exe".into())));
-        assert!(!cell_editor("EXCEL6", || None));
-    }
-
-    #[test]
-    fn live_ranges_require_bounded_growth_at_the_same_distance_from_the_end() {
-        let old = CaretPosition { left: 17, right: 3 };
-        let change = |left, right| old.insertion(CaretPosition { left, right }, 2);
-        assert_eq!(change(18, 3), Some(1));
-        assert_eq!(change(19, 3), Some(2));
-        assert_eq!(change(20, 3), None);
-        assert_eq!(change(18, 2), None);
-        assert_eq!(change(16, 3), None);
-        let near = CaretPosition { left: CaretPosition::LIMIT - 1, right: 0 };
-        assert_eq!(near.insertion(CaretPosition { left: CaretPosition::LIMIT, right: 0 }, 1), None);
-    }
-
-    #[test]
-    fn focus_alone_never_matches_and_does_not_consume_the_first_edit() {
-        let (tx, rx) = channel();
-        tx.send(Key::Text).unwrap();
-        assert_eq!(text_batch(Key::Focus, &rx, || panic!("late baseline")), None);
-        let first = rx.try_recv().unwrap();
-        assert_eq!(text_batch(first, &rx, || tx.send(Key::Text).unwrap()), Some(2));
-        assert_eq!(text_batch(Key::Text, &rx, || tx.send(Key::Reset).unwrap()), None);
-        assert_eq!(text_batch(Key::Reset, &rx, || tx.send(Key::Text).unwrap()), None);
-    }
-
-    /// Teams, Word and Save As announce focus while someone types without moving it. Inside a
-    /// batch that notice counts as no key at all — `look` still demands the same window, element
-    /// and caret — so it can neither end a shortcut halfway nor let one extra character in.
-    #[test]
-    fn a_focus_notice_among_keys_is_not_a_key_and_not_a_reset() {
-        let (tx, rx) = channel();
-        assert_eq!(text_batch(Key::Text, &rx, || tx.send(Key::Focus).unwrap()), Some(1));
-        assert_eq!(text_batch(Key::Text, &rx, || {
-            tx.send(Key::Focus).unwrap();
-            tx.send(Key::Text).unwrap();
-        }), Some(2));
-        assert_eq!(text_batch(Key::Text, &rx, || {
-            tx.send(Key::Focus).unwrap();
-            tx.send(Key::Reset).unwrap();
-        }), None);
-    }
-
-    #[test]
-    fn only_a_disappearing_embedded_hint_can_restart_at_the_first_character() {
-        assert!(changed_hint(Some(-1), Some(1), 1));
-        for (before, after) in [(None, None), (Some(-1), None), (Some(0), Some(1)),
-            (Some(-1), Some(0)), (Some(1), Some(-1)), (Some(-1), Some(-1))] {
-            assert!(!changed_hint(before, after, 1));
+    /// What the keyboard makes of `text`: the trigger that its last key completes.
+    fn typed(run: &mut Run, triggers: &Triggers, text: &str) -> Option<(usize, String)> {
+        let mut last = None;
+        for c in text.chars() {
+            last = run.push(c, triggers).map(|hit| (hit.rule, hit.original));
         }
-        assert!(!changed_hint(Some(-1), Some(1), 0));
-        assert!(!changed_hint(Some(-1), Some(1), MAX_ADDED + 1));
+        last
+    }
+
+    #[test]
+    fn a_trigger_in_the_text_counts_only_at_its_end() {
+        let index = Triggers::new([(0, "नम"), (1, "🌙")]);
+        assert_eq!(ending("x नम", &index), Some((0, "नम".into())));
+        assert_eq!(ending("🌙", &index), Some((1, "🌙".into())));
+        assert_eq!(ending("नम ", &index), None);
+        assert_eq!(ending("", &index), None);
+    }
+
+    #[test]
+    fn only_triggers_no_latin_keyboard_writes_are_looked_for_in_the_text() {
+        for (name, keys) in [(";date", true), (";café", true), ("ñ€—", true), ("नम", false), (";🌙", false), ("日", false)] {
+            assert_eq!(written_by_keys(name), keys, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_space_that_confirmed_a_trigger_stays_after_the_text() {
+        assert_eq!(with_separator("Hola\r\n", Some(' ')), "Hola ");
+        assert_eq!(with_separator("Hola", None), "Hola");
+        assert_eq!(with_separator("", Some(' ')), "");
     }
 
     #[test]
@@ -1350,8 +646,8 @@ mod tests {
             assert!(library_issues(lib).is_empty());
             let index = Library::new(lib, &[]);
             for (trigger, fires) in [(";b", false), (";ñuevo", true)] {
-                let result = match_added(&mut Run::default(), &index.triggers, trigger);
-                assert_eq!(matches!(result, Look::Fire { rule: 0, .. }), fires);
+                let result = typed(&mut Run::default(), &index.triggers, trigger);
+                assert_eq!(result.is_some_and(|(rule, _)| rule == 0), fires);
             }
             let MatchEntry::Simple(saved) = &lib.entries[0] else { panic!() };
             assert_eq!(crate::native_insert::form(saved).as_ref(), Some(&spec));
@@ -1406,37 +702,21 @@ mod tests {
         }));
         let lib = Library::new(&file, &[]);
         let mut run = Run::default();
-        assert_eq!(match_added(&mut run, &lib.triggers, ";test"), Look::Nothing);
-        assert_eq!(match_added(&mut run, &lib.triggers, "format"), Look::Fire {
-            rule: 0, original: ";testformat".into(), separator: None,
-        });
-        assert_eq!(match_added(&mut run, &lib.triggers, ";test "), Look::Fire {
-            rule: 3, original: ";test ".into(), separator: Some(' '),
-        });
+        assert_eq!(typed(&mut run, &lib.triggers, ";test"), None);
+        assert_eq!(typed(&mut run, &lib.triggers, "format"), Some((0, ";testformat".into())));
+        assert_eq!(typed(&mut run, &lib.triggers, ";test "), Some((3, ";test".into())));
         for name in [";off", ";external"] {
-            assert_eq!(match_added(&mut run, &lib.triggers, name), Look::Nothing);
+            assert_eq!(typed(&mut run, &lib.triggers, name), None);
         }
-    }
-
-    #[test]
-    fn a_fast_space_in_the_same_update_is_preserved_but_more_letters_cancel() {
-        let index = Triggers::new([(0, ";demo")]);
-        let mut run = Run::default();
-        assert_eq!(match_added(&mut run, &index, ";de"), Look::Nothing);
-        assert_eq!(match_added(&mut run, &index, "mo "), Look::Fire {
-            rule: 0, original: ";demo ".into(), separator: Some(' '),
-        });
-        assert_eq!(match_added(&mut run, &index, ";demoX"), Look::Nothing);
     }
 
     #[test]
     fn only_a_confirmation_space_survives_replacement() {
         let mut run = Run::default();
-        for (names, separator) in [([":a", ":abc"], Some(' ')), ([":a ", ":abc"], None)] {
+        for (names, separator) in [([":a", ":abc"], 1), ([":a ", ":abc"], 0)] {
             let triggers = Triggers::new(names.into_iter().enumerate());
-            assert_eq!(match_added(&mut run, &triggers, ":a "), Look::Fire {
-                rule: 0, original: ":a ".into(), separator,
-            });
+            let hit = ":a ".chars().filter_map(|c| run.push(c, &triggers)).last().expect("fires");
+            assert_eq!((hit.rule, hit.separator_bytes), (0, separator));
         }
     }
 
@@ -1458,34 +738,14 @@ mod tests {
     }
 
     #[test]
-    fn only_read_the_original_range_even_if_another_selection_has_identical_text() {
-        assert_eq!(selection_state(false, false, || true), Selection::Abort);
-        assert_eq!(selection_state(false, false, || unreachable!()), Selection::Abort);
-        assert_eq!(selection_state(false, true, || unreachable!()), Selection::Waiting);
-        assert_eq!(selection_state(true, false, || false), Selection::Abort);
-        assert_eq!(selection_state(true, false, || true), Selection::Confirmed);
-    }
-
-    #[test]
     fn a_cancelled_paste_never_opens_the_clipboard() {
         use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+        let target = Target::nowhere();
         let before = unsafe { GetClipboardSequenceNumber() };
-        assert!(!crate::paste::paste_checked("demo", 0, None, &|| false));
+        let order = crate::paste::Order {
+            text: "demo", target, room: Room::Erase(0), chord: Chord::CtrlV, valid: &|| false, done: &|| panic!("nothing was pasted"),
+        };
+        assert_eq!(crate::paste::paste(order), crate::paste::Pasted::Refused);
         assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
-    }
-
-    #[test]
-    fn keys_that_write_are_looked_at_and_moves_start_over() {
-        let a = VIRTUAL_KEY(0x41);
-        assert_eq!(classify(a, false, false, false), Some(Key::Text));
-        // AltGr writes characters; Ctrl or Alt alone, or Win, are shortcuts.
-        assert_eq!(classify(VIRTUAL_KEY(0x32), true, true, false), Some(Key::Text));
-        assert_eq!(classify(a, true, false, false), Some(Key::Reset));
-        assert_eq!(classify(a, false, true, false), Some(Key::Reset));
-        assert_eq!(classify(a, false, false, true), Some(Key::Reset));
-        assert_eq!(classify(VK_BACK, false, false, false), Some(Key::Reset));
-        assert_eq!(classify(VK_LEFT, false, false, false), Some(Key::Reset));
-        assert_eq!(classify(VIRTUAL_KEY(0x74), false, false, false), Some(Key::Reset));
-        assert_eq!(classify(VK_LSHIFT, false, false, false), None);
     }
 }

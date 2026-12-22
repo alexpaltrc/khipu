@@ -1,8 +1,7 @@
 //! Standard Win32 EDIT controls, including the filename combo in Save As.
-//! Keep only UTF-16 offsets between observations. Never infer a shortcut
-//! from the suggested filename or from moving the cursor over existing text.
+//! Offsets are UTF-16 units. Nothing is read beyond what is needed around the caret.
 
-use super::{MAX_ADDED, Target};
+use super::Target;
 use std::hash::{BuildHasher, RandomState};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Controls::{
@@ -127,56 +126,54 @@ impl Position {
         Some(buffer)
     }
 
-    fn fragment(self, target: Target, from: usize) -> Option<String> {
-        if self.end <= PREFIX_LIMIT {
-            return String::from_utf16(self.read(target, self.end)?.get(from..)?).ok();
+    /// Up to `units` UTF-16 units before the caret or the selection. Cut inside an emoji, that
+    /// half is left out.
+    pub(super) fn before(self, target: Target, units: usize) -> Option<String> {
+        let from = self.start.saturating_sub(units);
+        let text = self.fragment(target, from, self.start)?;
+        let whole = text.iter().position(|unit| !(0xDC00..0xE000).contains(unit)).unwrap_or(text.len());
+        String::from_utf16(&text[whole..]).ok()
+    }
+
+    fn fragment(self, target: Target, from: usize, until: usize) -> Option<Vec<u16>> {
+        if until <= PREFIX_LIMIT {
+            return Some(self.read(target, until)?.get(from..)?.to_vec());
         }
         // EDIT exposes lines, including visual wraps. Refuse gaps such as
         // paragraph breaks, incomplete reads and oversized individual lines.
-        if position(target)? != self || self.end.checked_sub(from)? > PREFIX_LIMIT {
+        if position(target)? != self || until.checked_sub(from)? > PREFIX_LIMIT {
             return None;
         }
         let mut at = from;
         let mut text = Vec::new();
-        while at < self.end {
+        while at < until {
             let line = message(target, EM_LINEFROMCHAR, at, 0)?;
             let start = message(target, EM_LINEINDEX, line, 0)?;
             let skip = at.checked_sub(start)?;
-            let size = (self.end - start).min(PREFIX_LIMIT);
+            let size = (until - start).min(PREFIX_LIMIT);
             if skip >= size {
                 return None;
             }
             let mut buf = vec![0u16; size + 1];
             buf[0] = size as u16;
             let n = message(target, EM_GETLINE, line, buf.as_mut_ptr() as isize)?;
-            if n <= skip || n > size {
+            if n > size {
                 return None;
+            }
+            if n <= skip {
+                // The break between two lines: what is before it is not the word being typed.
+                text.clear();
+                at = message(target, EM_LINEINDEX, line + 1, 0).filter(|next| *next > at)?;
+                continue;
             }
             text.extend_from_slice(&buf[skip..n]);
             at = start + n;
         }
-        if position(target)? != self {
-            return None;
-        }
-        String::from_utf16(&text).ok()
+        (position(target)? == self).then_some(text)
     }
 
-    pub(super) fn added(self, target: Target, next: Self, batch: usize) -> Option<String> {
-        if self == next {
-            return Some(String::new());
-        }
-        let units = next.start.checked_sub(self.start)?;
-        if next.start != next.end
-            || units == 0
-            || units > 2 * MAX_ADDED
-            || self.len - self.end != next.len - next.end
-        {
-            return None;
-        }
-        let added = next.fragment(target, self.start)?;
-        (added.chars().count() <= batch && !added.chars().any(char::is_control)).then_some(added)
-    }
-
+    /// Replaces `original`, right before the caret, together with whatever completion the control
+    /// offered after it (selected, as Save As does).
     pub(super) fn replace(
         self,
         target: Target,
@@ -184,26 +181,26 @@ impl Position {
         value: &str,
         valid: impl Fn() -> bool,
     ) -> bool {
-        let Some(start) = self.end.checked_sub(original.encode_utf16().count()) else {
+        let units: Vec<u16> = original.encode_utf16().collect();
+        let Some(start) = self.start.checked_sub(units.len()) else {
             return false;
         };
         let Some(limit) = message(target, EM_GETLIMITTEXT, 0, 0) else {
             return false;
         };
-        if self.start != self.end
-            || start == self.end
+        let there = |at: Self| at.fragment(target, start, self.start).is_some_and(|text| text == units);
+        if units.is_empty()
             || self.len - self.end + start + value.encode_utf16().count() > limit
             || !valid()
-            || self.fragment(target, start).as_deref() != Some(original)
+            || !there(self)
             || message(target, EM_SETSEL, start, self.end as isize).is_none()
         {
             return false;
         }
         let selected = Self { start, ..self };
-        let exact = || selected.fragment(target, start).as_deref() == Some(original);
-        let inserted = target.insert_now(value, &|| valid() && exact());
-        if !inserted && exact() {
-            let _ = message(target, EM_SETSEL, self.end, self.end as isize);
+        let inserted = target.insert_now(value, &|| valid() && there(selected));
+        if !inserted && there(selected) {
+            let _ = message(target, EM_SETSEL, self.start, self.end as isize);
         }
         inserted
     }
