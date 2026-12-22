@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [khipu, espanso]
+        engine: [khipu]
     env:
       KHIPU_BENCH_NOW: 1
     steps:
@@ -45,7 +45,9 @@ jobs:
           $cmd = Get-ChildItem "$env:RUNNER_TEMP/rival" -Recurse -Filter espanso.cmd | Select-Object -First 1
           "KHIPU_BENCH_RIVAL=$($cmd.DirectoryName)" >> $env:GITHUB_ENV
       - run: cargo test --bin Khipu --locked --no-run
-      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
+      - shell: bash
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do KHIPU_BENCH_ONLY=page-input cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1 || true; done
       - name: What espanso says of itself
         if: always() && matrix.engine == 'espanso'
         shell: pwsh

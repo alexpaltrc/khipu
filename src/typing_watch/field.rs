@@ -215,6 +215,9 @@ pub(super) fn find(
             Some(element) if own => read(uia, target, element, typed),
             _ => Reading::Unseen,
         };
+        eprintln!("DIAG {:?} {} typed {typed:?} lead {lead:?} earlier {:?} on {}", started.elapsed(), match &reading {
+            Reading::Here(_) => "here".into(), Reading::Unseen => "unseen".into(), Reading::Silent => "silent".into(), Reading::Other(t) => format!("other {t:?}"),
+        }, earlier.map(|e| (&e.text, e.stroke, stroke)), element.as_ref().map(|e| unsafe { format!("{:?} {:?}", e.CurrentControlType(), e.CurrentClassName()) }).unwrap_or_default());
         match reading {
             Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way }),
             Reading::Unseen => return keys(element),
