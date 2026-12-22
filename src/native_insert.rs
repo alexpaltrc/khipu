@@ -231,7 +231,7 @@ impl Target {
 
     /// The body of a message in the new Outlook takes plain text for Markdown, also when asked to
     /// paste only text or given HTML next to it: lines with a hyphen become a list and the empty ones
-    /// are gone. HTML alone stays as it is. The subject knows nothing but text.
+    /// are gone. HTML alone stays as it is, if it comes from Word. The subject knows nothing but text.
     pub fn takes_markdown(self) -> bool {
         self.web() && crate::typing_watch::exe_name(self.pid).is_some_and(|exe| exe.eq_ignore_ascii_case("olk.exe"))
             && crate::typing_watch::in_paragraphs()

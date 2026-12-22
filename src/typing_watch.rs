@@ -44,7 +44,7 @@ mod classic;
 mod field;
 mod keyboard;
 use field::{Before, Clue, Focused, Way, Written};
-pub use keyboard::{Chord, Room, OWN_INPUT, another_waits, send_paste, send_text};
+pub use keyboard::{Chord, Room, OWN_INPUT, another_waits, send_paste, send_room, send_text};
 use keyboard::{Event, Hold, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -508,6 +508,11 @@ pub fn in_paragraphs() -> bool {
     field::automation().and_then(|uia| unsafe { uia.GetFocusedElement() }.ok()).is_some_and(|element| {
         unsafe { element.CurrentAriaProperties() }.is_ok_and(|says| says.to_string().contains("multiline=true"))
     })
+}
+
+/// The caret shows below the text `end` finishes with, though nothing is written between them.
+pub fn caret_below(end: &str) -> bool {
+    field::automation().and_then(|uia| unsafe { uia.GetFocusedElement() }.ok()).is_some_and(|element| field::caret_below(&element, end))
 }
 
 pub fn exe_name(pid: u32) -> Option<String> {

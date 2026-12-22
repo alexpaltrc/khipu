@@ -142,7 +142,24 @@ pub fn paste(order: Order) -> Pasted {
     let Some(window) = (unsafe { create_window() }) else { return Pasted::Refused };
     // Asks the program: never with the clipboard open.
     let rich = order.target.takes_markdown();
-    let outcome = unsafe { paste_with(window, &order, rich) };
+    let outcome = match order.text.rsplit_once('\n') {
+        // The new Outlook ends several lines with an empty one of its own and leaves the caret there.
+        Some((_, last)) if rich => {
+            let below = || crate::typing_watch::caret_below(last);
+            // With the trigger erased beforehand, the same text from the time before could be right above.
+            let (start, erased) = (Instant::now(), order.room != Room::Erase(0));
+            let first = Order { done: &|| (), landed: &|| Some((!erased || start.elapsed() > AFTER_READ) && below()), typing_on: false, ..order };
+            let outcome = unsafe { paste_with(window, &first, rich) };
+            if outcome == Pasted::Read {
+                if Target::capture() == Some(order.target) && below() {
+                    crate::typing_watch::send_room(Room::Erase(1));
+                }
+                (order.done)();
+            }
+            outcome
+        }
+        _ => unsafe { paste_with(window, &order, rich) },
+    };
     unsafe {
         let _ = DestroyWindow(window);
     }
@@ -262,7 +279,8 @@ fn html_format() -> u32 {
 }
 
 /// `text` as Windows wants HTML on the clipboard: every line a block of its own, and nothing about
-/// how it looks.
+/// how it looks. It says to come from Word: from anybody else, the new Outlook keeps the words and
+/// nothing of the HTML, with all the lines in one.
 fn as_html(text: &str) -> String {
     let escaped = |line: &str| {
         let safe = line.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace("  ", " &nbsp;");
@@ -276,7 +294,7 @@ fn as_html(text: &str) -> String {
             line => format!("<div>{}</div>", escaped(line)),
         }).collect(),
     };
-    const OPEN: &str = "<html><body><!--StartFragment-->";
+    const OPEN: &str = "<html><head><meta name=ProgId content=Word.Document></head><body><!--StartFragment-->";
     const CLOSE: &str = "<!--EndFragment--></body></html>";
     let head = |html: usize, from: usize, to: usize, end: usize| format!(
         "Version:0.9\r\nStartHTML:{html:010}\r\nEndHTML:{end:010}\r\nStartFragment:{from:010}\r\nEndFragment:{to:010}\r\n"

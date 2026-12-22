@@ -24,11 +24,13 @@ use crate::paste::{Order, Pasted, paste};
 use khipu_typing::{catching_up, typed_in};
 use std::cell::Cell;
 use std::time::{Duration, Instant};
+use windows::Win32::System::Ole::{SafeArrayDestroy, SafeArrayGetUBound};
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_IME_CONTROL,
+    GetWindowThreadProcessId, OBJID_CARET, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_IME_CONTROL,
 };
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::core::Interface;
@@ -529,6 +531,35 @@ fn around(element: &IUIAutomationElement, chars: usize) -> Option<(String, Strin
     let selected = text_of(&caret, 512)?;
     unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
     Some((selected, before_caret(&caret, chars + 2)?))
+}
+
+/// The caret is on a line of its own under the last character of `end`. The text says nothing of an
+/// empty paragraph; the places on the screen do.
+pub fn caret_below(element: &IUIAutomationElement, end: &str) -> bool {
+    let from = end.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
+    let plain = |text: &str| text.replace('\u{a0}', " ").trim_end().to_owned();
+    let (end, chars) = (plain(&end[from..]), end[from..].chars().count());
+    if !around(element, chars).is_some_and(|(selected, text)| selected.is_empty() && plain(&text).ends_with(&end)) {
+        return false;
+    }
+    unsafe {
+        let place = || {
+            let pattern: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+            let last = pattern.GetSelection().ok()?.GetElement(0).ok()?;
+            last.MoveEndpointByUnit(START, TextUnit_Character, -1).ok()?;
+            let rects = last.GetBoundingRectangles().ok()?;
+            let first = (SafeArrayGetUBound(rects, 1).is_ok_and(|n| n >= 3))
+                .then(|| *(*rects).pvData.cast::<[f64; 4]>());
+            let _ = SafeArrayDestroy(rects);
+            let [_, top, _, height] = first?;
+            let mut raw = std::ptr::null_mut();
+            AccessibleObjectFromWindow(Target::capture()?.editor(), OBJID_CARET.0 as u32, &IAccessible::IID, &mut raw).ok()?;
+            let (caret, mut at, mut y, mut wide, mut high) = (IAccessible::from_raw(raw), 0, 0, 0, 0);
+            caret.accLocation(&mut at, &mut y, &mut wide, &mut high, &VARIANT::from(0i32)).ok()?;
+            Some((high > 0, y as f64 > top + height / 2.0))
+        };
+        place() == Some((true, true))
+    }
 }
 
 impl Place {

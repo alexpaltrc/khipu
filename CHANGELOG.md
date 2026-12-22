@@ -35,7 +35,9 @@ was published.
   Outlook lost everything after the first.
 - The body of a message in the new Outlook gets its text as HTML, one block per line, and alone:
   given plain text, even next to HTML, it takes it for Markdown, makes lists of the lines with a
-  hyphen and drops the empty ones.
+  hyphen and drops the empty ones. The HTML says to come from Word: from any other source Outlook
+  can keep only the words, with every line in one. The empty paragraph it adds after several lines
+  is taken away once the caret is seen under the text, so writing goes on right after it.
 - After the questions, a page too busy to select the trigger is asked again, and the keys typed
   meanwhile wait as they do in any other expansion.
 - In browsers and programs made of pages, and where the text cannot be read, a short and plain one (words, a date, a
