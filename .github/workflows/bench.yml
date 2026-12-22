@@ -23,7 +23,6 @@ jobs:
         engine: [khipu, espanso]
     env:
       KHIPU_BENCH_NOW: 1
-      KHIPU_BENCH_ONLY: edit
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable

@@ -626,9 +626,12 @@ fn rival(folder: &std::ffi::OsStr) {
         _ => None,
     }).collect();
     std::fs::write(home.join("match/base.yml"), format!("matches:\n{matches}")).unwrap();
-    Command::new("cmd").arg("/c").arg(std::path::Path::new(folder).join("espanso.cmd")).args(["start", "--unmanaged"])
-        .env("ESPANSO_CONFIG_DIR", &home).stdin(Stdio::null()).spawn().unwrap();
+    // Started as it would normally, it waits behind its welcome window.
+    Command::new(std::path::Path::new(folder).join("espansod.exe")).arg("daemon")
+        .env("ESPANSO_CONFIG_DIR", &home).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     std::thread::sleep(Duration::from_secs(15));
+    let running = Command::new("tasklist").args(["/FI", "IMAGENAME eq espansod.exe"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&running.stdout).matches("espansod").count() >= 2, "It did not start: nothing to compare");
 }
 
 #[test]
