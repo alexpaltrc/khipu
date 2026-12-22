@@ -52,9 +52,21 @@ jobs:
         shell: pwsh
         run: |
           $env:ESPANSO_CONFIG_DIR = "$env:TEMP/khipu-bench-rival"
-          Get-Process *espanso* | Format-Table Id, ProcessName, Path
-          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" status
-          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" path
-          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" match list
-          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" log
+          Get-CimInstance Win32_Process -Filter "Name like 'espanso%'" | Format-List ProcessId, CommandLine
+          Get-ChildItem $env:KHIPU_BENCH_RIVAL, $env:ESPANSO_CONFIG_DIR -Recurse -Force | ForEach-Object FullName
+          foreach ($what in 'status', 'path', 'match list') {
+            "--- $what"
+            cmd /c "`"$env:KHIPU_BENCH_RIVAL\espanso.cmd`" $what 2>&1" | Out-String
+          }
+          Get-ChildItem $env:KHIPU_BENCH_RIVAL, $env:ESPANSO_CONFIG_DIR, $env:LOCALAPPDATA/espanso -Recurse -Force -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [Windows.Forms.SystemInformation]::VirtualScreen
+          $shot = New-Object Drawing.Bitmap $area.Width, $area.Height
+          [Drawing.Graphics]::FromImage($shot).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+          $shot.Save("$env:RUNNER_TEMP/screen.png")
           exit 0
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.engine == 'espanso'
+        with:
+          name: espanso-screen
+          path: ${{ runner.temp }}/screen.png
