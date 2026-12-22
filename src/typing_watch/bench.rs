@@ -701,6 +701,14 @@ impl Bench {
         let mut again = 3;
         while let Some((case, keys, pace, expected)) = cases.pop() {
             if skip.contains(&case) || self.rival && case == "questions" { continue; }
+            if self.rival && name == "save" && case == "a list and empty lines" {
+                // It types the lines with Enter, which here is «Save»: no window is left to go on with.
+                let line = format!("FAIL  {name:<12} {case}: Enter pressed in the window");
+                println!("{line}");
+                self.lines.push(line);
+                self.failed += 1;
+                continue;
+            }
             program.front();
             let ours = unsafe { GetForegroundWindow() };
             let whole = expected.clone();
