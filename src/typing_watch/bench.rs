@@ -616,9 +616,9 @@ fn engine() {
 fn rival(folder: &std::ffi::OsStr) {
     let home = std::env::temp_dir().join("khipu-bench-rival");
     std::fs::create_dir_all(home.join("config")).unwrap();
-    std::fs::create_dir_all(home.join("match")).unwrap();
+    std::fs::create_dir_all(home.join("match/packages")).unwrap();
     // It leaves out the keys of other programs unless told not to, and the bench is one.
-    std::fs::write(home.join("config/default.yml"), "win32_exclude_orphan_events: false\nshow_notifications: false\n").unwrap();
+    std::fs::write(home.join("config/default.yml"), "win32_exclude_orphan_events: false\nshow_notifications: false\nauto_restart: false\n").unwrap();
     let matches: String = library().entries.iter().filter_map(|entry| match entry {
         MatchEntry::Simple(m) if m.vars.is_empty() => Some(format!(
             "  - trigger: {}\n    replace: {}\n", serde_json::to_string(&m.trigger).unwrap(), serde_json::to_string(&m.replace).unwrap(),
@@ -626,10 +626,17 @@ fn rival(folder: &std::ffi::OsStr) {
         _ => None,
     }).collect();
     std::fs::write(home.join("match/base.yml"), format!("matches:\n{matches}")).unwrap();
-    // Started as it would normally, it waits behind its welcome window.
     Command::new(std::path::Path::new(folder).join("espansod.exe")).arg("daemon")
         .env("ESPANSO_CONFIG_DIR", &home).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    std::thread::sleep(Duration::from_secs(15));
+    // It does nothing while its welcome window is open.
+    let until = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < until {
+        if let Some((window, _)) = titled("Espanso") {
+            println!("welcome closed");
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
     let running = Command::new("tasklist").args(["/FI", "IMAGENAME eq espansod.exe"]).output().unwrap();
     assert!(String::from_utf8_lossy(&running.stdout).matches("espansod").count() >= 2, "It did not start: nothing to compare");
 }
@@ -666,6 +673,7 @@ fn bench() {
             Kind::Drawn | Kind::Slow => bench.run(name, &mut window, &["the caret moved"], false),
             Kind::Edit | Kind::Rich => bench.run(name, &mut window, &[], false),
         }
+        assert!(!bench.rival || bench.lines.iter().any(|l| l.starts_with("ok") && !l.contains("caret moved")), "It expands nothing: that is no comparison");
     }
     for (name, open) in others() {
         if !name.contains(&only) { continue; }
