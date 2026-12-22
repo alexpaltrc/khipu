@@ -101,12 +101,12 @@ Van en inglés porque los leen los certificadores.
 > owns Alt+Space, Khipu uses Shift+Alt+Space and says so in its Tips screen. The app works fully
 > offline.
 
-**Justificación de runFullTrust** (la pide «Opciones de envío» al subir un paquete nuevo) (456 de 500 caracteres)
+**Justificación de runFullTrust** (la pide «Opciones de envío» al subir un paquete nuevo) (433 de 500 caracteres)
 
-> Khipu is a text expander (Win32 desktop app, Desktop Bridge). A low-level keyboard hook notices
-> key presses system-wide; Khipu then reads the text before the caret through UI Automation to
-> detect the user's triggers and pastes the expanded text into the focused app. It also registers
-> a global hotkey (Alt+Space) and lives in the notification area. None of this works in an
+> Khipu is a text expander (Win32 desktop app, Desktop Bridge). A low-level keyboard hook
+> recognizes the user's triggers system-wide; Khipu checks the text before the caret through UI
+> Automation and pastes the expanded text into the focused app. It also registers a global hotkey
+> (Alt+Space) and lives in the notification area. None of this works in an
 > AppContainer. No networking code: text is processed locally, never stored or sent.
 
 ## Si algo no deja avanzar

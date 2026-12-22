@@ -180,7 +180,10 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 
 | Archivo | Qué manda |
 |---|---|
-| `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas. El gancho solo avisa; el texto se lee con UI Automation o mensajes EDIT y nada se reemplaza sin comprobar ventana, campo, cursor y disparador. Nada de lo escrito se guarda |
+| `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas: de la tecla al texto puesto, y las preguntas. Nada de lo escrito se guarda |
+| `typing_watch/keyboard.rs` | El gancho del teclado: descifra cada tecla, reconoce el disparador en la última, retiene las que siguen mientras se expande y envía las propias |
+| `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa |
+| `typing_watch/bench.rs` · `desktop_test.rs` | Las pruebas con teclas de verdad, un programa de cada clase (se corren a mano, con el equipo libre) |
 | `native_insert.rs` | Dónde va el texto: el destino capturado, la edición directa en controles EDIT y la vuelta tras las preguntas |
 | `support.rs` | El archivo de soporte de Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |
 | `exclusions.rs` | «No expandir en»: los programas abiertos para elegir |

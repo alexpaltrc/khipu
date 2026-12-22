@@ -21,12 +21,11 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Consumo en reposo.** Oculta en la bandeja: unos 100 MB y cerca de 1 s de CPU por minuto,
   sobre todo en hilos del controlador OpenGL de NVIDIA que carga la ventana. Viene de antes de
   este cambio. Bajarlo pide otro modo de dibujar la ventana; medirlo antes de decidir.
-- **Limpieza para la 0.0.13.** La 0.0.12 ya mudÃ³ todo a `.khipu/`: lo que se puede borrar
-  despuÃ©s, y lo que no, estÃ¡ en `AGENTS.md`, Â«Nombres heredadosÂ».
 - **Limpieza para la 0.0.13.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
   después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
   composición. Fechas con días sumados («en una semana») no existen todavía en el motor.
+
 ## Estado de la propuesta de octubre
 
 | # | Propuesta | Estado | Lo que falta |

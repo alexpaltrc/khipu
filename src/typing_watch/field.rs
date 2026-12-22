@@ -231,7 +231,8 @@ pub(super) fn find(
                 let still = waited >= STILL && earlier.zip(element.as_ref()).is_some_and(|(earlier, now)| {
                     stroke >= earlier.stroke + 2 && earlier.text == text && same(uia, &earlier.element, now)
                 });
-                if still || (waited >= LATE && text.is_empty()) {
+                // Windows' own edit control always tells the truth.
+                if target.classic_edit().is_none() && (still || (waited >= LATE && text.is_empty())) {
                     return keys(element);
                 }
                 if waited >= LATE {

@@ -213,9 +213,22 @@ struct Other {
     child: Child,
     title: String,
     file: Option<std::path::PathBuf>,
-    /// A terminal hands over keys, not text: Backspace is one more of them.
-    terminal: bool,
+    way: Way,
     window: HWND,
+    /// Excel says nothing of a cell until Enter: whether it was pressed.
+    entered: bool,
+}
+
+/// How the bench empties a program and learns what it has.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    /// F8 empties it.
+    Page,
+    /// It hands over keys, not text: Backspace is one more of them.
+    Terminal,
+    /// `office.ps1` is in between.
+    Office,
+    Cell,
 }
 
 fn titled(title: &str) -> Option<(HWND, String)> {
@@ -230,11 +243,11 @@ fn titled(title: &str) -> Option<(HWND, String)> {
     }
     let mut all: Vec<(HWND, String)> = Vec::new();
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut all as *mut _ as isize)) };
-    all.into_iter().find(|(_, t)| t.starts_with(title))
+    all.into_iter().find(|(_, t)| t.contains(title))
 }
 
 impl Other {
-    fn open(mut command: Command, title: &str, file: Option<std::path::PathBuf>, terminal: bool) -> Self {
+    fn open(mut command: Command, title: &str, file: Option<std::path::PathBuf>, way: Way) -> Self {
         assert!(titled(title).is_none(), "{title} is open from before");
         if title.ends_with("mintty") {
             // It hands its own handles to the shell, and those must not be a closed door.
@@ -244,14 +257,14 @@ impl Other {
             command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         }
         let child = command.spawn().unwrap();
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_secs(40);
         let window = loop {
             if let Some((window, _)) = titled(title) { break window; }
             assert!(Instant::now() < until, "{title} never opened");
             std::thread::sleep(Duration::from_millis(50));
         };
         std::thread::sleep(Duration::from_millis(1500));
-        Self { child, title: title.into(), file, terminal, window }
+        Self { child, title: title.into(), file, way, window, entered: false }
     }
 }
 
@@ -265,25 +278,43 @@ impl Program for Other {
     }
 
     fn clear(&mut self) {
-        if self.terminal {
-            std::fs::write(self.file.as_ref().unwrap(), "").unwrap();
-        } else {
-            press(VK_F8, false);
-            press(VK_F8, true);
+        match self.way {
+            Way::Terminal => std::fs::write(self.file.as_ref().unwrap(), "").unwrap(),
+            Way::Page => {
+                press(VK_F8, false);
+                press(VK_F8, true);
+            }
+            Way::Office | Way::Cell => {
+                self.entered = false;
+                let asked = self.beside("clear");
+                std::fs::write(&asked, "").unwrap();
+                let until = Instant::now() + Duration::from_secs(10);
+                while asked.exists() {
+                    assert!(Instant::now() < until, "{} does not answer", self.title);
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
         }
     }
 
     fn read(&mut self) -> String {
+        if self.way == Way::Cell && !self.entered {
+            std::thread::sleep(Duration::from_millis(1300));
+            press(VK_RETURN, false);
+            press(VK_RETURN, true);
+            self.entered = true;
+        }
         let Some(file) = &self.file else {
             let title = titled(&self.title).expect("the page is gone").1;
-            let code = title[self.title.len()..].split(' ').find(|s| !s.is_empty() && *s != ".").unwrap_or_default();
+            let code = title.split(&self.title).nth(1).unwrap().split(' ').find(|s| !s.is_empty() && *s != ".").unwrap_or_default();
             return String::from_utf8_lossy(&base64(code)).into_owned();
         };
         let raw = std::fs::read(file).unwrap_or_default();
         let mut text = String::new();
         for c in String::from_utf8_lossy(&raw).replace("\x1b[200~", "").replace("\x1b[201~", "").chars() {
             match c {
-                '\u{8}' | '\u{7F}' if self.terminal => { text.pop(); }
+                '\u{8}' | '\u{7F}' if self.way == Way::Terminal => { text.pop(); }
                 c => text.push(c),
             }
         }
@@ -293,8 +324,20 @@ impl Program for Other {
     fn patience(&self) -> Duration { Duration::from_secs(4) }
 }
 
+impl Other {
+    fn beside(&self, what: &str) -> std::path::PathBuf {
+        std::path::PathBuf::from(format!("{}.{what}", self.file.as_ref().unwrap().display()))
+    }
+}
+
 impl Drop for Other {
     fn drop(&mut self) {
+        if matches!(self.way, Way::Office | Way::Cell) {
+            let _ = std::fs::write(self.beside("quit"), "");
+            let _ = self.child.wait();
+            let _ = std::fs::remove_file(self.file.as_ref().unwrap());
+            return;
+        }
         let _ = unsafe { PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         if let Some(file) = &self.file { let _ = std::fs::remove_file(file); }
         std::thread::sleep(Duration::from_millis(400));
@@ -357,7 +400,20 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
         all.push((kind, Box::new(move || {
             let mut command = Command::new("powershell");
             command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(kind).arg(&file);
-            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), false)
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), Way::Page)
+        })));
+    }
+    for (kind, program) in [("word", "WINWORD"), ("excel", "EXCEL"), ("powerpoint", "POWERPNT")] {
+        let installed = std::path::Path::new("C:/Program Files/Microsoft Office/root/Office16").join(format!("{program}.EXE")).exists();
+        // One of somebody's own is left alone.
+        let open = Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {program}.EXE")]).output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(program));
+        if !installed || open { continue; }
+        let (script, file) = (sources.join("office.ps1"), scratch(kind));
+        all.push((kind, Box::new(move || {
+            let mut command = Command::new("powershell");
+            command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(kind).arg(&file);
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), if kind == "excel" { Way::Cell } else { Way::Office })
         })));
     }
     let browser = ["C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"]
@@ -369,7 +425,7 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
                 let mut command = Command::new(browser);
                 command.arg(format!("--user-data-dir={}", profile.display())).args(["--no-first-run", "--no-default-browser-check", "--window-size=520,320", "--window-position=60,60"])
                     .arg(format!("--app=file:///{}#{kind}", page.display().to_string().replace('\\', "/")));
-                Other::open(command, &format!("KhipuBench {kind}"), None, false)
+                Other::open(command, &format!("KhipuBench {kind}"), None, Way::Page)
             })));
         }
     }
@@ -396,7 +452,7 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
             } else {
                 command.arg(&me).args(inside);
             }
-            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), true)
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), Way::Terminal)
         })));
     }
     all
@@ -416,7 +472,7 @@ fn press(vk: VIRTUAL_KEY, up: bool) {
     unsafe { SendInput(&[event], std::mem::size_of::<INPUT>() as i32) };
 }
 
-/// Types as a person does, key by key, on the layout of the window in front; `⌫` and `←` are those
+/// Types as a person does, key by key, on the layout of the window in front; `⌫`, `←` and `⇪` are those
 /// keys. Nothing is typed if any window but the tested one is in front.
 fn type_keys(text: &str, pace: Duration) {
     let window = unsafe { GetForegroundWindow() };
@@ -426,6 +482,7 @@ fn type_keys(text: &str, pace: Duration) {
         let code = match c {
             '⌫' => VK_BACK.0 as i16,
             '←' => VK_LEFT.0 as i16,
+            '⇪' => VK_CAPITAL.0 as i16,
             c => unsafe { VkKeyScanExW(c as u16, layout) },
         };
         assert_ne!(code, -1, "{c} is not on this keyboard");
@@ -470,6 +527,7 @@ fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
         ("ending with Shift down", "a;q:", 30, "aDos".into()),
         ("long, several lines", ";ql", 30, LONG.into()),
         ("questions", ";qp", 30, "Hola, Ana.".into()),
+        ("Caps Lock", "⇪;QA⇪", 30, "Listo ñ 🦜".into()),
         ("the caret moved", ";q←a", 30, ";aq".into()),
     ]
 }
@@ -492,9 +550,12 @@ impl Bench {
             program.clear();
             std::thread::sleep(Duration::from_millis(120));
             let expected = match name {
+                _ if unchanged && case == "Caps Lock" => ";qa".into(),
                 _ if unchanged => keys.replace("x⌫", ""),
                 // A field of one line has no others.
                 "page-input" => expected.replace('\n', " "),
+                // It puts a capital at the start of every sentence.
+                "word" | "powerpoint" => expected.to_lowercase(),
                 _ => expected,
             };
             let started = Instant::now();
@@ -503,7 +564,8 @@ impl Bench {
             let wait = Instant::now() + if unchanged { Duration::from_millis(900) } else { program.patience() };
             let mut got = String::new();
             while Instant::now() < wait {
-                got = program.read().replace("\r\n", "\n").replace('\r', "\n");
+                got = program.read().replace("\r\n", "\n").replace(['\r', '\u{B}'], "\n");
+                if matches!(name, "word" | "powerpoint") { got = got.to_lowercase(); }
                 if !unchanged && got == expected { break; }
                 std::thread::sleep(Duration::from_millis(15));
             }
@@ -578,7 +640,7 @@ fn bench() {
         if !name.contains(&only) { continue; }
         let mut program = open();
         // The terminals write down keys, among them the one that moves the caret.
-        let skip: &[&str] = if program.terminal || name == "page-drawn" { &["the caret moved"] } else { &[] };
+        let skip: &[&str] = if matches!(program.way, Way::Terminal | Way::Cell) || name == "page-drawn" { &["the caret moved"] } else { &[] };
         bench.run(name, &mut program, skip, false);
     }
     println!("{}", report());

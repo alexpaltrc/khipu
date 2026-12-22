@@ -119,12 +119,13 @@ Up to 0.0.11, Khipu was a window for [espanso](https://espanso.org), which it sh
 started for you. Since 0.0.12 it has an engine of its own, and the package holds a single
 program, `Khipu.exe`:
 
-- A keyboard hook only says *when* to look. The text before the caret is read through Windows'
-  own accessibility interface (UI Automation) or the standard edit-box messages, so accents,
-  dead keys and input methods arrive exactly as they landed.
-- Nothing is replaced on a guess: the window, the field, the caret and the trigger itself are
-  checked again right before the replacement, which is one paste (or one native edit), never a
-  count of backspaces.
+- A keyboard hook recognizes a trigger on its last key, with your layout, accents and dead keys,
+  and remembers no more than the few characters a trigger needs. A typo put right with Backspace
+  still counts.
+- Before anything is replaced, the window and the field are checked, and wherever Windows can read
+  the text (UI Automation or the standard edit-box messages), the trigger itself. If something
+  else is there, nothing is touched. Terminals and programs that draw their own text work too.
+- What you type while an expansion goes in waits for it and lands after it, in order.
 - Password fields, paused expansions, the programs you excluded and Khipu's own windows are
   skipped before anything is read.
 

@@ -17,7 +17,8 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Putting a text into the window in front the way Win+V does: on the clipboard, then Ctrl+V,
+//! Putting a text into the window in front the way Win+V does: on the clipboard, then Ctrl+V (or
+//! Shift+Insert in the terminals that use it),
 //! then the clipboard handed back exactly as it was.
 //!
 //! Typing it is what does not work. Measured in Notepad 11.2607, bulk Unicode keystrokes lose most

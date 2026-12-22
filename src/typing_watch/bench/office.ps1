@@ -1,0 +1,52 @@
+# Word, Excel or PowerPoint with an empty document of their own. The bench asks through files:
+# «.clear» empties it, «.quit» closes without saving. What the document says goes to $File.
+param([string]$Kind, [string]$File)
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$title = "KhipuBench $Kind"
+switch ($Kind) {
+    'word' {
+        $app = New-Object -ComObject Word.Application
+        $app.Visible = $true
+        $document = $app.Documents.Add()
+        $app.ActiveWindow.Caption = $title
+        $read = { $document.Content.Text -replace "`r$", '' }
+        $clear = { $document.Content.Text = '' }
+        $quit = { $document.Close(0); $app.Quit() }
+    }
+    'excel' {
+        $app = New-Object -ComObject Excel.Application
+        $app.Visible = $true
+        $document = $app.Workbooks.Add()
+        $app.Caption = $title
+        $app.ActiveWindow.Caption = ''
+        $cell = $app.ActiveSheet.Range('A1')
+        $read = { [string]$cell.Value2 }
+        $clear = { $cell.ClearContents(); $cell.Select() }
+        $quit = { $document.Close($false); $app.Quit() }
+    }
+    'powerpoint' {
+        $app = New-Object -ComObject PowerPoint.Application
+        $app.Visible = -1
+        $document = $app.Presentations.Add()
+        $app.Caption = $title
+        $slide = $document.Slides.Add(1, 12)
+        $text = $slide.Shapes.AddTextbox(1, 40, 40, 600, 200).TextFrame.TextRange
+        $app.ActiveWindow.View.GotoSlide(1)
+        $read = { $text.Text }
+        $clear = { $text.Text = ''; $text.Select() }
+        $quit = { $document.Saved = -1; $document.Close(); $app.Quit() }
+    }
+}
+[IO.File]::WriteAllText($File, '', $utf8)
+$last = ''
+while (-not (Test-Path "$File.quit")) {
+    # Office refuses calls while it is busy, a cell being edited for one: ask again.
+    try {
+        if (Test-Path "$File.clear") { [void](& $clear); Remove-Item "$File.clear" }
+        $now = & $read
+        if ($now -cne $last) { [IO.File]::WriteAllText($File, $now, $utf8); $last = $now }
+    } catch { }
+    Start-Sleep -Milliseconds 40
+}
+for ($i = 0; $i -lt 50; $i++) { try { [void](& $quit); break } catch { Start-Sleep -Milliseconds 100 } }
+Remove-Item "$File.quit"

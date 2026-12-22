@@ -1,6 +1,6 @@
 # Khipu — Privacy policy
 
-*Effective 13 December 2026.*
+*Effective 22 December 2026.*
 
 Khipu is a text expander for Windows, made by Alex Palacios. This policy covers the Microsoft
 Store edition and the portable edition alike.
@@ -31,16 +31,19 @@ Nothing is sent to the author or to anyone else. There is no networking code in 
 
 ## What you type
 
-To expand a trigger, Khipu notices when a key is pressed, the way every text expander has to,
-and then reads the few characters just before your cursor in the field you are typing in, so it
-can tell whether you have typed one of your triggers. Only those last characters are looked at,
-only in memory, and they are discarded as you go on typing. Khipu never records, stores, logs or
-sends what you type.
+To expand a trigger, Khipu follows the keys you press, the way every text expander has to, and
+remembers only the last few characters, just enough to recognize one of your triggers. They stay
+in memory and are forgotten as you go on typing, click, move the cursor or change window. Where
+the field allows it, Khipu also reads the few characters just before your cursor, to make sure
+the trigger is really there. Khipu never records, stores, logs or sends what you type.
 
-It reads nothing in password fields, in the programs you have chosen in "Don't expand in", in
-its own windows, or while expansions are paused from the tray icon.
+It does none of this in password fields it can recognize, in the programs you have chosen in
+"Don't expand in", in its own windows, or while expansions are paused from the tray icon.
 
-To put an expansion in, Khipu writes it straight into simple text boxes; elsewhere it uses the
+While an expansion is being written, the keys you press wait for an instant, so they land after
+it and in order.
+
+To put an expansion in, Khipu writes it straight into simple text boxes and consoles; elsewhere it uses the
 clipboard for an instant, the way Win+V does: it puts the
 text there, pastes it, and hands back what you had on the clipboard, exactly as it was. The
 expansion is marked so that it stays out of the Windows clipboard history and the cloud
@@ -68,7 +71,7 @@ Questions about this policy: https://github.com/alexpaltrc/khipu/issues
 
 # Khipu — Política de privacidad
 
-*Vigente desde el 13 de diciembre de 2026.*
+*Vigente desde el 22 de diciembre de 2026.*
 
 Khipu es un expansor de texto para Windows, hecho por Alex Palacios. Esta política aplica por
 igual a la edición de Microsoft Store y a la edición portable.
@@ -99,16 +102,21 @@ No se envía nada al autor ni a nadie más. Khipu no contiene código de red.
 
 ## Lo que escribes
 
-Para expandir un atajo, Khipu nota cuándo se pulsa una tecla, como lo hace cualquier expansor de
-texto, y entonces lee los pocos caracteres justo antes del cursor en el campo donde escribes,
-para saber si escribiste uno de tus atajos. Solo mira esos últimos caracteres, solo en memoria, y
-los descarta a medida que sigues escribiendo. Khipu nunca registra, guarda ni envía lo que
-escribes.
+Para expandir un atajo, Khipu sigue las teclas que pulsas, como lo hace cualquier expansor de
+texto, y recuerda solo los últimos caracteres, los justos para reconocer uno de tus atajos. Se
+quedan en memoria y se olvidan a medida que sigues escribiendo, haces clic, mueves el cursor o
+cambias de ventana. Donde el campo lo permite, Khipu lee además los pocos caracteres justo antes
+del cursor, para asegurarse de que el atajo está ahí. Khipu nunca registra, guarda ni envía lo
+que escribes.
 
-No lee nada en campos de contraseña, en los programas que elegiste en «No expandir en», en sus
-propias ventanas ni mientras las expansiones están en pausa desde el icono de la bandeja.
+No hace nada de esto en los campos de contraseña que puede reconocer, en los programas que
+elegiste en «No expandir en», en sus propias ventanas ni mientras las expansiones están en pausa
+desde el icono de la bandeja.
 
-Para poner una expansión, Khipu la escribe directamente en los cuadros de texto sencillos; en los
+Mientras se escribe una expansión, las teclas que pulses esperan un instante, para que queden
+después de ella y en orden.
+
+Para poner una expansión, Khipu la escribe directamente en los cuadros de texto sencillos y en las consolas; en los
 demás usa el portapapeles por un instante, como Win+V: pone ahí el
 texto, lo pega y te devuelve lo que tenías en el portapapeles, tal como estaba. La expansión va
 marcada para que no quede en el historial del portapapeles de Windows ni en el portapapeles en la

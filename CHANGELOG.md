@@ -5,6 +5,30 @@ was published.
 
 ## Unreleased
 
+- **The engine now runs on the keyboard, and expands where it could not read the text.**
+  `typing_watch/keyboard.rs` works out each key itself (layout, dead keys, Caps Lock, AltGr,
+  Unicode keys) and recognizes the trigger on its last key, inside the hook; Backspace corrects
+  a typo instead of starting over. From that key on, later keys wait (1.5 s at most) and are
+  handed back in order once the text is in, so typing straight on loses nothing.
+- `typing_watch/field.rs` then looks at the document. If it says the trigger, it is replaced as
+  before. If there is no text to read (terminals, Java and Qt programs, editors that draw their
+  own text), or the text is still catching up with the keys (browsers, up to half a second), the
+  trigger is replaced with the keyboard. If it says something else, nothing is touched.
+  Password and read-only fields, buttons and lists are refused.
+- Outside native controls the trigger is selected with Shift + Left and pasted over; it is erased
+  with Backspace in terminals and wherever the text cannot be read. Right-to-left layouts always
+  use Backspace.
+- Paste with Shift + Insert in mintty, PuTTY, KiTTY and VirtualBox consoles, and type the text
+  into classic consoles. A program that does not read the clipboard within a second gets a
+  one-line text typed; one of several lines puts the trigger back, since Enter could send it.
+- Modifiers held at that moment are released for the paste and given back after it.
+- Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
+- The support file counts what was recognized, replaced in the text, replaced with keys, refused
+  and not written, and the slowest check.
+- Add a compatibility bench (`typing_watch/bench.rs`, ignored by default): real key events into
+  one program of each kind (native, read-only and password fields, programs that draw their own
+  text, do not paste or are slow, WPF, WinForms, five kinds of web editor, three terminals, Word,
+  Excel and PowerPoint).
 - Recover the first edit after a paragraph break when a Windows text provider
   reports forward movement but returns an empty interval. For long documents
   verify the former endpoint by walking back from the new caret within the
