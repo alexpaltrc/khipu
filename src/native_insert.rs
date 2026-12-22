@@ -175,7 +175,7 @@ impl Target {
     /// clipboard. `done` runs once the program has the text.
     pub fn replace_selection(self, text: &str, valid: &dyn Fn() -> bool, done: &dyn Fn()) -> bool {
         use crate::paste::{Order, Pasted, paste};
-        use crate::typing_watch::{Chord, Room, send_text};
+        use crate::typing_watch::{Room, send_text};
         const NONE: Room = Room::Erase(0);
         if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') || !valid() {
             return false;
@@ -187,11 +187,7 @@ impl Target {
             return true;
         }
         let single = !text.contains('\n');
-        let chord = match self.style {
-            Style::Console => return send_text(NONE, text, valid),
-            Style::Terminal => Chord::ShiftInsert,
-            Style::Editor | Style::WindowsTerminal => Chord::CtrlV,
-        };
+        let Some(chord) = self.chord() else { return send_text(NONE, text, valid) };
         match paste(Order { text, target: self, room: NONE, chord, valid, done, landed: &|| None, typing_on: false }) {
             Pasted::Read => true,
             Pasted::Refused | Pasted::Unread => single && valid() && send_text(NONE, text, valid),
@@ -221,6 +217,24 @@ impl Target {
 
     pub fn direct(self) -> bool {
         self.direct
+    }
+
+    /// The keys that paste here; `None` in the consoles, which take text typed.
+    pub fn chord(self) -> Option<crate::typing_watch::Chord> {
+        use crate::typing_watch::Chord;
+        Some(match self.style {
+            Style::Console => return None,
+            Style::Terminal => Chord::ShiftInsert,
+            Style::Editor | Style::WindowsTerminal => Chord::CtrlV,
+        })
+    }
+
+    /// The body of a message in the new Outlook takes plain text for Markdown, also when asked to
+    /// paste only text or given HTML next to it: lines with a hyphen become a list and the empty ones
+    /// are gone. HTML alone stays as it is. The subject knows nothing but text.
+    pub fn takes_markdown(self) -> bool {
+        self.web() && crate::typing_watch::exe_name(self.pid).is_some_and(|exe| exe.eq_ignore_ascii_case("olk.exe"))
+            && crate::typing_watch::in_paragraphs()
     }
 
     /// A browser, or an app made of one: it goes on with a paste after having read it.

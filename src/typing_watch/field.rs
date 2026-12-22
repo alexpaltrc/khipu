@@ -577,8 +577,7 @@ impl Place {
                         if written == Written::Erased { Written::Selected } else { written }
                     }
                     Some(false) => self.type_over(uia, erase, value, &valid, done),
-                    None if !valid() => Written::Moved,
-                    None => Written::No,
+                    None => Written::Moved,
                 }
             }
             Way::Select { range, caret, text } => match self.select(range, caret, text, &valid) {
@@ -703,10 +702,8 @@ impl Place {
         // Enter sends the message in a chat: several lines are only typed where a paste would
         // press Enter just the same.
         let single = !value.contains('\n');
-        let chord = match self.target.style() {
-            Style::Console => return written(valid() && keyboard::send_text(room, value, valid)),
-            Style::Terminal => keyboard::Chord::ShiftInsert,
-            Style::Editor | Style::WindowsTerminal => keyboard::Chord::CtrlV,
+        let Some(chord) = self.target.chord() else {
+            return written(valid() && keyboard::send_text(room, value, valid));
         };
         let left = Room::Erase(0);
         // Twice it let a paste go by: not a program that pastes, and waiting again is for nothing.

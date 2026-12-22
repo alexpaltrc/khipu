@@ -469,9 +469,19 @@ fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, re
 }
 
 fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>) {
-    if let Some((value, place)) = prompts.resolve(entry, revision, place, uia) {
-        let value = with_separator(&value, separator);
-        STATS.wrote(place.write(uia, &value, &|| still_active(revision), &|| ()));
+    let Some((value, mut place)) = prompts.resolve(entry, revision, place, uia) else { return };
+    let value = with_separator(&value, separator);
+    let valid = || still_active(revision);
+    for left in (0..3).rev() {
+        let written = place.write(uia, &value, &valid, &|| ());
+        // A page still loading can be too busy to select it: nothing was touched.
+        if written != Written::Moved || left == 0 {
+            return STATS.wrote(written);
+        }
+        match place.again(uia, &valid) {
+            Some(found) => place = found,
+            None => return STATS.wrote(written),
+        }
     }
 }
 
@@ -490,7 +500,14 @@ fn allowed(host: u32, editor: u32, excluded: &[String], mut name: impl FnMut(u32
     excluded.is_empty() || (included(host) && (editor == host || included(editor)))
 }
 
-fn exe_name(pid: u32) -> Option<String> {
+/// The field with the keyboard is one of a page, with several lines.
+pub fn in_paragraphs() -> bool {
+    field::automation().and_then(|uia| unsafe { uia.GetFocusedElement() }.ok()).is_some_and(|element| {
+        unsafe { element.CurrentAriaProperties() }.is_ok_and(|says| says.to_string().contains("multiline=true"))
+    })
+}
+
+pub fn exe_name(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buffer = [0u16; 1024];

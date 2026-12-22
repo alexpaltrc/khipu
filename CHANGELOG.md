@@ -33,6 +33,10 @@ was published.
 - In a native field of one line, line breaks go in as spaces. The name in Save As kept them as
   invisible characters, which Windows refuses in a file name, and the subject of a message in
   Outlook lost everything after the first.
+- The body of a message in the new Outlook gets its text as HTML, one block per line, and alone:
+  given plain text, even next to HTML, it takes it for Markdown, makes lists of the lines with a
+  hyphen and drops the empty ones.
+- After the questions, a page too busy to select the trigger is asked again.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused

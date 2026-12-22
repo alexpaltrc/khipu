@@ -657,12 +657,15 @@ fn library() -> MatchFile {
     };
     MatchFile {
         entries: vec![
-            plain(";qa", "Listo ñ 🦜"), plain(";ql", LONG), plain(";q:", "Dos"),
+            plain(";qa", "Listo ñ 🦜"), plain(";ql", LONG), plain(";q:", "Dos"), plain(";qm", LIST),
             MatchEntry::Simple(SimpleMatch { trigger: ";qp".into(), replace: "{{khipu}}".into(), label: None, vars: vec![ask.questions()] }),
         ],
         ..Default::default()
     }
 }
+
+/// What some editors take for Markdown.
+const LIST: &str = "Hola:\n\n- uno\n- dos: (tres) [cuatro]\n\n\nAdiós";
 
 /// What is typed, how fast, and what has to be there afterwards.
 fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
@@ -675,6 +678,7 @@ fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
         ("two at a fast hand's pace", ";qa;qa", 80, "Listo ñ 🦜Listo ñ 🦜".into()),
         ("ending with Shift down", "a;q:", 30, "aDos".into()),
         ("long, several lines", ";ql", 30, LONG.into()),
+        ("a list and empty lines", ";qm", 30, LIST.into()),
         ("questions", ";qp", 30, "Hola, Ana.".into()),
         ("Caps Lock", "⇪;QA⇪", 30, "Listo ñ 🦜".into()),
         ("the caret moved", ";q←a", 30, ";aq".into()),
@@ -845,7 +849,7 @@ fn bench() {
             }
             Kind::Password => bench.run(name, &mut window, &["the caret moved"], true),
             // It has no caret to move, and several lines are never sent as Enter keys.
-            Kind::KeysOnly => bench.run(name, &mut window, &["the caret moved", "long, several lines"], false),
+            Kind::KeysOnly => bench.run(name, &mut window, &["the caret moved", "long, several lines", "a list and empty lines"], false),
             Kind::Drawn | Kind::Slow => bench.run(name, &mut window, &["the caret moved"], false),
             Kind::Edit | Kind::Rich => bench.run(name, &mut window, &[], false),
         }

@@ -97,6 +97,8 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 thread_local! {
     /// The text the window procedure hands over when Windows asks for it, NUL-terminated.
     static PENDING: RefCell<Vec<u16>> = const { RefCell::new(Vec::new()) };
+    /// The same text as HTML, for the programs that would read something else into it.
+    static PENDING_HTML: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     /// Set when the text was rendered: the process that asked, if Windows can say.
     static RENDERED: Cell<Option<Option<u32>>> = const { Cell::new(None) };
 }
@@ -138,20 +140,26 @@ pub fn paste(order: Order) -> Pasted {
         return Pasted::Refused;
     }
     let Some(window) = (unsafe { create_window() }) else { return Pasted::Refused };
-    let outcome = unsafe { paste_with(window, &order) };
+    // Asks the program: never with the clipboard open.
+    let rich = order.target.takes_markdown();
+    let outcome = unsafe { paste_with(window, &order, rich) };
     unsafe {
         let _ = DestroyWindow(window);
     }
     // The typing worker can live for days. Release the last expansion even on cancellation.
     PENDING.with(|p| drop(p.take()));
+    PENDING_HTML.with(|p| drop(p.take()));
     outcome
 }
 
-unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
+unsafe fn paste_with(window: HWND, order: &Order, rich: bool) -> Pasted {
     unsafe {
         // Windows wants CRLF on the clipboard; a bare LF arrives as nothing at all in some editors.
         let normalized = order.text.replace("\r\n", "\n").replace('\n', "\r\n");
         PENDING.with(|p| *p.borrow_mut() = normalized.encode_utf16().chain(Some(0)).collect());
+        if rich {
+            PENDING_HTML.with(|p| *p.borrow_mut() = as_html(order.text).into_bytes());
+        }
         RENDERED.with(|r| r.set(None));
 
         if !open(window) {
@@ -168,9 +176,10 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
         // No data: Windows sends `WM_RENDERFORMAT` when somebody actually reads it. Its answer cannot
         // say whether that worked — success here *is* a null handle, which the binding reports as an
         // error — so the clipboard is asked instead.
+        let format = if rich { html_format() } else { CF_UNICODETEXT };
         let offered = EmptyClipboard().is_ok() && {
-            let _ = SetClipboardData(CF_UNICODETEXT, None);
-            IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok()
+            let _ = SetClipboardData(format, None);
+            IsClipboardFormatAvailable(format).is_ok()
         };
         if offered {
             mark_private();
@@ -246,6 +255,36 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
         restore(window, &saved);
         if read { Pasted::Read } else { Pasted::Unread }
     }
+}
+
+fn html_format() -> u32 {
+    unsafe { RegisterClipboardFormatW(w!("HTML Format")) }
+}
+
+/// `text` as Windows wants HTML on the clipboard: every line a block of its own, and nothing about
+/// how it looks.
+fn as_html(text: &str) -> String {
+    let escaped = |line: &str| {
+        let safe = line.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace("  ", " &nbsp;");
+        safe.strip_prefix(' ').map(|rest| format!("&nbsp;{rest}")).unwrap_or(safe)
+    };
+    let text = text.replace("\r\n", "\n");
+    let body: String = match text.contains('\n') {
+        false => format!("<span>{}</span>", escaped(&text)),
+        true => text.split('\n').map(|line| match line {
+            "" => "<div><br></div>".to_owned(),
+            line => format!("<div>{}</div>", escaped(line)),
+        }).collect(),
+    };
+    const OPEN: &str = "<html><body><!--StartFragment-->";
+    const CLOSE: &str = "<!--EndFragment--></body></html>";
+    let head = |html: usize, from: usize, to: usize, end: usize| format!(
+        "Version:0.9\r\nStartHTML:{html:010}\r\nEndHTML:{end:010}\r\nStartFragment:{from:010}\r\nEndFragment:{to:010}\r\n"
+    );
+    let html = head(0, 0, 0, 0).len();
+    let from = html + OPEN.len();
+    let to = from + body.len();
+    head(html, from, to, to + CLOSE.len()) + OPEN + &body + CLOSE
 }
 
 /// The text on the clipboard now, for the editor's **Pegar**. Empty when what was copied is not
@@ -468,13 +507,16 @@ unsafe fn create_window() -> Option<HWND> {
 
 unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        if message == WM_RENDERFORMAT && wparam.0 as u32 == CF_UNICODETEXT {
-            let bytes = PENDING.with(|p| {
-                p.borrow().iter().flat_map(|unit| unit.to_ne_bytes()).collect::<Vec<u8>>()
-            });
+        let format = wparam.0 as u32;
+        if message == WM_RENDERFORMAT && (format == CF_UNICODETEXT || format == html_format()) {
+            let bytes = if format == CF_UNICODETEXT {
+                PENDING.with(|p| p.borrow().iter().flat_map(|unit| unit.to_ne_bytes()).collect::<Vec<u8>>())
+            } else {
+                PENDING_HTML.with(|p| p.borrow().iter().copied().chain([0]).collect())
+            };
             // The clipboard is already open by the reader: `SetClipboardData` without opening it is
             // exactly what this message expects.
-            put(CF_UNICODETEXT, &bytes);
+            put(format, &bytes);
             let reader = GetOpenClipboardWindow().ok().map(|window| {
                 let mut pid = 0;
                 GetWindowThreadProcessId(window, Some(&mut pid));
@@ -484,5 +526,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             return LRESULT(0);
         }
         DefWindowProcW(hwnd, message, wparam, lparam)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_says_where_it_starts_and_ends_and_keeps_every_line() {
+        let html = as_html("ñ:\n\n- <uno> & dos\n  tres");
+        let at = |name: &str| html.split(name).nth(1).unwrap()[..10].parse::<usize>().unwrap();
+        assert_eq!(&html[at("StartFragment:")..at("EndFragment:")],
+            "<div>ñ:</div><div><br></div><div>- &lt;uno&gt; &amp; dos</div><div>&nbsp;&nbsp;tres</div>");
+        assert!(html[at("StartHTML:")..].starts_with("<html>"));
+        assert_eq!(html.len(), at("EndHTML:"));
+        assert!(as_html("a *b*").contains("<span>a *b*</span>"));
     }
 }
