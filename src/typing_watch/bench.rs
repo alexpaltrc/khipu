@@ -542,7 +542,11 @@ impl Bench {
         program.front();
         std::thread::sleep(Duration::from_millis(300));
         assert_ne!(front(), std::process::id());
-        let mut cases = cases();
+        // `KHIPU_BENCH_CASE` and `KHIPU_BENCH_TIMES`: one case over and over, for what fails one time in
+        // a hundred.
+        let case = std::env::var("KHIPU_BENCH_CASE").unwrap_or_default();
+        let times = std::env::var("KHIPU_BENCH_TIMES").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        let mut cases: Vec<_> = (0..times).flat_map(|_| cases()).filter(|c| c.0.contains(&case)).collect();
         cases.reverse();
         let mut again = 3;
         while let Some((case, keys, pace, expected)) = cases.pop() {
@@ -552,6 +556,12 @@ impl Bench {
             let whole = expected.clone();
             program.clear();
             std::thread::sleep(Duration::from_millis(120));
+            if caps_lock() {
+                println!("again {name:<12} {case}: Caps Lock was on before it");
+                press(VK_CAPITAL, false);
+                press(VK_CAPITAL, true);
+                std::thread::sleep(Duration::from_millis(50));
+            }
             let expected = match name {
                 _ if unchanged && case == "Caps Lock" => ";qa".into(),
                 _ if unchanged => keys.replace("x⌫", ""),
@@ -590,6 +600,11 @@ impl Bench {
             std::thread::sleep(Duration::from_millis(400));
         }
     }
+}
+
+/// A new thread, because one that reads no messages keeps the state it first saw.
+fn caps_lock() -> bool {
+    std::thread::spawn(|| unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 != 0).join().unwrap()
 }
 
 /// Nobody has touched the computer for a while.
