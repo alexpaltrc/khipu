@@ -192,7 +192,7 @@ impl Target {
             Style::Terminal => Chord::ShiftInsert,
             Style::Editor | Style::WindowsTerminal => Chord::CtrlV,
         };
-        match paste(Order { text, target: self, room: NONE, chord, valid, done, landed: &|| None }) {
+        match paste(Order { text, target: self, room: NONE, chord, valid, done, landed: &|| None, typing_on: false }) {
             Pasted::Read => true,
             Pasted::Refused | Pasted::Unread => single && valid() && send_text(NONE, text, valid),
         }
@@ -221,6 +221,12 @@ impl Target {
 
     pub fn direct(self) -> bool {
         self.direct
+    }
+
+    /// A browser, or an app made of one: it goes on with a paste after having read it.
+    pub fn web(self) -> bool {
+        let class = class_of(self.editor());
+        class.starts_with("chrome_") || class.starts_with("mozilla")
     }
 
     pub fn classic_edit(self) -> Option<HWND> {

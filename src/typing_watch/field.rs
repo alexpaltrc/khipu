@@ -45,6 +45,8 @@ const AGAIN: Duration = Duration::from_millis(10);
 const STILL: Duration = Duration::from_millis(120);
 /// How long a slow editor has to show the trigger.
 const LATE: Duration = Duration::from_millis(600);
+/// How much of the text is looked at to see an expansion arrive with others behind it.
+const NEARBY: usize = 48;
 /// How long the program has to report the trigger as selected.
 const SELECT: Duration = Duration::from_millis(400);
 
@@ -106,6 +108,9 @@ pub(super) struct Place {
     /// The trigger, as it was typed.
     typed: String,
     pub way: Way,
+    /// For a page that was behind the keys: the end of the text it did show, and what was typed or
+    /// written since. Whatever is not in it is new.
+    behind: Option<String>,
 }
 
 pub(super) enum Way {
@@ -223,9 +228,14 @@ pub(super) fn find(
         };
         let trusting = |element: Option<IUIAutomationElement>, way: Way| {
             let writable = !element.as_ref().is_some_and(not_text) && !composing(target);
-            writable.then_some(Place { target, element, typed: typed.to_owned(), way })
+            writable.then_some(Place { target, element, typed: typed.to_owned(), way, behind: None })
         };
         let keys = |element| trusting(element, Way::Keys(back));
+        let slow = |element: Option<IUIAutomationElement>| {
+            let shown = element.as_ref().filter(|_| target.web()).and_then(|e| around(e, NEARBY + 2 * back));
+            let place = keys(element)?;
+            Some(Place { behind: shown.map(|(_, text)| format!("{text}\n{lead}{typed}")), ..place })
+        };
         if target.style() != Style::Editor || element.as_ref().is_some_and(stand_in) {
             return keys(element);
         }
@@ -235,7 +245,7 @@ pub(super) fn find(
             _ => Reading::Unseen,
         };
         match reading {
-            Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way }),
+            Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way, behind: None }),
             Reading::Unseen => return keys(element),
             Reading::Silent if started.elapsed() >= LATE => return None,
             Reading::Silent => {}
@@ -243,7 +253,7 @@ pub(super) fn find(
                 let waited = started.elapsed();
                 let late = [(lead, typed), ("", typed), ("", previous)].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
                 if waited >= SHORTLY && late {
-                    return keys(element);
+                    return slow(element);
                 }
                 // Seen before the last two keys, and not one letter has moved since: this is not
                 // the text being typed (a page that draws its own, an editor still loading).
@@ -252,7 +262,7 @@ pub(super) fn find(
                 });
                 // Windows' own edit control always tells the truth.
                 if target.classic_edit().is_none() && (still || (waited >= LATE && text.is_empty())) {
-                    return keys(element);
+                    return slow(element);
                 }
                 if waited >= LATE {
                     return None;
@@ -712,10 +722,16 @@ impl Place {
         // time before.
         let selected = matches!(self.way, Way::Arrows(_)) && room == left;
         let telling = selected && !end.trim().is_empty() && typed_in(end, &self.typed).is_none();
+        // Where the page was behind, only a text that was nowhere near counts.
+        let new = self.behind.as_ref().is_some_and(|shown| !end.trim().is_empty() && !shown.contains(end));
         let landed = || {
-            if !telling { return None; }
+            if !telling && !new { return None; }
             // A page that builds its field again when the text goes in has it in the new one.
-            let shows = |element: &IUIAutomationElement| Some(typed_in(&around(element, end.chars().count())?.1, end).is_some());
+            let shows = |element: &IUIAutomationElement| Some(if new {
+                around(element, NEARBY)?.1.replace('\u{a0}', " ").contains(end)
+            } else {
+                typed_in(&around(element, end.chars().count())?.1, end).is_some()
+            });
             let here = self.element.as_ref().and_then(shows);
             if here == Some(true) { return here; }
             match Focused::now(uia, self.target) {
@@ -723,7 +739,7 @@ impl Place {
                 _ => here,
             }
         };
-        match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed }).heard(self.target.pid()) {
+        match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed, typing_on: new }).heard(self.target.pid()) {
             Pasted::Read => Written::Erased,
             Pasted::Refused if !valid() => Written::Moved,
             Pasted::Refused => written(single && valid() && keyboard::send_text(room, value, valid)),

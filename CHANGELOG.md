@@ -25,7 +25,9 @@ was published.
 - Where the document can be read, a paste is over when the text shows in it, not after a fixed
   300 ms: a browser that had just opened could still lose it. A program that lets two pastes go
   by gets one-line texts typed at once. Where it cannot be read, 100 ms are enough if another
-  trigger is already waiting.
+  trigger is already waiting, except in browsers.
+- In a page that is behind the keys (an app still loading), the clipboard is kept until the text
+  shows: with two triggers in a row, the first could be lost.
 - A page that builds its field again with every letter is looked at once more instead of losing the
   expansion, as long as the trigger can be read there.
 - In a native field of one line, line breaks go in as spaces. The name in Save As kept them as

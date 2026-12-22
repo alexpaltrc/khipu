@@ -85,8 +85,8 @@ const BLIND_WAIT: Duration = Duration::from_millis(600);
 /// nothing in 10 tries out of 10; restored 20 ms after, 8 out of 8. 300 ms leaves a wide margin
 /// for a slow machine.
 const AFTER_READ: Duration = Duration::from_millis(300);
-/// The same when another expansion is already typed and waits for this one: still five times what
-/// Brave needed.
+/// The same when another expansion is already typed and waits for this one. Never in a browser: one
+/// that is busy can take longer than this to look again.
 const NEXT_WAITS: Duration = Duration::from_millis(100);
 /// Another program may have the clipboard open for a moment; opening it is retried for this long.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(500);
@@ -113,6 +113,8 @@ pub struct Order<'a> {
     pub done: &'a dyn Fn(),
     /// Whether the text is in the document already; `None` where that cannot be told.
     pub landed: &'a dyn Fn() -> Option<bool>,
+    /// The keys typed meanwhile may follow before the text shows: `landed` finds it all the same.
+    pub typing_on: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +191,7 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
             return Pasted::Refused;
         }
 
+        let hurry = !order.target.web();
         let start = Instant::now();
         let mut deadline = start + READ_TIMEOUT;
         let mut taken: Option<Instant> = None;
@@ -216,14 +219,14 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
             if landed == Some(true) {
                 break;
             }
-            if !told && taken.is_some_and(|at| now >= at + if landed.is_some() { AFTER_READ } else { SETTLED }) {
+            if !told && taken.is_some_and(|at| now >= at + if landed.is_some() && !order.typing_on { AFTER_READ } else { SETTLED }) {
                 told = true;
                 (order.done)();
             }
             if now >= if landed.is_some() { deadline.max(start + LANDING) } else { deadline } {
                 break;
             }
-            if told && landed.is_none() && taken.is_some_and(|at| now >= at + NEXT_WAITS) && crate::typing_watch::another_waits() {
+            if hurry && told && landed.is_none() && taken.is_some_and(|at| now >= at + NEXT_WAITS) && crate::typing_watch::another_waits() {
                 break;
             }
             let next = match taken {

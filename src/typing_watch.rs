@@ -749,7 +749,7 @@ mod tests {
         let target = Target::nowhere();
         let before = unsafe { GetClipboardSequenceNumber() };
         let order = crate::paste::Order {
-            text: "demo", target, room: Room::Erase(0), chord: Chord::CtrlV, valid: &|| false, done: &|| panic!("nothing was pasted"), landed: &|| None,
+            text: "demo", target, room: Room::Erase(0), chord: Chord::CtrlV, valid: &|| false, done: &|| panic!("nothing was pasted"), landed: &|| None, typing_on: false,
         };
         assert_eq!(crate::paste::paste(order), crate::paste::Pasted::Refused);
         assert_eq!(before, unsafe { GetClipboardSequenceNumber() });
