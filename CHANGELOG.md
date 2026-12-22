@@ -36,7 +36,8 @@ was published.
 - The body of a message in the new Outlook gets its text as HTML, one block per line, and alone:
   given plain text, even next to HTML, it takes it for Markdown, makes lists of the lines with a
   hyphen and drops the empty ones.
-- After the questions, a page too busy to select the trigger is asked again.
+- After the questions, a page too busy to select the trigger is asked again, and the keys typed
+  meanwhile wait as they do in any other expansion.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused

@@ -16,7 +16,7 @@ function text() {
   if (kind === 'page-drawn') return drawn;
   const el = field();
   // A rich field counts an empty line twice, and one more at the end.
-  return el.value ?? el.innerText.replace(/\n$/, '').replace(/\n{3}/g, '\n\n').replaceAll('\u00a0', ' ');
+  return el.value ?? el.innerText.replace(/\n$/, '').replace(/\n{3,}/g, lines => '\n'.repeat((lines.length + 1) / 2)).replaceAll('\u00a0', ' ');
 }
 function show() {
   document.title = 'KhipuBench ' + kind + ' ' + btoa(String.fromCharCode(...new TextEncoder().encode(text()))) + ' .';

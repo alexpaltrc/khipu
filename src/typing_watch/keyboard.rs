@@ -282,7 +282,8 @@ pub fn another_waits() -> bool {
 pub(super) struct Hold(usize);
 
 impl Hold {
-    fn begin(finisher: u16) -> Self {
+    /// `finisher` is the key still going down, or 0.
+    pub fn begin(finisher: u16) -> Self {
         let id = gate().close(finisher);
         let _ = std::thread::Builder::new().name("typing-hold".into()).spawn(move || {
             std::thread::sleep(LONGEST_HOLD);

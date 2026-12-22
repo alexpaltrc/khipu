@@ -45,7 +45,7 @@ mod field;
 mod keyboard;
 use field::{Before, Clue, Focused, Way, Written};
 pub use keyboard::{Chord, Room, OWN_INPUT, another_waits, send_paste, send_text};
-use keyboard::{Event, Typed};
+use keyboard::{Event, Hold, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
@@ -471,14 +471,17 @@ fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, re
 fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>) {
     let Some((value, mut place)) = prompts.resolve(entry, revision, place, uia) else { return };
     let value = with_separator(&value, separator);
-    let valid = || still_active(revision);
     for left in (0..3).rev() {
-        let written = place.write(uia, &value, &valid, &|| ());
+        // As with any other expansion, what is typed meanwhile goes after it.
+        let hold = Hold::begin(0);
+        let valid = || still_active(revision) && hold.active();
+        let written = place.write(uia, &value, &valid, &|| hold.end());
+        drop(hold);
         // A page still loading can be too busy to select it: nothing was touched.
         if written != Written::Moved || left == 0 {
             return STATS.wrote(written);
         }
-        match place.again(uia, &valid) {
+        match place.again(uia, &|| still_active(revision)) {
             Some(found) => place = found,
             None => return STATS.wrote(written),
         }
