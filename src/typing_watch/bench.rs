@@ -576,6 +576,8 @@ fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
         ("typing on", ";qa y sigue escribiendo", 8, "Listo ñ 🦜 y sigue escribiendo".into()),
         ("a typo put right", ";qx⌫a", 30, "Listo ñ 🦜".into()),
         ("two in a row", ";qa;qa", 8, "Listo ñ 🦜Listo ñ 🦜".into()),
+        // Twelve keys a second, faster than almost anybody.
+        ("two at a fast hand's pace", ";qa;qa", 80, "Listo ñ 🦜Listo ñ 🦜".into()),
         ("ending with Shift down", "a;q:", 30, "aDos".into()),
         ("long, several lines", ";ql", 30, LONG.into()),
         ("questions", ";qp", 30, "Hola, Ana.".into()),
