@@ -56,6 +56,13 @@ jobs:
           KHIPU_BENCH_ONLY: page-input
           KHIPU_BENCH_CASE: Caps
           KHIPU_BENCH_TIMES: 400
+      # A field built again with every letter, and two expansions with nothing in between.
+      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
+        if: matrix.engine == 'khipu'
+        env:
+          KHIPU_BENCH_ONLY: page-rebuilt
+          KHIPU_BENCH_CASE: two in a row
+          KHIPU_BENCH_TIMES: 200
       # What fails one time in ten does not show in one run: a browser that has just opened is the
       # slowest there is to answer.
       - name: A browser just opened, ten times

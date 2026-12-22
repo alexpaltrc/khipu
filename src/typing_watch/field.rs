@@ -475,6 +475,8 @@ fn selection_state(exact_range: bool, old_caret: bool, text_matches: impl FnOnce
 pub(super) enum Written {
     Selected,
     Erased,
+    /// Nothing was touched: the field was no longer the same one.
+    Moved,
     No,
 }
 
@@ -493,6 +495,14 @@ impl Place {
                 }
             }
         })
+    }
+
+    /// Some pages build their field again with every letter, and it is a new one each time. Only
+    /// where the trigger can be read, for it may also be another field.
+    pub fn rebuilt(&self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Option<Place> {
+        let clue = Clue { typed: &self.typed, ..Clue::default() };
+        let place = find(uia, clue, &|target| target == self.target, valid)?;
+        (!matches!(place.way, Way::Keys(_))).then_some(place)
     }
 
     /// Looks for the trigger once more, now that whoever answered has come back to this field.
@@ -520,8 +530,11 @@ impl Place {
     /// Puts `value` where the trigger is. `done` runs as soon as the program has taken it, before
     /// the clipboard is given back.
     pub fn write(&self, uia: &IUIAutomation, value: &str, valid: &dyn Fn() -> bool, done: &dyn Fn()) -> Written {
-        if value.is_empty() || value.contains('\0') || !self.current(uia) {
+        if value.is_empty() || value.contains('\0') {
             return Written::No;
+        }
+        if !self.current(uia) {
+            return Written::Moved;
         }
         let valid = || valid() && self.current(uia);
         match &self.way {
@@ -630,6 +643,7 @@ impl Place {
         match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed }).heard(self.target.pid()) {
             Pasted::Read if matches!(room, Room::Select(_)) => Written::Selected,
             Pasted::Read => Written::Erased,
+            Pasted::Refused if !valid() => Written::Moved,
             Pasted::Refused => written(single && valid() && keyboard::send_text(room, value, valid)),
             // What was selected still is; what was erased is gone.
             Pasted::Unread if single => written(valid() && keyboard::send_text(left, value, valid)),

@@ -24,6 +24,8 @@ was published.
 - Where the document can be read, a paste is over when the text shows in it, not after a fixed
   300 ms: a browser that had just opened could still lose it. A program that lets two pastes go
   by gets one-line texts typed at once.
+- A page that builds its field again with every letter is looked at once more instead of losing the
+  expansion, as long as the trigger can be read there.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused

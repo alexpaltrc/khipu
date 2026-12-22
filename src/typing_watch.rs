@@ -227,7 +227,7 @@ impl Stats {
         Self::bump(match how {
             Written::Selected => &self.selected,
             Written::Erased => &self.erased,
-            Written::No => &self.unwritten,
+            Written::Moved | Written::No => &self.unwritten,
         });
     }
 
@@ -436,8 +436,14 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
     let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule) else { return };
     if let Some(value) = entry.literal_text() {
         let value = with_separator(&value, separator);
-        let written = place.write(uia, &value, &valid, &|| hold.end());
-        if written != Written::No {
+        let mut written = place.write(uia, &value, &valid, &|| hold.end());
+        for _ in 0..2 {
+            // The later keys are still waiting, so the trigger is the last thing in the field.
+            if written != Written::Moved || !valid() { break; }
+            let Some(place) = place.rebuilt(uia, &valid) else { break };
+            written = place.write(uia, &value, &valid, &|| hold.end());
+        }
+        if matches!(written, Written::Selected | Written::Erased) {
             let from = value.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
             *last = Last { end: value[from..].to_owned(), typed: lead + &text, stroke };
         }
