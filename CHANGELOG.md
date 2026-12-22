@@ -24,7 +24,7 @@ was published.
   one-line text typed; one of several lines puts the trigger back, since Enter could send it.
 - Where the document can be read, a paste is over when the text shows in it, not after a fixed
   300 ms: a browser that had just opened could still lose it. A program that lets two pastes go
-  by gets one-line texts typed at once. Where it cannot be read, 100 ms are enough if another
+  by gets one-line texts typed at once. Where it cannot be read, 40 ms are enough if another
   trigger is already waiting, except in browsers.
 - In a page that is behind the keys (an app still loading), the clipboard is kept until the text
   shows: with two triggers in a row, the first could be lost.

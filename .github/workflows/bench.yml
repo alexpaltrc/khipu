@@ -81,6 +81,16 @@ jobs:
         env:
           KHIPU_BENCH_ONLY: wpf
           KHIPU_BENCH_TIMES: 15
+      # The shortest wait between two expansions, in every program that is not a browser.
+      - shell: bash
+        if: ${{ !cancelled() && matrix.engine == 'khipu' }}
+        env:
+          KHIPU_BENCH_CASE: two in a row
+          KHIPU_BENCH_TIMES: 60
+        run: |
+          bad=0
+          for kind in drawn wpf winforms wt mintty; do KHIPU_BENCH_ONLY=$kind cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1 || bad=1; done
+          exit $bad
       # What fails one time in ten does not show in one run: a browser that has just opened is the
       # slowest there is to answer.
       - name: A browser just opened, ten times

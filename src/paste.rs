@@ -87,7 +87,7 @@ const BLIND_WAIT: Duration = Duration::from_millis(600);
 const AFTER_READ: Duration = Duration::from_millis(300);
 /// The same when another expansion is already typed and waits for this one. Never in a browser: one
 /// that is busy can take longer than this to look again.
-const NEXT_WAITS: Duration = Duration::from_millis(100);
+const NEXT_WAITS: Duration = Duration::from_millis(40);
 /// Another program may have the clipboard open for a moment; opening it is retried for this long.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(500);
 
