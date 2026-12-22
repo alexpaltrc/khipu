@@ -111,6 +111,8 @@ pub(super) struct Place {
     /// For a page that was behind the keys: the end of the text it did show, and what was typed or
     /// written since. Whatever is not in it is new.
     behind: Option<String>,
+    /// A short text can be typed here instead of pasted.
+    typing: bool,
 }
 
 pub(super) enum Way {
@@ -228,9 +230,12 @@ pub(super) fn find(
         };
         let trusting = |element: Option<IUIAutomationElement>, way: Way| {
             let writable = !element.as_ref().is_some_and(not_text) && !composing(target);
-            writable.then_some(Place { target, element, typed: typed.to_owned(), way, behind: None })
+            writable.then_some(Place { target, element, typed: typed.to_owned(), way, behind: None, typing: false })
         };
-        let keys = |element| trusting(element, Way::Keys(back));
+        let keys = |element: Option<IUIAutomationElement>| {
+            let typing = !element.as_ref().is_some_and(completes);
+            trusting(element, Way::Keys(back)).map(|place| Place { typing, ..place })
+        };
         let slow = |element: Option<IUIAutomationElement>| {
             let shown = element.as_ref().filter(|_| target.web()).and_then(|e| around(e, NEARBY + 2 * back));
             let place = keys(element)?;
@@ -245,7 +250,7 @@ pub(super) fn find(
             _ => Reading::Unseen,
         };
         match reading {
-            Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way, behind: None }),
+            Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way, behind: None, typing: false }),
             Reading::Unseen => return keys(element),
             Reading::Silent if started.elapsed() >= LATE => return None,
             Reading::Silent => {}
@@ -286,6 +291,27 @@ fn stand_in(element: &IUIAutomationElement) -> bool {
                 (width, height) != (0, 0) && (width < 6 || height < 6)
             })
     }
+}
+
+/// Fields that finish the words by themselves: code editors inside a page and the address bar. What
+/// is pasted they leave alone.
+fn completes(element: &IUIAutomationElement) -> bool {
+    let class = unsafe { element.CurrentClassName() }.map(|c| c.to_string()).unwrap_or_default();
+    let terminal = ["xterm-helper-textarea", "TermControl"].iter().any(|known| class.contains(known));
+    !terminal && (stand_in(element) || class.contains("Omnibox"))
+}
+
+/// Short, and with nothing that opens a list of suggestions, closes a bracket or starts a format in
+/// some program. Dates and times count.
+fn easy_to_type(text: &str) -> bool {
+    const SHORT: usize = 40;
+    let chars: Vec<char> = text.chars().collect();
+    let digit = |at: Option<&char>| at.is_some_and(char::is_ascii_digit);
+    chars.len() <= SHORT && chars.first().is_some_and(|c| !c.is_whitespace()) && chars.iter().enumerate().all(|(at, c)| match c {
+        ' ' | ',' => true,
+        '/' | ':' | '-' | '.' => at > 0 && digit(chars.get(at - 1)) && digit(chars.get(at + 1)),
+        c => c.is_alphanumeric() || *c >= '\u{1F300}',
+    })
 }
 
 /// Keys here do something other than write: Backspace goes back a folder in a file list.
@@ -705,6 +731,10 @@ impl Place {
         let Some(chord) = self.target.chord() else {
             return written(valid() && keyboard::send_text(room, value, valid));
         };
+        // No clipboard, nothing to wait for: the keys arrive in order however busy the program is.
+        if self.typing && easy_to_type(value) {
+            return written(valid() && keyboard::send_text(room, value, valid));
+        }
         let left = Room::Erase(0);
         // Twice it let a paste go by: not a program that pastes, and waiting again is for nothing.
         if single && DEAF.with(Cell::get) == (self.target.pid(), 2) {
@@ -758,6 +788,16 @@ fn written(sent: bool) -> Written {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_short_texts_are_typed() {
+        for text in ["Listo ñ 🦜", "22/12/2026", "10:30", "Hola, Ana", "2026-12-22 "] {
+            assert!(easy_to_type(text), "{text}");
+        }
+        for text in ["", " a", "a\nb", "f(x)", "@ana", ":D", "- uno", "/giphy", "a.b", "1.", "**a**", &"a".repeat(41)] {
+            assert!(!easy_to_type(text), "{text}");
+        }
+    }
 
     #[test]
     fn only_non_editable_bullets_are_list_markers() {

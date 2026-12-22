@@ -38,6 +38,9 @@ was published.
   hyphen and drops the empty ones.
 - After the questions, a page too busy to select the trigger is asked again, and the keys typed
   meanwhile wait as they do in any other expansion.
+- Where the text cannot be read, or is behind the keys, a short and plain one (words, a date, a
+  time; up to 40 characters) is typed instead of pasted: nothing to wait for, and the clipboard is
+  not touched. Not in code editors inside a page nor the address bar, which complete what is typed.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused
