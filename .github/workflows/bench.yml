@@ -23,6 +23,7 @@ jobs:
         engine: [khipu, espanso]
     env:
       KHIPU_BENCH_NOW: 1
+      KHIPU_BENCH_ONLY: edit
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -46,3 +47,14 @@ jobs:
           "KHIPU_BENCH_RIVAL=$($cmd.DirectoryName)" >> $env:GITHUB_ENV
       - run: cargo test --bin Khipu --locked --no-run
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
+      - name: What espanso says of itself
+        if: always() && matrix.engine == 'espanso'
+        shell: pwsh
+        run: |
+          $env:ESPANSO_CONFIG_DIR = "$env:TEMP/khipu-bench-rival"
+          Get-Process *espanso* | Format-Table Id, ProcessName, Path
+          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" status
+          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" path
+          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" match list
+          & "$env:KHIPU_BENCH_RIVAL/espanso.cmd" log
+          exit 0
