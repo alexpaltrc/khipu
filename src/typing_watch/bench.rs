@@ -426,6 +426,8 @@ impl Here {
                 && let Ok(field) = unsafe { uia.GetFocusedElement() }
                 && unsafe { field.CurrentControlType() }.is_ok_and(|kind| kind == UIA_EditControlTypeId || kind == UIA_DocumentControlTypeId)
                 && unsafe { field.GetCurrentPattern(UIA_TextPatternId) }.is_ok()
+                // The page itself has the keyboard until its field is there.
+                && unsafe { field.CurrentAutomationId() }.is_ok_and(|id| id != "RootWebArea")
             {
                 break field;
             }
