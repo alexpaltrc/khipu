@@ -408,6 +408,16 @@ impl Room {
     }
 }
 
+/// Makes room, and nothing else yet.
+pub fn send_room(room: Room) -> bool {
+    send_bare(&room.keys())
+}
+
+/// The caret to the end of what is selected.
+pub fn send_right() -> bool {
+    send_bare(&[stroke(VK_RIGHT, false), stroke(VK_RIGHT, true)])
+}
+
 /// Makes room and pastes, in one go.
 pub fn send_paste(room: Room, chord: Chord) -> bool {
     let (with, key) = match chord {

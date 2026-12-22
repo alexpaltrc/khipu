@@ -167,6 +167,8 @@ enum Reading {
 thread_local! {
     /// The last program that did not read a paste, and how many times in a row.
     static DEAF: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    /// The last program that selected something other than it was asked to.
+    static CLUMSY: Cell<u32> = const { Cell::new(0) };
 }
 
 impl Pasted {
@@ -241,7 +243,7 @@ pub(super) fn find(
                 let waited = started.elapsed();
                 let late = [(lead, typed), ("", typed), ("", previous)].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
                 if waited >= SHORTLY && late {
-                    return trusting(element, arrows(target, typed));
+                    return keys(element);
                 }
                 // Seen before the last two keys, and not one letter has moved since: this is not
                 // the text being typed (a page that draws its own, an editor still loading).
@@ -537,12 +539,29 @@ impl Place {
             return Written::Moved;
         }
         let valid = || valid() && self.current(uia);
+        let value = &self.target.fit(value);
         match &self.way {
             Way::Classic(position, text) => {
                 if position.replace(self.target, text, value, &valid) { Written::Selected } else { Written::No }
             }
             Way::Keys(times) => self.type_over(Room::Erase(*times), value, &valid, done),
-            Way::Arrows(times) => self.type_over(Room::Select(*times), value, &valid, done),
+            Way::Arrows(times) => {
+                let erase = Room::Erase(self.typed.chars().count());
+                match self.select_with_keys(*times, &valid) {
+                    Some(true) => {
+                        let written = self.type_over(Room::Erase(0), value, &valid, done);
+                        if matches!(written, Written::Moved) && Target::capture() == Some(self.target) {
+                            // It must not stay selected for the next key.
+                            keyboard::send_right();
+                            std::thread::sleep(AGAIN);
+                        }
+                        if written == Written::Erased { Written::Selected } else { written }
+                    }
+                    Some(false) => self.type_over(erase, value, &valid, done),
+                    None if !valid() => Written::Moved,
+                    None => Written::No,
+                }
+            }
             Way::Select { range, caret, text } => match self.select(range, caret, text, &valid) {
                 Some(true) => {
                     let ready = || valid() && self.selection_now(range, caret, text) == Some(Selection::Confirmed);
@@ -587,6 +606,62 @@ impl Place {
         (valid() && self.selection_now(range, caret, text)? == Selection::Waiting).then_some(false)
     }
 
+    /// What the field has selected, and up to `chars` characters before the end of that.
+    fn around(&self, chars: usize) -> Option<(String, String)> {
+        let pattern: IUIAutomationTextPattern = unsafe { self.element.as_ref()?.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
+        let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
+        let selected = text_of(&caret, 512)?;
+        unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
+        Some((selected, before_caret(&caret, chars + 2)?))
+    }
+
+    /// Selects the trigger with the keyboard and sees that it is. `Some(false)`: it is there and has
+    /// to be erased. `None`: something else happened.
+    ///
+    /// Editors that keep their own idea of the selection, such as the one in Teams, put it back
+    /// between two keys and end up with one character out of three.
+    fn select_with_keys(&self, times: usize, valid: &dyn Fn() -> bool) -> Option<bool> {
+        let chars = self.typed.chars().count();
+        let there = |text: &str| typed_in(text, &self.typed).is_some();
+        let seen = self.around(chars).is_some_and(|(selected, text)| selected.is_empty() && there(&text));
+        if !seen || CLUMSY.with(Cell::get) == self.target.pid() {
+            return Some(false);
+        }
+        if !valid() || !keyboard::send_room(Room::Select(times)) {
+            return None;
+        }
+        let whole = |text: &str| typed_in(text, &self.typed).is_some_and(|here| here.len() == text.len());
+        let mut selected = String::new();
+        let started = Instant::now();
+        while started.elapsed() < SELECT {
+            if let Some((now, _)) = self.around(chars) {
+                if whole(&now) {
+                    return Some(true);
+                }
+                selected = now;
+            }
+            if !valid() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if !selected.is_empty() {
+            CLUMSY.with(|clumsy| clumsy.set(self.target.pid()));
+        }
+        // Back to the end of the trigger, in that order even if it was only slow.
+        if Target::capture() != Some(self.target) || !keyboard::send_right() {
+            return None;
+        }
+        let started = Instant::now();
+        while valid() && started.elapsed() < LATE {
+            if self.around(chars).is_some_and(|(selected, text)| selected.is_empty() && there(&text)) {
+                return Some(false);
+            }
+            std::thread::sleep(AGAIN);
+        }
+        None
+    }
+
     fn selection_now(&self, range: &IUIAutomationTextRange, caret: &IUIAutomationTextRange, text: &str) -> Option<Selection> {
         unsafe {
             // Some editors renew their text after a selection: ask the same element again.
@@ -628,20 +703,12 @@ impl Place {
         let end = value.trim_end_matches('\n').rsplit('\n').next().unwrap_or_default();
         let from = end.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
         let end = &end[from..];
-        let before = |chars: usize| {
-            let element = self.element.as_ref().filter(|_| matches!(self.way, Way::Arrows(_)))?;
-            let pattern: IUIAutomationTextPattern = unsafe { element.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
-            let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
-            // Up to the end of the selection: while the trigger is only selected, what ends before it
-            // can be the same text from the time before.
-            unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
-            before_caret(&caret, chars + 2)
-        };
-        let telling = !end.trim().is_empty() && typed_in(end, &self.typed).is_none()
-            && before(self.typed.chars().count()).is_some_and(|text| typed_in(&text, &self.typed).is_some());
-        let landed = || if telling { Some(typed_in(&before(end.chars().count())?, end).is_some()) } else { None };
+        // Only over a selection: what is before a trigger already erased can be the same text from the
+        // time before.
+        let selected = matches!(self.way, Way::Arrows(_)) && room == left;
+        let telling = selected && !end.trim().is_empty() && typed_in(end, &self.typed).is_none();
+        let landed = || if telling { Some(typed_in(&self.around(end.chars().count())?.1, end).is_some()) } else { None };
         match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed }).heard(self.target.pid()) {
-            Pasted::Read if matches!(room, Room::Select(_)) => Written::Selected,
             Pasted::Read => Written::Erased,
             Pasted::Refused if !valid() => Written::Moved,
             Pasted::Refused => written(single && valid() && keyboard::send_text(room, value, valid)),

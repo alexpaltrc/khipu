@@ -165,6 +165,11 @@ impl Target {
         })
     }
 
+    /// See [`fitted`].
+    pub fn fit(self, text: &str) -> String {
+        fitted(self.editor(), text)
+    }
+
     /// Replaces the selection in this target, which must still be the window in front. Native
     /// edit controls take the text directly; everything else gets a paste that restores the
     /// clipboard. `done` runs once the program has the text.
@@ -175,6 +180,7 @@ impl Target {
         if Self::capture() != Some(self) || text.is_empty() || text.contains('\0') || !valid() {
             return false;
         }
+        let text = &self.fit(text);
         if self.direct {
             replace_selection(HWND(self.edit as *mut _), text);
             done();
@@ -294,14 +300,21 @@ impl Target {
     }
 }
 
+/// `text` as the native field `edit` can hold it. In one of a single line the breaks become spaces, as
+/// in a browser: a name in Save As would keep them as characters Windows refuses, and the subject of
+/// a message in Outlook would lose everything after the first.
+fn fitted(edit: HWND, text: &str) -> String {
+    let class = class_of(edit);
+    let native = class == "edit" || class.starts_with("richedit");
+    let one_line = native && unsafe { GetWindowLongPtrW(edit, GWL_STYLE) } & ES_MULTILINE as isize == 0;
+    text.replace("\r\n", "\n").replace('\n', if one_line { " " } else { "\n" })
+}
+
 fn replace_selection(edit: HWND, text: &str) {
     if text.is_empty() || text.contains('\0') {
         return;
     }
-    // A field of one line would keep the breaks as characters nobody sees, and Windows refuses a
-    // file name that has them. Spaces instead, as browsers do.
-    let several = unsafe { GetWindowLongPtrW(edit, GWL_STYLE) } & ES_MULTILINE as isize != 0;
-    let text = text.replace("\r\n", "\n").replace('\n', if several { "\r\n" } else { " " });
+    let text = fitted(edit, text).replace('\n', "\r\n");
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
     let mut result = 0;
     unsafe {

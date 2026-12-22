@@ -1,4 +1,4 @@
-# Word, Excel or PowerPoint with an empty document of their own. The bench asks through files:
+# Word, Excel, PowerPoint or a message in Outlook, to nobody, with an empty document of their own. The bench asks through files:
 # «.clear» empties it, «.quit» closes without saving. What the document says goes to $File.
 param([string]$Kind, [string]$File)
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -12,6 +12,16 @@ switch ($Kind) {
         $read = { $document.Content.Text -replace "`r$", '' }
         $clear = { $document.Content.Text = '' }
         $quit = { $document.Close(0); $app.Quit() }
+    }
+    'outlook' {
+        $app = New-Object -ComObject Outlook.Application
+        $document = $app.CreateItem(0)
+        $document.Subject = $title
+        $document.Display()
+        $body = $document.GetInspector.WordEditor
+        $read = { $body.Content.Text -replace "`r$", '' }
+        $clear = { $body.Content.Text = '' }
+        $quit = { $document.Close(1); $app.Quit() }
     }
     'excel' {
         $app = New-Object -ComObject Excel.Application

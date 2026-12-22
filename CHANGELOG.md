@@ -26,8 +26,9 @@ was published.
   by gets one-line texts typed at once.
 - A page that builds its field again with every letter is looked at once more instead of losing the
   expansion, as long as the trigger can be read there.
-- In a native field of one line, such as the name in Save As, line breaks go in as spaces. They
-  went in as invisible characters, which Windows refuses in a file name.
+- In a native field of one line, line breaks go in as spaces. The name in Save As kept them as
+  invisible characters, which Windows refuses in a file name, and the subject of a message in
+  Outlook lost everything after the first.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused

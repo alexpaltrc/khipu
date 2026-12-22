@@ -18,6 +18,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
@@ -233,6 +234,8 @@ enum Way {
     Cell,
     /// The name in a window to save a file: a native field, read from here.
     Dialog,
+    /// The subject of a message: native too, in a window that `office.ps1` closes.
+    Subject,
 }
 
 fn titled(title: &str) -> Option<(HWND, String)> {
@@ -298,7 +301,7 @@ impl Program for Other {
                 press(VK_F8, false);
                 press(VK_F8, true);
             }
-            Way::Dialog => {
+            Way::Dialog | Way::Subject => {
                 unsafe { SendMessageW(focused(), WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize))) };
             }
             Way::Office | Way::Cell => {
@@ -322,7 +325,7 @@ impl Program for Other {
             press(VK_RETURN, true);
             self.entered = true;
         }
-        if self.way == Way::Dialog {
+        if matches!(self.way, Way::Dialog | Way::Subject) {
             let mut buffer = [0u16; 4096];
             let n = unsafe { SendMessageW(focused(), WM_GETTEXT, Some(WPARAM(4096)), Some(LPARAM(buffer.as_mut_ptr() as isize))) }.0 as usize;
             return String::from_utf16_lossy(&buffer[..n]);
@@ -347,6 +350,20 @@ impl Program for Other {
 }
 
 impl Other {
+    /// On to the field of this class.
+    fn tab_to(&mut self, class: &str) {
+        self.front();
+        for _ in 0..8 {
+            let mut name = [0u16; 64];
+            let n = unsafe { GetClassNameW(focused(), &mut name) } as usize;
+            if String::from_utf16_lossy(&name[..n]) == class { return; }
+            press(VK_TAB, false);
+            press(VK_TAB, true);
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        panic!("{} has no {class}", self.title);
+    }
+
     /// On to the window where it asks for the name of the file.
     fn save_as(&mut self) {
         self.front();
@@ -370,7 +387,7 @@ impl Other {
 
 impl Drop for Other {
     fn drop(&mut self) {
-        if matches!(self.way, Way::Office | Way::Cell) {
+        if matches!(self.way, Way::Office | Way::Cell | Way::Subject) {
             let _ = std::fs::write(self.beside("quit"), "");
             let _ = self.child.wait();
             let _ = std::fs::remove_file(self.file.as_ref().unwrap());
@@ -390,6 +407,68 @@ impl Drop for Other {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// The field that has the keyboard, wherever somebody left it: for programs with an account, which
+/// this file does not open. `KHIPU_BENCH_HERE` is part of the title its window must have.
+struct Here { uia: IUIAutomation, title: String, window: HWND, field: IUIAutomationElement }
+
+impl Here {
+    fn new(title: String) -> Self {
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().unwrap();
+        let uia = field::automation().unwrap();
+        // A program that is still opening is the hardest one: not a moment more than it takes.
+        let until = Instant::now() + Duration::from_secs(60);
+        let field = loop {
+            let mut name = [0u16; 512];
+            let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut name) } as usize;
+            if String::from_utf16_lossy(&name[..n]).contains(&title)
+                && let Ok(field) = unsafe { uia.GetFocusedElement() }
+                && unsafe { field.CurrentControlType() }.is_ok_and(|kind| kind == UIA_EditControlTypeId || kind == UIA_DocumentControlTypeId)
+                && unsafe { field.GetCurrentPattern(UIA_TextPatternId) }.is_ok()
+            {
+                break field;
+            }
+            assert!(Instant::now() < until, "The keyboard is nowhere to write");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let here = Self { uia, title, window: unsafe { GetForegroundWindow() }, field };
+        assert!(here.text().trim().is_empty(), "There is something written here");
+        here
+    }
+
+    fn text(&self) -> String {
+        let pattern: IUIAutomationTextPattern = unsafe { self.field.GetCurrentPatternAs(UIA_TextPatternId) }.expect("not a field with text");
+        let text = unsafe { pattern.DocumentRange().unwrap().GetText(4096) }.unwrap().to_string();
+        // Empty, some say the hint they show, which is also their name.
+        let hint = unsafe { self.field.CurrentName() }.unwrap_or_default().to_string();
+        if text.trim() == hint.trim() { String::new() } else { text }
+    }
+}
+
+impl Program for Here {
+    /// It never brings anything to the front: another field could take the keys.
+    fn front(&mut self) {
+        let mut title = [0u16; 512];
+        let n = unsafe { GetWindowTextW(self.window, &mut title) } as usize;
+        assert!(String::from_utf16_lossy(&title[..n]).contains(&self.title), "Another window");
+        assert_eq!(unsafe { GetForegroundWindow() }, self.window);
+        let now = unsafe { self.uia.GetFocusedElement() }.unwrap();
+        assert!(unsafe { self.uia.CompareElements(&now, &self.field) }.unwrap().as_bool(), "Another field");
+    }
+
+    fn clear(&mut self) {
+        press(VK_LCONTROL, false);
+        press(VK_A, false);
+        press(VK_A, true);
+        press(VK_LCONTROL, true);
+        press(VK_DELETE, false);
+        press(VK_DELETE, true);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+
+    fn read(&mut self) -> String { self.text() }
+    fn patience(&self) -> Duration { Duration::from_secs(4) }
 }
 
 fn base64(code: &str) -> Vec<u8> {
@@ -449,7 +528,8 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
             Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), if kind == "save" { Way::Dialog } else { Way::Page })
         })));
     }
-    for (kind, program) in [("word", "WINWORD"), ("word-save", "WINWORD"), ("excel", "EXCEL"), ("powerpoint", "POWERPNT")] {
+    for (kind, program) in [("word", "WINWORD"), ("word-save", "WINWORD"), ("excel", "EXCEL"), ("powerpoint", "POWERPNT"),
+        ("outlook", "OUTLOOK"), ("outlook-subject", "OUTLOOK")] {
         let installed = std::path::Path::new("C:/Program Files/Microsoft Office/root/Office16").join(format!("{program}.EXE")).exists();
         // One of somebody's own is left alone.
         let open = Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {program}.EXE")]).output()
@@ -457,11 +537,26 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
         if !installed || open { continue; }
         let (script, file) = (sources.join("office.ps1"), scratch(kind));
         all.push((kind, Box::new(move || {
-            let asked = kind.trim_end_matches("-save");
+            let asked = kind.split('-').next().unwrap();
             let mut command = Command::new("powershell");
             command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(asked).arg(&file);
             let mut program = Other::open(command, &format!("KhipuBench {asked}"), Some(file.clone()), if kind == "excel" { Way::Cell } else { Way::Office });
-            if asked != kind { program.save_as(); }
+            match kind {
+                "word-save" => program.save_as(),
+                // The keyboard starts in «To».
+                "outlook" => program.tab_to("_WwG"),
+                "outlook-subject" => {
+                    program.tab_to("_WwG");
+                    press(VK_LSHIFT, false);
+                    press(VK_TAB, false);
+                    press(VK_TAB, true);
+                    press(VK_LSHIFT, true);
+                    program.way = Way::Subject;
+                    std::thread::sleep(Duration::from_millis(1000));
+                    assert_eq!(program.read(), program.title, "That is not the subject");
+                }
+                _ => {}
+            }
             program
         })));
     }
@@ -617,9 +712,9 @@ impl Bench {
                 _ if unchanged && case == "Caps Lock" => ";qa".into(),
                 _ if unchanged => keys.replace("x⌫", ""),
                 // A field of one line has no others.
-                "page-input" | "save" | "word-save" => expected.replace('\n', " "),
+                "page-input" | "save" | "word-save" | "outlook-subject" => expected.replace('\n', " "),
                 // It puts a capital at the start of every sentence.
-                "word" | "powerpoint" => expected.to_lowercase(),
+                "word" | "powerpoint" | "outlook" => expected.to_lowercase(),
                 _ => expected,
             };
             let started = Instant::now();
@@ -629,7 +724,12 @@ impl Bench {
             let mut got = String::new();
             while Instant::now() < wait {
                 got = program.read().replace("\r\n", "\n").replace(['\r', '\u{B}'], "\n");
-                if matches!(name, "word" | "powerpoint") { got = got.to_lowercase(); }
+                if matches!(name, "word" | "powerpoint" | "outlook") { got = got.to_lowercase(); }
+                if name == "here" {
+                    // Emojis become pictures, and each program tells its paragraphs its own way.
+                    let words = |text: &str| text.replace(['🦜', '\u{FFFC}'], " ").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+                    if words(&got) == words(&expected) { got = expected.clone(); }
+                }
                 if !unchanged && got == expected { break; }
                 std::thread::sleep(Duration::from_millis(15));
             }
@@ -721,6 +821,16 @@ fn bench() {
     let clipboard = crate::paste::clipboard_text();
     let only = std::env::var("KHIPU_BENCH_ONLY").unwrap_or_default();
     let mut bench = Bench { lines: Vec::new(), failed: 0, rival: rival_folder.is_some() };
+    if let Ok(title) = std::env::var("KHIPU_BENCH_HERE") {
+        let mut here = Here::new(title);
+        bench.run("here", &mut here, &[], false);
+        here.front();
+        here.clear();
+        println!("{}", report());
+        assert!(clipboard == crate::paste::clipboard_text(), "The clipboard did not come back");
+        assert_eq!(bench.failed, 0);
+        return;
+    }
     for (name, kind) in KINDS {
         if !name.contains(&only) { continue; }
         let mut window = Window::open(name);
