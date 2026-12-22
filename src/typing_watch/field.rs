@@ -22,6 +22,7 @@ use super::keyboard::Room;
 use crate::native_insert::{Style, Target};
 use crate::paste::{Order, Pasted, paste};
 use khipu_typing::{catching_up, typed_in};
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
@@ -163,6 +164,22 @@ enum Reading {
     Silent,
 }
 
+thread_local! {
+    /// The last program that did not read a paste, and how many times in a row.
+    static DEAF: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+}
+
+impl Pasted {
+    fn heard(self, pid: u32) -> Self {
+        DEAF.with(|deaf| match (self, deaf.get()) {
+            (Self::Unread, (last, times)) if last == pid => deaf.set((pid, times + 1)),
+            (Self::Unread, _) => deaf.set((pid, 1)),
+            _ => deaf.set((0, 0)),
+        });
+        self
+    }
+}
+
 /// What is known of a trigger besides the field: the trigger as typed, what was typed before it,
 /// the same for the trigger expanded right before if there was one, what the field showed
 /// meanwhile, and the last key of all.
@@ -215,9 +232,6 @@ pub(super) fn find(
             Some(element) if own => read(uia, target, element, typed),
             _ => Reading::Unseen,
         };
-        eprintln!("DIAG {:?} {} typed {typed:?} lead {lead:?} earlier {:?} on {}", started.elapsed(), match &reading {
-            Reading::Here(_) => "here".into(), Reading::Unseen => "unseen".into(), Reading::Silent => "silent".into(), Reading::Other(t) => format!("other {t:?}"),
-        }, earlier.map(|e| (&e.text, e.stroke, stroke)), element.as_ref().map(|e| unsafe { format!("{:?} {:?}", e.CurrentControlType(), e.CurrentClassName()) }).unwrap_or_default());
         match reading {
             Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way }),
             Reading::Unseen => return keys(element),
@@ -592,7 +606,25 @@ impl Place {
             Style::Editor | Style::WindowsTerminal => keyboard::Chord::CtrlV,
         };
         let left = Room::Erase(0);
-        match paste(Order { text: value, target: self.target, room, chord, valid, done }) {
+        // Twice it let a paste go by: not a program that pastes, and waiting again is for nothing.
+        if single && DEAF.with(Cell::get) == (self.target.pid(), 2) {
+            return written(valid() && keyboard::send_text(room, value, valid));
+        }
+        // The end of the text. Looked for only if the document says the trigger right now: one still
+        // behind the keys could come to show the same words from before.
+        let end = value.trim_end_matches('\n').rsplit('\n').next().unwrap_or_default();
+        let from = end.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
+        let end = &end[from..];
+        let before = |chars: usize| {
+            let element = self.element.as_ref().filter(|_| matches!(self.way, Way::Arrows(_)))?;
+            let pattern: IUIAutomationTextPattern = unsafe { element.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
+            let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
+            before_caret(&caret, chars + 2)
+        };
+        let telling = !end.trim().is_empty() && typed_in(end, &self.typed).is_none()
+            && before(self.typed.chars().count()).is_some_and(|text| typed_in(&text, &self.typed).is_some());
+        let landed = || if telling { Some(typed_in(&before(end.chars().count())?, end).is_some()) } else { None };
+        match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed }).heard(self.target.pid()) {
             Pasted::Read if matches!(room, Room::Select(_)) => Written::Selected,
             Pasted::Read => Written::Erased,
             Pasted::Refused => written(single && valid() && keyboard::send_text(room, value, valid)),

@@ -71,6 +71,10 @@ const CF_ENHMETAFILE: u32 = 14;
 const READ_TIMEOUT: Duration = Duration::from_millis(1000);
 /// After the read, how long before keys typed meanwhile may follow the text in.
 const SETTLED: Duration = Duration::from_millis(40);
+/// Where the document can be read, the text itself says when the paste is over. A browser that has
+/// just opened takes over half a second from reading the clipboard to showing the text.
+const LANDING: Duration = Duration::from_millis(1200);
+const LOOK_AGAIN: Duration = Duration::from_millis(15);
 /// The wait used instead when the read cannot be seen, because someone else rendered the text
 /// first and the target's own read then comes from memory without asking: twice [`AFTER_READ`].
 const BLIND_WAIT: Duration = Duration::from_millis(600);
@@ -104,6 +108,8 @@ pub struct Order<'a> {
     pub valid: &'a dyn Fn() -> bool,
     /// Runs once the program has the text, before the clipboard is given back.
     pub done: &'a dyn Fn(),
+    /// Whether the text is in the document already; `None` where that cannot be told.
+    pub landed: &'a dyn Fn() -> Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,15 +206,22 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
                 Some(Some(_)) if taken.is_none() => deadline = deadline.min(start + BLIND_WAIT),
                 _ => {}
             }
+            // Only now: before the read, the program may be waiting for this very thread, and could
+            // not answer.
+            let landed = RENDERED.with(Cell::get).and_then(|_| (order.landed)());
             let now = Instant::now();
-            if !told && taken.is_some_and(|at| now >= at + SETTLED) {
+            if landed == Some(true) {
+                break;
+            }
+            if !told && taken.is_some_and(|at| now >= at + if landed.is_some() { AFTER_READ } else { SETTLED }) {
                 told = true;
                 (order.done)();
             }
-            if now >= deadline {
+            if now >= if landed.is_some() { deadline.max(start + LANDING) } else { deadline } {
                 break;
             }
             let next = match taken {
+                _ if landed.is_some() => now + LOOK_AGAIN,
                 Some(at) if !told => deadline.min(at + SETTLED),
                 _ => deadline,
             };

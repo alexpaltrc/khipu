@@ -186,7 +186,7 @@ impl Target {
             Style::Terminal => Chord::ShiftInsert,
             Style::Editor | Style::WindowsTerminal => Chord::CtrlV,
         };
-        match paste(Order { text, target: self, room: NONE, chord, valid, done }) {
+        match paste(Order { text, target: self, room: NONE, chord, valid, done, landed: &|| None }) {
             Pasted::Read => true,
             Pasted::Refused | Pasted::Unread => single && valid() && send_text(NONE, text, valid),
         }
