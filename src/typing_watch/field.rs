@@ -619,6 +619,9 @@ impl Place {
             let element = self.element.as_ref().filter(|_| matches!(self.way, Way::Arrows(_)))?;
             let pattern: IUIAutomationTextPattern = unsafe { element.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
             let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
+            // Up to the end of the selection: while the trigger is only selected, what ends before it
+            // can be the same text from the time before.
+            unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
             before_caret(&caret, chars + 2)
         };
         let telling = !end.trim().is_empty() && typed_in(end, &self.typed).is_none()
