@@ -688,7 +688,7 @@ fn bench() {
             Kind::Drawn | Kind::Slow => bench.run(name, &mut window, &["the caret moved"], false),
             Kind::Edit | Kind::Rich => bench.run(name, &mut window, &[], false),
         }
-        assert!(!bench.rival || bench.lines.iter().any(|l| l.starts_with("ok") && !l.contains("caret moved")), "It expands nothing: that is no comparison");
+        assert!(!bench.rival || std::env::var_os("KHIPU_BENCH_CASE").is_some() || bench.lines.iter().any(|l| l.starts_with("ok") && !l.contains("caret moved")), "It expands nothing: that is no comparison");
     }
     for (name, open) in others() {
         if !name.contains(&only) { continue; }

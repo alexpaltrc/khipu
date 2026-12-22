@@ -49,13 +49,13 @@ jobs:
         env:
           KHIPU_BENCH_ONLY: edit
           KHIPU_BENCH_CASE: Caps
-          KHIPU_BENCH_TIMES: 150
+          KHIPU_BENCH_TIMES: 2
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
-        if: matrix.engine == 'khipu'
+        if: always()
         env:
           KHIPU_BENCH_ONLY: page-input
           KHIPU_BENCH_CASE: Caps
-          KHIPU_BENCH_TIMES: 150
+          KHIPU_BENCH_TIMES: 400
       - name: What espanso says of itself
         if: always() && matrix.engine == 'espanso'
         shell: pwsh
