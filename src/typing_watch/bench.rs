@@ -231,6 +231,8 @@ enum Way {
     /// `office.ps1` is in between.
     Office,
     Cell,
+    /// The name in a window to save a file: a native field, read from here.
+    Dialog,
 }
 
 fn titled(title: &str) -> Option<(HWND, String)> {
@@ -270,6 +272,16 @@ impl Other {
     }
 }
 
+/// The control with the keyboard in the window in front.
+fn focused() -> HWND {
+    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    unsafe {
+        let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        GetGUIThreadInfo(thread, &mut info).unwrap();
+    }
+    info.hwndFocus
+}
+
 impl Program for Other {
     fn front(&mut self) {
         if unsafe { GetForegroundWindow() } != self.window {
@@ -285,6 +297,9 @@ impl Program for Other {
             Way::Page => {
                 press(VK_F8, false);
                 press(VK_F8, true);
+            }
+            Way::Dialog => {
+                unsafe { SendMessageW(focused(), WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize))) };
             }
             Way::Office | Way::Cell => {
                 self.entered = false;
@@ -307,6 +322,11 @@ impl Program for Other {
             press(VK_RETURN, true);
             self.entered = true;
         }
+        if self.way == Way::Dialog {
+            let mut buffer = [0u16; 4096];
+            let n = unsafe { SendMessageW(focused(), WM_GETTEXT, Some(WPARAM(4096)), Some(LPARAM(buffer.as_mut_ptr() as isize))) }.0 as usize;
+            return String::from_utf16_lossy(&buffer[..n]);
+        }
         let Some(file) = &self.file else {
             let title = titled(&self.title).expect("the page is gone").1;
             let code = title.split(&self.title).nth(1).unwrap().split(' ').find(|s| !s.is_empty() && *s != ".").unwrap_or_default();
@@ -327,6 +347,22 @@ impl Program for Other {
 }
 
 impl Other {
+    /// On to the window where it asks for the name of the file.
+    fn save_as(&mut self) {
+        self.front();
+        press(VK_F12, false);
+        press(VK_F12, true);
+        let until = Instant::now() + Duration::from_secs(15);
+        let owner = self.window;
+        while unsafe { GetForegroundWindow() } == owner || unsafe { GetWindow(GetForegroundWindow(), GW_OWNER) }.ok() != Some(owner) {
+            assert!(Instant::now() < until, "It never asked for a name");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.window = unsafe { GetForegroundWindow() };
+        self.way = Way::Dialog;
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+
     fn beside(&self, what: &str) -> std::path::PathBuf {
         std::path::PathBuf::from(format!("{}.{what}", self.file.as_ref().unwrap().display()))
     }
@@ -341,6 +377,14 @@ impl Drop for Other {
             return;
         }
         let _ = unsafe { PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        if self.way == Way::Dialog {
+            // Cancelled, one takes its folder away and Word closes without saving.
+            let _ = std::fs::write(self.beside("quit"), "");
+            let _ = self.child.wait();
+            let _ = std::fs::remove_file(self.beside("quit"));
+            let _ = std::fs::remove_file(self.file.as_ref().unwrap());
+            return;
+        }
         if let Some(file) = &self.file { let _ = std::fs::remove_file(file); }
         std::thread::sleep(Duration::from_millis(400));
         let _ = self.child.kill();
@@ -397,15 +441,15 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
     let scratch = |name: &str| std::env::temp_dir().join(format!("khipu-bench-{}-{name}", std::process::id()));
     let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/typing_watch/bench");
     let mut all: Vec<(&'static str, Box<dyn Fn() -> Other>)> = Vec::new();
-    for kind in ["wpf", "winforms"] {
+    for kind in ["wpf", "winforms", "save"] {
         let (script, file) = (sources.join("dotnet.ps1"), scratch(kind));
         all.push((kind, Box::new(move || {
             let mut command = Command::new("powershell");
             command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(kind).arg(&file);
-            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), Way::Page)
+            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), if kind == "save" { Way::Dialog } else { Way::Page })
         })));
     }
-    for (kind, program) in [("word", "WINWORD"), ("excel", "EXCEL"), ("powerpoint", "POWERPNT")] {
+    for (kind, program) in [("word", "WINWORD"), ("word-save", "WINWORD"), ("excel", "EXCEL"), ("powerpoint", "POWERPNT")] {
         let installed = std::path::Path::new("C:/Program Files/Microsoft Office/root/Office16").join(format!("{program}.EXE")).exists();
         // One of somebody's own is left alone.
         let open = Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {program}.EXE")]).output()
@@ -413,9 +457,12 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
         if !installed || open { continue; }
         let (script, file) = (sources.join("office.ps1"), scratch(kind));
         all.push((kind, Box::new(move || {
+            let asked = kind.trim_end_matches("-save");
             let mut command = Command::new("powershell");
-            command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(kind).arg(&file);
-            Other::open(command, &format!("KhipuBench {kind}"), Some(file.clone()), if kind == "excel" { Way::Cell } else { Way::Office })
+            command.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(asked).arg(&file);
+            let mut program = Other::open(command, &format!("KhipuBench {asked}"), Some(file.clone()), if kind == "excel" { Way::Cell } else { Way::Office });
+            if asked != kind { program.save_as(); }
+            program
         })));
     }
     let browser = ["C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"]
@@ -568,7 +615,7 @@ impl Bench {
                 _ if unchanged && case == "Caps Lock" => ";qa".into(),
                 _ if unchanged => keys.replace("x⌫", ""),
                 // A field of one line has no others.
-                "page-input" => expected.replace('\n', " "),
+                "page-input" | "save" | "word-save" => expected.replace('\n', " "),
                 // It puts a capital at the start of every sentence.
                 "word" | "powerpoint" => expected.to_lowercase(),
                 _ => expected,

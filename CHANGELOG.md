@@ -26,6 +26,8 @@ was published.
   by gets one-line texts typed at once.
 - A page that builds its field again with every letter is looked at once more instead of losing the
   expansion, as long as the trigger can be read there.
+- In a native field of one line, such as the name in Save As, line breaks go in as spaces. They
+  went in as invisible characters, which Windows refuses in a file name.
 - Modifiers held at that moment are released for the paste and given back after it.
 - Excel drawings on the clipboard are kept and handed back; before, they stopped the expansion.
 - The support file counts what was recognized, replaced in the text, replaced with keys, refused
@@ -33,7 +35,7 @@ was published.
 - Add a compatibility bench (`typing_watch/bench.rs`, ignored by default): real key events into
   one program of each kind (native, read-only and password fields, programs that draw their own
   text, do not paste or are slow, WPF, WinForms, five kinds of web editor, three terminals, Word,
-  Excel and PowerPoint). `.github/workflows/bench.yml` runs it on GitHub for Khipu and, with the
+  Excel, PowerPoint and two windows to save a file). `.github/workflows/bench.yml` runs it on GitHub for Khipu and, with the
   same cases and as a yardstick only, for espanso downloaded from its own releases.
 - Recover the first edit after a paragraph break when a Windows text provider
   reports forward movement but returns an empty interval. For long documents

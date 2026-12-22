@@ -1,4 +1,6 @@
 # The two text boxes of .NET programs. F8 empties them; their text goes to a file as it changes.
+# «save» is the window of Windows to save a file, in a folder of its own whose names it suggests
+# while one types. The bench reads that one itself, and nothing is ever saved.
 param([string]$Kind, [string]$File)
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $title = "KhipuBench $Kind"
@@ -16,6 +18,14 @@ if ($Kind -eq 'wpf') {
     $window.Add_Activated({ [void]$box.Focus() })
     $window.Content = $box
     [void]$window.ShowDialog()
+} elseif ($Kind -eq 'save') {
+    Add-Type -AssemblyName System.Windows.Forms
+    $folder = "$File.folder"
+    [void](New-Item -ItemType Directory $folder)
+    foreach ($name in 'hola nota', ';qa nota', ';qx nota', 'a nota', 'Listo nota') { [void](New-Item -ItemType File "$folder\$name.txt") }
+    $dialog = New-Object Windows.Forms.SaveFileDialog -Property @{ Title = $title; InitialDirectory = $folder; Filter = 'Texto|*.txt' }
+    [void]$dialog.ShowDialog()
+    Remove-Item -Recurse $folder
 } else {
     Add-Type -AssemblyName System.Windows.Forms
     $form = New-Object Windows.Forms.Form -Property @{ Text = $title; Width = 420; Height = 180; TopMost = $true; KeyPreview = $true }

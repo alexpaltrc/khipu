@@ -29,11 +29,12 @@ switch ($Kind) {
         $app.Visible = -1
         $document = $app.Presentations.Add()
         $app.Caption = $title
-        $slide = $document.Slides.Add(1, 12)
-        $text = $slide.Shapes.AddTextbox(1, 40, 40, 600, 200).TextFrame.TextRange
+        # The body of a slide with a title. A text box of its own goes away when it is left empty,
+        # and a range taken while it was empty never sees what comes later.
+        $frame = $document.Slides.Add(1, 2).Shapes.Item(2).TextFrame
         $app.ActiveWindow.View.GotoSlide(1)
-        $read = { $text.Text }
-        $clear = { $text.Text = ''; $text.Select() }
+        $read = { $frame.TextRange.Text }
+        $clear = { $frame.TextRange.Text = ''; $frame.TextRange.Select() }
         $quit = { $document.Saved = -1; $document.Close(); $app.Quit() }
     }
 }

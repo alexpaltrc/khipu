@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Controls::EM_REPLACESEL;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
-    SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW,
+    ES_MULTILINE, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowLongPtrW, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW,
 };
 
 /// Normalize at the Dev output boundary, never by rewriting the stored expansion.
@@ -133,7 +133,7 @@ impl Target {
             _ => (window, pid, thread),
         };
         use windows::Win32::UI::WindowsAndMessaging::{
-            ES_PASSWORD, ES_READONLY, GWL_STYLE, GetWindowLongPtrW,
+            ES_PASSWORD, ES_READONLY,
         };
         if edit_pid == std::process::id() || unsafe { GetForegroundWindow() } != window {
             return None;
@@ -298,7 +298,10 @@ fn replace_selection(edit: HWND, text: &str) {
     if text.is_empty() || text.contains('\0') {
         return;
     }
-    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    // A field of one line would keep the breaks as characters nobody sees, and Windows refuses a
+    // file name that has them. Spaces instead, as browsers do.
+    let several = unsafe { GetWindowLongPtrW(edit, GWL_STYLE) } & ES_MULTILINE as isize != 0;
+    let text = text.replace("\r\n", "\n").replace('\n', if several { "\r\n" } else { " " });
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
     let mut result = 0;
     unsafe {
@@ -438,6 +441,11 @@ mod tests {
             replace_selection(edit, &expansion_lines("\r\r\nA\r\n\r\nB\r\n"));
             let mut buffer = [0; 128];
             let count = GetWindowTextW(edit, &mut buffer) as usize;
+            let name = CreateWindowExW(Default::default(), w!("EDIT"), w!(""), WS_CHILD, 0, 0, 600, 20, Some(parent), None, None, None).unwrap();
+            replace_selection(name, "A\r\nB\nC");
+            let mut line = [0; 16];
+            let length = GetWindowTextW(name, &mut line) as usize;
+            assert_eq!(String::from_utf16_lossy(&line[..length]), "A B C");
             let unchanged = before == GetClipboardSequenceNumber();
             DestroyWindow(parent).unwrap();
             assert_eq!(
