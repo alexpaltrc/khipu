@@ -63,6 +63,19 @@ jobs:
           KHIPU_BENCH_ONLY: page-rebuilt
           KHIPU_BENCH_CASE: two in a row
           KHIPU_BENCH_TIMES: 200
+      # An app that is still loading, and two expansions with nothing in between where the document
+      # cannot tell when the first is in.
+      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
+        if: matrix.engine == 'khipu'
+        env:
+          KHIPU_BENCH_ONLY: page-busy
+          KHIPU_BENCH_TIMES: 10
+      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
+        if: matrix.engine == 'khipu'
+        env:
+          KHIPU_BENCH_ONLY: page-drawn
+          KHIPU_BENCH_CASE: two in a row
+          KHIPU_BENCH_TIMES: 100
       # What fails one time in ten does not show in one run: a browser that has just opened is the
       # slowest there is to answer.
       - name: A browser just opened, ten times

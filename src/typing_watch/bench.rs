@@ -563,7 +563,7 @@ fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
     let browser = ["C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"]
         .into_iter().find(|p| std::path::Path::new(p).exists());
     if let Some(browser) = browser {
-        for kind in ["page-input", "page-text", "page-rich", "page-rebuilt", "page-drawn"] {
+        for kind in ["page-input", "page-text", "page-rich", "page-rebuilt", "page-busy", "page-drawn"] {
             let (page, profile) = (sources.join("page.html"), scratch("profile"));
             all.push((kind, Box::new(move || {
                 let mut command = Command::new(browser);

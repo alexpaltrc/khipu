@@ -28,10 +28,20 @@ function reset() {
     'page-text': '<textarea></textarea>',
     'page-rich': '<div contenteditable="true" role="textbox"></div>',
     'page-rebuilt': '<textarea></textarea>',
+    'page-busy': '<textarea></textarea>',
     'page-drawn': '<textarea id="hidden"></textarea><pre></pre>',
   }[kind];
   field().focus();
   show();
+  if (kind === 'page-busy') { busy = performance.now() + 3000; load(); }
+}
+// Like an app that is still loading: it answers for a moment, then not for a fifth of a second.
+let busy = 0, loading = 0;
+function load() {
+  clearTimeout(loading);
+  const until = performance.now() + 200;
+  while (performance.now() < until);
+  if (until < busy) loading = setTimeout(load, 40);
 }
 addEventListener('keydown', e => {
   if (e.key === 'F8') { e.preventDefault(); reset(); }

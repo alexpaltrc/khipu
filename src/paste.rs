@@ -85,6 +85,9 @@ const BLIND_WAIT: Duration = Duration::from_millis(600);
 /// nothing in 10 tries out of 10; restored 20 ms after, 8 out of 8. 300 ms leaves a wide margin
 /// for a slow machine.
 const AFTER_READ: Duration = Duration::from_millis(300);
+/// The same when another expansion is already typed and waits for this one: still five times what
+/// Brave needed.
+const NEXT_WAITS: Duration = Duration::from_millis(100);
 /// Another program may have the clipboard open for a moment; opening it is retried for this long.
 const OPEN_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -220,9 +223,13 @@ unsafe fn paste_with(window: HWND, order: &Order) -> Pasted {
             if now >= if landed.is_some() { deadline.max(start + LANDING) } else { deadline } {
                 break;
             }
+            if told && landed.is_none() && taken.is_some_and(|at| now >= at + NEXT_WAITS) && crate::typing_watch::another_waits() {
+                break;
+            }
             let next = match taken {
                 _ if landed.is_some() => now + LOOK_AGAIN,
                 Some(at) if !told => deadline.min(at + SETTLED),
+                Some(_) => deadline.min(now + LOOK_AGAIN),
                 _ => deadline,
             };
             let left = next.saturating_duration_since(now).as_millis() as u32;

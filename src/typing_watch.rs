@@ -44,7 +44,7 @@ mod classic;
 mod field;
 mod keyboard;
 use field::{Before, Clue, Focused, Way, Written};
-pub use keyboard::{Chord, Room, OWN_INPUT, send_paste, send_text};
+pub use keyboard::{Chord, Room, OWN_INPUT, another_waits, send_paste, send_text};
 use keyboard::{Event, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

@@ -482,6 +482,15 @@ pub(super) enum Written {
     No,
 }
 
+/// What a field has selected, and up to `chars` characters before the end of that.
+fn around(element: &IUIAutomationElement, chars: usize) -> Option<(String, String)> {
+    let pattern: IUIAutomationTextPattern = unsafe { element.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
+    let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
+    let selected = text_of(&caret, 512)?;
+    unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
+    Some((selected, before_caret(&caret, chars + 2)?))
+}
+
 impl Place {
     /// The keyboard is still where the trigger was found.
     pub fn current(&self, uia: &IUIAutomation) -> bool {
@@ -544,12 +553,12 @@ impl Place {
             Way::Classic(position, text) => {
                 if position.replace(self.target, text, value, &valid) { Written::Selected } else { Written::No }
             }
-            Way::Keys(times) => self.type_over(Room::Erase(*times), value, &valid, done),
+            Way::Keys(times) => self.type_over(uia, Room::Erase(*times), value, &valid, done),
             Way::Arrows(times) => {
                 let erase = Room::Erase(self.typed.chars().count());
                 match self.select_with_keys(*times, &valid) {
                     Some(true) => {
-                        let written = self.type_over(Room::Erase(0), value, &valid, done);
+                        let written = self.type_over(uia, Room::Erase(0), value, &valid, done);
                         if matches!(written, Written::Moved) && Target::capture() == Some(self.target) {
                             // It must not stay selected for the next key.
                             keyboard::send_right();
@@ -557,7 +566,7 @@ impl Place {
                         }
                         if written == Written::Erased { Written::Selected } else { written }
                     }
-                    Some(false) => self.type_over(erase, value, &valid, done),
+                    Some(false) => self.type_over(uia, erase, value, &valid, done),
                     None if !valid() => Written::Moved,
                     None => Written::No,
                 }
@@ -575,7 +584,7 @@ impl Place {
                     Written::No
                 }
                 // It does not select on request, but the trigger is there.
-                Some(false) => self.type_over(Room::Erase(text.chars().count()), value, &valid, done),
+                Some(false) => self.type_over(uia, Room::Erase(text.chars().count()), value, &valid, done),
                 None => Written::No,
             },
         }
@@ -608,11 +617,7 @@ impl Place {
 
     /// What the field has selected, and up to `chars` characters before the end of that.
     fn around(&self, chars: usize) -> Option<(String, String)> {
-        let pattern: IUIAutomationTextPattern = unsafe { self.element.as_ref()?.GetCurrentPatternAs(UIA_TextPatternId) }.ok()?;
-        let caret = unsafe { pattern.GetSelection().ok()?.GetElement(0) }.ok()?;
-        let selected = text_of(&caret, 512)?;
-        unsafe { caret.MoveEndpointByRange(START, &caret, END) }.ok()?;
-        Some((selected, before_caret(&caret, chars + 2)?))
+        around(self.element.as_ref()?, chars)
     }
 
     /// Selects the trigger with the keyboard and sees that it is. `Some(false)`: it is there and has
@@ -684,7 +689,7 @@ impl Place {
     }
 
     /// Makes room, then pastes. A program that ignores the paste gets the text as keys.
-    fn type_over(&self, room: Room, value: &str, valid: &dyn Fn() -> bool, done: &dyn Fn()) -> Written {
+    fn type_over(&self, uia: &IUIAutomation, room: Room, value: &str, valid: &dyn Fn() -> bool, done: &dyn Fn()) -> Written {
         // Enter sends the message in a chat: several lines are only typed where a paste would
         // press Enter just the same.
         let single = !value.contains('\n');
@@ -707,7 +712,17 @@ impl Place {
         // time before.
         let selected = matches!(self.way, Way::Arrows(_)) && room == left;
         let telling = selected && !end.trim().is_empty() && typed_in(end, &self.typed).is_none();
-        let landed = || if telling { Some(typed_in(&self.around(end.chars().count())?.1, end).is_some()) } else { None };
+        let landed = || {
+            if !telling { return None; }
+            // A page that builds its field again when the text goes in has it in the new one.
+            let shows = |element: &IUIAutomationElement| Some(typed_in(&around(element, end.chars().count())?.1, end).is_some());
+            let here = self.element.as_ref().and_then(shows);
+            if here == Some(true) { return here; }
+            match Focused::now(uia, self.target) {
+                Focused::Element(now, true) => shows(&now).or(here),
+                _ => here,
+            }
+        };
         match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed }).heard(self.target.pid()) {
             Pasted::Read => Written::Erased,
             Pasted::Refused if !valid() => Written::Moved,

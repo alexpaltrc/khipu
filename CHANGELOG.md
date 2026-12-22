@@ -15,15 +15,17 @@ was published.
   own text), or the text is still catching up with the keys (browsers, up to half a second), the
   trigger is replaced with the keyboard. If it says something else, nothing is touched.
   Password and read-only fields, buttons and lists are refused.
-- Outside native controls the trigger is selected with Shift + Left and pasted over; it is erased
-  with Backspace in terminals and wherever the text cannot be read. Right-to-left layouts always
+- Outside native controls the trigger is selected with Shift + Left, seen to be selected and pasted
+  over; it is erased with Backspace in terminals, wherever the text cannot be read, and in editors
+  that select something else (Teams kept one character out of three). Right-to-left layouts always
   use Backspace.
 - Paste with Shift + Insert in mintty, PuTTY, KiTTY and VirtualBox consoles, and type the text
   into classic consoles. A program that does not read the clipboard within a second gets a
   one-line text typed; one of several lines puts the trigger back, since Enter could send it.
 - Where the document can be read, a paste is over when the text shows in it, not after a fixed
   300 ms: a browser that had just opened could still lose it. A program that lets two pastes go
-  by gets one-line texts typed at once.
+  by gets one-line texts typed at once. Where it cannot be read, 100 ms are enough if another
+  trigger is already waiting.
 - A page that builds its field again with every letter is looked at once more instead of losing the
   expansion, as long as the trigger can be read there.
 - In a native field of one line, line breaks go in as spaces. The name in Save As kept them as
@@ -35,8 +37,8 @@ was published.
   and not written, and the slowest check.
 - Add a compatibility bench (`typing_watch/bench.rs`, ignored by default): real key events into
   one program of each kind (native, read-only and password fields, programs that draw their own
-  text, do not paste or are slow, WPF, WinForms, five kinds of web editor, three terminals, Word,
-  Excel, PowerPoint and two windows to save a file). `.github/workflows/bench.yml` runs it on GitHub for Khipu and, with the
+  text, do not paste or are slow, WPF, WinForms, five kinds of web editor, a page still loading, three terminals,
+  Word, Excel, PowerPoint, Outlook and two windows to save a file). `.github/workflows/bench.yml` runs it on GitHub for Khipu and, with the
   same cases and as a yardstick only, for espanso downloaded from its own releases.
 - Recover the first edit after a paragraph break when a Windows text provider
   reports forward movement but returns an empty interval. For long documents

@@ -273,6 +273,11 @@ impl Gate {
     }
 }
 
+/// Another trigger is already typed. Only asked by an expansion whose own hold is over.
+pub fn another_waits() -> bool {
+    gate().hold.is_some()
+}
+
 /// Keeps what is typed from reaching any program until dropped or [`Hold::end`].
 pub(super) struct Hold(usize);
 
