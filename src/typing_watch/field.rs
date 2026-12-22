@@ -250,7 +250,11 @@ pub(super) fn find(
             _ => Reading::Unseen,
         };
         match reading {
-            Reading::Here(way) => return Some(Place { target, element, typed: typed.to_owned(), way, behind: None, typing: false }),
+            Reading::Here(way) => {
+                // Other programs that show their text, such as Word, correct what is typed.
+                let typing = target.web() && !element.as_ref().is_some_and(completes);
+                return Some(Place { target, element, typed: typed.to_owned(), way, behind: None, typing });
+            }
             Reading::Unseen => return keys(element),
             Reading::Silent if started.elapsed() >= LATE => return None,
             Reading::Silent => {}
@@ -609,6 +613,9 @@ impl Place {
             Way::Select { range, caret, text } => match self.select(range, caret, text, &valid) {
                 Some(true) => {
                     let ready = || valid() && self.selection_now(range, caret, text) == Some(Selection::Confirmed);
+                    if self.typing && easy_to_type(value) {
+                        return if ready() && keyboard::send_text(Room::Erase(0), value, &valid) { Written::Selected } else { Written::No };
+                    }
                     if self.target.replace_selection(value, &ready, done) {
                         return Written::Selected;
                     }
