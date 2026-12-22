@@ -45,6 +45,9 @@ jobs:
           $cmd = Get-ChildItem "$env:RUNNER_TEMP/rival" -Recurse -Filter espanso.cmd | Select-Object -First 1
           "KHIPU_BENCH_RIVAL=$($cmd.DirectoryName)" >> $env:GITHUB_ENV
       - run: cargo test --bin Khipu --locked --no-run
+      # Window, field or caret changed halfway, cancelled questions, pause: nothing may be written.
+      - run: cargo test --bin Khipu --locked desktop_round_trip -- --ignored --nocapture --test-threads=1
+        if: matrix.engine == 'khipu'
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
       # The keys typed while an expansion goes in, handed back in order: Caps Lock tells at once.
       - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
