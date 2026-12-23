@@ -77,7 +77,7 @@ use crate::ui::island::{ease_out_back, Source};
 use crate::ui::keys;
 use crate::ui::studio;
 
-pub use dock::rewind_new_button;
+pub use dock::{hold_new_button, raise_new_button};
 pub(crate) use dock::{lift, NEW_BUTTON, PLUS_ARM, PLUS_STROKE};
 pub use modals::{show_create_folder_modal, show_move_modal, show_pending_confirm, show_rename_modal};
 
@@ -832,7 +832,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     }
 
     let list = state.list();
-    if list.live {
+    if list.live && !dock::put_away(&ctx) {
         // A date row shows the time it is; it is redrawn when the minute turns, and not before.
         ui.ctx().request_repaint_after(crate::app::seconds_to_next_minute());
     }

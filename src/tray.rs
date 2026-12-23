@@ -22,8 +22,7 @@
 //! The app spends most of the day hidden beside the clock, and while it is hidden eframe runs no
 //! egui pass at all. Nothing here may therefore depend on a frame happening. Icon and menu events
 //! arrive on threads that *block* waiting for them (`spawn_event_pumps`) rather than on a poll,
-//! which is what took the hidden cost from 375 ms/min to about 50 ms across ten minutes;
-//! `VISIBLE_POLL_INTERVAL` is a slow heartbeat kept only while there is a window to repaint.
+//! which is what lets the app draw nothing at all, hidden or idle.
 //!
 //! Quitting is finished here too, in `finish_quit`, and not in the eframe loop: ending the process
 //! has to happen whether or not another frame ever runs.
@@ -36,11 +35,6 @@ use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 pub const PAUSE_DURATION: Duration = Duration::from_secs(10 * 60);
-/// A slow heartbeat kept only while the window is *visible*, so a tray action taken with the window
-/// open is still noticed promptly even if a wake-up were ever missed. Real interaction repaints
-/// immediately through egui's own input handling; this never governs anything a person is waiting
-/// for, so it can afford to be lazy.
-pub const VISIBLE_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Tray and menu events, after threads have taken them off the library's own global channels.
 pub struct TrayEvents {

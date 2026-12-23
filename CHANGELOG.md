@@ -110,6 +110,15 @@ was published.
 - Inside: `app.rs`, `ui/list_view.rs` and `ui/edit_form.rs` split by what each part decides; the three
   islands share how their pill is drawn; clippy runs clean, with `unwrap` and `expect` denied outside
   tests.
+- **Started with Windows, Khipu kept drawing in the tray for good.** The round «+» was told on every hidden
+  frame to rise again, and rising asks for another frame: some 750 ms of processor a minute, and up to
+  174 MB. It is now held until the window opens: no frames, 47 ms a minute (all the graphics driver's) and
+  59 MB.
+- With the window open and idle no frames are drawn either; there was one every two seconds. What it was
+  for, giving the keyboard back when Windows drops it, is now a timer that draws nothing.
+- The main window opened at its smallest after the launcher had been used: eframe saves the window's size
+  after any frame, and after one of the launcher's it saved the launcher's. The size is also saved two
+  seconds after it changes, rather than on some later frame.
 - egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
   again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
   the program has a known vulnerability.

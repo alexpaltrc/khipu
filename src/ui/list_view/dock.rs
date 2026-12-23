@@ -42,10 +42,11 @@ const RISE: f64 = 0.6;
 /// it reads as settling rather than as springing.
 pub(super) const BOUNCE: f32 = 1.25;
 
-/// When the round button began to rise, and the last frame it was drawn in.
+/// When the round button began to rise, or nothing while the window is put away, and the last frame
+/// it was drawn in.
 #[derive(Clone, Copy)]
 struct Rise {
-    since: f64,
+    since: Option<f64>,
     frame: u64,
 }
 
@@ -53,10 +54,30 @@ fn rise_id() -> egui::Id {
     egui::Id::new("new-button-rise")
 }
 
-/// Makes the round button rise again the next time it is drawn. Called when the window is put
-/// away: a frame drawn while it was hidden must not use up the entrance nobody saw.
-pub fn rewind_new_button(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<Rise>(rise_id()));
+/// Keeps the round button below the window until [`raise_new_button`]. Called after drawing, when the
+/// window is put away: a frame drawn while it is hidden must not use up the entrance nobody saw.
+///
+/// It asks for one more frame, the one without the button that the window shows as it opens, and
+/// only the first time. Asking on every hidden frame kept Khipu drawing in the tray for good.
+pub fn hold_new_button(ctx: &egui::Context) {
+    let frame = ctx.cumulative_frame_nr();
+    let held = put_away(ctx);
+    ctx.data_mut(|d| d.insert_temp(rise_id(), Rise { since: None, frame }));
+    if !held {
+        ctx.request_repaint();
+    }
+}
+
+/// Whether the button is held, which is to say whether the window is put away.
+pub(super) fn put_away(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Rise>(rise_id())).is_some_and(|r| r.since.is_none())
+}
+
+/// Lets a held button rise, from the next frame drawn. Called on every frame of a window in view.
+pub fn raise_new_button(ctx: &egui::Context) {
+    if put_away(ctx) {
+        ctx.data_mut(|d| d.remove::<Rise>(rise_id()));
+    }
 }
 
 /// How far the round button sinks while held down, as a share of its size, and how long it takes
@@ -96,13 +117,17 @@ pub(super) fn dock(ui: &mut egui::Ui, state: &mut AppState, list: &ListCache, vi
         let since = d
             .get_temp::<Rise>(rise_id())
             .filter(|r| frame <= r.frame + 1)
-            .map_or(now, |r| r.since);
+            .map_or(Some(now), |r| r.since);
         d.insert_temp(rise_id(), Rise { since, frame });
         since
     });
     let motion = crate::theme::animations_enabled();
-    let progress = if motion { ((now - since - RISE_DELAY) / RISE).clamp(0.0, 1.0) as f32 } else { 1.0 };
-    if progress < 1.0 {
+    let progress = match since {
+        Some(since) if motion => ((now - since - RISE_DELAY) / RISE).clamp(0.0, 1.0) as f32,
+        None if motion => 0.0,
+        _ => 1.0,
+    };
+    if progress < 1.0 && since.is_some() {
         ctx.request_repaint();
     }
 

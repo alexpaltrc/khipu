@@ -276,6 +276,31 @@ pub fn restore_keyboard_focus(hwnd: windows::Win32::Foundation::HWND) -> bool {
     }
 }
 
+/// Looks for that state every two seconds while `hwnd` is in view, with a timer of its own on the
+/// window's thread, so an idle window does not have to be drawn for it. It stops by itself once the
+/// window is hidden, and the next frame in view starts it again.
+pub fn watch_keyboard_focus(hwnd: windows::Win32::Foundation::HWND) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, KillTimer, SetTimer};
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    const TIMER: usize = 0x4B48;
+    const EVERY_MS: u32 = 2000;
+
+    unsafe extern "system" fn look(hwnd: HWND, _: u32, timer: usize, _: u32) {
+        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            restore_keyboard_focus(hwnd);
+        } else {
+            let _ = unsafe { KillTimer(Some(hwnd), timer) };
+            WATCHING.store(false, Ordering::Relaxed);
+        }
+    }
+
+    if !WATCHING.swap(true, Ordering::Relaxed) && unsafe { SetTimer(Some(hwnd), TIMER, EVERY_MS, Some(look)) } == 0 {
+        WATCHING.store(false, Ordering::Relaxed);
+    }
+}
+
 /// Whether Windows is sending the keyboard to `hwnd` right now: it is the foreground window and
 /// its thread's focus is on it.
 ///

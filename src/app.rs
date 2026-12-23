@@ -49,7 +49,7 @@ use crate::autostart;
 use crate::fonts;
 use crate::i18n::{Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
-use crate::tray::{Tray, TrayEvents, VISIBLE_POLL_INTERVAL};
+use crate::tray::{Tray, TrayEvents};
 use crate::ui;
 use crate::yaml::model::MatchFile;
 use eframe::egui;
@@ -118,12 +118,18 @@ pub struct KhipuApp {
     last_icon_dpi: u32,
     start_hidden_pending: bool,
     /// Set when this frame is drawn for a window nobody can see, or one about to be put away: the
-    /// round «+» is then told, after drawing, to rise again when the window opens.
-    rewind_new_button: bool,
+    /// round «+» is then held, after drawing, until the window opens.
+    hold_new_button: bool,
     /// Set as the window goes to the tray, so eframe saves its size and place at the end of that
     /// frame rather than at its next half-minute: a hidden window draws no frames, and an update or
     /// a shutdown that ends the program there would otherwise lose the size it was given.
     save_now: std::cell::Cell<bool>,
+    /// Whether the frame just drawn is the main window's. See `auto_save_interval`.
+    main_drawn: std::cell::Cell<bool>,
+    /// Where the window was and how big, last frame, and when to save it since it changed. An idle
+    /// window draws no frames, so eframe's half-minute would never come for the last change.
+    place: Option<(winit::dpi::PhysicalPosition<i32>, winit::dpi::PhysicalSize<u32>)>,
+    place_save_due: Option<Instant>,
     /// Set by the tray's Quit item. The window's close handler normally cancels the close and hides
     /// to the tray instead; this is what tells it that this particular close is meant.
     quitting: bool,
@@ -333,8 +339,11 @@ impl KhipuApp {
             last_accent: read_system_accent(is_light),
             last_icon_dpi,
             start_hidden_pending: ctx.start_hidden,
-            rewind_new_button: false,
+            hold_new_button: false,
             save_now: std::cell::Cell::new(false),
+            main_drawn: std::cell::Cell::new(false),
+            place: None,
+            place_save_due: None,
             quitting: false,
             pacer: Default::default(),
             title_bar_set: None,
@@ -376,6 +385,28 @@ impl KhipuApp {
         self.save_now.set(true);
         if let Some(window) = &self.window {
             window.set_visible(false);
+        }
+    }
+
+    /// Saves the window's size and place once it has stayed as it is for two seconds.
+    fn save_moved_window(&mut self, ctx: &egui::Context) {
+        const SETTLED: Duration = Duration::from_secs(2);
+        let place = self.window.as_ref().and_then(|w| Some((w.outer_position().ok()?, w.inner_size())));
+        if place != self.place {
+            // The first one is where it opened, which is saved already.
+            if self.place.is_some() {
+                self.place_save_due = Some(Instant::now() + SETTLED);
+            }
+            self.place = place;
+        }
+        if let Some(due) = self.place_save_due {
+            let left = due.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                self.place_save_due = None;
+                self.save_now.set(true);
+            } else {
+                ctx.request_repaint_after(left);
+            }
         }
     }
 
@@ -620,15 +651,18 @@ impl KhipuApp {
             // Keep frames coming while the window is open, so the re-reads actually happen.
             ctx.request_repaint_after(Duration::from_millis(150));
         } else {
-            // How often to look when nothing has been announced. Two seconds if there is no
-            // listener at all; a lazy half-minute when there is one, purely so a notification we
-            // never received — a tool that edits the registry without telling anyone, a broadcast
-            // lost while the machine was busy — repairs itself instead of leaving the palette wrong
-            // until the app restarts. One registry read every 30 seconds is not a cost worth
-            // optimising away, and it stops the event path being a single point of failure.
+            // How often to look when nothing has been announced. Every two seconds if there is no
+            // listener at all, which is the one case that books frames for it; with one, on the
+            // first frame drawn after half a minute, purely so a notification we never received — a
+            // tool that edits the registry without telling anyone, a broadcast lost while the
+            // machine was busy — repairs itself the next time the window is used instead of leaving
+            // the palette wrong until the app restarts.
             let backstop = if self.theme_watch.is_some() {
                 Duration::from_secs(30)
             } else {
+                if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true) {
+                    ctx.request_repaint_after(Duration::from_secs(2));
+                }
                 Duration::from_secs(2)
             };
             if self.last_theme_check.elapsed() < backstop {
@@ -731,9 +765,13 @@ impl eframe::App for KhipuApp {
         if mica() { [0.0; 4] } else { win_background(self.is_light).to_normalized_gamma_f32() }
     }
 
-    /// eframe's half-minute, except for the frame that puts the window away: see `save_now`.
+    /// eframe's half-minute, except for a frame that has something to save: see `save_now`. And never
+    /// after a frame of the launcher: eframe asks then too, and would save the launcher's size and
+    /// place as the main window's.
     fn auto_save_interval(&self) -> std::time::Duration {
-        if self.save_now.take() {
+        if !self.main_drawn.take() {
+            std::time::Duration::MAX
+        } else if self.save_now.take() {
             std::time::Duration::ZERO
         } else {
             std::time::Duration::from_secs(30)
@@ -776,8 +814,10 @@ impl eframe::App for KhipuApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true) {
             self.pacer.wait_for_compositor();
+            ui::list_view::raise_new_button(ctx);
+            self.save_moved_window(ctx);
         } else {
-            self.rewind_new_button = true;
+            self.hold_new_button = true;
         }
 
         // `with_visible(false)` in main.rs is not enough on its own: eframe shows the root window
@@ -788,7 +828,7 @@ impl eframe::App for KhipuApp {
         // with Windows opened the window at every login.
         if self.start_hidden_pending {
             self.start_hidden_pending = false;
-            self.rewind_new_button = true;
+            self.hold_new_button = true;
             if let Some(window) = &self.window {
                 set_cloaked(window, true);
             }
@@ -861,36 +901,32 @@ impl eframe::App for KhipuApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !crate::EXPERIMENTAL {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.hide_to_tray();
-            self.rewind_new_button = true;
+            self.hold_new_button = true;
         }
 
-        // Hidden in the tray, the app now schedules nothing at all. Everything that used to need
-        // finding out about arrives on its own: a tray click and a menu pick wake it through
+        // Idle, in the tray or in view, the app schedules nothing at all. Everything there is to
+        // find out about arrives on its own: a tray click and a menu pick wake it through
         // `spawn_event_pumps`, a Windows appearance change through `sysevents`. The one exception is
         // a ten-minute pause, which ends at a time rather than on an event, so that alone books a
         // frame — and books it for the moment it is actually due.
-        //
-        // With the window open the slow heartbeat stays. A forced repaint there re-lays-out the
-        // whole current view, so it is the expensive case, and two seconds is already lazy.
-        let is_visible = self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true);
-        if is_visible {
-            // Windows can leave this thread with no keyboard focus while the window is still
-            // visible and active, and then nothing typed reaches the text box the person just
-            // clicked. `restore_keyboard_focus` explains what that state is and why clicking
-            // cannot get out of it; the reason it is checked from here, every frame the window is
-            // up, is that the repair has to arrive without being asked for. It costs one syscall,
-            // so with the window idle it lands on the heartbeat below, and the instant anything is
-            // clicked or typed it lands on that frame instead.
-            if let Some(hwnd) = self.window.as_deref().and_then(hwnd_of) {
-                crate::display::restore_keyboard_focus(hwnd);
-            }
-            ctx.request_repaint_after(VISIBLE_POLL_INTERVAL);
-        } else if let Some(until) = self.tray.timed_pause_deadline() {
+        if let Some(until) = self.tray.timed_pause_deadline() {
             ctx.request_repaint_after(until.saturating_duration_since(Instant::now()));
+        }
+        // Windows can leave this thread with no keyboard focus while the window is still visible and
+        // active, and then nothing typed reaches the text box the person just clicked.
+        // `restore_keyboard_focus` explains what that state is and why clicking cannot get out of
+        // it. It is checked on every frame the window is up, and between frames by a timer that
+        // draws nothing, because the repair has to arrive without being asked for.
+        if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true)
+            && let Some(hwnd) = self.window.as_deref().and_then(hwnd_of)
+        {
+            crate::display::restore_keyboard_focus(hwnd);
+            crate::display::watch_keyboard_focus(hwnd);
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.main_drawn.set(true);
         // Whatever box it is typed into — a folder's name, a form's blank, the prefix — Hindi
         // arriving from the keyboard brings its letters with it, without each box having to ask.
         if !self.devanagari_on && ui.input(|i| i.events.iter().any(typed_devanagari)) {
@@ -1008,8 +1044,8 @@ impl eframe::App for KhipuApp {
         // Publish edits and exclusions even if this is the last frame before hiding.
         self.state.publish_typing();
         ui::glide::end_frame(ui.ctx());
-        if std::mem::take(&mut self.rewind_new_button) {
-            ui::list_view::rewind_new_button(ui.ctx());
+        if std::mem::take(&mut self.hold_new_button) {
+            ui::list_view::hold_new_button(ui.ctx());
         }
 
         if std::mem::take(&mut self.state.pause_toggle_requested) {
