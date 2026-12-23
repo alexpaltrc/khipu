@@ -30,7 +30,8 @@ switch ($Kind) {
         $app.Caption = $title
         $app.ActiveWindow.Caption = ''
         $cell = $app.ActiveSheet.Range('A1')
-        $read = { [string]$cell.Value2 }
+        # In a cell that is not being edited, a date becomes one.
+        $read = { if ($cell.Value() -is [datetime]) { $cell.Value().ToString('dd\/MM\/yyyy') } else { [string]$cell.Value2 } }
         $clear = { $cell.ClearContents(); $cell.Select() }
         $quit = { $document.Close($false); $app.Quit() }
     }

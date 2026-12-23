@@ -101,6 +101,10 @@ unsafe extern "system" fn drawn(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) 
                 }
             }
         }),
+        // As any program does: back in front, the keyboard goes to the field.
+        WM_SETFOCUS => if let Ok(field) = unsafe { GetWindow(hwnd, GW_CHILD) } {
+            let _ = unsafe { SetFocus(Some(field)) };
+        },
         _ => return unsafe { DefWindowProcW(hwnd, message, w, l) },
     }
     LRESULT(0)
