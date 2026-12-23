@@ -165,13 +165,6 @@ impl Prompts {
         if !still_active(revision) || !target.wait_for_return(launcher) {
             return None;
         }
-        // The window can have the keyboard again before the page inside has its caret back.
-        for _ in 0..4 {
-            std::thread::sleep(Duration::from_millis(10));
-            if !still_active(revision) || Target::capture() != Some(target) {
-                return None;
-            }
-        }
         if let Some(bookmark) = bookmark {
             bookmark.restore(target)?;
         }
@@ -607,12 +600,16 @@ fn guarded_pick(
     if !still_active(revision) || !target.wait_for_return(launcher) {
         return None;
     }
-    // A page's focus handler may redirect the caret during activation.
-    // Check after the renderer settles and again immediately before Ctrl+V.
-    std::thread::sleep(Duration::from_millis(40));
-    if valid() {
-        target.insert_now(&crate::native_insert::expansion_lines(&value), &valid);
+    // The window can have the keyboard again before the page inside says so. Checked once more
+    // immediately before Ctrl+V.
+    let until = Instant::now() + BACK;
+    while !valid() {
+        if Instant::now() >= until || !still_active(revision) || Target::capture() != Some(target) {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
+    target.insert_now(&crate::native_insert::expansion_lines(&value), &valid);
     Some(())
 }
 

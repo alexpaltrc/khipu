@@ -296,8 +296,9 @@ impl Target {
     fn return_status(self, current: isize, launcher: isize, capture: impl FnOnce() -> Option<Self>) -> Option<bool> {
         if current == self.window {
             // The host can become active before the embedded input queue.
-            // Never wait past a positively identified different control.
-            capture().map(|now| now == self)
+            // Never wait past a positively identified different control. The host's own window is
+            // not one: it has the keyboard for a moment before it hands it to the page inside.
+            capture().and_then(|now| (now == self || now.edit != now.window || self.edit == self.window).then_some(now == self))
         } else if current == launcher || current == 0 {
             None
         } else {
@@ -305,15 +306,21 @@ impl Target {
         }
     }
 
+    /// Waits until the keyboard is back here for good: a page can move its own caret while it is
+    /// being activated.
     pub fn wait_for_return(self, launcher: isize) -> bool {
-        let until = Instant::now() + Duration::from_millis(600);
+        const LOOKS: usize = 5;
+        let until = Instant::now() + Duration::from_millis(2000);
+        let mut seen = 0;
         loop {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
-            if let Some(accepted) = self.return_status(current, launcher, Self::capture) {
-                return accepted;
+            match self.return_status(current, launcher, Self::capture) {
+                Some(false) => return false,
+                Some(true) => seen += 1,
+                None => seen = 0,
             }
-            if Instant::now() >= until {
-                return false;
+            if seen == LOOKS || Instant::now() >= until {
+                return seen == LOOKS;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -376,6 +383,10 @@ mod tests {
             assert_eq!(target.return_status(10, 20, || Some(other)), Some(false));
         }
         assert_eq!(target.return_status(10, 20, || Some(target)), Some(true));
+        // The host itself, on its way to handing the keyboard to the page inside.
+        let host = Target { edit: 10, edit_pid: 12, edit_thread: 13, ..target };
+        assert_eq!(target.return_status(10, 20, || Some(host)), None);
+        assert_eq!(host.return_status(10, 20, || Some(target)), Some(false));
     }
 
     #[test]

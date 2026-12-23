@@ -682,6 +682,8 @@ fn cases() -> Vec<(&'static str, &'static str, u64, String)> {
         ("long, several lines", ";ql", 30, LONG.into()),
         ("a list and empty lines", ";qm", 30, LIST.into()),
         ("questions", ";qp", 30, "Hola, Ana.".into()),
+        ("from the launcher, a text", "⌂Listo ñ 🦜", 30, "Listo ñ 🦜".into()),
+        ("from the launcher, a date", "⌂22/12/2026", 30, "22/12/2026".into()),
         ("Caps Lock", "⇪;QA⇪", 30, "Listo ñ 🦜".into()),
         ("the caret moved", ";q←a", 30, ";aq".into()),
     ]
@@ -703,6 +705,7 @@ impl Bench {
         let mut again = 3;
         while let Some((case, keys, pace, expected)) = cases.pop() {
             if skip.contains(&case) || self.rival && case == "questions" { continue; }
+            if (self.rival || unchanged) && keys.starts_with(PICK) { continue; }
             if self.rival && name == "save" && case == "a list and empty lines" {
                 // It types the lines with Enter, which here is «Save»: no window is left to go on with.
                 let line = format!("FAIL  {name:<12} {case}: Enter pressed in the window");
@@ -734,7 +737,10 @@ impl Bench {
             // A page that is stuck still shows the time before: that is no answer.
             let mut stale = name.starts_with("page") && program.read() == expected;
             let started = Instant::now();
-            type_keys(keys, Duration::from_millis(pace));
+            match keys.strip_prefix(PICK) {
+                Some(text) => pick(text),
+                None => type_keys(keys, Duration::from_millis(pace)),
+            }
             let typed = started.elapsed();
             let wait = Instant::now() + if unchanged { Duration::from_millis(900) } else { program.patience() };
             let mut got = String::new();
@@ -792,10 +798,50 @@ fn engine() {
     let questions = start(egui::Context::default());
     std::thread::spawn(move || {
         while let Ok(q) = questions.recv() {
-            let _ = q.reply.send((crate::ui::form_view::filled(&q.spec, &["Ana".into()]), 0));
+            let answer = crate::ui::form_view::filled(&q.spec, &["Ana".into()]);
+            in_a_window(q.target, |launcher| { let _ = q.reply.send((answer, launcher)); });
         }
     });
     std::thread::sleep(Duration::from_millis(200));
+}
+
+/// Not typed: chosen in the launcher.
+const PICK: char = '⌂';
+
+/// Alt + Space, and Enter on an expansion that says `text`.
+fn pick(text: &str) {
+    let target = Target::capture().expect("Nowhere to put it");
+    let revision = launcher_revision(Some(target)).unwrap();
+    if target.direct() {
+        return in_a_window(target, |launcher| {
+            let text = text.to_owned();
+            std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
+        });
+    }
+    let reply = bind_launcher(target, revision).expect("The launcher finds no field here");
+    in_a_window(target, |launcher| reply.send((text.to_owned(), launcher)).unwrap());
+}
+
+/// What the launcher does to the program behind it: a window of Khipu's takes the keyboard for as
+/// long as somebody needs to answer, and gives it back.
+fn in_a_window(target: Target, answer: impl FnOnce(isize)) {
+    let wait = std::env::var("KHIPU_BENCH_ANSWER").ok().and_then(|n| n.parse().ok()).unwrap_or(400);
+    unsafe {
+        let window = CreateWindowExW(WS_EX_TOPMOST, w!("STATIC"), w!("Khipu bench questions"), WS_POPUP, 200, 200, 300, 60,
+            None, None, None, None).unwrap();
+        crate::display::bring_to_front(window);
+        let until = Instant::now() + Duration::from_millis(wait);
+        let mut message = MSG::default();
+        while Instant::now() < until {
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&message); }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(GetForegroundWindow(), window, "The questions never had the keyboard");
+        target.request_return(window.0 as isize);
+        answer(window.0 as isize);
+        let _ = ShowWindow(window, SW_HIDE);
+        let _ = DestroyWindow(window);
+    }
 }
 
 /// Puts another text expander through the same bench: the folder of an espanso download, run from
