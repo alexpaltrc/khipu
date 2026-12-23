@@ -136,9 +136,18 @@ impl Prompts {
     fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation) -> Option<(String, field::Place)> {
         let spec = crate::native_insert::form(entry)?;
         let target = place.target;
-        if !still_active(revision) || !place.current(uia) {
+        let active = || still_active(revision);
+        if !active() {
             return None;
         }
+        // A page that builds its field again with every letter may have done so since.
+        let place = if place.current(uia) { place } else {
+            (0..10).try_fold(place, |place, _| match place.again(uia, &active) {
+                Ok(found) => Err(Some(found)),
+                Err(_) if !active() || Target::capture() != Some(target) => Err(None),
+                Err(same) => { std::thread::sleep(Duration::from_millis(10)); Ok(same) }
+            }).err()??
+        };
         let bookmark = match &place.way {
             Way::Classic(position, _) => Some(position.bookmark(target)?),
             _ => None,

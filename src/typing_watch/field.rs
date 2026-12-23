@@ -588,7 +588,23 @@ impl Place {
     pub fn rebuilt(&self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Option<Place> {
         let clue = Clue { typed: &self.typed, ..Clue::default() };
         let place = find(uia, clue, &|target| target == self.target, valid)?;
-        (!matches!(place.way, Way::Keys(_))).then_some(place)
+        (!matches!(place.way, Way::Keys(_)) || place.frozen(uia, valid)).then_some(place)
+    }
+
+    /// Chromium can go on saying that the trigger is selected, by the keys meant for a field that was
+    /// replaced, long after the caret went back. One more selection and back shows whether it is true,
+    /// and leaves the caret at the end of the trigger in either case: from there it can be erased.
+    fn frozen(&self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> bool {
+        let selected = || self.around(self.typed.chars().count()).is_some_and(|(selected, _)| selected == self.typed);
+        let settles = || (0..FROZEN.as_millis() / AGAIN.as_millis()).any(|_| {
+            std::thread::sleep(AGAIN);
+            !selected()
+        });
+        if !selected() || !valid() || !keyboard::send_room(Room::Select(1)) {
+            return false;
+        }
+        let moved = settles();
+        keyboard::send_right() && !moved && !settles() && valid() && self.current(uia)
     }
 
     /// The field is no longer anywhere, by its own program's word.
@@ -612,20 +628,8 @@ impl Place {
         let Some(now) = find(uia, Clue { typed: &self.typed, ..Clue::default() }, &|_| true, valid) else { return Err(self) };
         if !here {
             let read = now.target == self.target && !matches!(now.way, Way::Keys(_));
-            // Chromium can go on saying that the trigger is selected, by the keys meant for the old field,
-            // long after the caret went back. One more selection and back shows whether it is true, and
-            // leaves the caret at the end of the trigger in either case: from there it can be erased.
-            let selected = || now.around(self.typed.chars().count()).is_some_and(|(selected, _)| selected == self.typed);
-            let settles = || (0..FROZEN.as_millis() / AGAIN.as_millis()).any(|_| {
-                std::thread::sleep(AGAIN);
-                !selected()
-            });
-            if !read && now.target == self.target && selected() && valid() && keyboard::send_room(Room::Select(1)) {
-                let moved = settles();
-                let back = keyboard::send_right();
-                if back && !moved && !settles() && valid() && now.current(uia) {
-                    return Ok(now);
-                }
+            if !read && now.target == self.target && now.frozen(uia, valid) {
+                return Ok(now);
             }
             return if read { Ok(now) } else { Err(self) };
         }
@@ -802,16 +806,16 @@ impl Place {
         // press Enter just the same.
         let single = !value.contains('\n');
         let Some(chord) = self.target.chord() else {
-            return written(valid() && keyboard::send_text(room, value, valid));
+            return type_text(room, value, valid);
         };
         // No clipboard, nothing to wait for: the keys arrive in order however busy the program is.
         if self.typing && easy_to_type(value) {
-            return written(valid() && keyboard::send_text(room, value, valid));
+            return type_text(room, value, valid);
         }
         let left = Room::Erase(0);
         // Twice it let a paste go by: not a program that pastes, and waiting again is for nothing.
         if single && DEAF.with(Cell::get) == (self.target.pid(), 2) {
-            return written(valid() && keyboard::send_text(room, value, valid));
+            return type_text(room, value, valid);
         }
         // The end of the text. Looked for only if the document says the trigger right now: one still
         // behind the keys could come to show the same words from before.
@@ -842,9 +846,11 @@ impl Place {
         match paste(Order { text: value, target: self.target, room, chord, valid, done, landed: &landed, typing_on: new }).heard(self.target.pid()) {
             Pasted::Read => Written::Erased,
             Pasted::Refused if !valid() => Written::Moved,
-            Pasted::Refused => written(single && valid() && keyboard::send_text(room, value, valid)),
+            Pasted::Refused if single => type_text(room, value, valid),
+            Pasted::Refused => Written::No,
             // What was selected still is; what was erased is gone.
-            Pasted::Unread if single => written(valid() && keyboard::send_text(left, value, valid)),
+            Pasted::Unread if single && keyboard::send_text(left, value, valid) => Written::Erased,
+            Pasted::Unread if single => Written::No,
             // The trigger is gone and nothing came: at least the trigger comes back.
             Pasted::Unread => {
                 let _ = valid() && keyboard::send_text(left, &self.typed, valid);
@@ -854,8 +860,19 @@ impl Place {
     }
 }
 
-fn written(sent: bool) -> Written {
-    if sent { Written::Erased } else { Written::No }
+/// Makes room and types. Stopped before the first key, nothing was touched.
+fn type_text(room: Room, value: &str, valid: &dyn Fn() -> bool) -> Written {
+    let touched = Cell::new(false);
+    let sent = keyboard::send_text(room, value, &|| {
+        let go = valid();
+        touched.set(touched.get() || go);
+        go
+    });
+    match (sent, touched.get()) {
+        (true, _) => Written::Erased,
+        (false, true) => Written::No,
+        (false, false) => Written::Moved,
+    }
 }
 
 #[cfg(test)]
