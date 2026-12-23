@@ -257,12 +257,14 @@ pub fn show(
     // «+» or for the name, they go together.
     let items = chips.len();
     let (phase, since) = (pill.phase, pill.since);
+    // With Windows' animations off everything has already arrived, or already gone.
+    let clock = if motion { now } else { f64::INFINITY };
     let arrival = |i: usize| {
         if phase == Phase::Open {
-            let came = ease_out((now - since - CHIPS_DELAY - i as f64 * STAGGER) / LETTER_IN);
+            let came = ease_out((clock - since - CHIPS_DELAY - i as f64 * STAGGER) / LETTER_IN);
             (came, (1.0 - came) * LETTER_RISE)
         } else {
-            (1.0 - ease_out((now - since) / OUT), 0.0)
+            (1.0 - ease_out((clock - since) / OUT), 0.0)
         }
     };
 
@@ -402,7 +404,7 @@ pub fn show(
 
     // The box for the name, once the folders have gone: a folder, and the keyboard beside it.
     if let Some((carried, mut name)) = pill.naming.take().filter(|_| pill.phase == Phase::Naming) {
-        let shown = ease_out((now - pill.since - OUT) / LETTER_IN);
+        let shown = ease_out((clock - pill.since - OUT) / LETTER_IN);
         let rise = (1.0 - shown) * LETTER_RISE;
         let left = rect.left() + END + PAD;
         let icon = egui::Rect::from_min_size(egui::pos2(left, rest - glyphs::SIZE * 0.5 + rise), egui::Vec2::splat(glyphs::SIZE));

@@ -172,6 +172,8 @@ pub fn show(
     let now = ctx.input(|i| i.time);
     let dt = ctx.input(|i| i.stable_dt).min(0.05);
     let motion = crate::theme::animations_enabled();
+    // With Windows' animations off everything has already arrived, or already gone.
+    let clock = if motion { now } else { f64::INFINITY };
 
     let mut pill: Option<Pill> = ctx.data(|d| d.get_temp(id()));
     match (pill.as_mut(), open) {
@@ -307,7 +309,7 @@ pub fn show(
 
     // The number, rolling: the old one leaves upwards as the new one comes up from below, or the
     // other way round when the count falls.
-    let (number_shown, number_rise) = arrival(now, &pill, 0, items);
+    let (number_shown, number_rise) = arrival(clock, &pill, 0, items);
     let number_x = rect.left() + END + BOX * 0.5 + AFTER_BOX;
     let roll = ease_out((now - pill.rolled) / ROLL);
     let up = if pill.count >= pill.from { 1.0 } else { -1.0 };
@@ -327,7 +329,7 @@ pub fn show(
     // The hairlines and the actions are laid from the right end, so they ride it as the number
     // changes width.
     let rule = |x: f32, i: usize| {
-        let (shown, _) = arrival(now, &pill, i, items);
+        let (shown, _) = arrival(clock, &pill, i, items);
         let tall = ISLAND_RULE * shown;
         if tall > 0.1 {
             inside.vline(x + 0.5, egui::Rangef::new(middle - tall * 0.5, middle + tall * 0.5), egui::Stroke::new(1.0, text.gamma_multiply(0.2 * shown)));
@@ -369,13 +371,13 @@ pub fn show(
     let mut clicked = [false; ACTIONS + 1];
     for (k, (glyph, tip, enabled, danger)) in actions.into_iter().enumerate() {
         let center = egui::pos2(actions_left + SLOT * (k as f32 + 0.5), middle);
-        let (shown, rise) = arrival(now, &pill, k + 1, items);
+        let (shown, rise) = arrival(clock, &pill, k + 1, items);
         clicked[k] = button(ui, &inside, id().with(("action", k)), center, enabled, live, tip, shown, rise, is_light, |ui, at, ink, hovered| {
             let ink = if danger && hovered { crate::app::danger(is_light) } else { ink };
             glyphs::paint(ui, egui::Rect::from_center_size(at, egui::Vec2::splat(SLOT)), glyph, glyphs::SIZE, ink);
         });
     }
-    let (shown, rise) = arrival(now, &pill, items - 1, items);
+    let (shown, rise) = arrival(clock, &pill, items - 1, items);
     clicked[ACTIONS] = button(ui, &inside, id().with("done"), close_center, true, live, &stop_tip, shown, rise, is_light, |_, at, ink, _| {
         paint_cross(&inside, at, ink);
     });

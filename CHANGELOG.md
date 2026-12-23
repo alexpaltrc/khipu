@@ -129,6 +129,9 @@ was published.
 - With a card's menu open only that card is marked, not also the one opened last.
 - A question's or an answer's bubble near the right edge lines up with its word instead of the window. The
   launcher's notice is sized to its text and closes with the app's own button.
+- With Windows' animation effects off, the folders on the drop pill and the actions on the selection pill
+  still came in one by one; they are now there at once. «Novedades» rises from the foot of the window
+  without standing still at its edge first.
 - egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
   again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
   the program has a known vulnerability.

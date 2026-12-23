@@ -185,6 +185,9 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
     let id = egui::Id::new("whats-new");
     let area = egui::Modal::default_area(id)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, (1.0 - eased) * below))
+        // It comes from past the foot of the window: held inside, it stood still at the edge for its
+        // first frames and only then rose.
+        .constrain(false)
         .fade_in(false);
     let mut close = false;
     controls::dialog(ctx, "whats-new")
