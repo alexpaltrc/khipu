@@ -453,7 +453,7 @@ fn desktop_round_trip() {
                 q.reply.send((answer(&q.spec), 0)).unwrap();
             });
             if let Some((value, place)) = prompts.resolve(&entry, revision, place, &uia) {
-                write(&place, &uia, &value, revision);
+                put_answer(&uia, &value, place, revision);
             }
         });
         fixture.step(match action {
@@ -634,7 +634,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
         if entry.as_form().is_none() {
             let value = entry.literal_text().unwrap();
             assert!(!value.is_empty() && !value.contains("{{"));
-            write(&place, uia, &value, revision);
+            put_answer(uia, &value, place, revision);
             assert!(matches(&format!("{value}.jpg")), "Wrong filename at {kind}");
             continue;
         }
@@ -667,7 +667,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
             let (value, place) = answered.unwrap();
             send(WM_SETTEXT, 0, w!(";another.jpg").as_ptr() as isize);
             send(EM_SETSEL, TRIGGER.len(), TRIGGER.len() as isize);
-            write(&place, uia, &value, revision);
+            put_answer(uia, &value, place, revision);
             assert!(matches(";another.jpg"));
         } else {
             let (value, place) = answered.unwrap();
