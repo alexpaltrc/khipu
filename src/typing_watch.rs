@@ -132,7 +132,7 @@ struct Prompts {
 }
 
 impl Prompts {
-    /// Asks, and finds the trigger again where it was once there is an answer.
+    /// Asks, and waits for the window to have the keyboard again once there is an answer.
     fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation) -> Option<(String, field::Place)> {
         let spec = crate::native_insert::form(entry)?;
         let target = place.target;
@@ -166,10 +166,6 @@ impl Prompts {
         if let Some(bookmark) = bookmark {
             bookmark.restore(target)?;
         }
-        if !place.current(uia) {
-            return None;
-        }
-        let place = place.again(uia, &|| still_active(revision))?;
         Some((value, place))
     }
 }
@@ -468,22 +464,35 @@ fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, re
     }
 }
 
+/// How long a page may take to have its field back after the questions, each of the three times.
+const BACK: Duration = Duration::from_millis(1000);
+
 fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>) {
     let Some((value, mut place)) = prompts.resolve(entry, revision, place, uia) else { return };
     let value = with_separator(&value, separator);
-    for left in (0..3).rev() {
+    'once_more: for left in (0..3).rev() {
         // As with any other expansion, what is typed meanwhile goes after it.
         let hold = Hold::begin(0);
         let valid = || still_active(revision) && hold.active();
+        // A page still loading can be too busy to say where the keyboard is, or to select the trigger.
+        let until = Instant::now() + BACK;
+        place = loop {
+            match place.again(uia, &valid) {
+                Ok(found) => break found,
+                Err(same) if still_active(revision) && Target::capture() == Some(same.target) => {
+                    place = same;
+                    // The keys held so far go through; if there were any, the trigger is not the last thing.
+                    if (Instant::now() >= until || !hold.active()) && left > 0 { continue 'once_more; }
+                    if Instant::now() >= until { return STATS.wrote(Written::Moved); }
+                }
+                Err(_) => return STATS.wrote(Written::Moved),
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
         let written = place.write(uia, &value, &valid, &|| hold.end());
-        drop(hold);
-        // A page still loading can be too busy to select it: nothing was touched.
+        // Nothing was touched: once more.
         if written != Written::Moved || left == 0 {
             return STATS.wrote(written);
-        }
-        match place.again(uia, &|| still_active(revision)) {
-            Some(found) => place = found,
-            None => return STATS.wrote(written),
         }
     }
 }

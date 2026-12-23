@@ -731,6 +731,8 @@ impl Bench {
                 "word" | "powerpoint" | "outlook" => expected.to_lowercase(),
                 _ => expected,
             };
+            // A page that is stuck still shows the time before: that is no answer.
+            let mut stale = name.starts_with("page") && program.read() == expected;
             let started = Instant::now();
             type_keys(keys, Duration::from_millis(pace));
             let typed = started.elapsed();
@@ -738,6 +740,11 @@ impl Bench {
             let mut got = String::new();
             while Instant::now() < wait {
                 got = program.read().replace("\r\n", "\n").replace(['\r', '\u{B}'], "\n");
+                if stale && got == expected {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                stale = false;
                 if matches!(name, "word" | "powerpoint" | "outlook") { got = got.to_lowercase(); }
                 if name == "here" {
                     // Emojis become pictures, and each program tells its paragraphs its own way.

@@ -47,6 +47,8 @@ const AGAIN: Duration = Duration::from_millis(10);
 const STILL: Duration = Duration::from_millis(120);
 /// How long a slow editor has to show the trigger.
 const LATE: Duration = Duration::from_millis(600);
+/// How long a page may take to say that the selection changed.
+const FROZEN: Duration = Duration::from_millis(150);
 /// How much of the text is looked at to see an expansion arrive with others behind it.
 const NEARBY: usize = 48;
 /// How long the program has to report the trigger as selected.
@@ -587,13 +589,44 @@ impl Place {
         (!matches!(place.way, Way::Keys(_))).then_some(place)
     }
 
+    /// The field is no longer anywhere, by its own program's word.
+    fn gone(&self) -> bool {
+        self.element.as_ref().is_some_and(|element| unsafe { element.CurrentControlType() }
+            .is_err_and(|e| e.code().0 as u32 == UIA_E_ELEMENTNOTAVAILABLE))
+    }
+
     /// Looks for the trigger once more, now that whoever answered has come back to this field.
-    pub fn again(self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Option<Place> {
-        // Not to be read: the window and the field are all there is to know.
-        if let Way::Keys(_) = self.way {
-            return Some(self);
+    pub fn again(self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Result<Place, Place> {
+        let here = self.current(uia);
+        // A page that was loading may have built its field again meanwhile. Another field that only
+        // took the keyboard is not that: the first one is still there.
+        if !here && !self.gone() {
+            return Err(self);
         }
-        let now = find(uia, Clue { typed: &self.typed, ..Clue::default() }, &|_| true, valid)?;
+        // Not to be read: the window and the field are all there is to know.
+        if here && matches!(self.way, Way::Keys(_)) {
+            return Ok(self);
+        }
+        let Some(now) = find(uia, Clue { typed: &self.typed, ..Clue::default() }, &|_| true, valid) else { return Err(self) };
+        if !here {
+            let read = now.target == self.target && !matches!(now.way, Way::Keys(_));
+            // Chromium can go on saying that the trigger is selected, by the keys meant for the old field,
+            // long after the caret went back. One more selection and back shows whether it is true, and
+            // leaves the caret at the end of the trigger in either case: from there it can be erased.
+            let selected = || now.around(self.typed.chars().count()).is_some_and(|(selected, _)| selected == self.typed);
+            let settles = || (0..FROZEN.as_millis() / AGAIN.as_millis()).any(|_| {
+                std::thread::sleep(AGAIN);
+                !selected()
+            });
+            if !read && now.target == self.target && selected() && valid() && keyboard::send_room(Room::Select(1)) {
+                let moved = settles();
+                let back = keyboard::send_right();
+                if back && !moved && !settles() && valid() && now.current(uia) {
+                    return Ok(now);
+                }
+            }
+            return if read { Ok(now) } else { Err(self) };
+        }
         let field = match (&self.element, &now.element) {
             (Some(then), Some(now)) => same(uia, then, now),
             (then, now) => then.is_none() == now.is_none(),
@@ -606,7 +639,7 @@ impl Place {
             (Way::Arrows(_), Way::Arrows(_)) => true,
             _ => false,
         };
-        (field && caret).then_some(now)
+        if field && caret { Ok(now) } else { Err(self) }
     }
 
     /// Puts `value` where the trigger is. `done` runs as soon as the program has taken it, before

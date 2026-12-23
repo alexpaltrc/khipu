@@ -38,8 +38,11 @@ was published.
   hyphen and drops the empty ones. The HTML says to come from Word: from any other source Outlook
   can keep only the words, with every line in one. The empty paragraph it adds after several lines
   is taken away once the caret is seen under the text, so writing goes on right after it.
-- After the questions, a page too busy to select the trigger is asked again, and the keys typed
-  meanwhile wait as they do in any other expansion.
+- After the questions, a page too busy to say where the keyboard is or to select the trigger is
+  asked again for up to three seconds. If it built its field again meanwhile, the new one is taken only
+  when the old one is gone, the window is the same and the trigger is right before the caret. A
+  browser that goes on reporting an old selection there is found out and no longer stops it. The
+  keys typed meanwhile wait as they do in any other expansion.
 - In browsers and programs made of pages, and where the text cannot be read, a short and plain one (words, a date, a
   time; up to 40 characters) is typed instead of pasted: nothing to wait for, and the clipboard is
   not touched. Not in code editors inside a page nor the address bar, which complete what is typed.
