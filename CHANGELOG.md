@@ -110,6 +110,9 @@ was published.
 - Inside: `app.rs`, `ui/list_view.rs` and `ui/edit_form.rs` split by what each part decides; the three
   islands share how their pill is drawn; clippy runs clean, with `unwrap` and `expect` denied outside
   tests.
+- egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
+  again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
+  the program has a known vulnerability.
 
 ## 0.0.12 — 2026-12-13
 

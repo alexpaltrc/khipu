@@ -1,8 +1,8 @@
 # vendor/
 
-## eframe 0.36.1, with one function changed
+## eframe 0.36.2, with one function changed
 
-`eframe/` is eframe 0.36.1 exactly as published on crates.io, with a single change in
+`eframe/` is eframe 0.36.2 exactly as published on crates.io, with a single change in
 `src/native/glow_integration.rs`, function `change_gl_context`. `Cargo.toml` points at it through
 `[patch.crates-io]`. It is here only for that change. Nothing else in the copy was changed, not
 even formatting.
@@ -47,9 +47,9 @@ second viewport (the search window, when it is on) still gets its context made c
    `diff -r` to see the whole change.
 4. `cargo build --release` with no warnings. Measure hover over a big list before and after.
 
-## epaint 0.36.1, with two changes
+## epaint 0.36.2, with two changes
 
-`epaint/` is epaint 0.36.1 exactly as published, with two changes, each marked with a comment
+`epaint/` is epaint 0.36.2 exactly as published, with two changes, each marked with a comment
 that starts `Khipu:`: one comparison in `src/text/font.rs` (`allocate_glyph_uncached`), and the
 optical size of variable faces (`src/text/font.rs`, `src/text/text_layout.rs`, one re-export in
 `src/text/mod.rs`). Same licence and author as eframe above, same notice kept.

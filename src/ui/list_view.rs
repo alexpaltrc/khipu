@@ -432,7 +432,7 @@ fn ask_to_move(ctx: &egui::Context, triggers: Vec<String>) {
 /// check that throws most rows away — so a list of a few thousand expansions paid for them a few
 /// thousand times a frame to draw fifteen. `Context::is_being_dragged` is the expensive one: it
 /// resolves to `interaction_snapshot`, which takes an exclusive lock on the whole context
-/// (`egui-0.36.1/src/context.rs:4189-4191`), not the cheap read it reads like.
+/// (egui 0.36.2, `context.rs`), not the cheap read it reads like.
 ///
 /// Hoisting is exact rather than an approximation: `dragged_id` is a snapshot fixed for the length
 /// of a pass, the row height is measured from rows drawn in this same density, and the hovered row

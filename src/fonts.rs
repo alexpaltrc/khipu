@@ -55,7 +55,7 @@ const DEVANAGARI: &[&str] = &[
 /// appeared to have mangled text it had in fact stored perfectly. Segoe UI Symbol is the broad one;
 /// plain Segoe UI carries the common arrows if it is missing.
 ///
-/// It also turned out to be the answer to emoji. egui 0.36.1 cannot draw a colour emoji at all —
+/// It also turned out to be the answer to emoji. egui 0.36.2 cannot draw a colour emoji at all —
 /// its rasteriser reads outlines and paints them white, so `seguiemj.ttf` and its 7 MB of colour
 /// layers are 12 MB of nothing (measured: identical layout, identical pixels). Segoe UI Symbol
 /// draws the same characters as monochrome line art, at the size Windows meant them to be read at,

@@ -782,7 +782,7 @@ impl eframe::App for KhipuApp {
 
         // `with_visible(false)` in main.rs is not enough on its own: eframe shows the root window
         // after painting its first frame whatever the builder said (`post_rendering`, eframe
-        // 0.36.1), which is after this runs. So the window is cloaked before that frame reaches
+        // 0.36.2), which is after this runs. So the window is cloaked before that frame reaches
         // the screen, and the hide goes out as a viewport command, which eframe applies after its
         // own show. Hiding it directly here, as this used to, was undone a moment later: starting
         // with Windows opened the window at every login.

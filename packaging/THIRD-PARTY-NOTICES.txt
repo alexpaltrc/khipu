@@ -9,44 +9,44 @@ Khipu includes the software listed below. Each is the work of its own authors an
 under its own licence, reproduced here as published.
 
 ==============================================================================
-Rust libraries linked into Khipu.exe (125)
+Rust libraries linked into Khipu.exe (122)
 ==============================================================================
   accesskit 0.24.1  -  MIT OR Apache-2.0
   accesskit_consumer 0.35.0  -  MIT OR Apache-2.0
   accesskit_windows 0.32.1  -  MIT OR Apache-2.0
   accesskit_winit 0.32.2  -  Apache-2.0
   adler2 2.0.1  -  0BSD OR MIT OR Apache-2.0
-  ahash 0.8.12  -  MIT OR Apache-2.0
-  arboard 3.6.1  -  MIT OR Apache-2.0
-  arrayvec 0.7.8  -  MIT OR Apache-2.0
-  bitflags 2.13.1  -  MIT OR Apache-2.0
+  ahash 0.8.17  -  MIT OR Apache-2.0
+  arboard 3.7.0  -  MIT OR Apache-2.0
+  arrayvec 0.7.9  -  MIT OR Apache-2.0
+  bitflags 2.13.2  -  MIT OR Apache-2.0
   bytemuck 1.25.2  -  Zlib OR Apache-2.0 OR MIT
   byteorder-lite 0.1.0  -  Unlicense OR MIT
-  cfg-if 1.0.4  -  MIT OR Apache-2.0
-  clipboard-win 5.4.1  -  BSL-1.0
+  cfg-if 1.0.5  -  MIT OR Apache-2.0
+  clipboard-win 5.5.0  -  BSL-1.0
   color 0.3.3  -  Apache-2.0 OR MIT
-  crc32fast 1.5.1  -  MIT OR Apache-2.0
-  crossbeam-channel 0.5.16  -  MIT OR Apache-2.0
-  crossbeam-utils 0.8.22  -  MIT OR Apache-2.0
+  crc32fast 1.5.6  -  MIT OR Apache-2.0
+  crossbeam-channel 0.5.17  -  MIT OR Apache-2.0
+  crossbeam-utils 0.8.23  -  MIT OR Apache-2.0
   cursor-icon 1.2.0  -  MIT OR Apache-2.0 OR Zlib
   dpi 0.1.2  -  Apache-2.0 AND MIT
-  ecolor 0.36.1  -  MIT OR Apache-2.0
-  eframe 0.36.1  -  MIT OR Apache-2.0
-  egui 0.36.1  -  MIT OR Apache-2.0
-  egui_glow 0.36.1  -  MIT OR Apache-2.0
-  egui-winit 0.36.1  -  MIT OR Apache-2.0
-  either 1.18.0  -  MIT OR Apache-2.0
-  emath 0.36.1  -  MIT OR Apache-2.0
-  epaint 0.36.1  -  MIT OR Apache-2.0
-  epaint_default_fonts 0.36.1  -  (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0
-  equivalent 1.0.2  -  Apache-2.0 OR MIT
+  ecolor 0.36.2  -  MIT OR Apache-2.0
+  eframe 0.36.2  -  MIT OR Apache-2.0
+  egui 0.36.2  -  MIT OR Apache-2.0
+  egui_glow 0.36.2  -  MIT OR Apache-2.0
+  egui-winit 0.36.2  -  MIT OR Apache-2.0
+  either 1.19.0  -  MIT OR Apache-2.0
+  emath 0.36.2  -  MIT OR Apache-2.0
+  epaint 0.36.2  -  MIT OR Apache-2.0
+  epaint_default_fonts 0.36.2  -  (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0
+  equivalent 1.0.3  -  Apache-2.0 OR MIT
   error-code 3.4.0  -  BSL-1.0
   euclid 0.22.14  -  MIT OR Apache-2.0
   fdeflate 0.3.7  -  MIT OR Apache-2.0
   fearless_simd 0.4.1  -  Apache-2.0 OR MIT
-  flate2 1.1.10  -  MIT OR Apache-2.0
+  flate2 1.1.11  -  MIT OR Apache-2.0
   foldhash 0.2.0  -  Zlib
-  font-types 0.12.4  -  MIT OR Apache-2.0
+  font-types 0.12.7  -  MIT OR Apache-2.0
   glow 0.17.0  -  MIT OR Apache-2.0 OR Zlib
   glutin 0.32.3  -  Apache-2.0
   glutin_egl_sys 0.7.1  -  Apache-2.0
@@ -55,70 +55,69 @@ Rust libraries linked into Khipu.exe (125)
   guillotiere 0.7.0  -  MIT/Apache-2.0
   harfrust 0.12.0  -  MIT
   hashbrown 0.16.1  -  MIT OR Apache-2.0
-  hashbrown 0.17.1  -  MIT OR Apache-2.0
+  hashbrown 0.17.2  -  MIT OR Apache-2.0
   image 0.25.10  -  MIT OR Apache-2.0
-  indexmap 2.14.0  -  Apache-2.0 OR MIT
+  indexmap 2.15.0  -  Apache-2.0 OR MIT
   itertools 0.15.0  -  MIT OR Apache-2.0
-  itoa 1.0.18  -  MIT OR Apache-2.0
+  itoa 1.0.19  -  MIT OR Apache-2.0
   keyboard-types 0.8.3  -  MIT OR Apache-2.0
   khipu-datefmt 0.0.0  -  GPL-3.0-or-later
   khipu-i18n 0.0.0  -  GPL-3.0-or-later
   khipu-typing 0.0.0  -  GPL-3.0-or-later
-  kurbo 0.13.1  -  Apache-2.0 OR MIT
+  kurbo 0.13.2  -  Apache-2.0 OR MIT
   libloading 0.8.9  -  ISC
   linebender_resource_handle 0.1.1  -  Apache-2.0 OR MIT
   lock_api 0.4.14  -  MIT OR Apache-2.0
-  log 0.4.34  -  MIT OR Apache-2.0
-  memchr 2.8.3  -  Unlicense OR MIT
+  log 0.4.35  -  MIT OR Apache-2.0
+  memchr 2.8.4  -  Unlicense OR MIT
   miniz_oxide 0.8.9  -  MIT OR Zlib OR Apache-2.0
   miniz_oxide 0.9.1  -  MIT OR Zlib OR Apache-2.0
-  moxcms 0.8.1  -  BSD-3-Clause OR Apache-2.0
-  muda 0.22.1  -  Apache-2.0 OR MIT
+  moxcms 0.8.2  -  BSD-3-Clause OR Apache-2.0
+  muda 0.22.3  -  Apache-2.0 OR MIT
   nohash-hasher 0.2.0  -  Apache-2.0 OR MIT
   num-traits 0.2.19  -  MIT OR Apache-2.0
   once_cell 1.21.4  -  MIT OR Apache-2.0
   parking_lot 0.12.5  -  MIT OR Apache-2.0
   parking_lot_core 0.9.12  -  MIT OR Apache-2.0
   peniko 0.6.1  -  Apache-2.0 OR MIT
-  pin-project-lite 0.2.17  -  Apache-2.0 OR MIT
+  pin-project-lite 0.2.19  -  Apache-2.0 OR MIT
   png 0.18.1  -  MIT OR Apache-2.0
   polycool 0.4.0  -  MIT OR Apache-2.0
   profiling 1.0.18  -  MIT OR Apache-2.0
-  pxfm 0.1.30  -  BSD-3-Clause OR Apache-2.0
+  pxfm 0.2.3  -  BSD-3-Clause OR Apache-2.0
   raw-window-handle 0.6.2  -  MIT OR Apache-2.0 OR Zlib
   read-fonts 0.41.0  -  MIT OR Apache-2.0
-  rfd 0.17.2  -  MIT
-  ron 0.12.2  -  MIT OR Apache-2.0
+  rfd 0.18.0  -  MIT
+  ron 0.12.3  -  MIT OR Apache-2.0
   ryu 1.0.23  -  Apache-2.0 OR BSL-1.0
   scopeguard 1.2.0  -  MIT OR Apache-2.0
   self_cell 1.3.0  -  Apache-2.0 OR GPL-2.0-only
-  serde 1.0.229  -  MIT OR Apache-2.0
-  serde_core 1.0.229  -  MIT OR Apache-2.0
-  serde_json 1.0.151  -  MIT OR Apache-2.0
+  serde 1.0.230  -  MIT OR Apache-2.0
+  serde_core 1.0.230  -  MIT OR Apache-2.0
+  serde_json 1.0.157  -  MIT OR Apache-2.0
   serde_norway 0.9.42  -  MIT OR Apache-2.0
   simd-adler32 0.3.10  -  MIT
   skrifa 0.44.0  -  MIT OR Apache-2.0
-  smallvec 1.15.2  -  MIT OR Apache-2.0
+  smallvec 1.16.7  -  MIT OR Apache-2.0
   smol_str 0.2.2  -  MIT OR Apache-2.0
   static_assertions 1.1.0  -  MIT OR Apache-2.0
-  thiserror 2.0.20  -  MIT OR Apache-2.0
+  thiserror 2.0.24  -  MIT OR Apache-2.0
   tinyvec 1.13.3  -  Zlib OR Apache-2.0 OR MIT
-  tracing 0.1.44  -  MIT
-  tracing-core 0.1.36  -  MIT
-  tray-icon 0.27.0  -  MIT OR Apache-2.0
+  tracing 0.1.45  -  MIT
+  tracing-core 0.1.37  -  MIT
+  tray-icon 0.29.0  -  MIT OR Apache-2.0
   typeid 1.0.3  -  MIT OR Apache-2.0
   unicode-general-category 1.1.0  -  Apache-2.0
-  unicode-ident 1.0.24  -  (MIT OR Apache-2.0) AND Unicode-3.0
+  unicode-ident 1.0.27  -  (MIT OR Apache-2.0) AND Unicode-3.0
   unicode-normalization 0.1.26  -  (MIT OR Apache-2.0) AND Unicode-3.0
-  unicode-segmentation 1.13.3  -  MIT OR Apache-2.0
+  unicode-segmentation 1.14.0  -  MIT OR Apache-2.0
   unsafe-libyaml-norway 0.2.15  -  MIT
-  uuid 1.26.0  -  Apache-2.0 OR MIT
+  uuid 1.30.0  -  Apache-2.0 OR MIT
   vello_common 0.1.0  -  Apache-2.0 OR MIT
   vello_cpu 0.1.0  -  Apache-2.0 OR MIT
   web-time 1.1.0  -  MIT OR Apache-2.0
   windows 0.62.2  -  MIT OR Apache-2.0
   windows_x86_64_msvc 0.52.6  -  MIT OR Apache-2.0
-  windows_x86_64_msvc 0.53.1  -  MIT OR Apache-2.0
   windows-collections 0.3.2  -  MIT OR Apache-2.0
   windows-core 0.62.2  -  MIT OR Apache-2.0
   windows-future 0.3.2  -  MIT OR Apache-2.0
@@ -127,14 +126,12 @@ Rust libraries linked into Khipu.exe (125)
   windows-result 0.4.1  -  MIT OR Apache-2.0
   windows-strings 0.5.1  -  MIT OR Apache-2.0
   windows-sys 0.52.0  -  MIT OR Apache-2.0
-  windows-sys 0.60.2  -  MIT OR Apache-2.0
   windows-sys 0.61.2  -  MIT OR Apache-2.0
   windows-targets 0.52.6  -  MIT OR Apache-2.0
-  windows-targets 0.53.5  -  MIT OR Apache-2.0
   windows-threading 0.2.1  -  MIT OR Apache-2.0
   winit 0.30.13  -  Apache-2.0
   winreg 0.56.0  -  MIT
-  zerocopy 0.8.56  -  BSD-2-Clause OR Apache-2.0 OR MIT
+  zerocopy 0.8.66  -  BSD-2-Clause OR Apache-2.0 OR MIT
   zmij 1.0.23  -  MIT
 
 eframe and epaint are included with small changes made for Khipu; each change, and why it
@@ -364,7 +361,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-Used by: adler2 2.0.1, glow 0.17.0, itoa 1.0.18, once_cell 1.21.4, pin-project-lite 0.2.17, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.151, serde_norway 0.9.42, smol_str 0.2.2, thiserror 2.0.20, typeid 1.0.3, unicode-ident 1.0.24, unsafe-libyaml-norway 0.2.15, zmij 1.0.23
+Used by: adler2 2.0.1, glow 0.17.0, itoa 1.0.19, once_cell 1.21.4, pin-project-lite 0.2.19, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, smol_str 0.2.2, thiserror 2.0.24, typeid 1.0.3, unicode-ident 1.0.27, unsafe-libyaml-norway 0.2.15, zmij 1.0.23
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any
@@ -392,7 +389,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: ahash 0.8.12, arrayvec 0.7.8, bitflags 2.13.1, cfg-if 1.0.4, crossbeam-channel 0.5.16, crossbeam-utils 0.8.22, either 1.18.0, equivalent 1.0.2, euclid 0.22.14, flate2 1.1.10, glow 0.17.0, hashbrown 0.16.1, hashbrown 0.17.1, indexmap 2.14.0, itertools 0.15.0, keyboard-types 0.8.3, lock_api 0.4.14, log 0.4.34, muda 0.22.1, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, png 0.18.1, ron 0.12.2, scopeguard 1.2.0, smallvec 1.15.2, smol_str 0.2.2, tray-icon 0.27.0, unicode-normalization 0.1.26, unicode-segmentation 1.13.3, uuid 1.26.0
+Used by: ahash 0.8.17, arrayvec 0.7.9, bitflags 2.13.2, cfg-if 1.0.5, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, either 1.19.0, equivalent 1.0.3, euclid 0.22.14, flate2 1.1.11, glow 0.17.0, hashbrown 0.16.1, hashbrown 0.17.2, indexmap 2.15.0, itertools 0.15.0, keyboard-types 0.8.3, lock_api 0.4.14, log 0.4.35, muda 0.22.3, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, png 0.18.1, ron 0.12.3, scopeguard 1.2.0, smallvec 1.16.7, smol_str 0.2.2, tray-icon 0.29.0, unicode-normalization 0.1.26, unicode-segmentation 1.14.0, uuid 1.30.0
 ==============================================================================
 
 Apache License
@@ -598,7 +595,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-Used by: ahash 0.8.12
+Used by: ahash 0.8.17
 ==============================================================================
 
 Copyright (c) 2018 Tom Kaitchuck
@@ -628,7 +625,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: arboard 3.6.1, color 0.3.3, fdeflate 0.3.7, fearless_simd 0.4.1, image 0.25.10, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, pin-project-lite 0.2.17, raw-window-handle 0.6.2, vello_common 0.1.0, vello_cpu 0.1.0
+Used by: arboard 3.7.0, color 0.3.3, fdeflate 0.3.7, fearless_simd 0.4.1, image 0.25.10, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, pin-project-lite 0.2.19, raw-window-handle 0.6.2, vello_common 0.1.0, vello_cpu 0.1.0
 ==============================================================================
 
 Apache License
@@ -809,7 +806,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 
 ==============================================================================
-Used by: arboard 3.6.1
+Used by: arboard 3.7.0
 ==============================================================================
 
 MIT License
@@ -835,7 +832,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: arrayvec 0.7.8
+Used by: arrayvec 0.7.9
 ==============================================================================
 
 Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
@@ -865,7 +862,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: bitflags 2.13.1, log 0.4.34, num-traits 0.2.19
+Used by: bitflags 2.13.2, log 0.4.35, num-traits 0.2.19
 ==============================================================================
 
 Copyright (c) 2014 The Rust Project Developers
@@ -991,7 +988,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-Used by: byteorder-lite 0.1.0, memchr 2.8.3
+Used by: byteorder-lite 0.1.0, memchr 2.8.4
 ==============================================================================
 
 The MIT License (MIT)
@@ -1017,7 +1014,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Used by: byteorder-lite 0.1.0, memchr 2.8.3
+Used by: byteorder-lite 0.1.0, memchr 2.8.4
 ==============================================================================
 
 This is free and unencumbered software released into the public domain.
@@ -1046,7 +1043,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ==============================================================================
-Used by: cfg-if 1.0.4
+Used by: cfg-if 1.0.5
 ==============================================================================
 
 Copyright (c) 2014 Alex Crichton
@@ -1100,7 +1097,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: crc32fast 1.5.1, dpi 0.1.2, unicode-general-category 1.1.0, winit 0.30.13
+Used by: crc32fast 1.5.6, dpi 0.1.2, unicode-general-category 1.1.0, winit 0.30.13
 ==============================================================================
 
 Apache License
@@ -1306,7 +1303,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Used by: crc32fast 1.5.1
+Used by: crc32fast 1.5.6
 ==============================================================================
 
 MIT License
@@ -1332,7 +1329,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: crossbeam-channel 0.5.16, crossbeam-utils 0.8.22
+Used by: crossbeam-channel 0.5.17, crossbeam-utils 0.8.23
 ==============================================================================
 
 The MIT License (MIT)
@@ -1364,7 +1361,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: crossbeam-channel 0.5.16
+Used by: crossbeam-channel 0.5.17
 ==============================================================================
 
 ===============================================================================
@@ -2264,7 +2261,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 
 ==============================================================================
-Used by: either 1.18.0, itertools 0.15.0
+Used by: either 1.19.0, itertools 0.15.0
 ==============================================================================
 
 Copyright (c) 2015
@@ -2294,7 +2291,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: epaint_default_fonts 0.36.1 (fonts/emoji-icon-font-mit-license.txt)
+Used by: epaint_default_fonts 0.36.2 (fonts/emoji-icon-font-mit-license.txt)
 ==============================================================================
 
 MIT License
@@ -2308,7 +2305,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: epaint_default_fonts 0.36.1 (fonts/OFL.txt)
+Used by: epaint_default_fonts 0.36.2 (fonts/OFL.txt)
 ==============================================================================
 
 This Font Software is licensed under the SIL Open Font License,
@@ -2405,7 +2402,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-Used by: epaint_default_fonts 0.36.1 (fonts/UFL.txt)
+Used by: epaint_default_fonts 0.36.2 (fonts/UFL.txt)
 ==============================================================================
 
 -------------------------------
@@ -2506,7 +2503,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-Used by: equivalent 1.0.2
+Used by: equivalent 1.0.3
 ==============================================================================
 
 Copyright (c) 2016--2023
@@ -2634,7 +2631,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: fearless_simd 0.4.1, kurbo 0.13.1, peniko 0.6.1, polycool 0.4.0
+Used by: fearless_simd 0.4.1, kurbo 0.13.2, peniko 0.6.1, polycool 0.4.0
 ==============================================================================
 
 Copyright (c) 2018 Raph Levien
@@ -2664,7 +2661,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: flate2 1.1.10
+Used by: flate2 1.1.11
 ==============================================================================
 
 Copyright (c) 2014-2026 Alex Crichton
@@ -2718,7 +2715,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-Used by: font-types 0.12.4, read-fonts 0.41.0, skrifa 0.44.0
+Used by: font-types 0.12.7, read-fonts 0.41.0, skrifa 0.44.0
 ==============================================================================
 
 Apache License
@@ -2790,7 +2787,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-Used by: font-types 0.12.4, read-fonts 0.41.0, skrifa 0.44.0
+Used by: font-types 0.12.7, read-fonts 0.41.0, skrifa 0.44.0
 ==============================================================================
 
 Copyright (c) 2019 Fontations Developers
@@ -3140,7 +3137,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: hashbrown 0.16.1, hashbrown 0.17.1
+Used by: hashbrown 0.16.1, hashbrown 0.17.2
 ==============================================================================
 
 Copyright (c) 2016 Amanieu d'Antras
@@ -3170,7 +3167,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: indexmap 2.14.0
+Used by: indexmap 2.15.0
 ==============================================================================
 
 Copyright (c) 2016--2017
@@ -3200,7 +3197,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: itoa 1.0.18, ryu 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.151, serde_norway 0.9.42, thiserror 2.0.20, typeid 1.0.3, unicode-ident 1.0.24
+Used by: itoa 1.0.19, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, thiserror 2.0.24, typeid 1.0.3, unicode-ident 1.0.27
 ==============================================================================
 
 Apache License
@@ -3405,7 +3402,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Used by: kurbo 0.13.1, nohash-hasher 0.2.0, peniko 0.6.1, polycool 0.4.0, self_cell 1.3.0, static_assertions 1.1.0, tinyvec 1.13.3
+Used by: kurbo 0.13.2, nohash-hasher 0.2.0, peniko 0.6.1, polycool 0.4.0, self_cell 1.3.0, static_assertions 1.1.0, tinyvec 1.13.3
 ==============================================================================
 
 Apache License
@@ -3658,7 +3655,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: memchr 2.8.3
+Used by: memchr 2.8.4
 ==============================================================================
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -3744,7 +3741,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-Used by: moxcms 0.8.1, pxfm 0.1.30
+Used by: moxcms 0.8.2, pxfm 0.2.3
 ==============================================================================
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -3775,7 +3772,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: moxcms 0.8.1, pxfm 0.1.30
+Used by: moxcms 0.8.2, pxfm 0.2.3
 ==============================================================================
 
 Apache License
@@ -3981,7 +3978,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Used by: muda 0.22.1, tray-icon 0.27.0
+Used by: muda 0.22.3, tray-icon 0.29.0
 ==============================================================================
 
 MIT License
@@ -4102,7 +4099,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-Used by: rfd 0.17.2
+Used by: rfd 0.18.0
 ==============================================================================
 
 MIT License
@@ -4128,7 +4125,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: ron 0.12.2
+Used by: ron 0.12.3
 ==============================================================================
 
 Copyright (c) 2017 RON developers
@@ -4558,7 +4555,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: smallvec 1.15.2
+Used by: smallvec 1.16.7
 ==============================================================================
 
 Copyright (c) 2018 The Servo Project Developers
@@ -4624,7 +4621,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: tracing 0.1.44, tracing-core 0.1.36
+Used by: tracing 0.1.45, tracing-core 0.1.37
 ==============================================================================
 
 Copyright (c) 2019 Tokio Contributors
@@ -4654,7 +4651,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: unicode-ident 1.0.24, unicode-normalization 0.1.26
+Used by: unicode-ident 1.0.27, unicode-normalization 0.1.26
 ==============================================================================
 
 UNICODE LICENSE V3
@@ -4698,7 +4695,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ==============================================================================
-Used by: unicode-normalization 0.1.26, unicode-segmentation 1.13.3
+Used by: unicode-normalization 0.1.26, unicode-segmentation 1.14.0
 ==============================================================================
 
 Licensed under the Apache License, Version 2.0
@@ -4710,7 +4707,7 @@ notice may not be copied, modified, or distributed except
 according to those terms.
 
 ==============================================================================
-Used by: unicode-normalization 0.1.26, unicode-segmentation 1.13.3
+Used by: unicode-normalization 0.1.26, unicode-segmentation 1.14.0
 ==============================================================================
 
 Copyright (c) 2015 The Rust Project Developers
@@ -4740,7 +4737,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: uuid 1.26.0
+Used by: uuid 1.30.0
 ==============================================================================
 
 Copyright (c) 2014 The Rust Project Developers
@@ -5033,7 +5030,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: windows 0.62.2, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.2.1
+Used by: windows 0.62.2, windows_x86_64_msvc 0.52.6, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1
 ==============================================================================
 
 Apache License
@@ -5239,7 +5236,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Used by: windows 0.62.2, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.2.1
+Used by: windows 0.62.2, windows_x86_64_msvc 0.52.6, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1
 ==============================================================================
 
 MIT License
@@ -5289,7 +5286,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Used by: zerocopy 0.8.56
+Used by: zerocopy 0.8.66
 ==============================================================================
 
 Apache License
@@ -5495,7 +5492,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Used by: zerocopy 0.8.56
+Used by: zerocopy 0.8.66
 ==============================================================================
 
 Copyright 2019 The Fuchsia Authors.
@@ -5524,7 +5521,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: zerocopy 0.8.56
+Used by: zerocopy 0.8.66
 ==============================================================================
 
 Copyright 2023 The Fuchsia Authors
@@ -5567,21 +5564,21 @@ copyright belongs to the authors named, and the standard text of each licence fo
     Copyright (c) The AccessKit contributors
   accesskit_winit 0.32.2  -  Apache-2.0
     Copyright (c) The AccessKit contributors
-  clipboard-win 5.4.1  -  BSL-1.0
+  clipboard-win 5.5.0  -  BSL-1.0
     Copyright (c) Douman <douman@gmx.se>
-  ecolor 0.36.1  -  MIT OR Apache-2.0
+  ecolor 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>, Andreas Reich <reichandreas@gmx.de>
-  eframe 0.36.1  -  MIT OR Apache-2.0
+  eframe 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-  egui 0.36.1  -  MIT OR Apache-2.0
+  egui 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-  egui_glow 0.36.1  -  MIT OR Apache-2.0
+  egui_glow 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-  egui-winit 0.36.1  -  MIT OR Apache-2.0
+  egui-winit 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-  emath 0.36.1  -  MIT OR Apache-2.0
+  emath 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-  epaint 0.36.1  -  MIT OR Apache-2.0
+  epaint 0.36.2  -  MIT OR Apache-2.0
     Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
   khipu-datefmt 0.0.0  -  GPL-3.0-or-later
     Copyright (c) the khipu-datefmt authors
