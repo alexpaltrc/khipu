@@ -132,6 +132,9 @@ was published.
 - With Windows' animation effects off, the folders on the drop pill and the actions on the selection pill
   still came in one by one; they are now there at once. «Novedades» rises from the foot of the window
   without standing still at its edge first.
+- The words, read through in the four languages: Tips still said Backspace undoes an expansion (it is
+  Ctrl+Z), that passwords are a reason to pause, and that deleting asks first; one name for each thing
+  (trigger, search, on and off, delete), one style of quotation marks in each language.
 - egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
   again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
   the program has a known vulnerability.

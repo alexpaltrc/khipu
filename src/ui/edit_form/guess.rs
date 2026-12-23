@@ -72,7 +72,7 @@ pub(super) fn guessed_question(picked: &[&str], lang: Lang) -> Option<&'static s
     Some(match first {
         Guess::Day => ask("¿Qué día?", "Which day?", "Anong araw?", "कौन-सा दिन?"),
         Guess::Month => ask("¿Qué mes?", "Which month?", "Anong buwan?", "कौन-सा महीना?"),
-        Guess::Date => ask("¿Qué fecha?", "Which date?", "Anong petsa?", "कौन-सी तारीख?"),
+        Guess::Date => ask("¿Qué fecha?", "Which date?", "Anong petsa?", "कौन-सी तारीख़?"),
         Guess::Time => ask("¿A qué hora?", "What time?", "Anong oras?", "किस समय?"),
         Guess::Email => ask("¿Qué correo?", "Which email?", "Anong email?", "कौन-सा ईमेल?"),
         Guess::Link => ask("¿Qué enlace?", "Which link?", "Anong link?", "कौन-सा लिंक?"),

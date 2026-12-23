@@ -968,9 +968,9 @@ fn status(ui: &mut egui::Ui, state: &AppState, is_light: bool) {
         response.on_hover_text(studio::text(
             state,
             "Las expansiones al escribir se detuvieron. Cierra Khipu desde la bandeja y vuelve a abrirlo.",
-            "Typing shortcuts stopped working. Quit Khipu from the system tray and open it again.",
-            "Huminto ang mga shortcut sa pag-type. Isara ang Khipu mula sa system tray at buksan itong muli.",
-            "टाइप करते समय शॉर्टकट काम नहीं कर रहे हैं। सिस्टम ट्रे से Khipu बंद करके दोबारा खोलें।",
+            "Expansions stopped working as you type. Quit Khipu from the system tray and open it again.",
+            "Huminto ang mga expansion habang nagta-type. Isara ang Khipu mula sa system tray at buksan itong muli.",
+            "टाइप करते समय विस्तार काम नहीं कर रहे हैं। सिस्टम ट्रे से Khipu बंद करके दोबारा खोलें।",
         ));
     }
 }
@@ -1644,7 +1644,7 @@ fn show_list(
         trigger_w,
         &baseline_drop,
         &needle,
-        studio::text(state, "Formulario", "Form", "Form", "फ़ॉर्म"),
+        studio::text(state, "Con preguntas", "With questions", "May mga tanong", "सवालों के साथ"),
         &joined,
         returning,
     );
@@ -1716,9 +1716,9 @@ fn show_list(
                         studio::text(
                             state,
                             "En «Todas las carpetas», arrastra una expansión y suéltala en esta, o usa Mover en su clic derecho.",
-                            "In \"All folders\", drag an expansion and drop it on this one, or right-click it and choose Move.",
-                            "Sa \"Lahat ng folder\", i-drag ang isang expansion at bitawan ito rito, o i-right-click ito at piliin ang Ilipat.",
-                            "«सभी फ़ोल्डर» में किसी विस्तार को खींचकर इस पर छोड़ें, या उस पर दायाँ क्लिक करके «ले जाएँ» चुनें।",
+                            "In “All folders”, drag an expansion and drop it on this one, or right-click it and choose Move.",
+                            "Sa “Lahat ng folder”, i-drag ang isang expansion at bitawan ito rito, o i-right-click ito at piliin ang Ilipat.",
+                            "“सभी फ़ोल्डर” में किसी विस्तार को खींचकर इस पर छोड़ें, या उस पर दायाँ क्लिक करके “ले जाएँ” चुनें।",
                         ),
                     )
                 } else {

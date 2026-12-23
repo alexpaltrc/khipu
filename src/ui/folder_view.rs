@@ -388,7 +388,7 @@ fn export_row(ui: &mut egui::Ui, state: &mut AppState, folder: &str) {
         state,
         "Guárdala en un archivo para llevarla a otra computadora.",
         "Save it to a file to take it to another computer.",
-        "I-save sa file para madala sa ibang kompyuter.",
+        "I-save sa file para madala sa ibang computer.",
         "दूसरे कंप्यूटर पर ले जाने के लिए फ़ाइल में सहेजें।",
     );
     let export = controls::card_row(ui, title, about, controls::button_width(ui, title), |ui| {

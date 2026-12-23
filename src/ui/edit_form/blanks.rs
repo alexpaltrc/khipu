@@ -483,13 +483,13 @@ pub(super) fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut E
             "हर बार विस्तार उपयोग करने पर Khipu यह पूछता है, और आपका जवाब यहाँ लिखा जाता है। चुना हुआ टेक्स्ट सवाल बन जाता है।",
         );
         add_blank = controls::subtle_button(ui, Some(Glyph::Add), blank, None).on_hover_text(blank_tip).clicked();
-        let date = studio::text(state, "Fecha", "Date", "Petsa", "दिनांक");
+        let date = studio::text(state, "Fecha", "Date", "Petsa", "तारीख़");
         let date_tip = studio::text(
             state,
             "La fecha o la hora del momento en que uses la expansión",
             "The date or time at the moment you use the expansion",
             "Ang petsa o oras sa sandaling gamitin mo ang expansion",
-            "विस्तार उपयोग करते समय की दिनांक या समय",
+            "विस्तार उपयोग करते समय की तारीख़ या समय",
         );
         add_date = controls::subtle_button(ui, Some(Glyph::Calendar), date, None).on_hover_text(date_tip).clicked();
         // With nothing written yet, a whole example shows what the buttons are for.

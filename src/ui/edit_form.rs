@@ -477,9 +477,9 @@ fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) -> Str
             studio::text(
                 state,
                 "La lista «{name}» necesita al menos una opción.",
-                "The list «{name}» needs at least one option.",
-                "Kailangan ng listahang «{name}» ng kahit isang pagpipilian.",
-                "सूची «{name}» में कम से कम एक विकल्प चाहिए।",
+                "The list “{name}” needs at least one option.",
+                "Kailangan ng listahang “{name}” ng kahit isang pagpipilian.",
+                "सूची “{name}” में कम से कम एक विकल्प चाहिए।",
             ),
             &[("name", name)],
         ),

@@ -150,7 +150,7 @@ pub(super) fn preview_pair(ui: &mut egui::Ui, state: &AppState, edit: &EditState
                     "La fecha se calcula cada vez que escribes el activador.",
                     "The date is worked out each time you type the trigger.",
                     "Kinakalkula ang petsa sa tuwing ita-type mo ang trigger.",
-                    "हर बार ट्रिगर लिखने पर दिनांक की गणना होती है।",
+                    "हर बार ट्रिगर लिखने पर तारीख़ की गणना होती है।",
                 ),
                 is_light,
             ));

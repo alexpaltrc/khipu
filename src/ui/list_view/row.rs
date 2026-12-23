@@ -239,10 +239,10 @@ pub(super) fn show_row_inner(
                         said.push(studio::text(state, "favorita", "starred", "paborito", "पसंदीदा").into());
                     }
                     if row.form {
-                        said.push(studio::text(state, "formulario", "form", "form", "फ़ॉर्म").into());
+                        said.push(studio::text(state, "con preguntas", "with questions", "may mga tanong", "सवालों के साथ").into());
                     }
                     if row.off {
-                        said.push(studio::text(state, "desactivada", "off", "naka-off", "बंद").into());
+                        said.push(studio::text(state, "apagada", "off", "naka-off", "बंद").into());
                     }
                     // A box to tick while picking several; otherwise a button that opens it.
                     if pass.select_mode {

@@ -215,7 +215,7 @@ fn lead(ui: &mut egui::Ui, state: &mut AppState) {
         state,
         "Eliges un activador corto, escribes el texto una sola vez y, a partir de ahí, Khipu lo completa por ti en cualquier programa.",
         "You pick a short trigger, write the text once, and from then on Khipu completes it for you in any program.",
-        "Pumili ka ng maikling trigger, isulat ang teksto nang minsanan, at mula noon ay kukumpletuhin ito ng Khipu para sa iyo sa kahit anong programa.",
+        "Pumili ka ng maikling trigger, isulat ang teksto nang minsanan, at mula noon ay kukumpletuhin ito ng Khipu para sa iyo sa kahit anong program.",
         "एक छोटा ट्रिगर चुनें, टेक्स्ट एक बार लिखें, और उसके बाद Khipu उसे किसी भी प्रोग्राम में आपके लिए पूरा कर देगा।",
     );
     // With the user's own prefix: the example is what they would really type.
@@ -321,7 +321,7 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
                     state,
                     "Para eso usa la lista de inicio del propio Windows, la misma de tus demás programas, en vez de un interruptor más en Ajustes. Para apagarlo, ve a Configuración de Windows › Aplicaciones › Inicio y apaga Khipu; también está en el Administrador de tareas, en Aplicaciones de inicio.",
                     "It uses Windows' own startup list for this, the same one as your other programs, instead of one more switch in Settings. To turn it off, go to Windows Settings › Apps › Startup and turn Khipu off; it is also in Task Manager, under Startup apps.",
-                    "Ginagamit nito ang sariling startup list ng Windows, ang pareho sa iba mong programa, sa halip na isa pang switch sa Settings. Para i-off ito, pumunta sa Windows Settings › Apps › Startup at i-off ang Khipu; nasa Task Manager din ito, sa Startup apps.",
+                    "Ginagamit nito ang sariling startup list ng Windows, ang pareho sa iba mong program, sa halip na isa pang switch sa Settings. Para i-off ito, pumunta sa Windows Settings › Apps › Startup at i-off ang Khipu; nasa Task Manager din ito, sa Startup apps.",
                     "इसके लिए यह Windows की अपनी स्टार्टअप सूची इस्तेमाल करता है, वही जो आपके बाकी प्रोग्रामों की है, सेटिंग्स में एक और स्विच की जगह। इसे बंद करने के लिए Windows सेटिंग्स › ऐप्स › स्टार्टअप में जाकर Khipu बंद करें; यह टास्क मैनेजर में स्टार्टअप ऐप्स के अंदर भी है।",
                 ));
             },
@@ -370,9 +370,9 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
             text(
                 state,
                 "El selector {all}, junto al buscador, muestra solo una carpeta o {none}. Para mover varias expansiones de una vez, elige {select} en el menú «…»; para mover una sola, arrástrala: abajo aparecen tus carpetas para soltarla en una, y también está Mover en su clic derecho. En el mismo selector están {new} y {options}, donde puedes cambiarle el nombre o el prefijo, apagarla, exportarla o eliminarla.",
-                "The {all} picker, beside the search box, shows just one folder or {none}. To move several expansions at once, choose {select} in the «…» menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. The same picker holds {new} and {options}, where you can rename a folder, change its prefix, turn it off, export it or delete it.",
-                "Ang {all} na pagpipilian, katabi ng paghahanap, ay nagpapakita ng isang folder lang o {none}. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na «…»; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa parehong pagpipilian ang {new} at {options}, kung saan mapapalitan ang pangalan o prefix, mapapatay, mai-e-export o matatanggal ang folder.",
-                "खोज के बगल वाला {all} चयनकर्ता केवल एक फ़ोल्डर या {none} दिखाता है। एक साथ कई विस्तार ले जाने के लिए «…» मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में «ले जाएँ» भी है। उसी चयनकर्ता में {new} और {options} हैं, जहाँ फ़ोल्डर का नाम या उपसर्ग बदल सकते हैं, उसे बंद, निर्यात या हटा सकते हैं।",
+                "The {all} picker, beside the search box, shows just one folder or {none}. To move several expansions at once, choose {select} in the “…” menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. The same picker holds {new} and {options}, where you can rename a folder, change its prefix, turn it off, export it or delete it.",
+                "Ang {all} na pagpipilian, katabi ng paghahanap, ay nagpapakita ng isang folder lang o {none}. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na “…”; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa parehong pagpipilian ang {new} at {options}, kung saan mapapalitan ang pangalan o prefix, mapapatay, mai-e-export o matatanggal ang folder.",
+                "खोज के बगल वाला {all} चयनकर्ता केवल एक फ़ोल्डर या {none} दिखाता है। एक साथ कई विस्तार ले जाने के लिए “…” मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में “ले जाएँ” भी है। उसी चयनकर्ता में {new} और {options} हैं, जहाँ फ़ोल्डर का नाम या उपसर्ग बदल सकते हैं, उसे बंद, निर्यात या हटा सकते हैं।",
             ),
             &[
                 ("all", text(state, "Todas las carpetas", "All folders", "Lahat ng folder", "सभी फ़ोल्डर")),
@@ -389,14 +389,13 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
             |ui| {
                 para(ui, &folders_body);
                 ui.add_space(controls::GAP);
-                // Said plainly, because the confirmation is the only other place it is said and by
-                // then the user is already deciding.
+                // Said plainly: the folder's own page says it too, but by then the user is deciding.
                 para(ui, text(
                     state,
-                    "Eliminar una carpeta elimina también las expansiones que contiene; la confirmación te dice cuántas son.",
-                    "Deleting a folder also deletes the expansions inside it; the confirmation tells you how many.",
-                    "Ang pagtanggal ng folder ay tinatanggal din ang mga expansion sa loob nito; sinasabi ng kumpirmasyon kung ilan.",
-                    "फ़ोल्डर हटाने पर उसके अंदर के विस्तार भी हट जाते हैं; पुष्टि बताती है कि कितने।",
+                    "Eliminar una carpeta elimina también las expansiones que contiene. Si te arrepientes, usa Deshacer.",
+                    "Deleting a folder also deletes the expansions inside it. If you change your mind, use Undo.",
+                    "Ang pagtanggal ng folder ay tinatanggal din ang mga expansion sa loob nito. Kung magbago ang isip mo, gamitin ang I-undo.",
+                    "फ़ोल्डर हटाने पर उसके अंदर के विस्तार भी हट जाते हैं। मन बदल जाए तो “पूर्ववत करें” चुनें।",
                 ));
             },
         );
@@ -440,10 +439,10 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
             |ui| {
                 para(ui, text(
                     state,
-                    "En el editor, pulsa Fecha debajo del texto, y la fecha entra donde está el cursor. En su burbuja eliges cómo se escribe: hay cuatro formatos listos y uno que armas por bloques, con el idioma de los meses. En la lista ves la de hoy, y al usar la expansión se escribe la de ese momento.",
+                    "En el editor, haz clic en Fecha debajo del texto, y la fecha entra donde está el cursor. En su burbuja eliges cómo se escribe: hay cuatro formatos listos y uno que armas por bloques, con el idioma de los meses. En la lista ves la de hoy, y al usar la expansión se escribe la de ese momento.",
                     "In the editor, press Date under the text, and the date goes in where the cursor is. In its bubble you choose how it is written: there are four ready-made formats and one you build from blocks, with the language of the months. The list shows today's, and using the expansion writes the one of that moment.",
                     "Sa editor, pindutin ang Petsa sa ilalim ng teksto, at papasok ang petsa kung nasaan ang cursor. Sa bubble nito pipiliin mo kung paano ito isusulat: may apat na handang format at isa na binubuo mo sa mga block, kasama ang wika ng mga buwan. Ang ngayon ang makikita sa listahan, at ang sa sandaling iyon ang isusulat kapag ginamit mo ang expansion.",
-                    "संपादक में, टेक्स्ट के नीचे दिनांक दबाएँ, और तारीख़ वहीं आ जाती है जहाँ कर्सर है। उसके बबल में आप चुनते हैं कि वह कैसे लिखी जाए: चार तैयार प्रारूप हैं और एक जिसे आप ब्लॉक से बनाते हैं, महीनों की भाषा के साथ। सूची में आज की तारीख़ दिखती है, और विस्तार उपयोग करने पर उसी पल की लिखी जाती है।",
+                    "संपादक में, टेक्स्ट के नीचे तारीख़ दबाएँ, और तारीख़ वहीं आ जाती है जहाँ कर्सर है। उसके बबल में आप चुनते हैं कि वह कैसे लिखी जाए: चार तैयार प्रारूप हैं और एक जिसे आप ब्लॉक से बनाते हैं, महीनों की भाषा के साथ। सूची में आज की तारीख़ दिखती है, और विस्तार उपयोग करने पर उसी पल की लिखी जाती है।",
                 ));
             },
         );
@@ -455,7 +454,7 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
             |ui| {
                 para(ui, text(
                     state,
-                    "En el editor, pulsa Pregunta debajo del texto para dejar un hueco que llenas cada vez: al usar la expansión, Khipu te hace la pregunta en una ventana pequeña y tu respuesta se escribe ahí. Si seleccionas una palabra antes de pulsarlo, esa palabra se vuelve la pregunta. En su burbuja eliges si se contesta escribiendo o eligiendo entre opciones.",
+                    "En el editor, haz clic en Pregunta debajo del texto para dejar un hueco que llenas cada vez: al usar la expansión, Khipu te hace la pregunta en una ventana pequeña y tu respuesta se escribe ahí. Si seleccionas una palabra antes, esa palabra se vuelve la pregunta. En su burbuja eliges si se contesta escribiendo o eligiendo entre opciones.",
                     "In the editor, press Question under the text to leave a gap you fill each time: when you use the expansion, Khipu asks you in a small window and your answer is written there. Select a word before pressing it and that word becomes the question. In its bubble you choose whether it is answered by typing or by picking from options.",
                     "Sa editor, pindutin ang Tanong sa ilalim ng teksto para mag-iwan ng puwang na pinupunan mo bawat beses: kapag ginamit mo ang expansion, itatanong ito ng Khipu sa isang maliit na window at doon isusulat ang sagot mo. Kung pipili ka ng salita bago ito pindutin, ang salitang iyon ang magiging tanong. Sa bubble nito pipiliin mo kung isusulat ang sagot o pipiliin mula sa mga pagpipilian.",
                     "संपादक में, टेक्स्ट के नीचे सवाल दबाएँ ताकि एक खाली जगह बने जिसे आप हर बार भरें: विस्तार उपयोग करने पर Khipu एक छोटी विंडो में आपसे पूछता है और आपका जवाब वहीं लिखा जाता है। दबाने से पहले कोई शब्द चुनें तो वही शब्द सवाल बन जाता है। उसके बबल में आप चुनते हैं कि जवाब लिखकर दिया जाए या विकल्पों में से चुनकर।",
@@ -470,10 +469,10 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
             |ui| {
                 para(ui, text(
                     state,
-                    "Para dejar de usar una expansión sin perderla, haz clic derecho en ella y elige Apagar. Apagada no se expande ni aparece en el lanzador, pero sigue en la lista, más tenue y al final de su carpeta, lista para encenderla igual. Desde las opciones de una carpeta se apaga la carpeta entera, y con Seleccionar varias, muchas a la vez.",
-                    "To stop using an expansion without losing it, right-click it and choose Turn off. Off, it neither expands nor shows in the launcher, but it stays in the list, dimmer and at the end of its folder, ready to turn back on the same way. A folder's options turn off the whole folder, and Select several turns off many at once.",
-                    "Para itigil ang paggamit ng isang expansion nang hindi ito nawawala, i-right-click ito at piliin ang Patayin. Kapag nakapatay, hindi ito nag-e-expand at wala sa launcher, pero nananatili ito sa listahan, mas malabo at nasa dulo ng folder nito, handang buksang muli sa parehong paraan. Sa mga opsyon ng isang folder, mapapatay ang buong folder, at sa Pumili ng ilan, marami nang sabay.",
-                    "किसी विस्तार को खोए बिना उसका उपयोग रोकने के लिए उस पर दायाँ क्लिक करें और «बंद करें» चुनें। बंद होने पर वह न विस्तार करता है, न लॉन्चर में दिखता है, पर सूची में रहता है, हल्का और अपने फ़ोल्डर के अंत में, उसी तरह फिर चालू करने के लिए तैयार। फ़ोल्डर के विकल्पों से पूरा फ़ोल्डर बंद होता है, और «कई चुनें» से कई एक साथ।",
+                    "Para dejar de usar una expansión sin perderla, haz clic derecho en ella y elige Apagar. Apagada no se expande ni aparece en el buscador, pero sigue en la lista, más tenue y al final de su carpeta, lista para encenderla igual. Desde las opciones de una carpeta se apaga la carpeta entera, y con Seleccionar varias, muchas a la vez.",
+                    "To stop using an expansion without losing it, right-click it and choose Turn off. Off, it neither expands nor shows in search, but it stays in the list, dimmer and at the end of its folder, ready to turn back on the same way. A folder's options turn off the whole folder, and Select several turns off many at once.",
+                    "Para itigil ang paggamit ng isang expansion nang hindi ito nawawala, i-right-click ito at piliin ang Patayin. Kapag nakapatay, hindi ito nag-e-expand at hindi lumalabas sa paghahanap, pero nananatili ito sa listahan, mas malabo at nasa dulo ng folder nito, handang buksang muli sa parehong paraan. Sa mga opsyon ng isang folder, mapapatay ang buong folder, at sa Pumili ng ilan, marami nang sabay.",
+                    "किसी विस्तार को खोए बिना उसका उपयोग रोकने के लिए उस पर दायाँ क्लिक करें और “बंद करें” चुनें। बंद होने पर वह न विस्तार करता है, न खोज में दिखता है, पर सूची में रहता है, हल्का और अपने फ़ोल्डर के अंत में, उसी तरह फिर चालू करने के लिए तैयार। फ़ोल्डर के विकल्पों से पूरा फ़ोल्डर बंद होता है, और “कई चुनें” से कई एक साथ।",
                 ));
             },
         );
@@ -537,10 +536,10 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
                 text(state, "No expandir en", "Don't expand in", "Huwag mag-expand sa", "इनमें विस्तार न करें"),
                 text(
                     state,
-                    "Programas donde tus expansiones no se activan, como un juego o un gestor de contraseñas. Pulsa Añadir y elige entre los que tienes abiertos; la × lo quita de la lista. Un navegador cuenta entero, con todas sus páginas.",
+                    "Programas donde tus expansiones no se activan, como un juego o un gestor de contraseñas. Haz clic en Añadir y elige entre los que tienes abiertos; la × lo quita de la lista. Un navegador cuenta entero, con todas sus páginas.",
                     "Programs where your expansions don't work, such as a game or a password manager. Press Add and choose from the ones you have open; the × takes one back off. A browser counts whole, every page in it.",
                     "Mga program kung saan hindi gagana ang mga expansion mo, gaya ng laro o password manager. Pindutin ang Magdagdag at pumili sa mga bukas mo ngayon; inaalis ito ng ×. Buo ang browser, kasama ang lahat ng page nito.",
-                    "वे प्रोग्राम जिनमें आपके विस्तार काम नहीं करते, जैसे कोई गेम या पासवर्ड मैनेजर। «जोड़ें» दबाएँ और अभी खुले प्रोग्रामों में से चुनें; × उसे सूची से हटा देता है। ब्राउज़र पूरा गिना जाता है, उसके सभी पेज समेत।",
+                    "वे प्रोग्राम जिनमें आपके विस्तार काम नहीं करते, जैसे कोई गेम या पासवर्ड मैनेजर। “जोड़ें” दबाएँ और अभी खुले प्रोग्रामों में से चुनें; × उसे सूची से हटा देता है। ब्राउज़र पूरा गिना जाता है, उसके सभी पेज समेत।",
                 ),
             );
             // Only where Settings shows it: see the same test in the search topic above.
@@ -551,7 +550,7 @@ fn tasks(ui: &mut egui::Ui, state: &AppState) {
                         state,
                         "Abre el buscador desde cualquier programa. Haz clic en el recuadro y presiona la combinación nueva; el botón de al lado vuelve a {keys}.",
                         "Opens the search box from any program. Click the box and press the new combination; the button beside it goes back to {keys}.",
-                        "Binubuksan nito ang search box mula sa kahit anong programa. I-click ang kahon at pindutin ang bagong kombinasyon; ibinabalik ng button sa tabi nito sa {keys}.",
+                        "Binubuksan nito ang search box mula sa kahit anong program. I-click ang kahon at pindutin ang bagong kombinasyon; ibinabalik ng button sa tabi nito sa {keys}.",
                         "किसी भी प्रोग्राम से खोज बॉक्स खोलता है। बॉक्स पर क्लिक करें और नया संयोजन दबाएँ; बगल वाला बटन {keys} पर वापस ले जाता है।",
                     ),
                     &[("keys", &default)],
@@ -593,7 +592,7 @@ fn shortcut_table(ui: &mut egui::Ui, state: &AppState) {
         ),
         (
             keys::text(keys::DELETE, lang),
-            text(state, "Eliminar la expansión marcada, tras confirmar", "Delete the marked expansion, after confirming", "Tanggalin ang naka-markang expansion, pagkatapos kumpirmahin", "पुष्टि के बाद चिह्नित विस्तार हटाएँ"),
+            text(state, "Eliminar la expansión marcada", "Delete the marked expansion", "Tanggalin ang naka-markang expansion", "चिह्नित विस्तार हटाएँ"),
         ),
         (
             keys::text(keys::RENAME, lang),

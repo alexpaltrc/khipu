@@ -70,7 +70,7 @@ pub(super) fn extras(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, 
     let name_tip = studio::text(
         state,
         "Nombre (opcional): para reconocerla en la lista y encontrarla en el buscador",
-        "Name (optional): to recognise it in the list and find it in search",
+        "Name (optional): to recognize it in the list and find it in search",
         "Pangalan (opsyonal): para makilala ito sa listahan at mahanap sa paghahanap",
         "नाम (वैकल्पिक): ताकि सूची में इसे पहचान सकें और खोज में ढूँढ सकें",
     );
