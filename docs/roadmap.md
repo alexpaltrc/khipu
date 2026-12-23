@@ -17,8 +17,9 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
   Guardar como, el Outlook nuevo y Teams. **Falta** Teams mientras se abre, con teclado físico, y los
   programas abiertos como administrador.
-- **Consumo en reposo.** Oculta en la bandeja: 59 MB y 0,05 s de CPU por minuto (antes, 174 MB y
-  0,75 s), sin dibujar ningún cuadro. Lo poco que queda es del controlador de la tarjeta gráfica.
+- **Consumo en reposo.** Oculta en la bandeja: unos 60 MB y 0,05 s de CPU por minuto (antes, 174 MB
+  y 0,75 s), sin dibujar ningún cuadro; lo poco que queda es del controlador de la tarjeta gráfica.
+  Mientras alguien usa el equipo, entre 0,05 y 0,25 s.
 - **Limpieza para la 0.0.13.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
   después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
