@@ -263,6 +263,8 @@ pub(super) fn find(
             Reading::Silent if started.elapsed() >= LATE => return None,
             Reading::Silent => {}
             Reading::Other(text) => {
+                // Chromium can put this in place of the whole text of a field: it says nothing.
+                let text = if text.chars().all(|c| c == '\u{FFFC}') { String::new() } else { text };
                 let waited = started.elapsed();
                 let late = [(lead, typed), ("", typed), ("", previous)].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
                 if waited >= SHORTLY && late {
