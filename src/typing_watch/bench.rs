@@ -464,13 +464,18 @@ impl Program for Here {
     }
 
     fn clear(&mut self) {
-        press(VK_LCONTROL, false);
-        press(VK_A, false);
-        press(VK_A, true);
-        press(VK_LCONTROL, true);
-        press(VK_DELETE, false);
-        press(VK_DELETE, true);
-        std::thread::sleep(Duration::from_millis(300));
+        for _ in 0..4 {
+            press(VK_LCONTROL, false);
+            press(VK_A, false);
+            press(VK_A, true);
+            press(VK_LCONTROL, true);
+            press(VK_DELETE, false);
+            press(VK_DELETE, true);
+            std::thread::sleep(Duration::from_millis(300));
+            if self.text().trim().is_empty() { return; }
+            println!("again: it was not emptied");
+        }
+        panic!("It cannot be emptied");
     }
 
     fn read(&mut self) -> String { self.text() }
