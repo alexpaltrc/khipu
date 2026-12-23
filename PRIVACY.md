@@ -83,7 +83,7 @@ conecta a internet. Todo lo que creas en él se queda en tu equipo.
 
 ## Qué guarda Khipu y dónde
 
-- **Tus expansiones** (cada atajo y su texto), tus **carpetas** y tus **ajustes** (idioma, tema,
+- **Tus expansiones** (cada activador y su texto), tus **carpetas** y tus **ajustes** (idioma, tema,
   prefijo, atajo del buscador, los programas de «No expandir en»).
 - **Respaldos** de tus expansiones, uno por cada vez que guardas; se conservan los últimos 20.
 - **Una copia de tus expansiones y ajustes tal como estaban antes de la 0.0.12**, hecha una sola
@@ -102,11 +102,11 @@ No se envía nada al autor ni a nadie más. Khipu no contiene código de red.
 
 ## Lo que escribes
 
-Para expandir un atajo, Khipu sigue las teclas que pulsas, como lo hace cualquier expansor de
-texto, y recuerda solo los últimos caracteres, los justos para reconocer uno de tus atajos. Se
+Para expandir un activador, Khipu sigue las teclas que pulsas, como lo hace cualquier expansor de
+texto, y recuerda solo los últimos caracteres, los justos para reconocer uno de tus activadores. Se
 quedan en memoria y se olvidan a medida que sigues escribiendo, haces clic, mueves el cursor o
 cambias de ventana. Donde el campo lo permite, Khipu lee además los pocos caracteres justo antes
-del cursor, para asegurarse de que el atajo está ahí. Khipu nunca registra, guarda ni envía lo
+del cursor, para asegurarse de que el activador está ahí. Khipu nunca registra, guarda ni envía lo
 que escribes.
 
 No hace nada de esto en los campos de contraseña que puede reconocer, en los programas que

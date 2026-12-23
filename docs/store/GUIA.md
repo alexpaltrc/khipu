@@ -1,6 +1,6 @@
 # Khipu en la Microsoft Store
 
-*Actualizada el 2026-12-13 para la actualización a la 0.0.12. Las pantallas son las que se comprobaron el 2026-10-07.*
+*Actualizada el 2026-12-23 para la actualización a la 0.0.12. Las pantallas son las que se comprobaron el 2026-10-07.*
 
 *Esta guía y las fichas son solo estas, las de `docs/store/` del repo.*
 
@@ -24,8 +24,9 @@ las características y el video se quedan como están.
 
 ### «Paquetes»
 
-- [ ] «Browse your files» (o arrastra el archivo) y sube `Khipu 0.0.12.msix` (lo deja `packaging/build-msix.ps1` en `target\msix\out\`).
-- [ ] En la tabla debe salir «Khipu 0.0.12.msix · v0.0.12.0, X64» con «Windows 10/11 Desktop»
+- [ ] «Browse your files» (o arrastra el archivo) y sube `Khipu 0.0.12.0.msix` (lo deja
+      `packaging/build-msix.ps1` en `target\msix\out\`).
+- [ ] En la tabla debe salir «Khipu 0.0.12.0.msix · v0.0.12.0, X64» con «Windows 10/11 Desktop»
       marcado.
 - [ ] Partner Center tacha «Khipu 0.0.11.msix» y avisa de que lo quitará al guardar. Así tiene que
       ser: no pulses «Don’t remove this package». Quien tiene la 0.0.11 recibe la 0.0.12.
@@ -35,7 +36,7 @@ las características y el video se quedan como están.
 ### «Descripciones de Store», en cada uno de los cuatro idiomas
 
 - [ ] «Novedades de esta versión»: copia la sección **«Novedades de esta versión (0.0.12)»** del
-      final de la `ficha.md` de ese idioma (`es-MX`, `en-US`, `fil-PH`, `hi-IN`). Todas miden
+      final de la `ficha-<idioma>.md` (`es-MX`, `en-US`, `fil-PH`, `hi-IN`). Todas miden
       menos de 1500 caracteres.
 - [ ] Lo demás (capturas y sus leyendas, descripción, características, descripción corta,
       palabras clave): **déjalo como viene**.
@@ -51,7 +52,7 @@ las características y el video se quedan como están.
 ### Lo demás
 
 - [ ] La política de privacidad no se toca aquí: la URL de «Propiedades» apunta a `PRIVACY.md` de
-      `main`, que ya trae la de la 0.0.12.
+      `main`, que debe traer ya la de la 0.0.12 (se une antes de enviar).
 - [ ] «Precios y disponibilidad», «Propiedades», «Clasificación por edades» y las notas para el
       revisor: no cambian.
 
