@@ -106,6 +106,9 @@ const TYPOS: usize = 8;
 #[derive(Default)]
 pub struct Run {
     tail: String,
+    /// The tail as it was before the last typo was erased: a slow document may still show it.
+    undone: String,
+    erasing: bool,
 }
 
 pub struct Hit {
@@ -114,12 +117,14 @@ pub struct Hit {
     pub original: String,
     /// What was typed right before it, as far back as is remembered.
     pub lead: String,
+    /// What it said before the last typo in it was erased, if there was one.
+    pub undone: String,
     pub separator_bytes: usize,
 }
 
 impl Run {
     pub fn reset(&mut self) {
-        self.tail.clear();
+        *self = Self::default();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -128,6 +133,9 @@ impl Run {
 
     /// Backspace: the last character is gone, and a typo can be put right without starting over.
     pub fn backspace(&mut self) {
+        if !std::mem::replace(&mut self.erasing, true) {
+            self.undone.clone_from(&self.tail);
+        }
         self.tail.pop();
     }
 
@@ -141,6 +149,7 @@ impl Run {
     }
 
     pub fn push(&mut self, c: char, index: &Triggers) -> Option<Hit> {
+        self.erasing = false;
         self.tail.push(c);
         if let Some((at, _)) = self.tail.char_indices().rev().nth(index.max_units + TYPOS) {
             let end = at + self.tail[at..].chars().next()?.len_utf8();
@@ -160,11 +169,13 @@ impl Run {
         let stop = self.tail.len() - separator_bytes;
         let original = self.tail[stop - bytes..stop].to_owned();
         let lead = self.tail[..stop - bytes].to_owned();
+        let undone = std::mem::take(&mut self.undone);
         self.reset();
         Some(Hit {
             rule,
             original,
             lead,
+            undone,
             separator_bytes,
         })
     }
@@ -304,7 +315,10 @@ mod tests {
         }
         run.backspace();
         assert!(run.push('f', &index).is_none());
-        assert_eq!(run.push('é', &index).map(|h| h.original), Some(";café".into()));
+        let hit = run.push('é', &index).unwrap();
+        assert_eq!((hit.original.as_str(), hit.undone.as_str()), (";café", ";cax"));
+        // Without a typo there is nothing a slow document could still show.
+        assert_eq!(";café".chars().filter_map(|c| run.push(c, &index)).last().unwrap().undone, "");
         // Nothing left to take back: what was there before was not typed here.
         run.backspace();
         assert!(run.is_empty());

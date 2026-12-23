@@ -144,7 +144,7 @@ impl Prompts {
         let place = if place.current(uia) { place } else {
             (0..10).try_fold(place, |place, _| match place.again(uia, &active) {
                 Ok(found) => Err(Some(found)),
-                Err(_) if !active() || Target::capture() != Some(target) => Err(None),
+                Err(_) if !active() || target.left() => Err(None),
                 Err(same) => { std::thread::sleep(Duration::from_millis(10)); Ok(same) }
             }).err()??
         };
@@ -358,6 +358,7 @@ fn watch(events: Receiver<Event>, prompts: Prompts) {
         while let Some(event) = next {
             match event {
                 Event::Focus => {
+                    keyboard::focus_heard();
                     earlier = None;
                     composed.before = None;
                     look = true;
@@ -418,7 +419,7 @@ fn allowed_in(target: Target, library: &Library) -> bool {
 
 /// Replaces a trigger the keyboard recognized.
 fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<&Before>, last: &mut Last) {
-    let Typed { library, revision, rule, text, mut lead, separator, stroke, hold } = typed;
+    let Typed { library, revision, rule, text, mut lead, undone, separator, stroke, hold } = typed;
     let mut previous = String::new();
     // Two triggers in a row: what came before this one is what the other wrote, and a slow editor
     // may still be showing the other.
@@ -427,7 +428,7 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
     }
     let started = Instant::now();
     let valid = || still_active(revision) && hold.active();
-    let clue = Clue { typed: &text, lead: &lead, previous: &previous, stroke, earlier };
+    let clue = Clue { typed: &text, lead: &lead, previous: &previous, undone: &undone, stroke, earlier };
     let place = field::find(uia, clue, &|target| allowed_in(target, &library), &valid);
     STATS.found(started.elapsed());
     let Some(place) = place else { return Stats::bump(&STATS.refused) };
@@ -485,7 +486,7 @@ fn put_answer(uia: &IUIAutomation, value: &str, mut place: field::Place, revisio
         place = loop {
             match place.again(uia, &valid) {
                 Ok(found) => break found,
-                Err(same) if still_active(revision) && Target::capture() == Some(same.target) => {
+                Err(same) if still_active(revision) && !same.target.left() => {
                     place = same;
                     // The keys held so far go through; if there were any, the trigger is not the last thing.
                     if (Instant::now() >= until || !hold.active()) && left > 0 { continue 'once_more; }
@@ -563,8 +564,9 @@ pub fn bind_launcher(target: Target, revision: usize) -> Option<Sender<(String, 
         let _ = guarded_pick(target, revision, ready, pick);
         unsafe { windows::Win32::System::Com::CoUninitialize() };
     }).ok()?;
-    // Never let a hung accessibility provider hold the interface indefinitely.
-    acknowledged.recv_timeout(Duration::from_millis(250)).ok()?;
+    // A program still opening takes up to half a second to not answer, and then the window is
+    // enough. One that hangs does not hold the interface longer than this.
+    acknowledged.recv_timeout(Duration::from_millis(700)).ok()?;
     Some(reply)
 }
 
@@ -583,16 +585,21 @@ fn guarded_pick(
         Focused::Secret => return None,
         other => other.element(),
     };
-    let valid = || {
+    let looks = original.as_ref().and_then(field::Looks::of);
+    let valid = || (0..3).any(|_| {
         still_active(revision) && Target::capture() == Some(target) && match (&original, Focused::now(&uia, target)) {
             (_, Focused::Secret) => false,
-            (Some(original), Focused::Element(now, _)) => unsafe {
-                uia.CompareElements(original, &now).is_ok_and(|same| same.as_bool())
-            },
-            (original, _) => original.is_none(),
+            (Some(original), Focused::Element(now, _)) => field::same(&uia, original, &now)
+                || field::gone(original) && looks.is_some() && field::Looks::of(&now) == looks,
+            (None, _) => true,
+            // Too busy to answer: ask again.
+            (Some(_), Focused::Unknown) => {
+                std::thread::sleep(Duration::from_millis(10));
+                false
+            }
         }
-    };
-    if !valid() {
+    });
+    if original.is_some() && !valid() {
         return None;
     }
     ready.send(()).ok()?;
@@ -604,7 +611,7 @@ fn guarded_pick(
     // immediately before Ctrl+V.
     let until = Instant::now() + BACK;
     while !valid() {
-        if Instant::now() >= until || !still_active(revision) || Target::capture() != Some(target) {
+        if Instant::now() >= until || !still_active(revision) || target.left() {
             return None;
         }
         std::thread::sleep(Duration::from_millis(10));

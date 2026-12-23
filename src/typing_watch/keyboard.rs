@@ -61,10 +61,21 @@ pub(super) struct Typed {
     pub text: String,
     /// What was typed before it.
     pub lead: String,
+    /// The same before its last typo was erased.
+    pub undone: String,
     pub separator: Option<char>,
     /// [`strokes`] when its last key went down.
     pub stroke: usize,
     pub hold: Hold,
+}
+
+/// A program that is opening moves the keyboard dozens of times: one notice at a time is enough, and
+/// they must not fill the queue a trigger needs.
+static FOCUS_TOLD: AtomicBool = AtomicBool::new(false);
+
+/// The worker is about to look at where the keyboard is.
+pub(super) fn focus_heard() {
+    FOCUS_TOLD.store(false, Ordering::Release);
 }
 
 static EVENTS: OnceLock<SyncSender<Event>> = OnceLock::new();
@@ -89,10 +100,8 @@ pub(super) fn connect(events: SyncSender<Event>) -> bool {
     EVENTS.set(events).is_ok()
 }
 
-fn tell(event: Event) {
-    if let Some(events) = EVENTS.get() {
-        let _ = events.try_send(event);
-    }
+fn tell(event: Event) -> bool {
+    EVENTS.get().is_some_and(|events| events.try_send(event).is_ok())
 }
 
 // ---- What a key means -------------------------------------------------------------------------
@@ -545,7 +554,7 @@ impl Watch {
             let mut text = hit.original;
             text.extend(separator);
             tell(Event::Trigger(Typed {
-                library, revision, rule: hit.rule, text, lead: hit.lead, separator, stroke: strokes(),
+                library, revision, rule: hit.rule, text, lead: hit.lead, undone: hit.undone, separator, stroke: strokes(),
                 hold: Hold::begin(info.vkCode as u16),
             }));
             return;
@@ -600,7 +609,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
 
 // The notice says nothing about the document.
 unsafe extern "system" fn focus_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-    tell(Event::Focus);
+    if !FOCUS_TOLD.swap(true, Ordering::AcqRel) && !tell(Event::Focus) {
+        focus_heard();
+    }
     keep_hook();
 }
 

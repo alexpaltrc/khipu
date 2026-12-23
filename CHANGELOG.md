@@ -40,6 +40,14 @@ was published.
   is taken away once the caret is seen under the text, so writing goes on right after it.
 - Outside browsers an emoji is always pasted: typed into Word it came out as «12». Nor is anything typed
   in place of a paste in a program that shows its text and was only slow to, for it may correct it.
+- The launcher and the questions always hand the keyboard back to the window they were opened over, also
+  after Escape. Left to Windows, a browser could get it in another of its windows and lose the text.
+- A letter put right just before the end of a trigger no longer stops it on a page that is slow to
+  show it, and a pick reaches a page that built its field again behind the launcher: the old one must be
+  gone, and the new one be the same kind, with the same name, in the same place.
+- Only another field that is known to have the keyboard ends an expansion, a pick or the questions; a
+  moment with nobody having it no longer does. The launcher waits 700 ms, not 250, for a program that is
+  still opening to say which field it is in.
 - After the launcher or the questions, a program made of a window and a page inside, such as Teams,
   has the keyboard in its frame for some 8 ms before the page gets it. That was taken for another
   field and the text was dropped; now the page is waited for, up to 2 s, and still nothing else will do.

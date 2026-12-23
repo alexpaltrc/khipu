@@ -277,7 +277,7 @@ impl Target {
     /// rights. This is never authorization to paste: the worker verifies focus.
     pub fn request_return(self, launcher: isize) {
         use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, SetForegroundWindow};
-        if self.pid == self.edit_pid || launcher == 0 {
+        if launcher == 0 {
             return;
         }
         unsafe {
@@ -304,6 +304,12 @@ impl Target {
         } else {
             Some(false)
         }
+    }
+
+    /// The keyboard is somewhere else, and known to be. A moment with nobody having it, or with the
+    /// window that holds this field, is no answer yet: before writing, only [`Self::capture`] counts.
+    pub fn left(self) -> bool {
+        self.return_status(unsafe { GetForegroundWindow() }.0 as isize, 0, Self::capture) == Some(false)
     }
 
     /// Waits until the keyboard is back here for good: a page can move its own caret while it is

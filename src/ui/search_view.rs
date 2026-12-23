@@ -413,7 +413,7 @@ impl SearchWindow {
             outcome = Outcome::Dismiss;
         } else if l.reply.is_some() && !focused && !l.had_focus {
             let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-            if front.0 as isize != l.hwnd && crate::native_insert::Target::capture() != l.target {
+            if front.0 as isize != l.hwnd && l.target.is_none_or(|target| target.left()) {
                 outcome = Outcome::Dismiss;
             } else if l.passes == 2 && l.hwnd != 0 && front.0 as isize != l.hwnd {
                 crate::display::bring_to_front(windows::Win32::Foundation::HWND(l.hwnd as *mut _));
@@ -484,11 +484,13 @@ impl SearchWindow {
                 l.query.clear();
                 l.form = None;
                 l.form_title.clear();
+                // Left to itself Windows can bring up another window of the same program. Also when
+                // nothing was picked: whoever pressed Escape goes on writing where they were.
+                if !matches!(outcome, Outcome::Create(_)) && let Some(target) = l.target {
+                    target.request_return(l.hwnd);
+                }
                 l.chosen = match (l.reply.take(), outcome) {
                     (Some(reply), Outcome::Insert(text)) => {
-                        if let Some(target) = l.target {
-                            target.request_return(l.hwnd);
-                        }
                         let _ = reply.send((text, l.hwnd));
                         None
                     }

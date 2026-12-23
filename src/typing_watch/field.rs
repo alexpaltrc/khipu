@@ -101,7 +101,39 @@ impl Focused {
     }
 }
 
-fn same(uia: &IUIAutomation, a: &IUIAutomationElement, b: &IUIAutomationElement) -> bool {
+/// What tells one field of a window from the others, for a page that builds it again.
+#[derive(PartialEq)]
+pub(super) struct Looks { kind: i32, id: String, class: String, name: String, left: i32, top: i32, right: i32 }
+
+impl Looks {
+    pub fn of(element: &IUIAutomationElement) -> Option<Self> {
+        unsafe {
+            let kind = element.CurrentControlType().ok()?;
+            let at = element.CurrentBoundingRectangle().ok()?;
+            // The page itself, or something with no place on the screen, could be anything.
+            if ![UIA_EditControlTypeId, UIA_DocumentControlTypeId, UIA_GroupControlTypeId].contains(&kind) || at.right <= at.left {
+                return None;
+            }
+            let id = element.CurrentAutomationId().ok()?.to_string();
+            (id != "RootWebArea").then_some(Self {
+                kind: kind.0,
+                id,
+                class: element.CurrentClassName().ok()?.to_string(),
+                name: element.CurrentName().ok()?.to_string(),
+                left: at.left,
+                top: at.top,
+                right: at.right,
+            })
+        }
+    }
+}
+
+/// The field is no longer anywhere, by its own program's word.
+pub(super) fn gone(element: &IUIAutomationElement) -> bool {
+    unsafe { element.CurrentControlType() }.is_err_and(|e| e.code().0 as u32 == UIA_E_ELEMENTNOTAVAILABLE)
+}
+
+pub(super) fn same(uia: &IUIAutomation, a: &IUIAutomationElement, b: &IUIAutomationElement) -> bool {
     unsafe { uia.CompareElements(a, b) }.is_ok_and(|same| same.as_bool())
 }
 
@@ -194,13 +226,14 @@ impl Pasted {
 }
 
 /// What is known of a trigger besides the field: the trigger as typed, what was typed before it,
-/// the same for the trigger expanded right before if there was one, what the field showed
-/// meanwhile, and the last key of all.
+/// the same for the trigger expanded right before if there was one, what was typed before its last
+/// typo was erased, what the field showed meanwhile, and the last key of all.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Clue<'a> {
     pub typed: &'a str,
     pub lead: &'a str,
     pub previous: &'a str,
+    pub undone: &'a str,
     pub stroke: usize,
     pub earlier: Option<&'a Before>,
 }
@@ -209,7 +242,9 @@ pub(super) struct Clue<'a> {
 pub(super) fn find(
     uia: &IUIAutomation, clue: Clue, allowed: &dyn Fn(Target) -> bool, valid: &dyn Fn() -> bool,
 ) -> Option<Place> {
-    let Clue { typed, lead, previous, stroke, earlier } = clue;
+    let Clue { typed, lead, previous, undone, stroke, earlier } = clue;
+    // Still showing a typo already put right, all of it or up to some letter.
+    let undone = format!("{undone}\0");
     let started = Instant::now();
     let back = typed.chars().count();
     let mut first: Option<Target> = None;
@@ -272,7 +307,7 @@ pub(super) fn find(
                 // Chromium can put this in place of the whole text of a field: it says nothing.
                 let text = if text.chars().all(|c| c == '\u{FFFC}') { String::new() } else { text };
                 let waited = started.elapsed();
-                let late = [(lead, typed), ("", typed), ("", previous)].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
+                let late = [(lead, typed), ("", typed), ("", previous), ("", undone.as_str())].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
                 if waited >= SHORTLY && late {
                     let place = slow(element.clone());
                     if settled(&place) {
@@ -620,10 +655,8 @@ impl Place {
         keyboard::send_right() && !moved && !settles() && valid() && self.current(uia)
     }
 
-    /// The field is no longer anywhere, by its own program's word.
     fn gone(&self) -> bool {
-        self.element.as_ref().is_some_and(|element| unsafe { element.CurrentControlType() }
-            .is_err_and(|e| e.code().0 as u32 == UIA_E_ELEMENTNOTAVAILABLE))
+        self.element.as_ref().is_some_and(gone)
     }
 
     /// Looks for the trigger once more, now that whoever answered has come back to this field.
