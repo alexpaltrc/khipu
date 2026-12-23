@@ -113,7 +113,8 @@ fn items(state: &AppState) -> Vec<Item> {
                 "अपडेट के बाद Khipu अपने आप ट्रे में लौट आता है।",
             ),
             path: vec![],
-        },    ]
+        },
+    ]
 }
 
 /// The way to a new thing, as one stamped tag: each control's own Fluent icon and name, joined by
@@ -156,7 +157,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
     let lang = state.settings.lang;
     let now = ctx.input(|i| i.time);
     // Windows' animation effects turned off means no motion here either.
-    let moving = ctx.global_style().animation_time > 0.0;
+    let moving = crate::theme::animations_enabled();
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(opened_id(), || now));
     let closing = ctx.data(|d| d.get_temp::<f64>(closing_id()));
     let progress = match (moving, closing) {
@@ -175,7 +176,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
     }
     // Eased out on the way up, so it arrives gently; the same curve run backwards is eased in on
     // the way down, so it leaves the way a sheet is pulled away.
-    let eased = 1.0 - (1.0 - progress).powi(3);
+    let eased = crate::ui::island::ease_out(progress);
     if progress < 1.0 || closing.is_some() {
         ctx.request_repaint();
     }
@@ -245,7 +246,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
             let view = scrolled.inner_rect;
             let top = scrolled.state.offset.y;
             let hidden_below = scrolled.content_size.y - top - view.height();
-            let card = crate::app::win_card_for(is_light);
+            let card = crate::app::win_card(is_light);
             let reach = controls::FIELD_HEIGHT * 1.5;
             for (edge, hidden) in [(view.top(), top), (view.bottom(), hidden_below)] {
                 let strength = (hidden / reach).clamp(0.0, 1.0);
@@ -264,9 +265,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
                 mesh.add_triangle(0, 2, 3);
                 ui.painter().add(mesh);
             }
-            ui.add_space(controls::GAP_SECTION);
-
-            ui.add_space(controls::GAP);
+            ui.add_space(controls::GAP_SECTION + controls::GAP);
             controls::dialog_buttons(ui, |ui| {
                 let great = in_lang(lang, "¡Genial!", "Great!", "Ayos!", "बढ़िया!");
                 close |= controls::button(ui, great, Tone::Primary, true).clicked();

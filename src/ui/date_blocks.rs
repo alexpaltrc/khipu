@@ -204,7 +204,7 @@ pub fn show(
     let mut slots: Vec<egui::Rect> = Vec::new();
 
     let mut frame = egui::Frame::default()
-        .fill(crate::app::win_control_for(is_light))
+        .fill(crate::app::win_control(is_light))
         .stroke(egui::Stroke::new(1.0, crate::app::line_strong(is_light)))
         .corner_radius(8u8)
         .inner_margin(egui::Margin::symmetric(10, 8))
@@ -277,12 +277,12 @@ pub fn show(
     // reordering appeared to do nothing at all.
     let carrying_move = egui::DragAndDrop::has_payload_of_type::<MovedBlock>(ui.ctx());
 
-    if dropped_here && !carrying_move {
-        if let Some(dropped) = egui::DragAndDrop::take_payload::<Block>(ui.ctx()) {
-            let mut with = blocks.to_vec();
-            with.insert(insert_at.min(with.len()), *dropped);
-            next = Some(with);
-        }
+    if dropped_here && !carrying_move
+        && let Some(dropped) = egui::DragAndDrop::take_payload::<Block>(ui.ctx())
+    {
+        let mut with = blocks.to_vec();
+        with.insert(insert_at.min(with.len()), *dropped);
+        next = Some(with);
     }
     if let Some(moved) = (dropped_here && carrying_move)
         .then(|| egui::DragAndDrop::take_payload::<MovedBlock>(ui.ctx()))
@@ -446,7 +446,7 @@ fn placed_chip(
     let dragged = ui
         .dnd_drag_source(id, MovedBlock(index), |ui| {
             egui::Frame::default()
-                .fill(chip_fill(ui, block, accent, is_light))
+                .fill(chip_fill(block, accent, is_light))
                 .stroke(egui::Stroke::new(1.0, chip_stroke(block, accent, is_light)))
                 .corner_radius(6u8)
                 .show(ui, |ui| {
@@ -548,22 +548,14 @@ fn palette_block(
     None
 }
 
-/// Draws one block. Value blocks carry the accent so they read as "something gets filled in here";
-/// separators stay neutral, because they are exactly the character shown and nothing more.
 /// Value blocks carry a wash of the accent so they read as "something gets filled in here";
 /// separators stay neutral, because a separator is exactly the character shown and nothing more.
-fn chip_fill(
-    ui: &egui::Ui,
-    block: Block,
-    accent: egui::Color32,
-    is_light: bool,
-) -> egui::Color32 {
-    let _ = ui;
+fn chip_fill(block: Block, accent: egui::Color32, is_light: bool) -> egui::Color32 {
     if block.is_separator() {
-        crate::app::win_control_for(is_light)
+        crate::app::win_control(is_light)
     } else {
         crate::app::mix(
-            crate::app::win_control_for(is_light),
+            crate::app::win_control(is_light),
             accent,
             if is_light { 0.16 } else { 0.26 },
         )
@@ -587,10 +579,11 @@ fn chip_text(t: &'static Strings, block: Block) -> egui::RichText {
     }
 }
 
+/// Draws one block.
 fn chip(ui: &mut egui::Ui, t: &'static Strings, block: Block, accent: egui::Color32) {
     let is_light = !ui.visuals().dark_mode;
     egui::Frame::default()
-        .fill(chip_fill(ui, block, accent, is_light))
+        .fill(chip_fill(block, accent, is_light))
         .stroke(egui::Stroke::new(1.0, chip_stroke(block, accent, is_light)))
         .corner_radius(6u8)
         .inner_margin(egui::Margin::symmetric(10, 5))

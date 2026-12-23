@@ -220,8 +220,8 @@ impl MatchEntry {
     }
 
     /// Whether the simple form can safely rewrite this match's `replace`/`vars` without losing
-    /// anything. A text with, at most, the date in it qualifies, and so
-    /// does one of our own forms (see [`super::form`]); a match with other kinds of `vars` (shell
+    /// anything. A text with, at most, the date in it qualifies, and so does one of our own
+    /// forms (see [`super::form`]); a match with other kinds of `vars` (shell
     /// commands, forms from other tools, ...) round-trips fine when left untouched, but our form
     /// doesn't model those, so it must not be allowed to silently drop them on save.
     pub fn is_safely_editable(&self) -> bool {
@@ -247,21 +247,21 @@ struct SimpleMatchRaw {
 }
 
 fn classify(value: &Value) -> MatchEntry {
-    if let Ok(raw) = serde_norway::from_value::<SimpleMatchRaw>(value.clone()) {
-        if raw.extra.is_empty() {
-            let mut m = SimpleMatch {
-                trigger: raw.trigger,
-                replace: raw.replace,
-                vars: raw.vars,
-                label: raw.label,
-            };
-            // A command or external variable is opaque. Even its trailing line endings
-            // may carry meaning, so leave those bytes alone when editing another rule.
-            if m.text_vars().is_some() || m.editable_questions() {
-                m.replace = m.replace.replace("\r\n", "\n");
-            }
-            return MatchEntry::Simple(m);
+    if let Ok(raw) = serde_norway::from_value::<SimpleMatchRaw>(value.clone())
+        && raw.extra.is_empty()
+    {
+        let mut m = SimpleMatch {
+            trigger: raw.trigger,
+            replace: raw.replace,
+            vars: raw.vars,
+            label: raw.label,
+        };
+        // A command or external variable is opaque. Even its trailing line endings
+        // may carry meaning, so leave those bytes alone when editing another rule.
+        if m.text_vars().is_some() || m.editable_questions() {
+            m.replace = m.replace.replace("\r\n", "\n");
         }
+        return MatchEntry::Simple(m);
     }
     MatchEntry::Advanced(value.clone())
 }
@@ -275,8 +275,8 @@ fn is_editor_date(var: &VarEntry) -> bool {
 
 /// The text with Windows line endings, the way the file has always held it. A lone LF shows as
 /// nothing in plain Win32 edit boxes, gluing paragraphs together, and the file is also read by
-/// earlier versions. Khipu reads
-/// the file back with plain LF, which is what its editor and the launcher work with.
+/// earlier versions. Khipu reads the file back with plain LF, which is what its editor and the
+/// launcher work with.
 ///
 /// A line break at the very end goes: it would leave the caret on a new line below the text
 /// instead of right after its last word. Trailing spaces stay; those are the user's to choose.
@@ -284,10 +284,10 @@ pub fn windows_lines(text: &str) -> String {
     text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
-fn to_value(entry: &MatchEntry) -> Value {
+fn to_value(entry: &MatchEntry) -> Result<Value, serde_norway::Error> {
     match entry {
         MatchEntry::Simple(m) if !entry.is_safely_editable() => {
-            serde_norway::to_value(m).expect("SimpleMatch always serializes")
+            serde_norway::to_value(m)
         }
         MatchEntry::Simple(m) => {
             // A form's argument is re-derived from its trigger here, the one door every match
@@ -300,9 +300,9 @@ fn to_value(entry: &MatchEntry) -> Value {
                 label: m.label,
                 extra: Mapping::new(),
             };
-            serde_norway::to_value(&raw).expect("SimpleMatchRaw always serializes")
+            serde_norway::to_value(&raw)
         }
-        MatchEntry::Advanced(v) => v.clone(),
+        MatchEntry::Advanced(v) => Ok(v.clone()),
     }
 }
 
@@ -421,7 +421,7 @@ impl MatchFile {
     /// along for ever.
     ///
     /// [`from_str`]: Self::from_str
-    pub fn take_off_file(&mut self, file: MatchFile) {
+    pub fn take_off_file(&mut self, file: MatchFile) -> Result<(), serde_norway::Error> {
         for entry in file.entries {
             if let MatchEntry::Simple(m) = &entry {
                 let same = |e: &MatchEntry| matches!(e, MatchEntry::Simple(b) if b == m);
@@ -437,10 +437,11 @@ impl MatchFile {
                     self.off.insert(m.trigger.clone());
                     self.entries.push(MatchEntry::Simple(m));
                 }
-                other => self.off_kept.push(to_value(&other)),
+                other => self.off_kept.push(to_value(&other)?),
             }
         }
         self.off_top_level = file.extra_top_level;
+        Ok(())
     }
 
     /// The two files this library is written to: what is typed, and what is switched off.
@@ -503,7 +504,7 @@ impl MatchFile {
 
     fn body(&self) -> Result<String, serde_norway::Error> {
         let mut root = Mapping::new();
-        let seq: Vec<Value> = self.entries.iter().map(to_value).collect();
+        let seq = self.entries.iter().map(to_value).collect::<Result<Vec<Value>, _>>()?;
         root.insert(Value::String("matches".to_string()), Value::Sequence(seq));
         for (k, v) in &self.extra_top_level {
             root.insert(k.clone(), v.clone());

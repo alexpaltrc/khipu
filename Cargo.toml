@@ -1,12 +1,16 @@
-# The workspace includes the app itself, here at the
-# root, so every path the scripts, CI and the cloud hook use (`target/release/Khipu.exe`, `src/`,
-# this file's `version`) stays where it was. A new crate goes in its own folder and into `members`.
+# The workspace includes the app itself, here at the root, so every path the scripts, CI and the
+# cloud hook use (`target/release/Khipu.exe`, `src/`, this file's `version`) stays where it was. A
+# new crate goes in its own folder under `crates/`, which `members` takes in by itself.
 # `vendor/` is left out: those are patched copies of published crates, not ours to build or test.
 [workspace]
 members = [".", "crates/*"]
 default-members = [".", "crates/*"]
 exclude = ["vendor"]
 resolver = "3"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [package]
 name = "khipu"
@@ -48,6 +52,9 @@ strip = true
 # window procedure, which aborting prevents outright.
 panic = "abort"
 
+[lints]
+workspace = true
+
 [dependencies]
 eframe = { version = "0.36.1", default-features = false, features = ["accesskit", "glow", "persistence", "default_fonts"] }
 egui = "0.36.1"
@@ -65,6 +72,7 @@ tray-icon = "0.27.0"
 # `SECURITY_ATTRIBUTES` pointer, and we pass `None`. Removing it does not shrink anything, it
 # stops the crate compiling.
 windows = { version = "0.62.2", features = ["Win32_UI_Controls", "Win32_UI_Shell", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Ime", "Win32_UI_Accessibility", "Win32_Globalization", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Recovery", "ApplicationModel_Activation"] }
+# Not named in `src/` either: `#[implement]`, on the drop target of `textdrop.rs`, expands to it.
 windows-core = "0.62.2"
 winit = { version = "0.30", default-features = false }
 winreg = "0.56.0"

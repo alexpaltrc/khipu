@@ -8,6 +8,9 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 khipu-i18n = { path = "../i18n" }
 

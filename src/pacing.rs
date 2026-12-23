@@ -61,15 +61,15 @@ impl Pacer {
     pub fn wait_for_compositor(&mut self) {
         let start = Instant::now();
         let flushed = unsafe { DwmFlush() }.is_ok();
-        if !flushed || start.elapsed() < PROMPT_RETURN {
-            if let Some(last) = self.last_frame {
-                // A tenth short of a full period, so a frame on schedule is never pushed back into
-                // the next one by the imprecision of the sleep itself.
-                let floor = last + refresh_period().mul_f32(0.9);
-                let now = Instant::now();
-                if floor > now {
-                    std::thread::sleep(floor - now);
-                }
+        if (!flushed || start.elapsed() < PROMPT_RETURN)
+            && let Some(last) = self.last_frame
+        {
+            // A tenth short of a full period, so a frame on schedule is never pushed back into
+            // the next one by the imprecision of the sleep itself.
+            let floor = last + refresh_period().mul_f32(0.9);
+            let now = Instant::now();
+            if floor > now {
+                std::thread::sleep(floor - now);
             }
         }
         self.last_frame = Some(Instant::now());

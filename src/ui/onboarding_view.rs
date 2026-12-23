@@ -21,8 +21,8 @@
 //!
 //! 1. **Welcome** — the mark, the name, the version. Nothing to read yet.
 //! 2. **What an expansion is** — shown, not described: three triggers typed and turned into text.
-//! 3. **Try it** — a real field and a greeting confined to it in Dev.
-//! 4. **Start with Windows**, and where the icon lives once the window is closed.
+//! 3. **Try it** — a real field, and a greeting that answers only in it.
+//! 4. **Where it goes** when the window is closed, and that it starts with Windows.
 //!
 //! Under each step, one small line that answers a question nobody has asked yet (is it free, does
 //! it cost memory, can I pause it, can I change this later).
@@ -37,8 +37,9 @@
 
 use crate::app::{AppState, View};
 use crate::ui::controls::{self, Tone};
-use egui::{pos2, vec2, Color32, Rect, Stroke};
+use crate::ui::island::ease_out;
 use crate::ui::tips_view::TRAY_SIZE;
+use egui::{pos2, vec2, Color32, Rect, Stroke};
 
 /// What the trial expansion produces. The trigger is the app's own name, so the first expansion
 /// anybody sees says whose it is; the text is a greeting in the language Khipu speaks, so the first
@@ -148,7 +149,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         let label = if last { t.onboarding_start } else { t.onboarding_next };
-        if controls::primary_button(&mut next, label).clicked() {
+        if controls::button(&mut next, label, Tone::Primary, true).clicked() {
             if last {
                 finishing = true;
             } else {
@@ -169,8 +170,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 &[("keys", state.search_shortcut.label(state.settings.lang).as_str())],
             ),
             2 => t.onboarding_try_tip.to_owned(),
-            // Said only once the switch is known to be on: the first run turns it on, but a veto
-            // from Windows can keep it off, and then the tip says where to try again.
+            // Said only once it is known to be on: the first run turns it on, but a veto from
+            // Windows can keep it off, and then the tip says where to try again.
             _ if state.autostart_enabled => t.onboarding_autostart_note.to_owned(),
             _ => t.onboarding_autostart_off_note.to_owned(),
         };
@@ -245,7 +246,7 @@ impl Enter {
     /// 0 → 1 for the `order`-th block of the step.
     fn amount(&self, order: usize) -> f32 {
         let local = (self.elapsed - order as f64 * ENTER_STAGGER) / ENTER_SECONDS;
-        ease_out(local.clamp(0.0, 1.0) as f32)
+        ease_out(local)
     }
 
     fn moving(&self) -> bool {
@@ -266,10 +267,6 @@ impl Enter {
         })
         .inner
     }
-}
-
-fn ease_out(x: f32) -> f32 {
-    1.0 - (1.0 - x).powi(3)
 }
 
 fn ease_in_out(x: f32) -> f32 {
@@ -362,7 +359,7 @@ fn lead(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(controls::muted(text, is_light)).wrap());
 }
 
-/// A fixed-width block centred in the column, for the pictures and the switch.
+/// A fixed-width block centred in the column, for the pictures.
 fn figure<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let width = width.min(ui.available_width());
     let free = ui.available_rect_before_wrap();
@@ -563,7 +560,7 @@ fn typing_demo(ui: &mut egui::Ui, examples: &[Example; 3], captions: [&str; 2], 
     let accent = crate::app::accent(ui.visuals());
     let ink = ui.visuals().text_color();
     let quiet = crate::app::secondary_text(is_light);
-    let card = crate::app::win_card_for(is_light);
+    let card = crate::app::win_card(is_light);
     let body = egui::TextStyle::Body.resolve(ui.style());
     let mono = egui::FontId::monospace(body.size);
     let width = ui.available_width();

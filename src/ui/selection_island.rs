@@ -31,9 +31,11 @@
 
 use crate::app::{accent_fill, AppState};
 use crate::ui::glyphs::{self, Glyph};
-use crate::ui::island::{ease_out, Spring, CHIP_HEIGHT, CLOSE_DELAY, CROSS, ISLAND_HEIGHT, ISLAND_RULE, LETTER_IN, LETTER_RISE};
+use crate::ui::island::{
+    advance, ease_out, paint_cross, paint_pill, Spring, CHIP_HEIGHT, CLOSE_DELAY, ISLAND_HEIGHT, ISLAND_RULE, LETTER_IN, LETTER_RISE,
+};
 use crate::ui::keys;
-use crate::ui::list_view::{lift, NEW_BUTTON, PLUS_ARM, PLUS_STROKE};
+use crate::ui::list_view::{NEW_BUTTON, PLUS_ARM, PLUS_STROKE};
 use crate::ui::studio;
 
 /// From either round end to the middle of what sits in it: the count's box on the left, the cross
@@ -199,9 +201,8 @@ pub fn show(
     }
 
     let is_light = !ui.visuals().dark_mode;
-    let contrast = crate::app::contrast().is_some();
     let (fill, plus_ink) = accent_fill(ui.visuals());
-    let surface = crate::app::win_control_for(is_light);
+    let surface = crate::app::win_control(is_light);
     let text = ui.visuals().strong_text_color();
     let body = egui::TextStyle::Body.resolve(ui.style());
     let strong = egui::FontId::new(body.size, crate::fonts::semibold_family());
@@ -225,13 +226,7 @@ pub fn show(
         pill.tone.to = 0.0;
     }
     pill.tick.to = if pill.count > 0 { 1.0 } else { 0.0 };
-    for spring in pill.springs() {
-        if motion {
-            spring.step(dt);
-        } else {
-            spring.snap();
-        }
-    }
+    advance(pill.springs(), dt, motion);
     if pill.phase == Phase::Closing
         && !opened
         && (pill.width.x - NEW_BUTTON).abs() < 0.5
@@ -268,21 +263,7 @@ pub fn show(
 
     let tone = pill.tone.x.clamp(0.0, 1.0);
     let painter = ctx.layer_painter(ui.layer_id()).with_clip_rect(ctx.content_rect());
-    lift(&painter, rect, is_light);
-    if pill.lift.x > 0.01 && !contrast {
-        let alpha = if is_light { 18.0 } else { 40.0 } * pill.lift.x;
-        let shadow = egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(alpha as u8) };
-        painter.add(shadow.as_shape(rect, egui::CornerRadius::same(radius as u8)));
-    }
-    painter.rect_filled(rect, radius, fill.lerp_to_gamma(surface, tone));
-    let edge = if contrast {
-        text
-    } else if is_light {
-        egui::Color32::from_black_alpha((15.0 * tone) as u8)
-    } else {
-        egui::Color32::from_white_alpha((18.0 * tone) as u8)
-    };
-    painter.rect_stroke(rect, radius, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    paint_pill(ui, &painter, rect, radius, tone, pill.lift.x);
     let inside = painter.with_clip_rect(rect.intersect(ctx.content_rect()));
 
     // The box: the accent of the circle, condensed into it as the pill turns to the surface. Empty,
@@ -389,17 +370,14 @@ pub fn show(
     for (k, (glyph, tip, enabled, danger)) in actions.into_iter().enumerate() {
         let center = egui::pos2(actions_left + SLOT * (k as f32 + 0.5), middle);
         let (shown, rise) = arrival(now, &pill, k + 1, items);
-        let r = button(ui, &inside, id().with(("action", k)), center, enabled, live, tip, shown, rise, is_light, |ui, at, ink, hovered| {
+        clicked[k] = button(ui, &inside, id().with(("action", k)), center, enabled, live, tip, shown, rise, is_light, |ui, at, ink, hovered| {
             let ink = if danger && hovered { crate::app::danger(is_light) } else { ink };
             glyphs::paint(ui, egui::Rect::from_center_size(at, egui::Vec2::splat(SLOT)), glyph, glyphs::SIZE, ink);
         });
-        clicked[k] = r;
     }
     let (shown, rise) = arrival(now, &pill, items - 1, items);
     clicked[ACTIONS] = button(ui, &inside, id().with("done"), close_center, true, live, &stop_tip, shown, rise, is_light, |_, at, ink, _| {
-        let stroke = egui::Stroke::new(1.5, ink);
-        inside.line_segment([at + egui::vec2(-CROSS, -CROSS), at + egui::vec2(CROSS, CROSS)], stroke);
-        inside.line_segment([at + egui::vec2(-CROSS, CROSS), at + egui::vec2(CROSS, -CROSS)], stroke);
+        paint_cross(&inside, at, ink);
     });
 
     if clicked[0] {
@@ -417,7 +395,7 @@ pub fn show(
     pressed.done = clicked[ACTIONS];
 
     // Frames only while something moves: a pill left open for minutes costs nothing while it waits.
-    let springing = pill.springs().into_iter().any(|s| (s.x - s.to).abs() > 0.001 || s.v.abs() > 0.01);
+    let springing = pill.springs().into_iter().any(|s| s.moving());
     let arriving = now - pill.at < NUMBER_DELAY + items as f64 * STAGGER + LETTER_IN;
     if springing || arriving || now - pill.rolled < ROLL || pill.phase == Phase::Closing {
         ctx.request_repaint();
@@ -428,7 +406,6 @@ pub fn show(
 
 /// One round action in the pill: a patch under the pointer, sinking a hair while pressed, its
 /// mark arriving as a letter would. Returns whether it was clicked.
-#[allow(clippy::too_many_arguments)]
 fn button(
     ui: &mut egui::Ui,
     inside: &egui::Painter,

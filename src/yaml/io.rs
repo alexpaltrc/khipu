@@ -24,10 +24,7 @@
 //! [`save`] for the order they are written in.
 //!
 //! A save is: validate, serialize, re-parse the result as a self-check, back the old library up —
-//! one folder per save, holding both files — write to a scratch file beside it, flush, then rename
-//! over the top. The rename is what makes it safe
-//! against anything opening the file mid-write — an editor, a sync client, an antivirus; the flush is what makes it safe against the power
-//! going out, since NTFS journals the directory entry and not the contents.
+//! one folder per save, holding both files — and replace each file whole (see [`crate::disk`]).
 //!
 //! **Nothing in this module may write to the console.** There is none: the `windows_subsystem`
 //! attribute at the top of `main.rs` builds this binary without one, so an `eprintln!` here is not
@@ -39,7 +36,6 @@
 use super::model::{MatchEntry, MatchFile};
 use crate::i18n::{fill, Strings};
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -116,7 +112,7 @@ pub fn load(path: &Path) -> Result<MatchFile, LoadError> {
         Err(e) => return Err(LoadError::Io(e)),
     };
     if let Some(off) = off {
-        mf.take_off_file(off);
+        mf.take_off_file(off).map_err(LoadError::Parse)?;
     }
     Ok(mf)
 }
@@ -247,32 +243,11 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     Ok(warnings)
 }
 
-/// Replaces one file atomically with `rendered`. The backup was taken by the caller, once for the
-/// whole save.
+/// Replaces one file whole (see [`crate::disk`]). The backup was taken by the caller, once for the
+/// whole save. A refused flush is said and the save stands, like the backup's.
 fn write_one(path: &Path, rendered: &str, warnings: &mut SaveWarnings) -> Result<(), SaveError> {
-    // The rename is what makes this safe against a reader — a sync client or an editor may open
-    // the file at any instant — but it is not, on its own, safe against the power going
-    // out. NTFS journals the directory entry, not the file's contents, so a rename can survive a
-    // hard reset while the bytes it points at have not been written yet: the expansions file
-    // comes back empty. The flush is what closes that window.
-    //
-    // A failed flush is not a reason to throw the edit away, though. On a USB stick or a network
-    // share — and this app is carried on both — FlushFileBuffers can refuse where the write
-    // itself was fine. Same policy as the backup above: say so and carry on.
-    let tmp_path = path.with_extension("yml.tmp");
-    {
-        let mut file = std::fs::File::create(&tmp_path).map_err(SaveError::Io)?;
-        file.write_all(rendered.as_bytes()).map_err(SaveError::Io)?;
-        if let Err(e) = file.sync_all() {
-            warnings.flush = Some(e);
-        }
-    } // The handle closes here: renaming a file still open can fail with a sharing violation.
-
-    // And if the rename fails, the temporary file does not stay behind. It would be sitting in
-    // the user's library folder, which they may open.
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(SaveError::Io(e));
+    if let Some(e) = crate::disk::replace(path, rendered.as_bytes()).map_err(SaveError::Io)? {
+        warnings.flush = Some(e);
     }
     Ok(())
 }

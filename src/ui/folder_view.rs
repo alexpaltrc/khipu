@@ -121,7 +121,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     let go_back = controls::page_header(ui, t.back, &folder, state.settings.lang);
     ui.add_space(controls::GAP_TIGHT - controls::GAP_STACK);
     ui.vertical_centered(|ui| {
-        ui.label(controls::muted(count_line(state, count), is_light));
+        ui.label(controls::muted(studio::count_label(state, count), is_light));
     });
     ui.add_space(controls::GAP_STACK + controls::GAP);
 
@@ -163,18 +163,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         };
         studio::set_filter(ui.ctx(), state, Some(&current));
     }
-}
-
-/// «3 expansiones», under the title.
-fn count_line(state: &AppState, count: usize) -> String {
-    crate::i18n::fill(
-        studio::plural(
-            count,
-            studio::text(state, "{n} expansión", "{n} expansion", "{n} expansion", "{n} विस्तार"),
-            studio::text(state, "{n} expansiones", "{n} expansions", "{n} expansion", "{n} विस्तार"),
-        ),
-        &[("n", &count.to_string())],
-    )
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -219,7 +207,7 @@ fn name_row(ui: &mut egui::Ui, state: &mut AppState) {
 
 /// Switches every expansion in the folder off, or back on. Not a state of the folder: a folder is
 /// only the assignments of its triggers, so this does to all of them at once what the switch in
-/// the detail does to one. On while any of them is on, so a folder with some of each says so
+/// the right-click menu does to one. On while any of them is on, so a folder with some of each says so
 /// under the name and goes off with one click.
 fn switch_row(ui: &mut egui::Ui, state: &mut AppState, folder: &str) {
     let triggers: Vec<String> = state
@@ -403,9 +391,8 @@ fn export_row(ui: &mut egui::Ui, state: &mut AppState, folder: &str) {
         "I-save sa file para madala sa ibang kompyuter.",
         "दूसरे कंप्यूटर पर ले जाने के लिए फ़ाइल में सहेजें।",
     );
-    let label = studio::text(state, "Exportar", "Export", "I-export", "निर्यात");
-    let export = controls::card_row(ui, title, about, controls::button_width(ui, label), |ui| {
-        controls::button(ui, label, Tone::Normal, true).clicked()
+    let export = controls::card_row(ui, title, about, controls::button_width(ui, title), |ui| {
+        controls::button(ui, title, Tone::Normal, true).clicked()
     });
     if export {
         state.export_folder(folder);

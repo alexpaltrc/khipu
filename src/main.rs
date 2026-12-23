@@ -35,7 +35,6 @@
 //! start over, so they are carried in `StartupContext` and put on screen together once there is
 //! somewhere to put them.
 
-
 /// This build is an isolated UI studio: no global autostart writes and no shared instance mutex.
 pub const EXPERIMENTAL: bool = cfg!(feature = "preview");
 
@@ -43,17 +42,18 @@ mod app;
 mod autostart;
 mod coexist;
 use khipu_datefmt as datefmt;
+mod disk;
 mod display;
 mod exclusions;
-mod fonts;
 mod folders;
+mod fonts;
 mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
 mod install;
 mod legacy;
-mod pacing;
 mod native_insert;
+mod pacing;
 mod paste;
 mod settings;
 mod support;
@@ -97,6 +97,15 @@ enum InstanceGuard {
     Unavailable,
 }
 
+/// A message from Khipu itself, before there is a window of its own to say it in.
+fn say(level: rfd::MessageLevel, text: &str) {
+    rfd::MessageDialog::new()
+        .set_title(install::app_name())
+        .set_description(text)
+        .set_level(level)
+        .show();
+}
+
 /// Prevents two copies running at once (e.g. the autostart entry firing while the user also
 /// double-clicks the exe), which would otherwise create two tray icons. We deliberately don't try
 /// to "wake up" the other instance's window — just tell the user where it already is.
@@ -119,20 +128,12 @@ fn acquire_single_instance_guard(t: &'static i18n::Strings) -> InstanceGuard {
         Err(_) => return InstanceGuard::Unavailable,
     };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        rfd::MessageDialog::new()
-            .set_title(install::app_name())
-            .set_description(t.already_running)
-            .set_level(rfd::MessageLevel::Info)
-            .show();
+        say(rfd::MessageLevel::Info, t.already_running);
         return InstanceGuard::AlreadyRunning;
     }
     if dev && !coexist::dev_arrives() {
         // An everyday copy from before 0.0.12 is open, and it cannot step aside.
-        rfd::MessageDialog::new()
-            .set_title(install::app_name())
-            .set_description(t.already_running)
-            .set_level(rfd::MessageLevel::Info)
-            .show();
+        say(rfd::MessageLevel::Info, t.already_running);
         return InstanceGuard::AlreadyRunning;
     }
     if !EXPERIMENTAL && !dev {
@@ -166,35 +167,26 @@ fn install_panic_hook(t: &'static i18n::Strings) {
 
 fn report_startup_failure(err: &std::io::Error) {
     let t = i18n::Lang::of_windows().strings();
-    rfd::MessageDialog::new()
-        .set_title(install::app_name())
-        .set_description(i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, err))]))
-        .set_level(rfd::MessageLevel::Error)
-        .show();
+    say(rfd::MessageLevel::Error, &i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, err))]));
 }
 
 fn main() {
-    let exe_path = std::env::current_exe().expect("could not determine the executable's path");
+    let exe_path = match std::env::current_exe() {
+        Ok(path) => path,
+        Err(err) => return report_startup_failure(&err),
+    };
     // Portable or installed: see `install`. Every path below comes from here.
     let layout = install::resolve(&exe_path);
     // The copy of the library taken before this engine first ran must exist before any settings
     // are read or written; without it, startup stops and says why.
     if let Err(err) = layout.prepare() {
-        report_startup_failure(&err);
-        return;
+        return report_startup_failure(&err);
     }
     // The saved language has to be read before anything can be shown, since even the earliest
     // dialogs (already-running, panic) need to speak it.
     let manager_dir = layout.manager_dir();
     let settings_store = SettingsStore::new(&manager_dir);
-    // The language this message will be written in is the default one, not the user's: their
-    // choice was in the file that could not be read. Nothing can be done about that, and it is
-    // still far better than the silence this replaced.
     let (mut settings, settings_issue) = settings_store.load();
-    if let Some(settings::SettingsIssue::Unreadable(err)) = &settings_issue {
-        report_startup_failure(err);
-        return;
-    }
     let t = settings.t();
 
     install_panic_hook(t);
@@ -203,8 +195,8 @@ fn main() {
     // worth refusing to start over, and nothing here should be lost either.
     let mut startup_warnings: Vec<String> = Vec::new();
 
-    // The folder assignments are gone in every one of these cases. Which one it was decides
-    // whether there is still a copy to go and fetch them from, so each says something different.
+    // The folder assignments are gone in both damaged cases. Which one it was decides whether
+    // there is still a copy to go and fetch them from, so each says something different.
     match settings_issue {
         Some(settings::SettingsIssue::Damaged { kept_at: Some(path) }) => {
             let name = path
@@ -216,9 +208,8 @@ fn main() {
         Some(settings::SettingsIssue::Damaged { kept_at: None }) => {
             startup_warnings.push(t.settings_damaged_lost.to_string());
         }
-        Some(settings::SettingsIssue::Unreadable(err)) => {
-            startup_warnings.push(i18n::fill(t.settings_unreadable, &[("err", &i18n::explain_io(t, &err))]));
-        }
+        // Something is holding the file: starting on the defaults could end up written over it.
+        Some(settings::SettingsIssue::Unreadable(err)) => return report_startup_failure(&err),
         None => {}
     }
 
@@ -274,14 +265,10 @@ fn main() {
         Ok(mf) => mf,
         Err(e) => {
             let message = e.friendly_message(t);
-            rfd::MessageDialog::new()
-                .set_title(install::app_name())
-                .set_description(message.as_str())
-                .set_level(rfd::MessageLevel::Error)
-                .show();
+            say(rfd::MessageLevel::Error, &message);
             // "There is no file yet" is the one failure where writing a fresh one is exactly
             // right, and saving already does that. Latching on it would leave a folder without a
-            // base.yml permanently unable to gain one.
+            // library permanently unable to gain one.
             let missing = matches!(
                 &e,
                 yaml::io::LoadError::Io(io) if io.kind() == std::io::ErrorKind::NotFound
@@ -319,11 +306,7 @@ fn main() {
     let tray = match tray::Tray::new(t) {
         Ok(tray) => tray,
         Err(e) => {
-            rfd::MessageDialog::new()
-                .set_title(install::app_name())
-                .set_description(i18n::fill(t.native_tray_error, &[("err", &i18n::without_code(&e))]))
-                .set_level(rfd::MessageLevel::Error)
-                .show();
+            say(rfd::MessageLevel::Error, &i18n::fill(t.native_tray_error, &[("err", &i18n::without_code(&e))]));
             std::process::exit(1);
         }
     };
@@ -402,9 +385,13 @@ fn main() {
         load_error,
     };
 
-    let _ = eframe::run_native(
+    let opened = eframe::run_native(
         "Khipu",
         native_options,
         Box::new(move |cc| Ok(Box::new(KhipuApp::new(cc, startup_ctx)))),
     );
+    // No window at all, as on a machine whose graphics driver has no OpenGL: said, not swallowed.
+    if opened.is_err() {
+        say(rfd::MessageLevel::Error, t.window_failed);
+    }
 }

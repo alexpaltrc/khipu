@@ -18,7 +18,7 @@
  */
 
 //! The screens. Every one of them draws from `AppState` and asks `AppState` to change things;
-//! none of them touches a file. See the note on neighbourhood 1 in [`crate::app`].
+//! none of them touches a file. See [`crate::app::AppState`].
 
 pub mod controls;
 pub mod studio;

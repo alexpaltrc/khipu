@@ -347,7 +347,7 @@ pub fn write(path: &Path, export: &Export) -> Result<(), TransferError> {
          # Import them from Settings -> Export and import. They are added to whatever is\n\
          # already there; nothing you have is replaced.\n\n{body}"
     );
-    std::fs::write(path, text).map_err(TransferError::Io)
+    crate::disk::replace(path, text.as_bytes()).map(|_| ()).map_err(TransferError::Io)
 }
 
 pub fn read(path: &Path) -> Result<Export, TransferError> {

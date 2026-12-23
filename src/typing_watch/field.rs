@@ -520,7 +520,7 @@ fn formula_bar(uia: &IUIAutomation, target: Target) -> Option<IUIAutomationTextP
         }
         let bar = bars.GetElement(0).ok()?;
         if bar.CurrentProcessId().ok()? as u32 != target.pid()
-            || bar.CurrentClassName().ok()?.to_string() != "XLFormulaBarEditor"
+            || bar.CurrentClassName().ok()? != "XLFormulaBarEditor"
         {
             return None;
         }
@@ -683,6 +683,8 @@ impl Place {
     }
 
     /// Looks for the trigger once more, now that whoever answered has come back to this field.
+    // The other side of the answer is the same place handed back; boxing it would serve nobody.
+    #[allow(clippy::result_large_err)]
     pub fn again(self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Result<Place, Place> {
         let here = self.current(uia);
         // A page that was loading may have built its field again meanwhile. Another field that only
@@ -730,7 +732,7 @@ impl Place {
         let value = &self.target.fit(value);
         match &self.way {
             Way::Classic(position, text) => {
-                if position.replace(self.target, text, value, &valid) { Written::Selected } else { Written::No }
+                if position.replace(self.target, text, value, valid) { Written::Selected } else { Written::No }
             }
             Way::Keys(times) => self.type_over(uia, Room::Erase(*times), value, &valid, done),
             Way::Arrows(times) => {

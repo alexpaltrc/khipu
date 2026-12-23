@@ -28,7 +28,7 @@
 //! blue. An app that refuses to draw because a registry value is absent would be a worse answer
 //! than one drawn in the wrong appearance.
 //!
-//! The ordinary colours are not here: app.rs and icons.rs hold their own palettes. This module
+//! The ordinary colours are not here: `app/palette.rs` and `icons.rs` hold their own palettes. This module
 //! only answers *which* accent the user chose. Windows' contrast colours are returned verbatim
 //! because those are the user's accessibility choices.
 
@@ -45,13 +45,13 @@ pub enum ThemeMode {
     Dark,
     /// «Ultra oscuro»: the dark theme on pure black, for OLED screens, where a black pixel is a pixel
     /// switched off. Dark as far as egui and the title bar are concerned, with the dark palette's
-    /// surfaces taken down to black in `app.rs`.
+    /// surfaces taken down to black in `app/palette.rs`.
     ///
     /// Never written to disk under this name: see [`crate::settings::Settings::ultra_dark`].
     UltraDark,
     /// «I got chiiills»: the hidden theme, Khipu's own violet. Found in Consejos (↑ ↑ ↓ ↓ ← → ← →)
     /// and only offered once found. A light theme as far as egui and the title bar are concerned —
-    /// its window is a pale violet — with its own palette laid over the light one in `app.rs`.
+    /// its window is a pale violet — with its own palette laid over the light one in `app/palette.rs`.
     ///
     /// Never written to disk under this name: see [`crate::settings::Settings::khipu_theme`].
     Khipu,
@@ -71,21 +71,6 @@ impl ThemeMode {
             ThemeMode::System => system(),
             ThemeMode::Light | ThemeMode::Khipu => true,
             ThemeMode::Dark | ThemeMode::UltraDark => false,
-        }
-    }
-
-}
-
-#[test]
-fn only_system_follows_windows_and_pinned_modes_survive_contrast_changes() {
-    for light in [false, true, false] {
-        assert_eq!(ThemeMode::System.resolve(|| light), light);
-        for mode in [ThemeMode::Light, ThemeMode::Khipu, ThemeMode::Dark, ThemeMode::UltraDark] {
-            let pinned = matches!(mode, ThemeMode::Light | ThemeMode::Khipu);
-            for contrast in [None, Some(!pinned), None] {
-                let active = contrast.unwrap_or_else(|| mode.resolve(|| unreachable!()));
-                assert_eq!(active, contrast.unwrap_or(pinned));
-            }
         }
     }
 }
@@ -257,4 +242,23 @@ pub fn contrast_palette() -> Option<ContrastPalette> {
         button_face: rgb(COLOR_BTNFACE),
         button_text: rgb(COLOR_BTNTEXT),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_system_follows_windows_and_pinned_modes_survive_contrast_changes() {
+        for light in [false, true, false] {
+            assert_eq!(ThemeMode::System.resolve(|| light), light);
+            for mode in [ThemeMode::Light, ThemeMode::Khipu, ThemeMode::Dark, ThemeMode::UltraDark] {
+                let pinned = matches!(mode, ThemeMode::Light | ThemeMode::Khipu);
+                for contrast in [None, Some(!pinned), None] {
+                    let active = contrast.unwrap_or_else(|| mode.resolve(|| unreachable!()));
+                    assert_eq!(active, contrast.unwrap_or(pinned));
+                }
+            }
+        }
+    }
 }

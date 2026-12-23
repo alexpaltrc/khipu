@@ -258,10 +258,7 @@ pub fn resolve(exe_path: &Path) -> Layout {
     match package_family_name() {
         Some(family) => Layout { data: local_state(family), packaged: true },
         None => {
-            let exe_dir = exe_path
-                .parent()
-                .expect("the executable should have a containing folder")
-                .to_path_buf();
+            let exe_dir = exe_path.parent().map(Path::to_path_buf).unwrap_or_default();
             Layout { data: resolve_base_dir(exe_dir), packaged: false }
         }
     }
@@ -291,12 +288,11 @@ pub fn app_name() -> &'static str {
 pub fn version_label() -> &'static str {
     static LABEL: OnceLock<String> = OnceLock::new();
     LABEL.get_or_init(|| {
-        if is_dev() {
-            if let Ok(v) = windows::ApplicationModel::Package::Current()
+        if is_dev()
+            && let Ok(v) = windows::ApplicationModel::Package::Current()
                 .and_then(|package| package.Id()).and_then(|id| id.Version())
-            {
-                return format!("Khipu Dev {}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision);
-            }
+        {
+            return format!("Khipu Dev {}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision);
         }
         format!("{} {}", app_name(), env!("CARGO_PKG_VERSION"))
     })

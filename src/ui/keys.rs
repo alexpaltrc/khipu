@@ -66,7 +66,7 @@ pub const REDO: Shortcut = ctrl(egui::Key::Y);
 pub const OPEN: Shortcut = bare(egui::Key::Enter);
 /// Save in the editor.
 pub const SAVE: Shortcut = ctrl(egui::Key::S);
-/// Back out of whatever is on top: a menu, then a dialog, then the detail.
+/// Back out of whatever is on top: a menu, then a dialog, then the screen.
 pub const BACK: Shortcut = bare(egui::Key::Escape);
 /// Move the choice through the list.
 pub const UP: Shortcut = bare(egui::Key::ArrowUp);

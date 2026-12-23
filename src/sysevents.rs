@@ -38,6 +38,7 @@
 //! caller gets `None` and falls back to the timer it used before. An appearance that updates a
 //! couple of seconds late is a far better outcome than one that never updates at all.
 
+use crate::wide;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use windows::core::PCWSTR;
@@ -76,8 +77,8 @@ pub struct ThemeWatch {
 }
 
 impl ThemeWatch {
-    /// Starts listening. Returns `None` if the message-only window could not be created, in which
-    /// case the caller should keep polling.
+    /// Starts listening. Returns `None` if the hidden window could not be created, in which case
+    /// the caller should keep polling.
     ///
     /// `ctx` is woken whenever something arrives, so a change is picked up immediately even while
     /// the window is hidden in the tray and nothing else is asking for frames.
@@ -129,10 +130,6 @@ impl ThemeWatch {
     pub fn take_changed(&self) -> bool {
         self.changed.swap(false, Ordering::Relaxed)
     }
-}
-
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 unsafe fn create_listener_window() -> Option<HWND> {
@@ -217,13 +214,13 @@ unsafe extern "system" fn wndproc(
             _ => false,
         };
 
-        if appearance_changed {
-            if let Some(shared) = SHARED.get() {
-                shared.changed.store(true, Ordering::Relaxed);
-                // Wakes the interface even when it is hidden in the tray, so the palette is already
-                // correct the moment the window is shown again.
-                shared.ctx.request_repaint();
-            }
+        if appearance_changed
+            && let Some(shared) = SHARED.get()
+        {
+            shared.changed.store(true, Ordering::Relaxed);
+            // Wakes the interface even when it is hidden in the tray, so the palette is already
+            // correct the moment the window is shown again.
+            shared.ctx.request_repaint();
         }
 
         DefWindowProcW(hwnd, message, wparam, lparam)

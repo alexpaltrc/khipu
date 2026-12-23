@@ -1,0 +1,6 @@
+# A panic closes the app: `unwrap` and `expect` are refused in it (see [workspace.lints] in
+# Cargo.toml) and welcome in tests, where a panic is how a test fails.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+# A drawing function is told where, over what and in which colours: that passes the default of 7.
+too-many-arguments-threshold = 12

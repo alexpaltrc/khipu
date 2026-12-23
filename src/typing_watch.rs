@@ -141,6 +141,7 @@ impl Prompts {
             return None;
         }
         // A page that builds its field again with every letter may have done so since.
+        #[allow(clippy::result_large_err)] // See `Place::again`.
         let place = if place.current(uia) { place } else {
             (0..10).try_fold(place, |place, _| match place.again(uia, &active) {
                 Ok(found) => Err(Some(found)),

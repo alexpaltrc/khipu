@@ -17,28 +17,10 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The pieces the screens share but that are not plain controls: the drawn icon set, the folder
-//! filter and the four-language literal.
+//! What more than one screen shares and is not a control: making a new expansion, the folder the
+//! list is showing, picking a wording by language and by number, and why a prefix is refused.
 //!
-//! This file used to own the window's whole frame as well — a left-hand navigation column, a right-
-//! hand inspector and a status strip along the bottom — and the three of them are gone. The
-//! renovation puts the folders above the list as filters and the actions inside the row they act
-//! on, so a permanent side panel had nothing left to show and was spending a fifth of a narrow
-//! window to show it. What remains here is only what more than one screen genuinely shares.
-//!
-//! The live preview of an expansion went the same way. It was the inspector's content, kept on as a
-//! column beside the editor, and it spent that column repeating the box the user was typing into.
-//! The editor now shows the trigger and its result as a pair, in step 2 where the result is decided;
-//! see [`crate::ui::edit_form`].
-//!
-//! **Not here:** anything that writes to disk, and anything that belongs to one screen alone. The
-//! folder options moved out to [`crate::ui::folder_view`] when they became a screen of their own.
-//!
-//! The icons are painted from line segments rather than set from a font. Every one of them has to
-//! land in an 18-point box next to text, on four alphabets and on whatever fonts the machine turns
-//! out to have; a glyph arrives at the size and baseline its font chose, and an absent one arrives
-//! as an empty box. See [`crate::fonts::can_draw`] for why asking the font first is not enough on
-//! its own.
+//! **Not here:** anything that writes to disk, and anything that belongs to one screen alone.
 
 use crate::app::{AppState, View};
 use crate::i18n::Lang;
@@ -109,6 +91,16 @@ pub fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     }
 }
 
+/// «3 expansiones».
+pub fn count_label(state: &AppState, n: usize) -> String {
+    let words = plural(
+        n,
+        text(state, "{n} expansión", "{n} expansion", "{n} expansion", "{n} विस्तार"),
+        text(state, "{n} expansiones", "{n} expansions", "{n} expansion", "{n} विस्तार"),
+    );
+    crate::i18n::fill(words, &[("n", &n.to_string())])
+}
+
 pub fn filter(ctx: &egui::Context) -> Option<String> {
     ctx.data(|d| d.get_temp::<String>(egui::Id::new("studio-folder")))
 }
@@ -142,4 +134,3 @@ pub(super) fn set_filter(ctx: &egui::Context, state: &mut AppState, folder: Opti
     state.view = View::List;
     ctx.request_repaint();
 }
-

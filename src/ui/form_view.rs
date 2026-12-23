@@ -24,6 +24,7 @@
 //! «Probar», so what the editor promises is what the window does.
 //!
 //! **Not here:** reading the form out of the file (`crate::yaml::form`), and anything that saves.
+
 use crate::app::{accent, secondary_text};
 use crate::i18n::Lang;
 use crate::ui::controls;
@@ -89,18 +90,17 @@ pub fn fields(
     let next_focus = ui.data_mut(|d| d.remove_temp::<usize>(pending));
     if let Some(next) = next_focus {
         ui.memory_mut(|m| m.request_focus(field_id(salt, next)));
-    } else if focus_first {
-        if let Some(&first) = typed.first() {
-            ui.memory_mut(|m| m.request_focus(field_id(salt, first)));
-        }
+    } else if focus_first
+        && let Some(&first) = typed.first()
+    {
+        ui.memory_mut(|m| m.request_focus(field_id(salt, first)));
     }
-    for (i, field) in spec.fields.iter().enumerate() {
+    for (i, (field, answer)) in spec.fields.iter().zip(answers.iter_mut()).enumerate() {
         if i > 0 {
             ui.add_space(controls::GAP_WIDE);
         }
         ui.label(controls::field_label(label(&field.name)));
         ui.add_space(controls::GAP_TIGHT);
-        let answer = &mut answers[i];
         match field.kind {
             // One box for every typed answer, a line tall and growing with what is written: Enter
             // moves on, as in any form, and Shift+Enter starts another line.

@@ -109,8 +109,8 @@ pub fn fluent_family() -> egui::FontFamily {
 /// they were centred in — and every icon beside them, centred on the same box, looked lifted.
 /// Measured at 12, 13, 14, 20 and 28 points. Only the drawing moves: the layout, and so every
 /// baseline measured from it, stays where it was, which is why whatever centres a shape on the letters
-/// (the clock in a date pill, the status dot, the inspector's heading) takes this off. Every text face moves by the same amount, so text
-/// in two faces on one baseline stays on one baseline.
+/// (the clock in a date pill, the status dot) takes this off. Every text
+/// face moves by the same amount, so text in two faces on one baseline stays on one baseline.
 pub const TEXT_LIFT: f32 = 1.0;
 
 /// A text face's tweak: lifted (see [`TEXT_LIFT`]) and, for a variable face, pinned to a real
@@ -211,25 +211,6 @@ pub fn icon(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).family(icons_family())
 }
 
-/// Which of the two jobs was asked for, and whether it found a face on this machine.
-///
-/// One `bool` for both is what made the startup banner wrong. A machine with no Devanagari font and
-/// a machine with no symbols font gave the same answer, and the caller turned either into "Hindi
-/// was selected, but…" — shown, in red, at every single start, to people who had not selected it
-/// and were never going to.
-#[derive(Default, Clone, Copy)]
-pub struct FontStatus {
-    /// True only when the Devanagari face was wanted and none of its candidates was on the machine,
-    /// which is to say: only ever for somebody actually reading Hindi.
-    pub devanagari_missing: bool,
-    /// True when neither symbols candidate was there. Nothing warns about this, deliberately: both
-    /// are core Windows UI faces — `segoeui.ttf` is what the shell draws its own menus with — so a
-    /// machine without either cannot render its own Start menu, and a banner from this app would
-    /// not be the news. Recorded rather than dropped, so it is already here the day somebody
-    /// decides it deserves a message.
-    pub symbols_missing: bool,
-}
-
 /// Installs the font set the interface needs. Called once at startup, and again whenever the
 /// language changes — which is when the Devanagari face is picked up or let go.
 ///
@@ -237,7 +218,11 @@ pub struct FontStatus {
 /// rasterises the glyphs actually drawn, so a fallback face nobody's text reaches costs no atlas
 /// space. The file bytes themselves are held for as long as the face is installed, which is the
 /// whole reason the Devanagari one is conditional.
-pub fn install(ctx: &egui::Context, want_devanagari: bool) -> FontStatus {
+///
+/// Returns whether the Devanagari face was wanted and is not on this machine: only ever true for
+/// somebody actually reading Hindi. A missing symbols face warns about nothing: a Windows without
+/// either candidate cannot draw its own Start menu.
+pub fn install(ctx: &egui::Context, want_devanagari: bool) -> bool {
     let mut fonts = egui::FontDefinitions::default();
     let bundled_chain = fonts
         .families
@@ -305,8 +290,6 @@ pub fn install(ctx: &egui::Context, want_devanagari: bool) -> FontStatus {
             .insert(0, "studio-mono".into());
     }
 
-    let mut status = FontStatus::default();
-
     // The interface's own icons get their own family, taken now, while `fonts` still holds nothing
     // but what egui bundles. What comes after adds the symbol face to the two ordinary families only
     // and leaves this one alone, so the pencil and the wastebasket look the same on every machine.
@@ -327,13 +310,11 @@ pub fn install(ctx: &egui::Context, want_devanagari: bool) -> FontStatus {
         .families
         .insert(egui::FontFamily::Name(ICONS.into()), bundled);
 
-    if want_devanagari {
-        status.devanagari_missing = !add_face(&mut fonts, DEVANAGARI, Place::Last);
-    }
-    status.symbols_missing = !add_face(&mut fonts, SYMBOLS, Place::BeforeEmoji);
+    let devanagari_missing = want_devanagari && !add_face(&mut fonts, DEVANAGARI, Place::Last);
+    add_face(&mut fonts, SYMBOLS, Place::BeforeEmoji);
 
     ctx.set_fonts(fonts);
-    status
+    devanagari_missing
 }
 
 /// The little box egui substitutes when no installed face owns a character. Named here because
@@ -490,7 +471,7 @@ mod tests {
 
     /// Where a capital's ink sits in a line laid out at `size`, as (top, bottom, line height), in
     /// points from the line's top: what is drawn, lift included.
-    pub(crate) fn capital_ink(ctx: &egui::Context, family: egui::FontFamily, size: f32) -> (f32, f32, f32) {
+    fn capital_ink(ctx: &egui::Context, family: egui::FontFamily, size: f32) -> (f32, f32, f32) {
         let galley = ctx.fonts_mut(|f| f.layout_no_wrap("H".to_owned(), egui::FontId::new(size, family), egui::Color32::WHITE));
         let row = &galley.rows[0];
         let glyph = &row.glyphs[0];
@@ -498,10 +479,6 @@ mod tests {
         (top, top + glyph.uv_rect.size.y, galley.size().y)
     }
 
-    /// Every button, pill and row centres its words' line in its box, so the letters have to stand
-    /// in the middle of their own line — or every label sits low and every icon beside it looks
-    /// lifted, which is what [`TEXT_LIFT`] was measured to undo. A new Windows font, a new egui, or
-    /// a change to the lift that brings that back fails here instead of on screen.
     /// Each size is drawn in its own cut of Segoe UI Variable: small print in Small, the body in
     /// Text, titles in Display — the same as asking for that cut by hand. Skipped where the
     /// variable face is not installed (Windows 10), which falls back to static Segoe UI.
@@ -531,6 +508,10 @@ mod tests {
         });
     }
 
+    /// Every button, pill and row centres its words' line in its box, so the letters have to stand
+    /// in the middle of their own line — or every label sits low and every icon beside it looks
+    /// lifted, which is what [`TEXT_LIFT`] was measured to undo. A new Windows font, a new egui, or
+    /// a change to the lift that brings that back fails here instead of on screen.
     #[test]
     fn capitals_stand_in_the_middle_of_their_line() {
         let ctx = egui::Context::default();

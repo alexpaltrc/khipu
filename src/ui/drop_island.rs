@@ -46,8 +46,10 @@ use std::sync::Arc;
 
 use crate::app::{accent_fill, AppState, DragPayload};
 use crate::ui::glyphs::{self, Glyph};
-use crate::ui::island::{ease_out, Spring, CHIP_HEIGHT, CLOSE_DELAY, ISLAND_HEIGHT, ISLAND_RULE, LETTER_IN, LETTER_RISE};
-use crate::ui::list_view::{lift, NEW_BUTTON, PLUS_ARM, PLUS_STROKE};
+use crate::ui::island::{
+    advance, ease_out, paint_pill, Spring, CHIP_HEIGHT, CLOSE_DELAY, ISLAND_HEIGHT, ISLAND_RULE, LETTER_IN, LETTER_RISE,
+};
+use crate::ui::list_view::{NEW_BUTTON, PLUS_ARM, PLUS_STROKE};
 use crate::ui::studio;
 
 /// From either round end to the first and last chip: what is left of the pill's height round one.
@@ -197,7 +199,7 @@ pub fn show(
     let is_light = !ui.visuals().dark_mode;
     let contrast = crate::app::contrast().is_some();
     let (fill, on_fill) = accent_fill(ui.visuals());
-    let surface = crate::app::win_control_for(is_light);
+    let surface = crate::app::win_control(is_light);
     let text = ui.visuals().strong_text_color();
     let font = egui::TextStyle::Body.resolve(ui.style());
     let words = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), text);
@@ -295,13 +297,7 @@ pub fn show(
         pill.height.to = NEW_BUTTON;
         pill.tone.to = 0.0;
     }
-    for spring in [&mut pill.width, &mut pill.height, &mut pill.tone] {
-        if motion {
-            spring.step(dt);
-        } else {
-            spring.snap();
-        }
-    }
+    advance([&mut pill.width, &mut pill.height, &mut pill.tone], dt, motion);
     if pill.phase == Phase::Closing && !opened && (pill.width.x - NEW_BUTTON).abs() < 0.5 && pill.tone.x < 0.01 {
         ctx.data_mut(|d| d.remove::<Pill>(id()));
         return (None, None);
@@ -318,16 +314,7 @@ pub fn show(
 
     let tone = pill.tone.x.clamp(0.0, 1.0);
     let painter = ctx.layer_painter(ui.layer_id()).with_clip_rect(ctx.content_rect());
-    lift(&painter, rect, is_light);
-    painter.rect_filled(rect, radius, fill.lerp_to_gamma(surface, tone));
-    let edge = if contrast {
-        text
-    } else if is_light {
-        egui::Color32::from_black_alpha((15.0 * tone) as u8)
-    } else {
-        egui::Color32::from_white_alpha((18.0 * tone) as u8)
-    };
-    painter.rect_stroke(rect, radius, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    paint_pill(ui, &painter, rect, radius, tone, 0.0);
     let inside = painter.with_clip_rect(rect.intersect(ctx.content_rect()));
 
     // The «+», fading as the accent it is drawn on does.
@@ -394,19 +381,19 @@ pub fn show(
         let top = rest - c.words.size().y * 0.5 + rise;
         inside.galley_with_override_text_color(egui::pos2(at.round(), top), c.words, ink);
 
-        if live {
-            if let Some(drop) = c.drop {
-                let response = ui.interact(slot, id().with(("chip", k)), egui::Sense::hover());
-                if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
-                    match drop {
-                        Take::Folder(folder) => dropped = Some((Dropped::On(folder), payload)),
-                        Take::More => dropped = Some((Dropped::More, payload)),
-                        Take::New => {
-                            // Kept, not filed: the pill becomes the box for the name.
-                            pill.phase = Phase::Naming;
-                            pill.since = now;
-                            pill.naming = Some((payload, String::new()));
-                        }
+        if live
+            && let Some(drop) = c.drop
+        {
+            let response = ui.interact(slot, id().with(("chip", k)), egui::Sense::hover());
+            if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
+                match drop {
+                    Take::Folder(folder) => dropped = Some((Dropped::On(folder), payload)),
+                    Take::More => dropped = Some((Dropped::More, payload)),
+                    Take::New => {
+                        // Kept, not filed: the pill becomes the box for the name.
+                        pill.phase = Phase::Naming;
+                        pill.since = now;
+                        pill.naming = Some((payload, String::new()));
                     }
                 }
             }
@@ -477,7 +464,7 @@ pub fn show(
         return (Some(rect), dropped);
     }
 
-    let springing = [pill.width, pill.height, pill.tone].iter().any(|s| (s.x - s.to).abs() > 0.001 || s.v.abs() > 0.01);
+    let springing = [pill.width, pill.height, pill.tone].iter().any(Spring::moving);
     let arriving = now - pill.since < CHIPS_DELAY + items as f64 * STAGGER + LETTER_IN;
     let naming = pill.phase == Phase::Naming && now - pill.since < OUT + LETTER_IN;
     if springing || arriving || naming || pill.phase == Phase::Closing {

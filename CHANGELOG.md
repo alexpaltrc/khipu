@@ -100,6 +100,16 @@ was published.
   when the provider replaces the paragraph. A focus notice that finds an empty field
   resets the shortcut only when no keys are still waiting to be read, so a field that
   shows its text late (Teams while loading) keeps them.
+- Folders and stars that could not be written are now said and put back; the failure used to pass in
+  silence, and they came undone at the next start. The library and the settings are written through one
+  place (`src/disk.rs`), whole or not at all.
+- Escape in the bubble of a question or of the date, or in the preview's box, closes only that. It also
+  left the form: the editor looked for the open bubble under another type and never found it. For the
+  same reason a bubble could still be open in the next expansion edited.
+- If the window cannot be created, Khipu says so instead of ending without a word.
+- Inside: `app.rs`, `ui/list_view.rs` and `ui/edit_form.rs` split by what each part decides; the three
+  islands share how their pill is drawn; clippy runs clean, with `unwrap` and `expect` denied outside
+  tests.
 
 ## 0.0.12 — 2026-12-13
 

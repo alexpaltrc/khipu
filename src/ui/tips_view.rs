@@ -283,7 +283,7 @@ fn lead(ui: &mut egui::Ui, state: &mut AppState) {
         ui.add_space(controls::GAP_ROW);
         ui.add(egui::Label::new(controls::small_muted(note, is_light)).wrap());
         ui.add_space(controls::GAP_ROW);
-        creating = controls::primary_button(ui, t.new_expansion).clicked();
+        creating = controls::button(ui, t.new_expansion, controls::Tone::Primary, true).clicked();
     });
     // Acted on after the frame closes: [`studio::create_expansion`] moves the whole screen out from
     // under us, and doing that half way through painting this card is how a frame ends up drawn
@@ -674,7 +674,7 @@ pub fn paint_taskbar(ui: &egui::Ui, rect: egui::Rect, pressed: f32) -> TrayScene
     let painter = ui.painter();
 
     let bar = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - 34.0), egui::vec2(rect.width(), 34.0));
-    painter.rect_filled(bar, 5.0, crate::app::win_control_for(is_light));
+    painter.rect_filled(bar, 5.0, crate::app::win_control(is_light));
     painter.rect_stroke(bar, 5.0, egui::Stroke::new(1.0, crate::app::line_strong(is_light)), egui::StrokeKind::Inside);
     let cy = bar.center().y;
 
@@ -742,7 +742,7 @@ pub fn paint_flyout(painter: &egui::Painter, visuals: &egui::Visuals, flyout: eg
         color: egui::Color32::from_black_alpha(if is_light { 28 } else { 80 }),
     };
     painter.add(lift.as_shape(flyout, 8.0));
-    painter.rect_filled(flyout, 8.0, crate::app::win_control_for(is_light));
+    painter.rect_filled(flyout, 8.0, crate::app::win_control(is_light));
     painter.rect_stroke(flyout, 8.0, egui::Stroke::new(1.0, crate::app::line_strong(is_light)), egui::StrokeKind::Inside);
     let quiet = crate::app::text_tertiary(is_light).gamma_multiply(0.55);
     for (column, row) in [(0, 0), (1, 0), (2, 0), (0, 1)] {

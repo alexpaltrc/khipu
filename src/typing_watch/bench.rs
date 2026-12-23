@@ -551,11 +551,13 @@ fn bench_console() {
     }
 }
 
+type Opener = Box<dyn Fn() -> Other>;
+
 /// The programs of this computer that the bench knows how to open; the ones missing are left out.
-fn others() -> Vec<(&'static str, Box<dyn Fn() -> Other>)> {
+fn others() -> Vec<(&'static str, Opener)> {
     let scratch = |name: &str| std::env::temp_dir().join(format!("khipu-bench-{}-{name}", std::process::id()));
     let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/typing_watch/bench");
-    let mut all: Vec<(&'static str, Box<dyn Fn() -> Other>)> = Vec::new();
+    let mut all: Vec<(&'static str, Opener)> = Vec::new();
     for kind in ["wpf", "winforms", "save"] {
         let (script, file) = (sources.join("dotnet.ps1"), scratch(kind));
         all.push((kind, Box::new(move || {
@@ -884,6 +886,8 @@ fn in_a_window(target: Target, answer: impl FnOnce(isize)) {
 
 /// Puts another text expander through the same bench: the folder of an espanso download, run from
 /// outside with a library that says the same as [`library`]. Only what it does is looked at.
+// Its daemon outlives the bench on purpose: whoever started the comparison stops it.
+#[allow(clippy::zombie_processes)]
 fn rival(folder: &std::ffi::OsStr) {
     let home = std::env::temp_dir().join("khipu-bench-rival");
     std::fs::create_dir_all(home.join("config")).unwrap();

@@ -17,12 +17,13 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! `settings.json` — every preference, and everything about an expansion that `expansions.yml` has no place for.
+//! `settings.json` — every preference, and everything about an expansion that `expansions.yml` has
+//! no place for.
 //!
-//! The one piece here that is not a plain preference is `folder_by_trigger`. `expansions.yml` has nowhere
-//! to put folders. So a folder is
-//! an assignment *keyed by trigger*, which means every operation that changes a trigger has to move
-//! its assignment with it — `rename_trigger`, `remove_trigger` — or the folder quietly detaches.
+//! The one piece here that is not a plain preference is `folder_by_trigger`. `expansions.yml` has
+//! nowhere to put folders. So a folder is an assignment *keyed by trigger*, which means every
+//! operation that changes a trigger has to move its assignment with it — `rename_trigger`,
+//! `remove_trigger` — or the folder quietly detaches.
 //!
 //! `drop_folders_not_in` clears assignments whose trigger is gone. Its caller,
 //! `AppState::drop_orphan_folders`, returns early when `load_error` is set, and that guard is the
@@ -36,7 +37,6 @@ use crate::i18n::{Lang, Strings};
 use crate::theme::ThemeMode;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -386,27 +386,9 @@ impl SettingsStore {
         let json = serde_json::to_string_pretty(settings)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
-        // Written beside the real file and renamed over it, the same shape the match file's save
-        // uses and for the same reason: `fs::write` truncates the live file first and fills it
-        // afterwards, so anything that interrupts it — a crash, the power going — leaves an empty
-        // file behind. An empty settings file parses as nothing and loads as defaults, which is to
-        // say every folder gone. After a rename there is only ever the old file or the new one.
-        let tmp_path = self.path.with_extension("json.tmp");
-        {
-            let mut file = std::fs::File::create(&tmp_path)?;
-            file.write_all(json.as_bytes())?;
-            // A refused flush is not a reason to throw the change away: this folder is carried on
-            // USB sticks and network shares, where FlushFileBuffers can fail on a write that was
-            // perfectly fine. Same policy the match file's save settled on.
-            let _ = file.sync_all();
-        } // Closed before the rename: renaming a file that is still open can fail.
-
-        // A rename that fails must not leave the temporary file sitting in the state folder.
-        if let Err(e) = std::fs::rename(&tmp_path, &self.path) {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(e);
-        }
-        Ok(())
+        // A refused flush is not worth a word here: the folder is carried on USB sticks and network
+        // shares, where it can fail on a write that was perfectly fine.
+        crate::disk::replace(&self.path, json.as_bytes()).map(|_| ())
     }
 }
 

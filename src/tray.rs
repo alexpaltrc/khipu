@@ -48,22 +48,6 @@ pub struct TrayEvents {
     pub menu: std::sync::mpsc::Receiver<MenuEvent>,
 }
 
-/// Moves the two event streams onto threads that wake the app when something actually happens,
-/// instead of the app asking five times a second whether anything has.
-///
-/// `tray-icon` hands its events to global channels that somebody has to drain. Draining them from
-/// the frame loop means the frame loop has to keep running while the window is hidden in the tray —
-/// which is the state this app spends nearly all of its life in, and the one where it should be
-/// doing nothing at all.
-///
-/// It was not free. A forced frame every 200 ms cost **6.25 ms of CPU per second** with the window
-/// hidden: twelve times what the app used sitting open and idle, all of it spent finding out that
-/// nothing had happened. A thread parked on `recv()` costs nothing until an event arrives, and then
-/// the click is answered at once rather than up to 200 ms later — cheaper *and* more responsive,
-/// which is the only kind of optimisation worth making to something someone is looking at.
-///
-/// The same shape as the theme listener in `sysevents`: block where the event is, wake the frame
-/// loop, let it do the work.
 /// How long Quit waits for the window to bow out politely before the program is ended outright.
 ///
 /// Long enough for eframe to close its window and write the saved size and position, short enough
@@ -85,6 +69,22 @@ fn finish_quit() {
     std::process::exit(0);
 }
 
+/// Moves the two event streams onto threads that wake the app when something actually happens,
+/// instead of the app asking five times a second whether anything has.
+///
+/// `tray-icon` hands its events to global channels that somebody has to drain. Draining them from
+/// the frame loop means the frame loop has to keep running while the window is hidden in the tray —
+/// which is the state this app spends nearly all of its life in, and the one where it should be
+/// doing nothing at all.
+///
+/// It was not free. A forced frame every 200 ms cost **6.25 ms of CPU per second** with the window
+/// hidden: twelve times what the app used sitting open and idle, all of it spent finding out that
+/// nothing had happened. A thread parked on `recv()` costs nothing until an event arrives, and then
+/// the click is answered at once rather than up to 200 ms later — cheaper *and* more responsive,
+/// which is the only kind of optimisation worth making to something someone is looking at.
+///
+/// The same shape as the theme listener in `sysevents`: block where the event is, wake the frame
+/// loop, let it do the work.
 pub fn spawn_event_pumps(ctx: &egui::Context, quit: MenuId) -> TrayEvents {
     let (tray_tx, tray) = std::sync::mpsc::channel();
     let tray_ctx = ctx.clone();
@@ -164,7 +164,6 @@ fn taskbar_is_up() -> bool {
 }
 
 impl Tray {
-    /// Icons belong to the Manager, so replacing only the exe updates every portable layout.
     pub fn new(t: &'static Strings) -> Result<Self, String> {
         let appearance = crate::icons::Appearance::current();
         let icon_active = appearance.tray_icon(false, false)?;
@@ -179,12 +178,12 @@ impl Tray {
 
         let menu = Menu::new();
         if !crate::EXPERIMENTAL {
-        menu.append(&pause10_item).map_err(|e| e.to_string())?;
-        menu.append(&toggle_item).map_err(|e| e.to_string())?;
-        // A rule before Quit. The two above it are reversible in a click; this one ends the
-        // session, and putting it flush against them invites the wrong one.
-        menu.append(&PredefinedMenuItem::separator())
-            .map_err(|e| e.to_string())?;
+            menu.append(&pause10_item).map_err(|e| e.to_string())?;
+            menu.append(&toggle_item).map_err(|e| e.to_string())?;
+            // A rule before Quit. The two above it are reversible in a click; this one ends the
+            // session, and putting it flush against them invites the wrong one.
+            menu.append(&PredefinedMenuItem::separator())
+                .map_err(|e| e.to_string())?;
         }
         menu.append(&quit_item).map_err(|e| e.to_string())?;
 

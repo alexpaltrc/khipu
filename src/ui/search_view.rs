@@ -438,7 +438,7 @@ impl SearchWindow {
         }
         if matches!(outcome, Outcome::Stay) {
             outcome = egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(crate::app::win_background_for(!ui.visuals().dark_mode)))
+                .frame(egui::Frame::NONE.fill(crate::app::win_background(!ui.visuals().dark_mode)))
                 .show(ui, |ui| show(ui, &mut l))
                 .inner;
         }
@@ -774,7 +774,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             controls::dialog_buttons(ui, |ui| {
                 cancel = controls::button(ui, t.cancel, controls::Tone::Normal, true).clicked();
                 ui.add_space(controls::GAP);
-                submit |= controls::primary_button(ui, super::form_view::insert_label(l.lang)).clicked();
+                submit |= controls::button(ui, super::form_view::insert_label(l.lang), controls::Tone::Primary, true).clicked();
             });
             if cancel { Outcome::Dismiss }
             else if submit { Outcome::Insert(super::form_view::filled(spec, answers)) }
@@ -817,7 +817,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     // No border and no rounding of our own: Windows 11 rounds this window's corners and draws its
     // edge and shadow, the same as it does for every other window.
     egui::Frame::default()
-        .fill(crate::app::win_background_for(is_light))
+        .fill(crate::app::win_background(is_light))
         .inner_margin(egui::Margin::same(PAD as i8))
         .show(ui, |ui| {
             ui.set_min_size(ui.available_size());
@@ -962,7 +962,7 @@ fn glide_selection(
     ui.painter().rect_filled(
         rect,
         controls::RADIUS_CONTROL,
-        crate::app::selection_tint(is_light, accent(ui.visuals())),
+        crate::app::selection_tint(is_light),
     );
     controls::accent_bar(ui, rect);
     rect

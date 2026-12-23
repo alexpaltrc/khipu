@@ -218,7 +218,7 @@ pub fn encode_trigger(trigger: &str) -> String {
 }
 
 pub fn decode_trigger(hex: &str) -> Option<String> {
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return None;
     }
     let bytes: Option<Vec<u8>> = (0..hex.len())
@@ -398,9 +398,7 @@ impl FormSpec {
             })
             .collect()
     }
-}
 
-impl FormSpec {
     /// Whether the form writes anything in Devanagari: its text, or what its blanks offer.
     pub fn has_devanagari(&self) -> bool {
         use super::model::has_devanagari;
@@ -597,8 +595,7 @@ mod tests {
         use crate::yaml::presets::DatePreset;
         let mut old = form_match(";questions");
         old.vars[0].inject_vars = None;
-        let mut library = MatchFile::default();
-        library.entries = vec![
+        let library = MatchFile { entries: vec![
             MatchEntry::Simple(SimpleMatch {
                 trigger: ";text".into(), label: Some("Texto".into()),
                 replace: "Línea uno\n\nLínea dos".into(), vars: vec![],
@@ -608,7 +605,7 @@ mod tests {
                 vars: vec![DatePreset::IsoDateOnly.build_var("day", crate::i18n::Lang::Es)],
             }),
             MatchEntry::Simple(old.clone()),
-        ];
+        ], ..MatchFile::default() };
         let export = transfer::build_export(&library.entries, |_| Some("Demo".into()),
             |t| t == ";day", |t| t == ";questions");
         let original = serde_norway::to_string(&export).unwrap();
@@ -631,8 +628,6 @@ mod tests {
         assert!(native_insert::form(&old).is_none());
     }
 
-    /// A form saved before `inject_vars` was written still opens as one, and a variable with a key
-    /// Khipu does not know keeps the whole expansion out of the editor, and the key in the file.
     /// The start-up rewrite: old questions become data with the same text, blanks and date; a
     /// lookalike script is left alone; and a second pass has nothing left to do.
     #[test]
@@ -655,6 +650,8 @@ mod tests {
         assert_eq!(upgrade_questions(&mut file), 0);
     }
 
+    /// A form saved before `inject_vars` was written still opens as one, and a variable with a key
+    /// Khipu does not know keeps the whole expansion out of the editor, and the key in the file.
     #[test]
     fn a_var_key_khipu_does_not_know_is_kept() {
         let mut old = form_match(":cliente");
@@ -679,7 +676,6 @@ mod tests {
         file.entries.push(MatchEntry::Simple(m));
         let text = file.to_string_with_banner().unwrap();
         assert!(!text.contains("script") && !text.contains(".cmd"));
-
         assert!(!text.contains(&encode_trigger(":cliente")), "{text}");
         let back = MatchFile::from_str(&text).unwrap();
         let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };

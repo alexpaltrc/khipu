@@ -60,7 +60,7 @@ const CHIP_PAD: f32 = 12.0;
 pub(crate) const CHIP_HEIGHT: f32 = 30.0;
 const ISLAND_END: f32 = 6.0;
 /// Half the cross's arms.
-pub(crate) const CROSS: f32 = 4.5;
+const CROSS: f32 = 4.5;
 /// The right end when there is nothing after the words.
 const ISLAND_PAD: f32 = 18.0;
 /// The most lines a message takes before it ends in «…»: an error's reason is worth reading whole.
@@ -201,6 +201,22 @@ impl Spring {
         self.x = self.to;
         self.v = 0.0;
     }
+
+    /// Whether it still has somewhere to go, and so needs another frame.
+    pub(crate) fn moving(&self) -> bool {
+        (self.x - self.to).abs() > 0.001 || self.v.abs() > 0.01
+    }
+}
+
+/// One frame for a pill's springs. With Windows' animation effects off, they are simply there.
+pub(crate) fn advance<'a>(springs: impl IntoIterator<Item = &'a mut Spring>, dt: f32, motion: bool) {
+    for spring in springs {
+        if motion {
+            spring.step(dt);
+        } else {
+            spring.snap();
+        }
+    }
 }
 
 /// What follows the words.
@@ -327,9 +343,48 @@ impl Island {
     }
 }
 
-pub(crate) fn ease_out(p: f64) -> f32 {
-    let p = p.clamp(0.0, 1.0) as f32;
+/// Quick at first, settling at the end: how everything that arrives here arrives.
+pub(crate) fn ease_out(p: impl Into<f64>) -> f32 {
+    let p = p.into().clamp(0.0, 1.0) as f32;
     1.0 - (1.0 - p).powi(3)
+}
+
+/// Eased out past the end and back: 0 to a little over 1, settling on 1. The bigger `past`, the
+/// further it goes before it comes back.
+pub(crate) fn ease_out_back(p: f32, past: f32) -> f32 {
+    let p = p - 1.0;
+    1.0 + (past + 1.0) * p.powi(3) + past * p.powi(2)
+}
+
+/// A pill's body, shared by the three islands: its shadow, the round «+»'s accent melting into the
+/// surface as `tone` goes from 0 to 1, and an edge as it does. `raised` is the pointer on it, from
+/// 0 to 1: a little more shadow.
+pub(crate) fn paint_pill(ui: &egui::Ui, painter: &egui::Painter, rect: egui::Rect, radius: f32, tone: f32, raised: f32) {
+    let is_light = !ui.visuals().dark_mode;
+    let contrast = crate::app::contrast().is_some();
+    lift(painter, rect, is_light);
+    if raised > 0.01 && !contrast {
+        let alpha = if is_light { 18.0 } else { 40.0 } * raised;
+        let shadow = egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(alpha as u8) };
+        painter.add(shadow.as_shape(rect, egui::CornerRadius::same(radius as u8)));
+    }
+    let (fill, _) = crate::app::accent_fill(ui.visuals());
+    painter.rect_filled(rect, radius, fill.lerp_to_gamma(crate::app::win_control(is_light), tone));
+    let edge = if contrast {
+        ui.visuals().strong_text_color()
+    } else if is_light {
+        egui::Color32::from_black_alpha((15.0 * tone) as u8)
+    } else {
+        egui::Color32::from_white_alpha((18.0 * tone) as u8)
+    };
+    painter.rect_stroke(rect, radius, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+}
+
+/// The cross that closes a pill, centred on `at`.
+pub(crate) fn paint_cross(painter: &egui::Painter, at: egui::Pos2, ink: egui::Color32) {
+    let stroke = egui::Stroke::new(1.5, ink);
+    painter.line_segment([at + egui::vec2(-CROSS, -CROSS), at + egui::vec2(CROSS, CROSS)], stroke);
+    painter.line_segment([at + egui::vec2(-CROSS, CROSS), at + egui::vec2(CROSS, -CROSS)], stroke);
 }
 
 /// How far letter `i` of `n` has arrived (and not yet left), and how far off its line it sits.
@@ -521,9 +576,8 @@ pub fn show(
     let mut isl = island?;
 
     let is_light = !ui.visuals().dark_mode;
-    let (fill, plus_ink) = crate::app::accent_fill(ui.visuals());
+    let (_, plus_ink) = crate::app::accent_fill(ui.visuals());
     let contrast = crate::app::contrast().is_some();
-    let surface = crate::app::win_control_for(is_light);
     let (good, bad) = if contrast {
         (ui.visuals().strong_text_color(), ui.visuals().strong_text_color())
     } else {
@@ -575,13 +629,7 @@ pub fn show(
             isl.appear.to = 1.0;
         }
     }
-    for spring in isl.springs() {
-        if motion {
-            spring.step(dt);
-        } else {
-            spring.snap();
-        }
-    }
+    advance(isl.springs(), dt, motion);
     let gone = if source.rises() {
         isl.appear.x < 0.02
     } else {
@@ -655,28 +703,12 @@ pub fn show(
         }
     }
 
-    // The pill: its shadow, the accent melting into the surface, and an edge as it does. Its own
-    // layer's painter, so the shadow is never cut at the edge of the dialog it floats over.
+    // Its own layer's painter, so the shadow is never cut at the edge of the dialog it floats over.
     let tone = isl.tone.x.clamp(0.0, 1.0);
     let mut painter = ctx.layer_painter(ui.layer_id()).with_clip_rect(ctx.content_rect());
     // Solid before it stretches: a pill that widens while still see-through shows the row behind it.
     painter.set_opacity((isl.appear.x / RISE_STRETCH).clamp(0.0, 1.0));
-    lift(&painter, rect, is_light);
-    if isl.lift.x > 0.01 && !contrast {
-        let alpha = if is_light { 18.0 } else { 40.0 } * isl.lift.x;
-        let shadow = egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(alpha as u8) };
-        painter.add(shadow.as_shape(rect, egui::CornerRadius::same(radius as u8)));
-    }
-    painter.rect_filled(rect, radius, fill.lerp_to_gamma(surface, tone));
-    let edge = if contrast {
-        ink.text
-    } else if is_light {
-        egui::Color32::from_black_alpha((15.0 * tone) as u8)
-    } else {
-        egui::Color32::from_white_alpha((18.0 * tone) as u8)
-    };
-    painter.rect_stroke(rect, radius, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-
+    paint_pill(ui, &painter, rect, radius, tone, isl.lift.x);
     let inside = painter.with_clip_rect(rect.intersect(ctx.content_rect()));
     // The patch after the words under the pointer, sinking a hair as it is pressed.
     let (n, total) = laid.counts();

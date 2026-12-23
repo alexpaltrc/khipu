@@ -250,7 +250,7 @@ fn theme_button(ui: &mut egui::Ui, state: &mut AppState) {
                 if gone < 1.0 {
                     glyphs::paint(ui, rect, before, size * (1.0 - 0.45 * gone), ink.gamma_multiply(1.0 - gone));
                 }
-                let grow = ease_out_back(progress);
+                let grow = island::ease_out_back(progress, 1.4);
                 glyphs::paint(ui, rect, theme_glyph(mode), size * (0.55 + 0.45 * grow), ink.gamma_multiply(progress.min(1.0)));
             }
             None => glyphs::paint(ui, rect, theme_glyph(mode), size, ink),
@@ -300,13 +300,6 @@ fn theme_button(ui: &mut egui::Ui, state: &mut AppState) {
         }
         state.set_theme_mode(next);
     }
-}
-
-/// Eased out past the end and back: 0 to a touch over 1, settling on 1.
-fn ease_out_back(x: f32) -> f32 {
-    const C: f32 = 1.4;
-    let x = x - 1.0;
-    1.0 + (C + 1.0) * x * x * x + C * x * x
 }
 
 /// The language, as one button beside the theme's that opens the four, each written in itself so

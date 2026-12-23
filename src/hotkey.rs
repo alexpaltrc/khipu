@@ -817,10 +817,10 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                 }
                 WM_CAPTURE_DRAINED => {
                     HOOK.with_borrow_mut(|state| {
-                        if let Some(state) = state.as_mut() {
-                            if state.capture.as_ref().is_some_and(|c| c.done && c.drained()) {
-                                state.capture = None;
-                            }
+                        if let Some(state) = state.as_mut()
+                            && state.capture.as_ref().is_some_and(|c| c.done && c.drained())
+                        {
+                            state.capture = None;
                         }
                     });
                     hooks.sync();
@@ -850,24 +850,24 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                                 let _ = reply.send(won);
                             }
                             Command::BeginCapture => HOOK.with_borrow_mut(|state| {
-                                if let Some(state) = state.as_mut() {
-                                    if state.capture.is_none() {
-                                        state.capture = Some(Capture {
-                                            held: 0,
-                                            swallowed: [0; 4],
-                                            swallowed_button: None,
-                                            done: false,
-                                        });
-                                    }
+                                if let Some(state) = state.as_mut()
+                                    && state.capture.is_none()
+                                {
+                                    state.capture = Some(Capture {
+                                        held: 0,
+                                        swallowed: [0; 4],
+                                        swallowed_button: None,
+                                        done: false,
+                                    });
                                 }
                             }),
                             Command::EndCapture => HOOK.with_borrow_mut(|state| {
-                                if let Some(state) = state.as_mut() {
-                                    if let Some(capture) = state.capture.as_mut() {
-                                        capture.done = true;
-                                        if capture.drained() {
-                                            state.capture = None;
-                                        }
+                                if let Some(state) = state.as_mut()
+                                    && let Some(capture) = state.capture.as_mut()
+                                {
+                                    capture.done = true;
+                                    if capture.drained() {
+                                        state.capture = None;
                                     }
                                 }
                             }),

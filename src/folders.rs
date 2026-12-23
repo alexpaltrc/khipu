@@ -56,8 +56,8 @@ pub fn has_word(trigger: &str) -> bool {
 ///
 /// The prefix a trigger carries is the one it was made with, which Khipu knows only when the
 /// change happened in this run (`before`). Otherwise it is the run of symbols in front, which
-/// covers `:`, `;`, `//` and the like, but not a prefix with letters in it: libraries carried over from
-/// other tools use `xfirma`-style triggers, and nothing in `xfirma` says where `x` ends. So:
+/// covers `:`, `;`, `//` and the like, but not a prefix with letters in it: libraries carried over
+/// from other tools use `xfirma`-style triggers, and nothing in `xfirma` says where `x` ends. So:
 ///
 /// - the known prefix, when the trigger starts with it, is replaced exactly, the rest untouched
 ///   (`:-hola` keeps its dash);
@@ -70,10 +70,10 @@ pub fn retarget(trigger: &str, before: Option<&str>, new: &str) -> Option<String
     if !has_word(trigger) || new.is_empty() {
         return None;
     }
-    if let Some(old) = before.filter(|old| !old.is_empty() && *old != new) {
-        if let Some(rest) = trigger.strip_prefix(old) {
-            return has_word(rest).then(|| format!("{new}{rest}")).filter(|t| t != trigger);
-        }
+    if let Some(old) = before.filter(|old| !old.is_empty() && *old != new)
+        && let Some(rest) = trigger.strip_prefix(old)
+    {
+        return has_word(rest).then(|| format!("{new}{rest}")).filter(|t| t != trigger);
     }
     if new.chars().any(char::is_alphanumeric) && trigger.starts_with(new) {
         return None;
@@ -138,10 +138,10 @@ pub fn plan(entries: &[MatchEntry], settings: &Settings, folder: &str, new_prefi
     for (index, entry) in entries.iter().enumerate() {
         if changed.contains(&index) { continue; }
         if !entry.trigger_str().is_empty() { reserved.insert(reservation(entry.trigger_str())); }
-        if let MatchEntry::Advanced(value) = entry {
-            if let Some(triggers) = value.get("triggers").and_then(|v| v.as_sequence()) {
-                reserved.extend(triggers.iter().filter_map(|v| v.as_str()).map(reservation));
-            }
+        if let MatchEntry::Advanced(value) = entry
+            && let Some(triggers) = value.get("triggers").and_then(|v| v.as_sequence())
+        {
+            reserved.extend(triggers.iter().filter_map(|v| v.as_str()).map(reservation));
         }
     }
     for rename in &renames {
@@ -196,38 +196,34 @@ mod tests {
     use super::*;
     use crate::yaml::model::SimpleMatch;
 
-    fn re(trigger: &str, before: Option<&str>, new: &str) -> Option<String> {
-        retarget(trigger, before, new)
-    }
-
     /// A new prefix of any kind, symbols or letters, known or not.
     #[test]
     fn retarget_handles_every_kind_of_prefix() {
         // The everyday case, and what is already done.
-        assert_eq!(re(":hola", None, ";").as_deref(), Some(";hola"));
-        assert_eq!(re(";hola", None, ";"), None);
-        assert_eq!(re("//hola", None, "!"), Some("!hola".into()));
+        assert_eq!(retarget(":hola", None, ";").as_deref(), Some(";hola"));
+        assert_eq!(retarget(";hola", None, ";"), None);
+        assert_eq!(retarget("//hola", None, "!"), Some("!hola".into()));
         // No word, nothing to do: `:--`, `!!`, `:-)`.
         for t in [":--", "!!", ":-)", ";"] {
-            assert_eq!(re(t, None, ";"), None, "{t}");
-            assert_eq!(re(t, Some(":"), "x"), None, "{t}");
+            assert_eq!(retarget(t, None, ";"), None, "{t}");
+            assert_eq!(retarget(t, Some(":"), "x"), None, "{t}");
         }
         // A prefix with letters does not stack up on a second press.
-        assert_eq!(re(":firma", Some(":"), "x").as_deref(), Some("xfirma"));
-        assert_eq!(re("xfirma", None, "x"), None);
-        assert_eq!(re("zzfirma", None, "zz"), None);
+        assert_eq!(retarget(":firma", Some(":"), "x").as_deref(), Some("xfirma"));
+        assert_eq!(retarget("xfirma", None, "x"), None);
+        assert_eq!(retarget("zzfirma", None, "zz"), None);
         // Leaving a prefix with letters, known from this run: replaced exactly.
-        assert_eq!(re("zzfirma", Some("zz"), ";").as_deref(), Some(";firma"));
-        assert_eq!(re("xfirma", Some("x"), ":").as_deref(), Some(":firma"));
+        assert_eq!(retarget("zzfirma", Some("zz"), ";").as_deref(), Some(";firma"));
+        assert_eq!(retarget("xfirma", Some("x"), ":").as_deref(), Some(":firma"));
         // ... and a trigger that is nothing but that prefix keeps it.
-        assert_eq!(re("zz", Some("zz"), ";"), None);
+        assert_eq!(retarget("zz", Some("zz"), ";"), None);
         // A known prefix comes off exactly, so what follows it stays.
-        assert_eq!(re(":-hola", Some(":"), ";").as_deref(), Some(";-hola"));
+        assert_eq!(retarget(":-hola", Some(":"), ";").as_deref(), Some(";-hola"));
         // A trigger the known prefix does not start falls back to its symbols.
-        assert_eq!(re("//hola", Some(":"), ";").as_deref(), Some(";hola"));
+        assert_eq!(retarget("//hola", Some(":"), ";").as_deref(), Some(";hola"));
         // Hindi and accents are words too.
-        assert_eq!(re(":नमस्ते", None, ";").as_deref(), Some(";नमस्ते"));
-        assert_eq!(re(":ñandú", Some(":"), "zz").as_deref(), Some("zzñandú"));
+        assert_eq!(retarget(":नमस्ते", None, ";").as_deref(), Some(";नमस्ते"));
+        assert_eq!(retarget(":ñandú", Some(":"), "zz").as_deref(), Some("zzñandú"));
     }
     fn entry(trigger: &str) -> MatchEntry {
         MatchEntry::Simple(SimpleMatch { trigger: trigger.into(), replace: "Texto 🥳".into(), vars: vec![], label: None })
@@ -239,6 +235,7 @@ mod tests {
         settings.set_folder(":fuera", Some("B".into()));
         settings
     }
+
     #[test]
     fn scope_unicode_and_mixed_prefixes() {
         let entries = vec![entry(":hola"), entry("::adiós"), entry(":fuera")];
@@ -253,18 +250,21 @@ mod tests {
         assert_eq!(settings.folder_of(":fuera"), Some("B"));
         assert_eq!(settings.folder_of("::adiós"), None);
     }
+
     #[test]
     fn collision_outside_folder_and_advanced_aliases() {
         for extra in [entry(";hola"), MatchEntry::Advanced(serde_norway::from_str("triggers: [';hola', ':alias']\nreplace: advanced\n").unwrap())] {
             assert_eq!(plan(&[entry(":hola"), extra], &settings(), "A", ";"), Err(PrefixError::Collision(";hola".into())));
         }
     }
+
     #[test]
     fn collapsing_prefixes_cannot_merge_two_expansions() {
         let mut s = settings();
         s.set_folder("::hola", Some("A".into()));
         assert!(matches!(plan(&[entry(":hola"), entry("::hola")], &s, "A", ";"), Err(PrefixError::Collision(_))));
     }
+
     /// `:--` has no word, so there is nothing to re-prefix. It used to refuse the whole folder's
     /// change with a message saying the trigger was empty; now it simply keeps what it has, and
     /// the expansions around it are renamed as asked.

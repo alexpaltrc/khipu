@@ -41,7 +41,7 @@
 //!
 //! ## The metrics live here, and only here
 //!
-//! Colour is decided in `app.rs`; *size* is decided here. Every corner radius, every gap and every
+//! Colour is decided in `app/palette.rs`; *size* is decided here. Every corner radius, every gap and every
 //! row's padding in the app is one of the constants below, so a screen cannot quietly invent its own
 //! 11-point gap or 6-point radius. The six radii are a deliberate ladder — the bigger the surface,
 //! the rounder its corner — and picking one is therefore a question about what kind of thing is being
@@ -53,7 +53,7 @@
 use crate::app::{
     accent, accent_fill, danger, disabled_text, hairline, hover_tint, line_strong, mix,
     secondary_text, selection_hover_tint, text_tertiary,
-    selection_tint, wash, win_card_for, win_control_for, win_sunken_for,
+    selection_tint, wash, win_card, win_control, win_sunken,
 };
 use crate::i18n::Lang;
 use crate::ui::glyphs::{self, Glyph};
@@ -188,7 +188,7 @@ pub const ROW_PAD_X: f32 = 14.0;
 pub const ROW_PAD_COMFORTABLE: f32 = 13.0;
 pub const ROW_PAD_DENSE: f32 = 8.0;
 /// The side of a checkbox's square.
-pub const CHECKBOX: f32 = 18.0;
+const CHECKBOX: f32 = 18.0;
 
 // --- Type -------------------------------------------------------------------------------------
 
@@ -263,7 +263,7 @@ const CLOCK: char = Glyph::Clock.codepoint();
 const CLOCK_SCALE: f32 = 0.86;
 
 /// How tall Segoe UI's capitals and figures stand, as a share of its size.
-const CAP_HEIGHT: f32 = 0.7;
+pub const CAP_HEIGHT: f32 = 0.7;
 
 /// The room a pill's closing brackets keep after its text, as a share of the text size, for the
 /// pill whose brackets the edge cut off.
@@ -619,7 +619,7 @@ pub fn card_heading(ui: &mut egui::Ui, text: &str) {
 pub fn card(ui: &mut egui::Ui, rows: impl FnOnce(&mut egui::Ui)) {
     let is_light = !ui.visuals().dark_mode;
     egui::Frame::default()
-        .fill(crate::app::win_control_for(is_light))
+        .fill(crate::app::win_control(is_light))
         .stroke(egui::Stroke::new(1.0, crate::app::hairline(is_light)))
         .corner_radius(RADIUS_SECTION)
         .inner_margin(egui::Margin::symmetric(CARD_PAD_X as i8, 0))
@@ -749,7 +749,7 @@ pub fn button_width(ui: &egui::Ui, label: &str) -> f32 {
 /// One titled section of a screen: a raised card with the one line colour around it.
 pub fn section_frame(is_light: bool) -> egui::Frame {
     egui::Frame::default()
-        .fill(win_card_for(is_light))
+        .fill(win_card(is_light))
         .stroke(egui::Stroke::new(1.0, hairline(is_light)))
         .corner_radius(RADIUS_SECTION)
         .inner_margin(egui::Margin::same(SECTION_PAD))
@@ -763,7 +763,7 @@ pub const INSET_MARGIN_Y: f32 = 10.0;
 pub fn inset_frame(ui: &egui::Ui) -> egui::Frame {
     let is_light = !ui.visuals().dark_mode;
     egui::Frame::default()
-        .fill(win_sunken_for(is_light))
+        .fill(win_sunken(is_light))
         .stroke(egui::Stroke::new(1.0, hairline(is_light)))
         .corner_radius(RADIUS_INSET)
         .inner_margin(egui::Margin::symmetric(12, INSET_MARGIN_Y as i8))
@@ -773,7 +773,7 @@ pub fn inset_frame(ui: &egui::Ui) -> egui::Frame {
 /// into the surface rather than raised off it.
 pub fn tag_frame(is_light: bool) -> egui::Frame {
     egui::Frame::default()
-        .fill(win_sunken_for(is_light))
+        .fill(win_sunken(is_light))
         .stroke(egui::Stroke::new(1.0, hairline(is_light)))
         .corner_radius(RADIUS_TAG)
         .inner_margin(egui::Margin::symmetric(8, 3))
@@ -795,7 +795,7 @@ pub fn dialog(ctx: &egui::Context, id: &str) -> egui::Modal {
     let style = ctx.global_style();
     let is_light = !style.visuals.dark_mode;
     let frame = egui::Frame::popup(&style)
-        .fill(win_card_for(is_light))
+        .fill(win_card(is_light))
         .stroke(egui::Stroke::new(1.0, hairline(is_light)))
         .corner_radius(RADIUS_DIALOG)
         .inner_margin(egui::Margin::same(PAGE_MARGIN));
@@ -856,8 +856,8 @@ pub fn focus_ring(ui: &egui::Ui, response: &egui::Response, radius: f32) {
 /// Every button in the app that is not a segment or a chip.
 ///
 /// `enabled` is a parameter rather than something the caller wraps this in, because a disabled
-/// action has to stay *visible* — the plan's rule that bulk actions are present and greyed with
-/// nothing selected, instead of vanishing and taking the explanation with them.
+/// action has to stay *visible*: bulk actions are present and greyed with nothing selected, instead of
+/// vanishing and taking the explanation with them.
 pub fn button(ui: &mut egui::Ui, label: &str, tone: Tone, enabled: bool) -> egui::Response {
     let is_light = !ui.visuals().dark_mode;
     let accent_color = accent(ui.visuals());
@@ -873,19 +873,18 @@ pub fn button(ui: &mut egui::Ui, label: &str, tone: Tone, enabled: bool) -> egui
             accent_color,
         ),
         Tone::Danger => (
-            win_control_for(is_light),
+            win_control(is_light),
             egui::Stroke::new(1.0, line_strong(is_light)),
             danger(is_light),
         ),
         Tone::Normal => (
-            win_control_for(is_light),
+            win_control(is_light),
             egui::Stroke::new(1.0, line_strong(is_light)),
             ui.visuals().text_color(),
         ),
     };
 
-    // Pinned to the icon family for the same reason `primary_button` is: some of these labels
-    // carry a glyph, and the proportional face does not have it. See [`crate::fonts::icon`].
+    // Pinned to the icon family: some of these labels carry a glyph, and the proportional face does not have it. See [`crate::fonts::icon`].
     let text = egui::RichText::new(label)
         .family(crate::fonts::icons_family())
         .color(ink);
@@ -974,7 +973,8 @@ pub fn widget_line(
 /// Only painting, with no sense of its own, because in the list the whole row is the click target:
 /// a box that took its own clicks would have a dead spot in the middle of every row where ticking
 /// the box and opening the row disagreed about what had just been pressed.
-pub fn paint_checkbox(ui: &egui::Ui, rect: egui::Rect, checked: bool) {
+pub fn checkbox(ui: &mut egui::Ui, checked: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(CHECKBOX), egui::Sense::hover());
     let is_light = !ui.visuals().dark_mode;
     let (fill, tick) = accent_fill(ui.visuals());
     let radius = egui::CornerRadius::same(4);
@@ -990,7 +990,7 @@ pub fn paint_checkbox(ui: &egui::Ui, rect: egui::Rect, checked: bool) {
         painter.line_segment([p(0.24, 0.52), p(0.42, 0.70)], stroke);
         painter.line_segment([p(0.42, 0.70), p(0.76, 0.31)], stroke);
     } else {
-        painter.rect_filled(rect, radius, win_control_for(is_light));
+        painter.rect_filled(rect, radius, win_control(is_light));
         painter.rect_stroke(
             rect,
             radius,
@@ -1019,7 +1019,7 @@ pub fn notice(ui: &mut egui::Ui, text: &str, tone: Tone) {
     let fill = if matches!(tone, Tone::Danger) {
         wash(is_light, bar, if is_light { 0.09 } else { 0.16 })
     } else {
-        selection_tint(is_light, accent_color)
+        selection_tint(is_light)
     };
 
     let inner = egui::Frame::default()
@@ -1067,24 +1067,6 @@ pub fn multiline_field(text: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::multiline(text).margin(egui::Margin::symmetric(12, 9))
 }
 
-/// The one filled button on a screen: the thing you came to that screen to do.
-pub fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let (fill, ink) = accent_fill(ui.visuals());
-    let response = ui.add(
-        egui::Button::new(
-            // Pinned to the icon family: every label that reaches here is chrome, and two of them
-            // carry a glyph. See [`crate::fonts::icon`].
-            egui::RichText::new(label)
-                .family(crate::fonts::icons_family())
-                .color(ink),
-        )
-            .fill(fill)
-            .stroke(egui::Stroke::NONE),
-    );
-    focus_ring(ui, &response, f32::from(RADIUS_CONTROL));
-    response
-}
-
 /// Paints one segment's background: the lit fill when it is the chosen one, nothing otherwise. The
 /// hover wash is not a segment's own: it glides along the track — see [`crate::ui::glide`].
 ///
@@ -1098,7 +1080,7 @@ pub fn segment_background(ui: &egui::Ui, rect: egui::Rect, selected: bool) {
     let painter = ui.painter();
 
     let bg = if selected {
-        selection_tint(is_light, accent_color)
+        selection_tint(is_light)
     } else {
         egui::Color32::TRANSPARENT
     };
@@ -1120,7 +1102,7 @@ pub fn segment_background(ui: &egui::Ui, rect: egui::Rect, selected: bool) {
 /// The outlined track the segments sit in.
 pub fn segment_track(is_light: bool) -> egui::Frame {
     egui::Frame::default()
-        .fill(win_control_for(is_light))
+        .fill(win_control(is_light))
         .stroke(egui::Stroke::new(1.0, line_strong(is_light)))
         .corner_radius(RADIUS_CONTROL)
         .inner_margin(egui::Margin::same(2))
@@ -1297,7 +1279,6 @@ fn segmented_faces(
     picked
 }
 
-
 /// A Windows 11 toggle switch.
 ///
 /// A checkbox and a switch say slightly different things: a checkbox marks an item in a list, a
@@ -1345,7 +1326,7 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Response {
             if animate { 0.083 } else { 0.0 },
         );
 
-        let off_fill = win_control_for(is_light);
+        let off_fill = win_control(is_light);
         let fill = mix(off_fill, accent_color, t);
         let stroke_color = mix(line_strong(is_light), accent_color, t);
         let radius = egui::CornerRadius::same((rect.height() * 0.5) as u8);
@@ -1568,7 +1549,7 @@ pub fn quiet_field(ui: &mut egui::Ui, id: egui::Id, text: &mut String, hint: &st
 /// How long a star's pop lasts, in seconds.
 const STAR_POP: f64 = 0.28;
 
-/// The star that marks a favourite:an [`icon_button`] whose icon fills in the accent when `on`.
+/// The star that marks a favourite: an [`icon_button`] whose icon fills in the accent when `on`.
 ///
 /// The star is the one place besides the chosen row where the list wears the accent: a favourite
 /// has to be found at a glance, and an outline in the text colour does not stand out from one.
@@ -1816,7 +1797,6 @@ pub fn pick_line(
 
 // The one private body behind the public menu-line helpers, each of which passes a fixed handful
 // of these; bundling them into a struct would only move the list somewhere else.
-#[allow(clippy::too_many_arguments)]
 fn menu_line(
     ui: &mut egui::Ui,
     glyph: Option<Glyph>,

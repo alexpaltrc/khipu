@@ -205,7 +205,7 @@ mod tests {
         for round in 1..=2 {
             let (quit, thread) = dev(&TEST);
             // Already aside when Dev's start-up returns: it waited for that.
-            assert_eq!(*log.lock().unwrap().last().unwrap(), true, "round {round}");
+            assert!(*log.lock().unwrap().last().unwrap(), "round {round}");
             drop(quit);
             assert!(thread.join().unwrap());
             assert_eq!(settle(&log, round * 2).last(), Some(&false), "round {round}");
