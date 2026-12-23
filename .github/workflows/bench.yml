@@ -123,3 +123,35 @@ jobs:
         with:
           name: espanso-screen
           path: ${{ runner.temp }}/screen.png
+
+  # What fails one time in a hundred, over and over, each on a computer of its own.
+  rare:
+    name: ${{ matrix.page }}, ${{ matrix.case }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { page: page-busy, case: questions, times: 300 }
+          - { page: page-busy, case: two at a fast, times: 300 }
+          - { page: page-rebuilt, case: questions, times: 300 }
+          - { page: page-rebuilt, case: two in a row, times: 500 }
+          - { page: page-input, case: two in a row, times: 500 }
+    env:
+      KHIPU_BENCH_NOW: 1
+      KHIPU_BENCH_ONLY: ${{ matrix.page }}
+      KHIPU_BENCH_CASE: ${{ matrix.case }}
+      KHIPU_BENCH_TIMES: ${{ matrix.times }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: bench-${{ hashFiles('Cargo.lock') }}
+          restore-keys: bench-
+      - run: cargo test --bin Khipu --locked -- --exact typing_watch::bench::bench --ignored --nocapture --test-threads=1
