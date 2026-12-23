@@ -182,7 +182,7 @@ release where the data sat beside the executable.
 
 ```sh
 cargo test --workspace
-cargo clippy --release --all-targets
+cargo clippy --release --workspace --all-targets
 ```
 
 Both are expected to be clean. `profile.release` uses `panic = "abort"`; the panic hook in
@@ -210,9 +210,9 @@ file — it is the real documentation, and it is kept true.
 ## 📌 Status
 
 In daily use by the author and his colleagues, and in the
-[Microsoft Store](https://apps.microsoft.com/detail/9NXXV15RJ94T) since 0.0.6. Interface is finished and approved; changes that make it uglier
-are not wanted. The Filipino and Hindi translations have not been reviewed by a native
-speaker.
+[Microsoft Store](https://apps.microsoft.com/detail/9NXXV15RJ94T) since 0.0.6. The interface is
+finished and approved; changes that make it uglier are not wanted. The Filipino and Hindi
+translations have not been reviewed by a native speaker.
 
 ---
 

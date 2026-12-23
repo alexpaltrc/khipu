@@ -35,8 +35,8 @@
 //! ## Why it is a window that is always there, hidden
 //!
 //! Alt+Space has to work from the tray, with the main window hidden — that is nearly the only way
-//! it is ever pressed. And with its window hidden, eframe 0.36.2 runs no egui pass for the main
-//! window at all, only `App::logic`, which cannot create a window. So this one is created once, on
+//! it is ever pressed. And nothing promises an egui pass for a main window nobody can see: eframe
+//! 0.36.2 may run only `App::logic`, which cannot create a window. So this one is created once, on
 //! the very first frame, hidden, and is never let go of; opening it is a viewport command, which
 //! logic *can* send. From then on it draws itself, in its own pass, from [`Launcher`] — which is
 //! why everything it shows is a copy taken when it opens, and nothing reaches into `AppState`.

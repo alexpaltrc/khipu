@@ -1,6 +1,6 @@
 # Khipu · Roadmap
 
-Puesto al día el 13 de diciembre de 2026, sobre `0.0.12-dev`. La propuesta original (7 de octubre,
+Puesto al día el 23 de diciembre de 2026, sobre la 0.0.12, sin publicar. La propuesta original (7 de octubre,
 sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro camino. Aquí queda
 qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
 se elija.
@@ -14,13 +14,11 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
   expandir en», campos de contraseña, deshacer en un paso y portapapeles devuelto. La migración
   desde la 0.0.11 guarda una copia intacta, avisa de lo que no puede escribir y de los archivos
   que no lee. Paquete de la Store: de 11,2 MB a 3,9 MB, un solo programa.
-- **Falta probar con teclado físico** (lo hace Alex): Brave, Teams, Outlook clásico, un editor
-  web, Guardar como, Alt + Espacio con preguntas, texto largo con saltos de línea, deshacer,
-  cambio de ventana justo antes de insertar, acentos y teclas muertas.
-- **Por medir.** Cuánto tarda en aparecer la expansión en cada programa, y el arranque.
-- **Consumo en reposo.** Oculta en la bandeja: unos 100 MB y cerca de 1 s de CPU por minuto,
-  sobre todo en hilos del controlador OpenGL de NVIDIA que carga la ventana. Viene de antes de
-  este cambio. Bajarlo pide otro modo de dibujar la ventana; medirlo antes de decidir.
+- **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
+  Guardar como, el Outlook nuevo y Teams. **Falta** Teams mientras se abre, con teclado físico, y los
+  programas abiertos como administrador.
+- **Consumo en reposo.** Oculta en la bandeja: 59 MB y 0,05 s de CPU por minuto (antes, 174 MB y
+  0,75 s), sin dibujar ningún cuadro. Lo poco que queda es del controlador de la tarjeta gráfica.
 - **Limpieza para la 0.0.13.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
   después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
@@ -30,14 +28,14 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 
 | # | Propuesta | Estado | Lo que falta |
 |---|---|---|---|
-| 1 | Accesibilidad comprobada | En parte | AccessKit está encendido y ya no hay cierre con lector de pantalla (0.0.10). Falta una pasada completa con teclado, Narrador y escalado a 150 y 200 %. |
+| 1 | Accesibilidad comprobada | En parte | AccessKit está encendido y ya no hay cierre con lector de pantalla (0.0.10). Teclado y escalado a 125, 150 y 200 % revisados (0.0.12). Falta una pasada con Narrador. |
 | 2 | Deshacer y recuperar | Casi todo | La isla con Deshacer (0.0.8) y Ctrl+Z / Ctrl+Y hasta 50 pasos (0.0.10). Falta «Recuperar» desde un respaldo. |
 | 3 | Nombres, favoritas y búsqueda | Casi todo | Nombre opcional, favoritas y búsqueda por disparador, nombre y texto. Falta que la búsqueda ignore acentos («reunion» encuentra «Reunión») y acepte palabras en otro orden. |
 | 4 | Refinar la biblioteca | Hecho, por otro camino | Sin panel de detalle: un clic abre el editor (0.0.10); el «+» se quedó, con la isla. |
 | 5 | Campos rellenables | Hecho | Preguntas en el editor (0.0.9) y la ventana propia de Khipu para responderlas. |
 | 6 | Fecha dentro del texto y cursor | En parte | La fecha va dentro del texto como píldora. Pendiente cómo se elige su forma (ver «Pendiente: elementos»). No hay «Dejar el cursor aquí». |
 | 7 | Crear desde texto copiado | Hecho | Ctrl+V en la lista crea una expansión con lo copiado, y soltar texto de otro programa también (0.0.11). |
-| 8 | Buscador global más rico | En parte | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). |
+| 8 | Buscador global más rico | En parte | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). Falta la búsqueda que perdona (ver 3). |
 | 9 | Importar con revisión de cambios | No | Importar sigue saltándose los disparadores que ya existen. |
 | 10 | No expandir en ciertos programas | Hecho | Ajustes › «No expandir en», con los programas abiertos para elegir. |
 
@@ -52,13 +50,9 @@ De más a menos útil para quien usa Khipu cada día:
    sigue escribiendo («Hola |, te escribo por…»). Encaja como un elemento más, junto a la pregunta y
    la fecha, así que conviene decidirlo con los elementos. Riesgo: en algunos editores con sangría
    automática puede fallar; hay que probarlo en Brave, Outlook y Teams antes de prometerlo.
-3. **Pasada de accesibilidad** (de 1). Recorrer crear, buscar, editar, pausar y usar con solo el
-   teclado y con Narrador, y a 150 y 200 %. No es una función nueva, pero lo que encuentre suele
-   mejorar la app para todos. Medio día de pruebas y luego arreglos uno por uno.
-4. **Responder preguntas dentro del buscador** (de 8). Hoy, elegir en el buscador una expansión
-   con preguntas abre la ventana del formulario. Hacerlo en el mismo buscador ahorra una ventana,
-   pero es mucho trabajo de foco y de pegar en el programa correcto. Lo veo poco probable.
-5. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
+3. **Pasada con Narrador** (de 1). Recorrer crear, buscar, editar, pausar y usar con el lector de
+   pantalla. No es una función nueva, pero lo que encuentre suele mejorar la app para todos.
+4. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
    un equipo comparte plantillas o si alguien pierde mucho de golpe; con Deshacer de 50 pasos
    y los respaldos automáticos, hoy casi nadie lo necesita. Esperaría a que alguien lo pida.
 

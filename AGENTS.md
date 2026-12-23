@@ -19,9 +19,9 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 - **Workspace de crates.** El `Cargo.toml` de la raíz es el workspace y la app es su primer
   miembro, en la misma raíz; `vendor/` queda fuera. Los demás crates viven en `crates/` (entran
   solos en `members`). Va a un crate lo que es Rust puro, para que sus pruebas corran también en
-  Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas) y
-  `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing` (reconocer
-  un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
+  Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas),
+  `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing`
+  (reconocer un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
   aún dependen de pantallas y hay que separarlos antes.
 
 ## Decisiones de producto
@@ -39,10 +39,13 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 
 ## Estado
 
-- **Última versión publicada: 0.0.12** (etiqueta `v0.0.12`, GitHub Releases).
-- La siguiente se trabaja como `0.0.13-dev`. El `-dev` se quita en el commit que publica, y ese
-  commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub Releases, Store) solo cuando
-  el autor lo decide.
+- **Última versión publicada: 0.0.11** (etiqueta `v0.0.11`, GitHub Releases y Store).
+- **La 0.0.12 está preparada, sin publicar**: `Cargo.toml` ya dice 0.0.12 y hay un borrador en GitHub
+  Releases, anterior a lo que lista *Unreleased* en `CHANGELOG.md` (el motor por teclado y la
+  revisión general). Antes de publicarla hay que rehacer ese borrador y sus paquetes.
+- Después de publicar, la siguiente se trabaja con `-dev` en la versión. El `-dev` se quita en el
+  commit que publica, y ese commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub
+  Releases, Store) solo cuando el autor lo decide.
 - **Microsoft Store**: Store ID `9NXXV15RJ94T`. Cada actualización es un envío nuevo con versión
   mayor (cuarto número en 0).
 - Tema oculto «I got chiiills», con dos L (↑ ↑ ↓ ↓ ← → ← → en Consejos; en disco va como `Light`
@@ -117,7 +120,7 @@ Khipu\                   este repo (solo código y documentos)
 ```
 
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
-- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.12`. Desde la 0.0.5 el ZIP se
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.11`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.
@@ -155,6 +158,7 @@ paso desde la 0.0.11, y cada pieza dice cuándo puede irse:
 «Espanso Manager» y la lectura del formato viejo de preguntas pueden borrarse. Lo único que debe
 quedarse es el paso de `.espanso/` a `.khipu/library/` de `install.rs`, para quien salta desde la
 0.0.11 directamente; `.espanso/` misma no se borra nunca desde la app.
+
 ## Mapa del código
 
 Cada archivo de `src/` abre con una cabecera `//!` que dice qué le toca decidir, qué invariante
@@ -168,7 +172,10 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` y la mudanza de la biblioteca desde la 0.0.11, y los archivos de expansiones que no se mudan |
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
-| `app.rs` | Cuatro barrios: `AppState` (toda mutación y todo guardado), la paleta de Windows 11, la geometría de ventana y el `App` de eframe |
+| `app.rs` | El `App` de eframe: qué corre en cada fotograma, y en cada despertar sin ventana |
+| `app/state.rs` | `AppState`: toda mutación y todo guardado |
+| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la geometría de la ventana |
+| `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
@@ -197,6 +204,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | Archivo | Qué manda |
 |---|---|
 | `yaml/model.rs` | La forma de `expansions.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
+| `disk.rs` | Reemplazar un archivo entero o no tocarlo: lo usa todo lo que guarda |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
 | `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |
@@ -207,8 +215,12 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 
 | Archivo | Qué manda |
 |---|---|
-| `list_view.rs` | La pantalla principal: virtualización, resaltado a un fotograma, clic que abre el editor, menú del clic derecho, arrastrar y soltar |
-| `edit_form.rs` · `date_blocks.rs` | Crear y editar una expansión; armar un formato de fecha por bloques |
+| `list_view.rs` | La pantalla principal: virtualización, resaltado a un fotograma, teclado, barra de arriba |
+| `list_view/` | `row.rs` una fila o tarjeta y su menú; `drag.rs` arrastrar; `dock.rs` el «+»; `motion.rs` las filas que viajan; `modals.rs` sus ventanas |
+| `edit_form.rs` | Crear y editar una expansión: el formulario, guardar y descartar |
+| `edit_form/` | `blanks.rs` el texto con sus preguntas; `pills.rs` cómo se dibujan; `guess.rs` qué pregunta propone; `dates.rs` la burbuja de fecha; `preview.rs` la vista previa; `extras.rs` favorita, carpeta y nombre |
+| `date_blocks.rs` | Armar un formato de fecha por bloques |
+| `typing_trial.rs` | El campo para probar un activador en Ajustes y en la bienvenida |
 | `settings_view.rs` · `tips_view.rs` · `onboarding_view.rs` | Ajustes, consejos, primera vez |
 | `folder_view.rs` | Las opciones de una carpeta: renombrar, borrar |
 | `search_view.rs` · `controls.rs` | El launcher de expansiones; los controles compartidos |

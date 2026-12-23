@@ -19,8 +19,8 @@
 
 //! The tray icon, its menu, and the two threads that keep them alive while the window is not.
 //!
-//! The app spends most of the day hidden beside the clock, and while it is hidden eframe runs no
-//! egui pass at all. Nothing here may therefore depend on a frame happening. Icon and menu events
+//! The app spends most of the day hidden beside the clock, where it asks for no frames and none is
+//! promised. Nothing here may therefore depend on one happening. Icon and menu events
 //! arrive on threads that *block* waiting for them (`spawn_event_pumps`) rather than on a poll,
 //! which is what lets the app draw nothing at all, hidden or idle.
 //!
