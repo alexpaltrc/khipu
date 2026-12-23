@@ -532,7 +532,6 @@ mod tests {
 
         // What 0.0.5 had: the same struct without the two new fields, unknown ones skipped.
         #[derive(Deserialize)]
-        #[allow(dead_code)]
         struct Older {
             theme_mode: ThemeMode,
         }
@@ -554,7 +553,6 @@ mod tests {
         assert_eq!(back.theme_mode, ThemeMode::UltraDark);
 
         #[derive(Deserialize)]
-        #[allow(dead_code)]
         struct Older {
             theme_mode: ThemeMode,
         }
