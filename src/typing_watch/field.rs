@@ -587,8 +587,12 @@ impl Place {
     /// where the trigger can be read, for it may also be another field.
     pub fn rebuilt(&self, uia: &IUIAutomation, valid: &dyn Fn() -> bool) -> Option<Place> {
         let clue = Clue { typed: &self.typed, ..Clue::default() };
-        let place = find(uia, clue, &|target| target == self.target, valid)?;
-        (!matches!(place.way, Way::Keys(_)) || place.frozen(uia, valid)).then_some(place)
+        // The trigger can still be selected there, by the keys meant for the old one. `frozen` lets it
+        // go, and then it reads as any other.
+        (0..3).find_map(|_| {
+            let place = find(uia, clue, &|target| target == self.target, valid)?;
+            (!matches!(place.way, Way::Keys(_)) || place.frozen(uia, valid)).then_some(place)
+        })
     }
 
     /// Chromium can go on saying that the trigger is selected, by the keys meant for a field that was
