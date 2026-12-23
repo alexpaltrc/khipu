@@ -119,6 +119,16 @@ was published.
 - The main window opened at its smallest after the launcher had been used: eframe saves the window's size
   after any frame, and after one of the launcher's it saved the launcher's. The size is also saved two
   seconds after it changes, rather than on some later frame.
+- **In Hindi the island's messages could not be read.** Its words arrive a letter at a time, and each was laid
+  out on its own, which takes Devanagari apart; they are now cut from the line as it was shaped.
+- With «Novedades» open the keyboard was still the list's: Enter did not close the card, and Supr deleted
+  the row marked behind it.
+- Tab stopped at things that showed no focus (the list's empty space, the island's body, the preview's text);
+  they are no longer stops, and the date blocks now show their ring. The ring of a button at the edge of
+  its panel is whole.
+- With a card's menu open only that card is marked, not also the one opened last.
+- A question's or an answer's bubble near the right edge lines up with its word instead of the window. The
+  launcher's notice is sized to its text and closes with the app's own button.
 - egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
   again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
   the program has a known vulnerability.

@@ -492,6 +492,7 @@ fn placed_chip(
         rect.max,
     );
     let remove = ui.interact(remove_rect, id.with("remove"), egui::Sense::click());
+    super::controls::focus_ring(ui, &remove, f32::from(super::controls::RADIUS_CONTROL));
     if remove.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -522,6 +523,7 @@ fn palette_block(
     // Always drawn in place, so picking one up never makes the palette reflow under the pointer.
     let placed = ui.scope(|ui| chip(ui, t, block, accent)).response.rect;
     let response = ui.interact(placed, id, egui::Sense::click_and_drag());
+    super::controls::focus_ring(ui, &response, f32::from(super::controls::RADIUS_CONTROL));
 
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

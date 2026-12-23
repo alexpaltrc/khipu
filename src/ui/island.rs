@@ -466,34 +466,62 @@ fn lay(painter: &egui::Painter, words: &Words, undo: &str, room: f32, ink: &Ink)
     }
 }
 
-/// Paints a laid-out message a letter at a time, each as far along as `step` says, every letter
-/// on its own line's baseline.
+/// Paints a laid-out message a letter at a time, each as far along as `step` says.
+///
+/// The letters are cut from the laid-out line, never laid out again one by one: a letter's shape and
+/// place can depend on its neighbours, and Hindi written a character at a time cannot be read.
 fn paint_letters(
     painter: &egui::Painter,
     galley: &std::sync::Arc<egui::Galley>,
     top_left: egui::Pos2,
-    font: &egui::FontId,
     ink: egui::Color32,
     step: impl Fn(usize) -> (f32, f32),
 ) {
     let mut i = 0;
     for row in &galley.rows {
-        let Some(first) = row.row.glyphs.first() else { continue };
-        let baseline = top_left.y + row.pos.y + first.pos.y;
-        for glyph in &row.row.glyphs {
-            let (shown, rise) = step(i);
-            i += 1;
-            if shown <= 0.003 || glyph.chr.is_whitespace() {
-                continue;
+        let glyphs = &row.row.glyphs;
+        let mut from = 0;
+        while from < glyphs.len() {
+            // Letters equally far along, as all are once they have arrived, go in one piece.
+            let (shown, rise) = step(i + from);
+            let mut to = from + 1;
+            while to < glyphs.len() && step(i + to) == (shown, rise) {
+                to += 1;
             }
-            let one = painter.layout_no_wrap(glyph.chr.to_string(), font.clone(), ink);
-            let Some(own) = one.rows.first().and_then(|r| r.row.glyphs.first().map(|g| r.pos.y + g.pos.y)) else {
-                continue;
-            };
-            let at = egui::pos2(top_left.x + row.pos.x + glyph.pos.x, baseline - own + rise);
-            painter.galley_with_override_text_color(at, one, ink.gamma_multiply(shown));
+            if shown > 0.003 {
+                let piece = letters_of(galley, row, from..to);
+                painter.galley_with_override_text_color(top_left + egui::vec2(0.0, rise), piece, ink.gamma_multiply(shown));
+            }
+            from = to;
         }
+        i += glyphs.len();
     }
+}
+
+/// Just these letters of one of a galley's rows, each where the whole line puts it.
+fn letters_of(galley: &egui::Galley, row: &egui::epaint::text::PlacedRow, letters: std::ops::Range<usize>) -> std::sync::Arc<egui::Galley> {
+    let whole = &row.row.visuals;
+    let first_vertex = |at: usize| row.row.glyphs.get(at).map_or(whole.glyph_vertex_range.end, |g| g.first_vertex as usize);
+    let (start, end) = (first_vertex(letters.start), first_vertex(letters.end));
+    let mut mesh = egui::Mesh {
+        vertices: whole.mesh.vertices.get(start..end).unwrap_or_default().to_vec(),
+        ..Default::default()
+    };
+    mesh.indices = whole.mesh.indices.iter()
+        .filter(|&&index| (start..end).contains(&(index as usize)))
+        .map(|&index| index - start as u32)
+        .collect();
+    let mut cut = (*row.row).clone();
+    cut.visuals.mesh_bounds = mesh.calc_bounds();
+    cut.visuals.glyph_index_start = 0;
+    cut.visuals.glyph_vertex_range = 0..mesh.vertices.len();
+    let mut piece = galley.clone();
+    piece.num_vertices = mesh.vertices.len();
+    piece.num_indices = mesh.indices.len();
+    piece.mesh_bounds = cut.visuals.mesh_bounds.translate(row.pos.to_vec2());
+    cut.visuals.mesh = mesh;
+    piece.rows = vec![egui::epaint::text::PlacedRow { row: std::sync::Arc::new(cut), ..row.clone() }];
+    std::sync::Arc::new(piece)
 }
 
 /// The island, while there is one: where the pill is this frame, and whether it is open rather than
@@ -679,7 +707,7 @@ pub fn show(
     let live = isl.phase == Phase::Open && isl.morph.x > 0.5 && isl.appear.x > 0.5;
     // Presses and drags are taken too, and dropped: one let through to the list under it would
     // start the box that picks rows.
-    let held = ui.interact(rect, id.with("body"), egui::Sense::click_and_drag());
+    let held = ui.interact(rect, id.with("body"), egui::Sense::CLICK | egui::Sense::DRAG);
     held.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &isl.words.text));
     let act = isl.words.act;
     let action = chip.map(|chip| {
@@ -731,7 +759,6 @@ pub fn show(
             &inside,
             &laid.line,
             top,
-            &ink.body,
             ink.text,
             |i| letter(now, words, words.at + i as f64 * LETTER_STAGGER, i, total, ahead),
         );
@@ -757,7 +784,6 @@ pub fn show(
                 &inside,
                 action,
                 top,
-                &ink.strong,
                 ink.accent,
                 |j| letter(now, &isl.words, action_at + j as f64 * LETTER_STAGGER, n + 1 + j, total, false),
             );
@@ -869,4 +895,38 @@ pub fn show(
     ctx.data_mut(|d| d.insert_temp(id, isl));
     ctx.request_repaint();
     Some((rect, open))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hindi's letters change shape with their neighbours, and two characters may be drawn as one:
+    /// cut anywhere, the pieces of a line are the very shapes of the whole line, each once.
+    #[test]
+    fn letters_are_cut_from_the_line_as_it_was_shaped() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx, false);
+        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for text in ["विस्तार हटा दिया गया", "Expansión eliminada", "पूर्ववत करें"] {
+                let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(14.0), egui::Color32::BLACK);
+                for row in &galley.rows {
+                    let whole = &row.row.visuals.mesh;
+                    let mut vertices = Vec::new();
+                    let mut triangles = 0;
+                    for at in 0..row.row.glyphs.len() {
+                        let piece = letters_of(&galley, row, at..at + 1);
+                        let mesh = &piece.rows[0].row.visuals.mesh;
+                        assert!(mesh.is_valid(), "{text}, {at}");
+                        assert_eq!(piece.rows[0].pos, row.pos);
+                        vertices.extend(mesh.vertices.iter().copied());
+                        triangles += mesh.indices.len();
+                    }
+                    assert_eq!(vertices, whole.vertices, "{text}");
+                    assert_eq!(triangles, whole.indices.len(), "{text}");
+                }
+            }
+        });
+    }
 }

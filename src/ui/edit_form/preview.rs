@@ -197,7 +197,7 @@ fn try_answers(ui: &mut egui::Ui, spec: &FormSpec, answers: &mut [String], is_li
     let ctx = ui.ctx().clone();
     let (job, spans) = crate::ui::form_view::result_job_with_answers(ui, spec, answers, ui.available_width());
     let galley = ui.painter().layout_job(job);
-    let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::CLICK);
     let typing = ctx
         .data(|d| d.get_temp::<(String, u64)>(preview_typing_key()))
         .and_then(|(name, opened)| spec.fields.iter().position(|f| f.name == name).map(|i| (i, opened)));

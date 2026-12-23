@@ -254,8 +254,6 @@ impl SearchWindow {
         enter: bool,
     ) {
         let over = windows::Win32::Foundation::HWND::default();
-        // Opened as if from Alt+Space now, so it is not closed at once as left over from before.
-        self.lock().revision = crate::typing_watch::launcher_revision(None).unwrap_or_default();
         self.put_up(ctx, entries, t, prefix, over, Some((query, at)), None);
         self.lock().press_enter = enter;
     }
@@ -749,10 +747,23 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     }
 
     if let Some(message) = l.notice {
-        return egui::Frame::default().inner_margin(PAD).show(ui, |ui| {
+        let said = egui::Frame::default().inner_margin(18).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.label(message);
-            if ui.button(t.cancel).clicked() || enter { Outcome::Dismiss } else { Outcome::Stay }
-        }).inner;
+            ui.add_space(controls::GAP_SECTION);
+            let mut close = enter;
+            controls::dialog_buttons(ui, |ui| {
+                close |= controls::button(ui, t.banner_close_tip, controls::Tone::Normal, true).clicked();
+            });
+            if close { Outcome::Dismiss } else { Outcome::Stay }
+        });
+        // As tall as what it says, whatever the window showed before.
+        let size = egui::vec2(WINDOW_WIDTH, said.response.rect.height().ceil());
+        if size != l.size {
+            l.size = size;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        }
+        return said.inner;
     }
     if let Some((spec, answers, first)) = &mut l.form {
         return egui::Frame::default().inner_margin(18).show(ui, |ui| {

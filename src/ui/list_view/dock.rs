@@ -271,7 +271,7 @@ fn plus_button(ui: &mut egui::Ui, state: &mut AppState, rect: egui::Rect, ready:
     let t = state.t();
     let tip = keys::tip(t.new_expansion, keys::NEW, state.settings.lang);
     // Drags are taken and dropped, so a press here never starts the box that picks rows beneath.
-    let sense = if ready { egui::Sense::click_and_drag() } else { egui::Sense::drag() };
+    let sense = if ready { egui::Sense::click_and_drag() } else { egui::Sense::DRAG };
     let response = ui.interact(rect, egui::Id::new("new-expansion-button"), sense);
     let response = if ready { response.on_hover_text(&tip) } else { response };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ready, &tip));

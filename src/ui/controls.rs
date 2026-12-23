@@ -844,7 +844,10 @@ pub enum Tone {
 /// Windows.
 pub fn focus_ring(ui: &egui::Ui, response: &egui::Response, radius: f32) {
     if response.has_focus() {
-        ui.painter().rect_stroke(
+        // A button that ends where its panel does still gets its whole ring.
+        let mut painter = ui.painter().clone();
+        painter.set_clip_rect(ui.clip_rect().expand(3.0));
+        painter.rect_stroke(
             response.rect.expand(3.0),
             radius + 3.0,
             egui::Stroke::new(2.0, ui.visuals().strong_text_color()),

@@ -565,7 +565,7 @@ pub(super) fn bubble_popup(ui: &egui::Ui, id: egui::Id, anchor: egui::Rect) -> e
         .open(true)
         .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
         .align(egui::RectAlign::BOTTOM_START)
-        .align_alternatives(&[egui::RectAlign::TOP_START])
+        .align_alternatives(&[egui::RectAlign::TOP_START, egui::RectAlign::BOTTOM_END, egui::RectAlign::TOP_END])
         .gap(controls::GAP_TIGHT)
         // A menu's 4-point padding is for rows that carry their own; boxes need room around them.
         .frame(egui::Frame::popup(&ui.ctx().global_style()).inner_margin(egui::Margin::same(controls::GAP_WIDE as i8)))

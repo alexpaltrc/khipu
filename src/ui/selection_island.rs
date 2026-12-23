@@ -248,7 +248,7 @@ pub fn show(
     let live = pill.phase == Phase::Open && pill.morph.x > 0.5;
     // It takes presses and drags too, though it does nothing with them: what floats over the list must
     // not let a press through to start the box that picks rows, which would empty the selection.
-    let body_response = ui.interact(rect, id().with("body"), egui::Sense::click_and_drag());
+    let body_response = ui.interact(rect, id().with("body"), egui::Sense::CLICK | egui::Sense::DRAG);
     let t = state.t();
     let count_words = crate::i18n::fill(
         studio::plural(

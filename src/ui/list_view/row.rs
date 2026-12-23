@@ -116,7 +116,7 @@ pub(super) fn show_row_inner(
     // Marked as chosen while its menu, or what the menu opened, is about it: otherwise nothing
     // says which card a right click landed on.
     // So is every card a box being drawn has picked: no tick boxes show until it is let go.
-    let marked = is_open
+    let marked = (is_open && !another_in_question(ui.ctx(), state, list, visible, trigger))
         || in_question(ui.ctx(), state, drag_id, trigger)
         || (is_selected && marquee_rect(ui.ctx()).is_some());
     let is_light = !ui.visuals().dark_mode;

@@ -503,6 +503,9 @@ impl KhipuApp {
         let at = egui::pos2(xy.next().unwrap_or(-3000.0) / ppp, xy.next().unwrap_or(100.0) / ppp);
         let enter = lines.next().is_some_and(|line| line.trim() == "enter");
         let prefix = self.state.settings.prefix.clone();
+        // As if from Alt+Space now, so it is not closed at once as left over from before.
+        let revision = crate::typing_watch::launcher_revision(None).unwrap_or_default();
+        self.search.prepare_native(None, self.state.settings.lang, revision);
         self.search.open_for_studio(ctx, self.state.list_all(), self.state.t(), &prefix, query, at, enter);
     }
 

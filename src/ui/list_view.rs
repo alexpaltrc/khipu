@@ -405,6 +405,17 @@ fn in_question(ctx: &egui::Context, state: &AppState, drag_id: egui::Id, trigger
     }
 }
 
+/// Whether what is open is about some other card. The current card gives its mark up to that one
+/// meanwhile: two marked alike would not say which the menu is for.
+fn another_in_question(ctx: &egui::Context, state: &AppState, list: &ListCache, visible: &[usize], trigger: &str) -> bool {
+    let asking = egui::Popup::is_any_open(ctx)
+        || state.pending_confirm.is_some()
+        || ctx.data(|d| d.get_temp::<(String, String)>(rename_key()).is_some() || d.get_temp::<Vec<String>>(move_targets_key()).is_some());
+    asking
+        && visible.iter().map(|&i| list.rows[i].trigger.as_str())
+            .any(|other| other != trigger && in_question(ctx, state, row_id(other), other))
+}
+
 /// What a card's right-click menu was asked to do.
 enum RowMenu {
     Favorite,
@@ -592,7 +603,7 @@ fn under_marquee(ctx: &egui::Context, top: f32, height: f32) -> bool {
 /// and whether this is the frame it was let go.
 fn marquee_begin(ui: &egui::Ui, state: &AppState, origin: egui::Pos2) -> Option<(egui::Rect, bool)> {
     let ctx = ui.ctx();
-    let resp = ui.interact(ui.clip_rect(), egui::Id::new("library-marquee-area"), egui::Sense::drag());
+    let resp = ui.interact(ui.clip_rect(), egui::Id::new("library-marquee-area"), egui::Sense::DRAG);
     if resp.drag_started()
         && let Some(press) = ui.input(|i| i.pointer.press_origin())
     {
@@ -814,7 +825,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         ctx.stop_dragging();
     }
     // Text let go on the list from another program: a new expansion that says it, as Ctrl+V.
-    if state.pending_confirm.is_none() && state.pending_transfer.is_none() && !state.settings_open && !popup_was_open {
+    if state.pending_confirm.is_none()
+        && state.pending_transfer.is_none()
+        && !state.settings_open
+        && !state.whats_new_open
+        && !popup_was_open
+    {
         crate::textdrop::list_ready(&ctx);
         if let Some(text) = crate::textdrop::take() {
             studio::create_from_paste(&ctx, state, &text);
@@ -1390,7 +1406,7 @@ fn keyboard(
     if !ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Paste(_)))) {
         return;
     }
-    if state.pending_confirm.is_some() || state.pending_transfer.is_some() || state.settings_open {
+    if state.pending_confirm.is_some() || state.pending_transfer.is_some() || state.settings_open || state.whats_new_open {
         return;
     }
     if ctx.data(|d| d.get_temp::<Vec<String>>(move_targets_key()).is_some())
