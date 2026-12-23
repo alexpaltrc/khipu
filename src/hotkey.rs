@@ -428,6 +428,22 @@ fn break_modifier_tap() {
     unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
 }
 
+/// The field the shortcut was pressed over. A program still opening can have the keyboard nowhere
+/// for an instant: it is asked again for a moment, as long as the same window is in front.
+fn pressed_over() -> Option<crate::native_insert::Target> {
+    use crate::native_insert::Target;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let window = unsafe { GetForegroundWindow() };
+    let target = Target::capture();
+    break_modifier_tap();
+    target.or_else(|| {
+        (0..6).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            Target::capture().filter(|target| target.window() == window)
+        })
+    })
+}
+
 /// A capture in progress, or finished and waiting for its keys to come up.
 struct Capture {
     held: u32,
@@ -780,14 +796,10 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
                 WM_HOTKEY if msg.wParam.0 as i32 == HOTKEY_ID && !capturing() => {
                     // First, and on this thread, because it has to reach the window underneath
                     // while that window still has the keyboard — a moment later it will be ours.
-                    let target = crate::native_insert::Target::capture();
-                    break_modifier_tap();
-                    tell(Event::Pressed(target));
+                    tell(Event::Pressed(pressed_over()));
                 }
                 WM_MOUSE_PRESSED => {
-                    let target = crate::native_insert::Target::capture();
-                    break_modifier_tap();
-                    tell(Event::Pressed(target));
+                    tell(Event::Pressed(pressed_over()));
                 }
                 WM_STEP_ASIDE => {
                     match (aside(), held) {

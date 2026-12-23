@@ -3321,7 +3321,8 @@ impl KhipuApp {
         let prefix = self.state.settings.prefix.clone();
         if self.state.paused { return; }
         let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
-        if crate::native_insert::Target::capture() != target { return; }
+        // Nothing is written on this: a field between two owners of the keyboard is still there.
+        if target.is_some_and(|target| target.left()) { return; }
         self.search.prepare_native(target, self.state.settings.lang, revision);
         self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
     }

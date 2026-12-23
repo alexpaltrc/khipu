@@ -212,7 +212,7 @@ impl SearchWindow {
     /// caret again. Dropping the reply channel cancels without selecting any text.
     pub fn ask(&self, ctx: &egui::Context, request: crate::typing_watch::Questions, lang: crate::i18n::Lang) {
         if self.is_open() || !crate::typing_watch::still_active(request.revision)
-            || crate::native_insert::Target::capture() != Some(request.target)
+            || request.target.left()
         {
             return;
         }
@@ -348,7 +348,10 @@ impl SearchWindow {
             l.form = None;
             l.reply = None;
             l.form_title.clear();
-            l.target = None;
+            // As with Escape: whoever closes it goes on writing where they were.
+            if let Some(target) = l.target.take() {
+                target.request_return(l.hwnd);
+            }
             ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Visible(false));
         }
     }

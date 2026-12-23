@@ -52,6 +52,9 @@ was published.
   typed and, once awake, it also pasted whatever had been copied before.
 - A program that shows its text and stops answering about it (Excel, once in some four hundred) is
   treated as one that shows none, instead of leaving the trigger there.
+- The launcher and the questions open also when the program moves the keyboard at that very moment, as
+  Teams does while it starts; before, nothing opened. Closing the launcher with its own shortcut gives
+  the keyboard back to where it was, as Escape does.
 - After the launcher or the questions, a program made of a window and a page inside, such as Teams,
   has the keyboard in its frame for some 8 ms before the page gets it. That was taken for another
   field and the text was dropped; now the page is waited for, up to 2 s, also when another control or
