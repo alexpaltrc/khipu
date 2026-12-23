@@ -245,10 +245,10 @@ pub(super) fn find(
             let place = keys(element)?;
             Some(Place { behind: shown.map(|(_, text)| format!("{text}\n{lead}{typed}")), ..place })
         };
-        if target.style() != Style::Editor || element.as_ref().is_some_and(stand_in) {
-            return keys(element);
-        }
+        // A page that builds its field again leaves the keyboard on the page itself for a moment.
+        let settled = |place: &Option<Place>| place.is_some() || started.elapsed() >= STILL;
         let reading = match &element {
+            _ if target.style() != Style::Editor || element.as_ref().is_some_and(stand_in) => Reading::Unseen,
             _ if target.classic_edit().is_some() => read_classic(target, typed),
             Some(element) if own => read(uia, target, element, typed),
             _ => Reading::Unseen,
@@ -259,7 +259,12 @@ pub(super) fn find(
                 let typing = target.web() && !element.as_ref().is_some_and(completes);
                 return Some(Place { target, element, typed: typed.to_owned(), way, behind: None, typing });
             }
-            Reading::Unseen => return keys(element),
+            Reading::Unseen => {
+                let place = keys(element);
+                if settled(&place) {
+                    return place;
+                }
+            }
             Reading::Silent if started.elapsed() >= LATE => return None,
             Reading::Silent => {}
             Reading::Other(text) => {
@@ -268,7 +273,10 @@ pub(super) fn find(
                 let waited = started.elapsed();
                 let late = [(lead, typed), ("", typed), ("", previous)].iter().any(|(lead, typed)| catching_up(&text, lead, typed));
                 if waited >= SHORTLY && late {
-                    return slow(element);
+                    let place = slow(element.clone());
+                    if settled(&place) {
+                        return place;
+                    }
                 }
                 // Seen before the last two keys, and not one letter has moved since: this is not
                 // the text being typed (a page that draws its own, an editor still loading).

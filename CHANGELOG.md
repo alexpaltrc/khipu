@@ -40,6 +40,8 @@ was published.
   is taken away once the caret is seen under the text, so writing goes on right after it.
 - A browser that answers with an object mark in place of the text of the field has said nothing: the
   second of two triggers in a row was taken for another text, one time in a hundred.
+- A page caught between one field and the next, with the keyboard on the page itself, is asked again
+  for up to 120 ms instead of being taken for a place where nothing is written.
 - A page that builds its field again just before the first key is sent no longer costs the
   expansion: nothing was touched, so the new field is looked for and used.
 - After the questions, a page too busy to say where the keyboard is or to select the trigger is
