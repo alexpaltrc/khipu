@@ -1,3 +1,22 @@
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 //! The compatibility bench: the whole engine, from real key events to the text on screen, against
 //! one program of each *kind* there is. Programs do not differ in name but in how they take text,
 //! and there are few ways: a control Windows can read, one that draws its own text, one that does

@@ -62,7 +62,6 @@ $msixVersion = "$numeric.$Revision"
 Push-Location $repo
 try {
     cargo build --release --locked
-
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally { Pop-Location }
 

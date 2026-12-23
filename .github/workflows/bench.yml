@@ -4,9 +4,6 @@
 name: Compatibility bench
 
 on:
-  push:
-    branches: [motor-hibrido]
-    paths: ["src/typing_watch/**", "src/typing_watch.rs", "src/paste.rs", "src/native_insert.rs", "crates/typing/**", ".github/workflows/bench.yml"]
   workflow_dispatch:
 
 permissions:

@@ -100,8 +100,6 @@ was published.
   when the provider replaces the paragraph. A focus notice that finds an empty field
   resets the shortcut only when no keys are still waiting to be read, so a field that
   shows its text late (Teams while loading) keeps them.
-- Add a local browser fixture covering thirteen editing and safety scenarios
-  in `docs/pruebas-editores.html`.
 
 ## 0.0.12 — 2026-12-13
 

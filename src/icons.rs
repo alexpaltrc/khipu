@@ -1,4 +1,23 @@
-//! Khipu's identity â€” a bird on a knotted cord â€” at the size and contrast of the surface showing it.
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+//! Khipu's identity — a bird on a knotted cord — at the size and contrast of the surface showing it.
 //!
 //! Explorer reads the multi-size resource in the executable, and the MSIX logos are files; both are
 //! the identity pack in `assets/khipu/` exactly as delivered, and nothing here writes them. What the
@@ -70,7 +89,7 @@ impl Appearance {
         Self { size, tones, accent }
     }
 
-    /// `news` adds the dot in the corner that says Â«NovedadesÂ» is waiting.
+    /// `news` adds the dot in the corner that says «Novedades» is waiting.
     pub fn tray_icon(self, paused: bool, news: bool) -> Result<tray_icon::Icon, String> {
         let mut data = symbol(self.size, if paused { self.tones.paused } else { self.tones.active });
         if news {
@@ -90,7 +109,7 @@ pub fn window_fallback() -> Option<IconData> {
 
 /// winit exposes separate small/title and large/taskbar icons on Windows. Let the resource loader
 /// choose the exact supplied size, rather than shrink a 256px icon into the 16px title bar. Khipu
-/// Dev draws its own instead: the exe's resource has no Â«DEVÂ» on it.
+/// Dev draws its own instead: the exe's resource has no «DEV» on it.
 pub fn apply_window(window: &winit::window::Window) -> u32 {
     let dpi = (window.scale_factor() * 96.0).round() as u32;
     let load = |metric| {
@@ -114,7 +133,7 @@ pub fn apply_window(window: &winit::window::Window) -> u32 {
     dpi
 }
 
-/// The app icon a window wears: with Â«DEVÂ» on Khipu Dev.
+/// The app icon a window wears: with «DEV» on Khipu Dev.
 fn window(px: u32) -> IconData {
     let mut data = app(px);
     if crate::install::is_dev() {
@@ -149,7 +168,7 @@ fn badge(icon: &mut IconData, accent: [u8; 3]) {
     });
 }
 
-/// Khipu Dev's label, on the 40-unit canvas: an amber pill across the foot of the icon with Â«DEVÂ»
+/// Khipu Dev's label, on the 40-unit canvas: an amber pill across the foot of the icon with «DEV»
 /// in ink, ringed clear like the dot. Below 24 px the letters blur into the pill, which still
 /// tells the two copies apart.
 const LABEL: [Point; 2] = [[10.0, 32.5], [30.0, 32.5]];
@@ -175,7 +194,7 @@ const LETTERS: [[Point; 2]; 12] = [
     [[26.7, 36.0], [29.2, 29.0]],
 ];
 
-/// Puts Â«DEVÂ» on an icon already drawn.
+/// Puts «DEV» on an icon already drawn.
 fn dev_label(icon: &mut IconData) {
     let (pill, clear) = (LABEL_RADIUS * LABEL_RADIUS, (LABEL_RADIUS + LABEL_GAP).powi(2));
     let ink = LETTER_HALF_WIDTH * LETTER_HALF_WIDTH;

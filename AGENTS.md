@@ -108,7 +108,7 @@ Linux, `rustup target add x86_64-pc-windows-msvc`. Con eso:
 ```
 Khipu\                   este repo (solo código y documentos)
 ├─ src/                  la app (mapa abajo)
-├─ crates/               lo que es Rust puro: i18n (las cadenas) y datefmt (fechas)
+├─ crates/               lo que es Rust puro: i18n (las cadenas), datefmt (fechas) y typing (disparadores)
 ├─ assets/khipu/         el paquete de identidad, tal cual se entregó
 ├─ vendor/               eframe con un cambio y epaint con dos (vendor/README.md)
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros

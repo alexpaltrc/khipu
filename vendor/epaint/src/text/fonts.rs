@@ -255,7 +255,6 @@ pub struct FontTweak {
     /// Override the font's default variation coordinates for its axes ("wght", etc.).
     pub coords: VariationCoords,
 
-
     /// Width of a thin space (`\u{2009}`) and narrow no-break space (`\u{202F}`),
     /// as a fraction of the normal space width.
     ///
@@ -280,7 +279,6 @@ impl Default for FontTweak {
             hinting_target: HintingTarget::default(),
             subpixel_binning: None,
             coords: VariationCoords::default(),
-
             thin_space_width: 0.5,
             tab_size: 4.0,
         }

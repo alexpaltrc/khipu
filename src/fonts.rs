@@ -114,7 +114,7 @@ pub fn fluent_family() -> egui::FontFamily {
 pub const TEXT_LIFT: f32 = 1.0;
 
 /// A text face's tweak: lifted (see [`TEXT_LIFT`]) and, for a variable face, pinned to a real
-/// weight â€” 400 or 600, never a bolder-looking fake.
+/// weight — 400 or 600, never a bolder-looking fake.
 ///
 /// Segoe UI Variable also gets the cut Windows draws each size in: Small for
 /// small print, Text for the body, Display for titles. Each is drawn for its size: Small opens up
