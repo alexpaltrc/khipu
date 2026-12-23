@@ -243,7 +243,8 @@ pub(super) fn find(
         let slow = |element: Option<IUIAutomationElement>| {
             let shown = element.as_ref().filter(|_| target.web()).and_then(|e| around(e, NEARBY + 2 * back));
             let place = keys(element)?;
-            Some(Place { behind: shown.map(|(_, text)| format!("{text}\n{lead}{typed}")), ..place })
+            let typing = place.typing && target.web();
+            Some(Place { behind: shown.map(|(_, text)| format!("{text}\n{lead}{typed}")), typing, ..place })
         };
         // A page that builds its field again leaves the keyboard on the page itself for a moment.
         let settled = |place: &Option<Place>| place.is_some() || started.elapsed() >= STILL;
@@ -821,7 +822,8 @@ impl Place {
             return type_text(room, value, valid);
         };
         // No clipboard, nothing to wait for: the keys arrive in order however busy the program is.
-        if self.typing && easy_to_type(value) {
+        // Word turns a typed emoji into «12»: outside a page they are pasted.
+        if self.typing && easy_to_type(value) && (self.target.web() || value.chars().all(|c| c <= '\u{FFFF}')) {
             return type_text(room, value, valid);
         }
         let left = Room::Erase(0);

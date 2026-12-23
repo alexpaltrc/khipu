@@ -38,6 +38,11 @@ was published.
   hyphen and drops the empty ones. The HTML says to come from Word: from any other source Outlook
   can keep only the words, with every line in one. The empty paragraph it adds after several lines
   is taken away once the caret is seen under the text, so writing goes on right after it.
+- Outside browsers an emoji is always pasted: typed into Word it came out as «12». Nor is anything typed
+  in place of a paste in a program that shows its text and was only slow to, for it may correct it.
+- After the launcher or the questions, a program made of a window and a page inside, such as Teams,
+  has the keyboard in its frame for some 8 ms before the page gets it. That was taken for another
+  field and the text was dropped; now the page is waited for, up to 2 s, and still nothing else will do.
 - A browser that answers with an object mark in place of the text of the field has said nothing: the
   second of two triggers in a row was taken for another text, one time in a hundred.
 - A page caught between one field and the next, with the keyboard on the page itself, is asked again
