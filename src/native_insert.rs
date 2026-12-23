@@ -316,15 +316,19 @@ impl Target {
     /// being activated.
     pub fn wait_for_return(self, launcher: isize) -> bool {
         const LOOKS: usize = 5;
+        // Another window can show up for an instant as this one goes away.
+        const GLIMPSE: Duration = Duration::from_millis(300);
+        let mut away: Option<Instant> = None;
         let until = Instant::now() + Duration::from_millis(2000);
         let mut seen = 0;
         loop {
             let current = unsafe { GetForegroundWindow() }.0 as isize;
             match self.return_status(current, launcher, Self::capture) {
-                Some(false) => return false,
+                Some(false) if away.get_or_insert_with(Instant::now).elapsed() >= GLIMPSE => return false,
                 Some(true) => seen += 1,
-                None => seen = 0,
+                _ => seen = 0,
             }
+            if seen > 0 { away = None; }
             if seen == LOOKS || Instant::now() >= until {
                 return seen == LOOKS;
             }

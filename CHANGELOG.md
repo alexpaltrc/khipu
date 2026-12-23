@@ -50,7 +50,8 @@ was published.
   still opening to say which field it is in.
 - After the launcher or the questions, a program made of a window and a page inside, such as Teams,
   has the keyboard in its frame for some 8 ms before the page gets it. That was taken for another
-  field and the text was dropped; now the page is waited for, up to 2 s, and still nothing else will do.
+  field and the text was dropped; now the page is waited for, up to 2 s, also when another control or
+  window shows up for less than 300 ms, and still nothing else will do.
 - A browser that answers with an object mark in place of the text of the field has said nothing: the
   second of two triggers in a row was taken for another text, one time in a hundred.
 - A page caught between one field and the next, with the keyboard on the page itself, is asked again
