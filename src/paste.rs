@@ -69,6 +69,9 @@ const CF_ENHMETAFILE: u32 = 14;
 /// only when it never reads it: an app with nothing to paste into, or one that ignores Ctrl+V.
 /// Shorter than the longest the keys typed meanwhile are held (`keyboard::LONGEST_HOLD`).
 const READ_TIMEOUT: Duration = Duration::from_millis(1000);
+/// The same for a program that is not answering at all: its Ctrl+V is still in the queue, and given
+/// back earlier, the clipboard it would paste is the one of whoever is writing.
+const STUCK_TIMEOUT: Duration = Duration::from_secs(8);
 /// After the read, how long before keys typed meanwhile may follow the text in.
 const SETTLED: Duration = Duration::from_millis(40);
 /// Where the document can be read, the text itself says when the paste is over. A browser that has
@@ -222,6 +225,7 @@ unsafe fn paste_with(window: HWND, order: &Order, rich: bool) -> Pasted {
         let mut deadline = start + READ_TIMEOUT;
         let mut taken: Option<Instant> = None;
         let mut told = false;
+        let (mut stuck, mut awake) = (false, false);
         loop {
             pump();
             match RENDERED.with(Cell::get) {
@@ -250,7 +254,15 @@ unsafe fn paste_with(window: HWND, order: &Order, rich: bool) -> Pasted {
                 (order.done)();
             }
             if now >= if landed.is_some() { deadline.max(start + LANDING) } else { deadline } {
-                break;
+                if RENDERED.with(Cell::get).is_some() || awake || now >= start + STUCK_TIMEOUT {
+                    break;
+                }
+                // It answers also on its way to reading, so then it gets a little longer.
+                let frozen = !order.target.answers();
+                awake = !frozen;
+                stuck |= frozen;
+                deadline = Instant::now() + if frozen { LOOK_AGAIN } else if stuck { AFTER_READ } else { Duration::ZERO };
+                continue;
             }
             if hurry && told && landed.is_none() && taken.is_some_and(|at| now >= at + NEXT_WAITS) && crate::typing_watch::another_waits() {
                 break;

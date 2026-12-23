@@ -243,6 +243,16 @@ impl Target {
         class.starts_with("chrome_") || class.starts_with("mozilla")
     }
 
+    /// The program is taking messages: whatever was sent to it before has been seen, or is about to be.
+    pub fn answers(self) -> bool {
+        let mut result = 0;
+        let asked = unsafe {
+            SendMessageTimeoutW(self.editor(), windows::Win32::UI::WindowsAndMessaging::WM_NULL, WPARAM(0), LPARAM(0),
+                SMTO_ABORTIFHUNG, 100, Some(&mut result))
+        };
+        asked.0 != 0
+    }
+
     pub fn classic_edit(self) -> Option<HWND> {
         self.classic.then_some(HWND(self.edit as *mut _))
     }

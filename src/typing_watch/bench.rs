@@ -40,11 +40,14 @@ enum Kind {
     KeysOnly,
     /// The same, and it takes its time with every key.
     Slow,
+    /// The same, and it freezes for a while on its way to pasting.
+    Stuck,
 }
 
-const KINDS: [(&str, Kind); 7] = [
+const KINDS: [(&str, Kind); 8] = [
     ("edit", Kind::Edit), ("rich", Kind::Rich), ("password", Kind::Password), ("readonly", Kind::ReadOnly),
     ("drawn", Kind::Drawn), ("keys-only", Kind::KeysOnly), ("slow", Kind::Slow),
+    ("stuck", Kind::Stuck),
 ];
 
 // ---- The other process ------------------------------------------------------------------------
@@ -82,6 +85,9 @@ unsafe extern "system" fn drawn(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) 
             }
             let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
             if ctrl && w.0 as u16 == VK_V.0 && kind != Some(Kind::KeysOnly) {
+                if kind == Some(Kind::Stuck) {
+                    std::thread::sleep(Duration::from_millis(1800));
+                }
                 let text = pasted();
                 DRAWN.with_borrow_mut(|d| d.0.push_str(&text));
             }
@@ -926,7 +932,7 @@ fn bench() {
             Kind::Password => bench.run(name, &mut window, &["the caret moved"], true),
             // It has no caret to move, and several lines are never sent as Enter keys.
             Kind::KeysOnly => bench.run(name, &mut window, &["the caret moved", "long, several lines", "a list and empty lines"], false),
-            Kind::Drawn | Kind::Slow => bench.run(name, &mut window, &["the caret moved"], false),
+            Kind::Drawn | Kind::Slow | Kind::Stuck => bench.run(name, &mut window, &["the caret moved"], false),
             Kind::Edit | Kind::Rich => bench.run(name, &mut window, &[], false),
         }
         assert!(!bench.rival || std::env::var_os("KHIPU_BENCH_CASE").is_some() || bench.lines.iter().any(|l| l.starts_with("ok") && !l.contains("caret moved")), "It expands nothing: that is no comparison");

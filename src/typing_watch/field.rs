@@ -301,7 +301,11 @@ pub(super) fn find(
                     return place;
                 }
             }
-            Reading::Silent if started.elapsed() >= LATE => return None,
+            // No answer is not another answer: like a field that shows no text, in this same window and
+            // element. Windows' own edit control is always asked, and always knows.
+            Reading::Silent if started.elapsed() >= LATE => {
+                return if target.classic_edit().is_none() { slow(element) } else { None };
+            }
             Reading::Silent => {}
             Reading::Other(text) => {
                 // Chromium can put this in place of the whole text of a field: it says nothing.

@@ -581,10 +581,20 @@ fn guarded_pick(
         return None;
     }
     // A program that does not say which of its fields has the keyboard still has one window.
-    let original = match Focused::now(&uia, target) {
-        Focused::Secret => return None,
-        other => other.element(),
-    };
+    // A busy one can name two in a row that are not the same: ask until it settles.
+    let original = (0..5).find_map(|_| {
+        let first = match Focused::now(&uia, target) {
+            Focused::Secret => return Some(None),
+            other => other.element(),
+        };
+        let settled = match (&first, Focused::now(&uia, target)) {
+            (Some(first), Focused::Element(now, _)) => field::same(&uia, first, &now),
+            (first, Focused::Unknown) => first.is_none(),
+            _ => false,
+        };
+        if !settled { std::thread::sleep(Duration::from_millis(20)); }
+        settled.then_some(Some(first))
+    })??;
     let looks = original.as_ref().and_then(field::Looks::of);
     let valid = || (0..3).any(|_| {
         still_active(revision) && Target::capture() == Some(target) && match (&original, Focused::now(&uia, target)) {

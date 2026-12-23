@@ -48,6 +48,10 @@ was published.
 - Only another field that is known to have the keyboard ends an expansion, a pick or the questions; a
   moment with nobody having it no longer does. The launcher waits 700 ms, not 250, for a program that is
   still opening to say which field it is in.
+- A program that freezes on its way to pasting is waited for up to 8 s. Given up after one, the text was
+  typed and, once awake, it also pasted whatever had been copied before.
+- A program that shows its text and stops answering about it (Excel, once in some four hundred) is
+  treated as one that shows none, instead of leaving the trigger there.
 - After the launcher or the questions, a program made of a window and a page inside, such as Teams,
   has the keyboard in its frame for some 8 ms before the page gets it. That was taken for another
   field and the text was dropped; now the page is waited for, up to 2 s, also when another control or
