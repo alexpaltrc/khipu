@@ -71,7 +71,6 @@ use crate::app::{
 };
 use crate::i18n::fill;
 use crate::ui::controls::{self, Tone};
-use crate::ui::edit_form::EditState;
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::island::{ease_out_back, Source};
 use crate::ui::keys;
@@ -540,15 +539,6 @@ fn trigger_column(available: f32) -> f32 {
     (available * 0.28).clamp(92.0, 210.0)
 }
 
-/// The triggers a Shift-click range is allowed to run over: what the filter leaves visible, in the
-/// order it is drawn.
-///
-/// Built at the moment of the click rather than kept beside the list: a range is only ever needed on
-/// the frame a row is actually clicked, which is at most one row in the whole list.
-fn visible_order(list: &ListCache, visible: &[usize]) -> Vec<String> {
-    visible.iter().map(|&i| list.rows[i].trigger.clone()).collect()
-}
-
 // ---------------------------------------------------------------------------------------------
 // The box drawn to pick several
 // ---------------------------------------------------------------------------------------------
@@ -831,7 +821,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         && !state.whats_new_open
         && !popup_was_open
     {
-        crate::textdrop::list_ready(&ctx);
+        crate::textdrop::list_ready(true);
         if let Some(text) = crate::textdrop::take() {
             studio::create_from_paste(&ctx, state, &text);
         }
@@ -852,26 +842,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         // A date row shows the time it is; it is redrawn when the minute turns, and not before.
         ui.ctx().request_repaint_after(crate::app::seconds_to_next_minute());
     }
-    // Which rows the filter leaves, in the order the file has them. Borrowed from the cache's own
-    // grouping, so a frame costs neither a scan of the expansions nor a copy of the indices.
-    let visible: &[usize] = match active.as_deref() {
-        None => &list.all,
-        Some("") => &list.ungrouped,
-        Some(folder) => list
-            .grouped
-            .iter()
-            .find(|(name, _)| name == folder)
-            .map_or(&[], |(_, indices)| indices.as_slice()),
-    };
-    // The star narrows whatever the folder picker shows. Only then is a list of its own built; the
-    // rest of the time the cache's grouping is borrowed as it is.
-    let starred: Vec<usize>;
-    let visible: &[usize] = if studio::favorites_only(&ctx) {
-        starred = visible.iter().copied().filter(|&i| list.rows[i].favorite).collect();
-        &starred
-    } else {
-        visible
-    };
+    let visible = &*list.shown(active.as_deref(), studio::favorites_only(&ctx));
 
     // The current row has to be one the list is showing: the arrows move from a row on the screen,
     // not from one the search has just filtered away.
@@ -1027,14 +998,6 @@ fn header(ui: &mut egui::Ui, state: &mut AppState, is_light: bool) {
     }
 }
 
-fn next_layout(compact: bool, grid: bool) -> (bool, bool) {
-    match (compact, grid) {
-        (_, true) => (false, false),
-        (false, false) => (true, false),
-        (true, false) => (true, true),
-    }
-}
-
 /// Cycle the view, pause or resume, and the rest behind «…». A new expansion has a button of its
 /// own, floating over the list: [`new_button`].
 fn commands(ui: &mut egui::Ui, state: &mut AppState) {
@@ -1046,7 +1009,7 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
     ];
     let index = |compact, grid| if grid { 2 } else { usize::from(compact) };
     let shown = index(state.settings.compact_view, state.settings.grid_view);
-    let (compact, grid) = next_layout(state.settings.compact_view, state.settings.grid_view);
+    let (compact, grid) = crate::settings::next_layout(state.settings.compact_view, state.settings.grid_view);
     let next = index(compact, grid);
     let tip = format!("{} · {} → {}", t.view_label, views[shown].1, views[next].1);
     if controls::cycle_button(ui, views[shown].0, views[next].0, &tip).clicked() {
@@ -1521,7 +1484,7 @@ fn keyboard(
     if keys::pressed(&ctx, keys::DELETE) {
         if picking && !state.selected.is_empty() {
             state.request_delete_selected();
-        } else if let Some(index) = open.as_deref().and_then(|t| entry_index(state, t)) {
+        } else if let Some(index) = open.as_deref().and_then(|t| state.entry_index(t)) {
             state.request_delete(index);
         }
         return;
@@ -1536,7 +1499,7 @@ fn keyboard(
     if focused.is_none() && keys::pressed(&ctx, keys::OPEN)
         && let Some(trigger) = open
     {
-        open_edit_for(state, &trigger);
+        state.start_editing(&trigger);
     }
 }
 
@@ -1881,27 +1844,6 @@ fn empty_state(ui: &mut egui::Ui, title: &str, hint: &str, is_light: bool) {
     ui.add_space(48.0);
 }
 
-fn open_edit_for(state: &mut AppState, trigger: &str) {
-    let Some(index) = entry_index(state, trigger) else {
-        return;
-    };
-    if let crate::yaml::model::MatchEntry::Simple(m) = &state.match_file.entries[index] {
-        let folder = state.settings.folder_of(&m.trigger).map(str::to_string);
-        state.view = View::Edit(EditState {
-            favorite: state.settings.is_favorite(&m.trigger),
-            ..EditState::new_for_edit(index, m, folder)
-        });
-    }
-}
-
-fn entry_index(state: &AppState, trigger: &str) -> Option<usize> {
-    state
-        .match_file
-        .entries
-        .iter()
-        .position(|e| e.trigger_str() == trigger)
-}
-
 /// The drag handle's id for a row, used both to drive the drag and to tint the hovered row.
 fn row_id(trigger: &str) -> egui::Id {
     egui::Id::new("expansion_row").with(trigger)
@@ -1953,20 +1895,4 @@ fn skip_run(
         }
     }
     skipped
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cycling_views_returns_to_comfortable_from_either_saved_grid_density() {
-        let comfortable = (false, false);
-        let compact = next_layout(false, false);
-        assert_eq!(compact, (true, false));
-        let grid = next_layout(compact.0, compact.1);
-        assert_eq!(grid, (true, true));
-        assert_eq!(next_layout(grid.0, grid.1), comfortable);
-        assert_eq!(next_layout(false, true), comfortable);
-    }
 }

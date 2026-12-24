@@ -12,6 +12,14 @@ was published.
   second app, «Khipu Dev GPUI», with made-up expansions and no engine; the Store package never does.
   Nothing in Khipu itself uses it.
 
+### Changed
+
+- **Only the interface uses egui.** The engine, the data and `AppState` no longer call egui, eframe
+  or winit, ahead of the move to GPUI. Threads wake the window through `Wake` (`wake.rs`), the icons
+  are an image of our own, and `app/window.rs` works on the window's handle. The rules that lived in
+  the screens moved out with their tests: `app/draft.rs`, `guess.rs`, `markers.rs`, `search.rs`,
+  `trial.rs`, `secret.rs`, `words.rs` and `yaml/date_blocks.rs`. Nothing behaves differently.
+
 ### Fixed
 
 - `letters_are_cut_from_the_line_as_it_was_shaped` failed in debug builds before checking anything: it

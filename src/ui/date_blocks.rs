@@ -25,152 +25,11 @@
 //! *Día*, and separators. You drag what you want into a row, and the result underneath updates as
 //! you go.
 //!
-//! ## The format string stays the single source of truth
-//!
-//! There is deliberately no separate list-of-blocks in the app's state. The blocks are *parsed out
-//! of* the format string every frame and written straight back into it when they change. Keeping a
-//! parallel structure would mean keeping two things in step, and the moment they disagreed — a
-//! hand-edited field, an expansion imported from a colleague — one of them would be silently wrong.
-//! This way the text field and the blocks cannot drift apart, because there is only one of them.
-//!
-//! A format the blocks cannot express (anything with a token outside the set below) is not a
-//! failure: the builder simply steps aside and says so, and the text field still works.
+//! **Not here:** the blocks themselves, and how a format becomes them and back
+//! ([`crate::yaml::date_blocks`]).
 
 use crate::i18n::{Lang, Strings};
-
-/// One piece of a date format: either a value Windows fills in, or a literal character between two.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Block {
-    Year,
-    MonthName,
-    MonthNumber,
-    Day,
-    /// The hour on this machine's clock.
-    Hour,
-    /// The same instant expressed in UTC. A time zone belongs to the whole variable, not to one
-    /// field of it, so choosing this puts the entire date into UTC — see `timezone_for`.
-    HourUtc,
-    Minute,
-    Separator(char),
-}
-
-/// The value blocks, in the order they appear in the palette — roughly largest unit to smallest,
-/// which is how people say dates out loud.
-pub const FIELDS: [Block; 7] = [
-    Block::Year,
-    Block::MonthName,
-    Block::MonthNumber,
-    Block::Day,
-    Block::Hour,
-    Block::HourUtc,
-    Block::Minute,
-];
-
-/// The separators. Unlike the value blocks these are meant to be used over and over, so the palette
-/// never greys them out.
-pub const SEPARATORS: [Block; 6] = [
-    Block::Separator('-'),
-    Block::Separator('/'),
-    // A colon is how a time is written, so building "14:30" out of blocks needs one.
-    Block::Separator(':'),
-    Block::Separator(','),
-    Block::Separator(' '),
-    Block::Separator('_'),
-];
-
-impl Block {
-    /// The strftime this block stands for.
-    ///
-    /// Numbers are all zero-padded: `09/08/2026` rather than `9/08/2026`. Predictability matters
-    /// more here than typographic polish — the presets already cover the written-out forms, and a
-    /// builder whose output changes width depending on the day would be a strange thing to hand
-    /// somebody who came here to avoid surprises.
-    pub fn token(self) -> String {
-        match self {
-            Block::Year => "%Y".to_string(),
-            Block::MonthName => "%B".to_string(),
-            Block::MonthNumber => "%m".to_string(),
-            Block::Day => "%d".to_string(),
-            Block::Hour | Block::HourUtc => "%H".to_string(),
-            Block::Minute => "%M".to_string(),
-            Block::Separator(c) => c.to_string(),
-        }
-    }
-
-    pub fn label(self, t: &'static Strings) -> String {
-        match self {
-            Block::Year => t.block_year.to_string(),
-            Block::MonthName => t.block_month_name.to_string(),
-            Block::MonthNumber => t.block_month_number.to_string(),
-            Block::Day => t.block_day.to_string(),
-            Block::Hour => t.block_hour.to_string(),
-            Block::HourUtc => t.block_hour_utc.to_string(),
-            Block::Minute => t.block_minute.to_string(),
-            // A space has nothing to show, so it is named instead of drawn.
-            Block::Separator(' ') => t.block_space.to_string(),
-            Block::Separator(c) => c.to_string(),
-        }
-    }
-
-    pub fn is_separator(self) -> bool {
-        matches!(self, Block::Separator(_))
-    }
-}
-
-/// Turns a sequence of blocks back into the strftime string that gets saved.
-pub fn to_format(blocks: &[Block]) -> String {
-    blocks.iter().map(|b| b.token()).collect()
-}
-
-/// Reads a format string as blocks, or returns `None` if it contains anything the builder cannot
-/// represent — in which case the caller shows the text field alone rather than a builder that would
-/// quietly discard part of the format.
-pub fn parse(format: &str, tz_is_utc: bool) -> Option<Vec<Block>> {
-    let mut blocks = Vec::new();
-    let mut chars = format.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        if c == '%' {
-            let spec = chars.next()?;
-            blocks.push(match spec {
-                'Y' => Block::Year,
-                'B' => Block::MonthName,
-                'm' => Block::MonthNumber,
-                'd' => Block::Day,
-                // Local and UTC produce the same code; which one it was is recorded in the
-                // expansion's time zone, not in the format string.
-                'H' => {
-                    if tz_is_utc {
-                        Block::HourUtc
-                    } else {
-                        Block::Hour
-                    }
-                }
-                'M' => Block::Minute,
-                _ => return None,
-            });
-        } else if SEPARATORS.contains(&Block::Separator(c)) {
-            blocks.push(Block::Separator(c));
-        } else {
-            return None;
-        }
-    }
-
-    Some(blocks)
-}
-
-/// The time zone the assembled expansion should carry, if any.
-///
-/// One time zone applies to the whole date variable, so a single UTC hour makes the entire
-/// expansion UTC — the year, month and day come from the UTC clock too. That is almost always what
-/// somebody asking for a UTC time wants (a timestamp is only coherent if all of it agrees), but it
-/// is not obvious, so the builder says so on screen whenever this returns `Some`.
-pub fn timezone_for(blocks: &[Block]) -> Option<&'static str> {
-    blocks
-        .iter()
-        .any(|b| matches!(b, Block::HourUtc))
-        .then_some("UTC")
-}
+use crate::yaml::date_blocks::{Block, Drawn, FIELDS, SEPARATORS, insert_index, reordered, timezone_for};
 
 /// Which placed block is being dragged, when one is being reordered.
 #[derive(Clone, Copy)]
@@ -201,7 +60,7 @@ pub fn show(
     // Hand-rolled rather than `Ui::dnd_drop_zone`, for two reasons: that method paints its own fill
     // over the frame it is given, and it can only hand back one kind of payload — this row has to
     // accept both a new block from the palette and a block already in the row being moved.
-    let mut slots: Vec<egui::Rect> = Vec::new();
+    let mut slots: Vec<Drawn> = Vec::new();
 
     let mut frame = egui::Frame::default()
         .fill(crate::app::win_control(is_light))
@@ -235,7 +94,7 @@ pub fn show(
                         ui.end_row();
                     }
                     let (removed, rect) = placed_chip(ui, t, *block, accent, is_light, i);
-                    slots.push(rect);
+                    slots.push(Drawn { top: rect.top(), bottom: rect.bottom(), middle: rect.center().x });
                     if removed {
                         let mut without = blocks.to_vec();
                         without.remove(i);
@@ -260,7 +119,7 @@ pub fn show(
     let insert_at = ui
         .ctx()
         .pointer_interact_pos()
-        .map(|p| insert_index(&slots, p))
+        .map(|p| insert_index(&slots, p.x, p.y))
         .unwrap_or(blocks.len());
 
     // `Response::dnd_release_payload` cannot be used here. It gates on `hovered()`, and a widget is
@@ -288,16 +147,7 @@ pub fn show(
         .then(|| egui::DragAndDrop::take_payload::<MovedBlock>(ui.ctx()))
         .flatten()
     {
-        let from = moved.0;
-        if from < blocks.len() {
-            let mut reordered = blocks.to_vec();
-            let block = reordered.remove(from);
-            // Removing the block first shifts everything after it down by one, so a target past it
-            // has to come back by one too — otherwise every move to the right lands one slot late.
-            let to = if insert_at > from { insert_at - 1 } else { insert_at };
-            reordered.insert(to.min(reordered.len()), block);
-            next = Some(reordered);
-        }
+        next = reordered(blocks, moved.0, insert_at).or(next);
     }
 
     // One time zone covers the whole expansion, so this has to be said out loud.
@@ -400,23 +250,6 @@ fn chip_width(ui: &egui::Ui, t: &'static Strings, block: Block) -> f32 {
 /// The same for a chip in the palette.
 fn palette_chip_width(ui: &egui::Ui, t: &'static Strings, block: Block) -> f32 {
     (label_width(ui, t, block) + PALETTE_AROUND_LABEL).ceil()
-}
-
-/// How many chips come before the pointer, which is the slot a dropped block goes into.
-///
-/// Reading order, not x order. The row is two lines high as soon as the format is long, and an
-/// x-only test counts every chip on the *second* line whose centre happens to sit left of the
-/// pointer as coming before it — even while the pointer is still on the first. A block dropped
-/// halfway along line one then landed one slot too far for each of them. Lines are compared first:
-/// a chip that ends above the pointer is behind it whatever its x, and only the chips the pointer
-/// is level with are split into left and right.
-fn insert_index(slots: &[egui::Rect], pointer: egui::Pos2) -> usize {
-    slots
-        .iter()
-        .filter(|r| {
-            r.bottom() <= pointer.y || (r.top() <= pointer.y && r.center().x < pointer.x)
-        })
-        .count()
 }
 
 /// A block already in the row, with its remove control built into it.
@@ -592,67 +425,4 @@ fn chip(ui: &mut egui::Ui, t: &'static Strings, block: Block, accent: egui::Colo
         .show(ui, |ui| {
             ui.label(chip_text(t, block));
         });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::{pos2, Rect};
-
-    /// Two lines of three chips each, the shape a long format takes once the row breaks.
-    /// Line one runs y 100..126, line two y 132..158; chips are 100 wide with a 20 gap.
-    fn two_lines() -> Vec<Rect> {
-        let line = |top: f32| {
-            (0..3).map(move |i| {
-                let left = 10.0 + i as f32 * 120.0;
-                Rect::from_min_max(pos2(left, top), pos2(left + 100.0, top + 26.0))
-            })
-        };
-        line(100.0).chain(line(132.0)).collect()
-    }
-
-    #[test]
-    fn before_everything_inserts_at_the_front() {
-        assert_eq!(insert_index(&two_lines(), pos2(5.0, 112.0)), 0);
-    }
-
-    #[test]
-    fn the_end_of_the_first_line_does_not_reach_into_the_second() {
-        // The x-only test this replaced counted the three chips of line two as well, since all
-        // three centres sit left of x=400 — a block dropped here landed at slot 6, not 3.
-        assert_eq!(insert_index(&two_lines(), pos2(400.0, 112.0)), 3);
-    }
-
-    #[test]
-    fn a_pointer_on_the_second_line_counts_the_whole_first_one() {
-        assert_eq!(insert_index(&two_lines(), pos2(5.0, 145.0)), 3);
-        // In the gap between the first and second chip of line two, so before the second: the
-        // three of line one, plus the one whose centre the pointer has passed.
-        assert_eq!(insert_index(&two_lines(), pos2(120.0, 145.0)), 4);
-        assert_eq!(insert_index(&two_lines(), pos2(400.0, 145.0)), 6);
-    }
-
-    #[test]
-    fn the_gap_between_lines_belongs_to_the_line_above() {
-        assert_eq!(insert_index(&two_lines(), pos2(5.0, 129.0)), 3);
-    }
-
-    #[test]
-    fn below_the_last_line_inserts_at_the_end() {
-        assert_eq!(insert_index(&two_lines(), pos2(5.0, 200.0)), 6);
-    }
-
-    #[test]
-    fn a_single_line_still_splits_on_x_alone() {
-        let one: Vec<Rect> = two_lines().into_iter().take(3).collect();
-        assert_eq!(insert_index(&one, pos2(5.0, 112.0)), 0);
-        assert_eq!(insert_index(&one, pos2(70.0, 112.0)), 1);
-        assert_eq!(insert_index(&one, pos2(190.0, 112.0)), 2);
-        assert_eq!(insert_index(&one, pos2(400.0, 112.0)), 3);
-    }
-
-    #[test]
-    fn an_empty_row_always_inserts_at_the_front() {
-        assert_eq!(insert_index(&[], pos2(400.0, 112.0)), 0);
-    }
 }

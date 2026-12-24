@@ -22,13 +22,13 @@
 //! edit treats it as one character: it goes whole or not at all, nothing typed lands inside it, and
 //! the caret steps over it. Everything that keeps that true is here, on plain text and positions.
 //!
-//! **Not here:** what a click on a pill opens, which is [`super::blanks`].
+//! **Not here:** what a click on a pill opens, which is the editor's own, or drawing them.
 
 use crate::yaml::form;
 
 /// What a pill stands for.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Marker {
+pub enum Marker {
     /// A blank, by name.
     Blank(String),
     Date,
@@ -36,14 +36,14 @@ pub(super) enum Marker {
 
 /// A marker in the text as the box shows it: one piece, as wide as its name.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Pill {
+pub struct Pill {
     /// Where it sits, in chars.
-    pub(super) chars: std::ops::Range<usize>,
-    pub(super) what: Marker,
+    pub chars: std::ops::Range<usize>,
+    pub what: Marker,
 }
 
 /// Every marker in the text, in order.
-pub(super) fn pills(text: &str, date: &str) -> Vec<Pill> {
+pub fn pills(text: &str, date: &str) -> Vec<Pill> {
     let mut at = 0;
     let mut found = Vec::new();
     for piece in form::pieces(text, Some(date)) {
@@ -62,33 +62,42 @@ pub(super) fn pills(text: &str, date: &str) -> Vec<Pill> {
     found
 }
 
-/// The text with every marker's name in the accent, so what changes each time stands out from what
-/// is fixed. A marker's brackets are laid out but not seen: the pill drawn over them is its edge,
-/// and the caret still steps over them.
-pub(super) fn highlighted(ui: &egui::Ui, text: &str, date: &str, ink: egui::Color32, wrap: f32) -> egui::text::LayoutJob {
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let blank = crate::app::accent(ui.visuals());
-    let mut job = egui::text::LayoutJob::default();
-    job.wrap.max_width = wrap;
-    let mut add = |part: &str, color| job.append(part, 0.0, egui::TextFormat::simple(font.clone(), color));
-    for piece in form::pieces(text, Some(date)) {
-        match piece {
-            form::Piece::Text(part) => add(part, ink),
-            // Every marker opens and closes with two ASCII characters.
-            form::Piece::Blank(_, part) | form::Piece::Date(part) => {
-                let (open, rest) = part.split_at(2);
-                let (name, close) = rest.split_at(rest.len() - 2);
-                add(open, egui::Color32::TRANSPARENT);
-                add(name, blank);
-                add(close, egui::Color32::TRANSPARENT);
-            }
+/// What leads a live date's pill in a list: the clock's own codepoint in Windows' icon font, laid
+/// out unseen to keep its room. Nobody types a private-use character, so no text of theirs reads as
+/// one.
+pub const CLOCK: char = '\u{E121}';
+
+/// Where a text shows a pill: each question's `[[name]]` and each `{{name}}`, as byte ranges of
+/// the whole marker, in order and never overlapping. The editor draws these as pills, so every
+/// other place that shows the text does too: a card that reads `[[día]]` where the editor showed
+/// «día» is two apps, not one.
+pub fn pill_spans(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans: Vec<_> = form::markers(text).into_iter().map(|(range, _)| range).collect();
+    let mut at = 0;
+    while let Some(open) = text[at..].find("{{").map(|i| at + i) {
+        let inner = open + 2;
+        let Some(close) = text[inner..].find("}}").map(|i| inner + i) else {
+            break;
+        };
+        let name = text[inner..close].trim();
+        let short = name.chars().count() <= form::NAME_MAX || name.starts_with(CLOCK);
+        if !name.is_empty() && !name.contains(['{', '\n', '\r']) && short {
+            spans.push(open..close + 2);
+            at = close + 2;
+        } else {
+            at = open + 1;
         }
     }
-    // An empty box still has a line, with the cursor the height of the text it is waiting for.
-    if job.sections.is_empty() {
-        job.append("", 0.0, egui::TextFormat::simple(font, ink));
-    }
-    job
+    spans.sort_by_key(|range| range.start);
+    let mut end = 0;
+    spans.retain(|range| {
+        let keep = range.start >= end;
+        if keep {
+            end = range.end;
+        }
+        keep
+    });
+    spans
 }
 
 /// The text an edit left, put right where it cut into a marker: a pill goes whole or not at all,
@@ -97,7 +106,7 @@ pub(super) fn highlighted(ui: &egui::Ui, text: &str, date: &str, ink: egui::Colo
 /// The edit is found by comparing the two texts. Where repeated letters let it sit in more than
 /// one place — a `[` typed just before `[[name]]` — the caret says which: after an edit it sits
 /// right after what was typed, and where a deletion began.
-pub(super) fn whole_markers(before: &str, after: &str, caret: Option<usize>, pills: &[Pill]) -> Option<(String, usize)> {
+pub fn whole_markers(before: &str, after: &str, caret: Option<usize>, pills: &[Pill]) -> Option<(String, usize)> {
     let old: Vec<char> = before.chars().collect();
     let new: Vec<char> = after.chars().collect();
     let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
@@ -145,7 +154,7 @@ pub(super) fn whole_markers(before: &str, after: &str, caret: Option<usize>, pil
 /// A selection grows outward, so it takes the whole pill. A caret moved by the keyboard carries
 /// on through it, in the direction it was going (`from` is where it was); one put there by the
 /// pointer goes to the nearer edge.
-pub(super) fn snapped(primary: usize, secondary: usize, from: usize, pointer: bool, pills: &[Pill]) -> (usize, usize) {
+pub fn snapped(primary: usize, secondary: usize, from: usize, pointer: bool, pills: &[Pill]) -> (usize, usize) {
     let inside = |at: usize| pills.iter().find(|p| p.chars.start < at && at < p.chars.end).map(|p| p.chars.clone());
     let nearer = |at: usize, r: &std::ops::Range<usize>| if at - r.start < r.end - at { r.start } else { r.end };
     let caret = |at: usize| match inside(at) {
@@ -165,13 +174,13 @@ pub(super) fn snapped(primary: usize, secondary: usize, from: usize, pointer: bo
 }
 
 /// The byte where char `at` begins, or the end of the text.
-pub(super) fn byte_at(text: &str, at: usize) -> usize {
+pub fn byte_at(text: &str, at: usize) -> usize {
     text.char_indices().nth(at).map_or(text.len(), |(b, _)| b)
 }
 
 /// The text with the pill over `held` taken out and put in at char `at` of the text as it was, and
 /// where the caret goes: right after the pill.
-pub(super) fn moved(text: &str, held: std::ops::Range<usize>, at: usize) -> (String, usize) {
+pub fn moved(text: &str, held: std::ops::Range<usize>, at: usize) -> (String, usize) {
     let chars: Vec<char> = text.chars().collect();
     let pill = &chars[held.clone()];
     let mut rest: Vec<char> = chars[..held.start].iter().chain(&chars[held.end..]).copied().collect();
@@ -183,6 +192,14 @@ pub(super) fn moved(text: &str, held: std::ops::Range<usize>, at: usize) -> (Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_marker_is_a_pill_and_stray_brackets_are_text() {
+        let text = "Hola [[cliente]], hoy {{ fecha }}. [[ no
+cierra]] {{}} [[a]]";
+        let found: Vec<&str> = pill_spans(text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(found, ["[[cliente]]", "{{ fecha }}", "[[a]]"]);
+    }
 
     fn edited(before: &str, after: &str, caret: usize) -> Option<(String, usize)> {
         whole_markers(before, after, Some(caret), &pills(before, "fecha"))

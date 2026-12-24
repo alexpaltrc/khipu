@@ -31,11 +31,17 @@
 //! no polling, starts no threads and never changes settings. Paused keeps the silhouette and only
 //! lowers its intensity, as the identity specifies; the tray menu says Resume in words.
 
-use eframe::egui::IconData;
 use windows::core::w;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXICON, SM_CXSMICON};
-use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXSMICON};
+
+/// A drawing: `width` by `height` pixels of straight RGBA, the first row on top.
+#[derive(Clone)]
+pub struct Image {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
 
 /// The brand's two fixed colours (`fuentes/tokens.json`): the app icon's square, and the bird on it.
 const VIOLET: [u8; 3] = [0xA9, 0x9B, 0xE7];
@@ -102,39 +108,8 @@ impl Appearance {
     }
 }
 
-/// The window's icon until [`apply_window`] puts the exe's own resource on it.
-pub fn window_fallback() -> Option<IconData> {
-    Some(window(64))
-}
-
-/// winit exposes separate small/title and large/taskbar icons on Windows. Let the resource loader
-/// choose the exact supplied size, rather than shrink a 256px icon into the 16px title bar. Khipu
-/// Dev draws its own instead: the exe's resource has no «DEV» on it.
-pub fn apply_window(window: &winit::window::Window) -> u32 {
-    let dpi = (window.scale_factor() * 96.0).round() as u32;
-    let load = |metric| {
-        let size = unsafe { GetSystemMetricsForDpi(metric, dpi) }.clamp(8, 256) as u32;
-        let drawn = || {
-            // Preserve the existing build-without-Windows-SDK behaviour: resources are
-            // optional on that developer machine, but the running app still has an icon.
-            let data = self::window(size);
-            winit::window::Icon::from_rgba(data.rgba, data.width, data.height)
-        };
-        if crate::install::is_dev() {
-            drawn().ok()
-        } else {
-            winit::window::Icon::from_resource(1, Some(winit::dpi::PhysicalSize::new(size, size)))
-                .or_else(|_| drawn())
-                .ok()
-        }
-    };
-    window.set_window_icon(load(SM_CXSMICON));
-    window.set_taskbar_icon(load(SM_CXICON));
-    dpi
-}
-
 /// The app icon a window wears: with «DEV» on Khipu Dev.
-fn window(px: u32) -> IconData {
+pub fn window(px: u32) -> Image {
     let mut data = app(px);
     if crate::install::is_dev() {
         dev_label(&mut data);
@@ -143,7 +118,7 @@ fn window(px: u32) -> IconData {
 }
 
 /// The bird alone, in one colour, `px` pixels square: the tray's icon.
-pub fn symbol(px: u32, colour: [u8; 3]) -> IconData {
+pub fn symbol(px: u32, colour: [u8; 3]) -> Image {
     draw(px, false, colour)
 }
 
@@ -154,7 +129,7 @@ const DOT_RADIUS: f32 = 6.0;
 const DOT_GAP: f32 = 2.5;
 
 /// Puts the news dot on an icon already drawn.
-fn badge(icon: &mut IconData, accent: [u8; 3]) {
+fn badge(icon: &mut Image, accent: [u8; 3]) {
     let (dot, clear) = (DOT_RADIUS * DOT_RADIUS, (DOT_RADIUS + DOT_GAP).powi(2));
     stamp(icon, |x, y| {
         let d = (x - DOT_CENTRE[0]).powi(2) + (y - DOT_CENTRE[1]).powi(2);
@@ -195,7 +170,7 @@ const LETTERS: [[Point; 2]; 12] = [
 ];
 
 /// Puts «DEV» on an icon already drawn.
-fn dev_label(icon: &mut IconData) {
+fn dev_label(icon: &mut Image) {
     let (pill, clear) = (LABEL_RADIUS * LABEL_RADIUS, (LABEL_RADIUS + LABEL_GAP).powi(2));
     let ink = LETTER_HALF_WIDTH * LETTER_HALF_WIDTH;
     stamp(icon, |x, y| {
@@ -221,7 +196,7 @@ enum Mark {
 
 /// Lays a mark over an icon already drawn. Each pixel is sampled like the bird, so a mark is as
 /// round at 16 px as at 64.
-fn stamp(icon: &mut IconData, mark: impl Fn(f32, f32) -> Mark) {
+fn stamp(icon: &mut Image, mark: impl Fn(f32, f32) -> Mark) {
     let px = icon.width;
     let n = 8;
     let step = 40.0 / (px * n) as f32;
@@ -263,7 +238,7 @@ fn stamp(icon: &mut IconData, mark: impl Fn(f32, f32) -> Mark) {
 }
 
 /// The application icon: the bird in ink on the violet square with rounded corners.
-pub fn app(px: u32) -> IconData {
+pub fn app(px: u32) -> Image {
     draw(px, true, INK)
 }
 
@@ -383,7 +358,7 @@ fn in_plate(x: f32, y: f32) -> bool {
 /// Many samples per pixel, so curves and the round ends stay round at fractional DPI sizes.
 /// Colour accumulates unpremultiplied over covered samples only, which avoids dark fringes on
 /// light backgrounds. No bitmap is ever scaled: each size is drawn from the curves.
-fn draw(px: u32, plate: bool, ink: [u8; 3]) -> IconData {
+fn draw(px: u32, plate: bool, ink: [u8; 3]) -> Image {
     let px = px.clamp(8, 256);
     let n = if px <= 64 { 8 } else { 4 };
     let bird = Bird::new(px);
@@ -422,15 +397,25 @@ fn draw(px: u32, plate: bool, ink: [u8; 3]) -> IconData {
             }
         }
     }
-    IconData { rgba, width: px, height: px }
+    Image { rgba, width: px, height: px }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn decode(png: &[u8]) -> IconData {
-        eframe::icon_data::from_png_bytes(png).unwrap()
+    fn decode(png: &[u8]) -> Image {
+        read_png(png).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn read_png(png: &[u8]) -> Result<Image, png::DecodingError> {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+        decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+        let mut reader = decoder.read_info()?;
+        let mut rgba = vec![0; reader.output_buffer_size().unwrap_or(0)];
+        let info = reader.next_frame(&mut rgba)?;
+        assert_eq!((info.color_type, rgba.len()), (png::ColorType::Rgba, info.buffer_size()));
+        Ok(Image { rgba, width: info.width, height: info.height })
     }
 
     /// The pack's own tray PNGs, every theme, state and size.
@@ -459,7 +444,7 @@ mod tests {
 
     /// Mean and largest difference per channel, over premultiplied colour and alpha, so a
     /// colour hidden by zero alpha doesn't count.
-    fn difference(a: &IconData, b: &IconData) -> (f64, u8) {
+    fn difference(a: &Image, b: &Image) -> (f64, u8) {
         assert_eq!((a.width, a.height), (b.width, b.height));
         let premultiplied = |p: &[u8]| [0, 1, 2].map(|i| (p[i] as u32 * p[3] as u32 / 255) as u8).into_iter().chain([p[3]]);
         let (mut sum, mut max) = (0u64, 0u8);

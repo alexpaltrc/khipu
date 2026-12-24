@@ -55,6 +55,8 @@ use crate::app::{
     secondary_text, selection_hover_tint, text_tertiary,
     selection_tint, wash, win_card, win_control, win_sunken,
 };
+use crate::app::markers::{CLOCK, pill_spans};
+use crate::app::search::find_ignoring_case;
 use crate::i18n::Lang;
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::keys;
@@ -255,10 +257,6 @@ pub fn named_text(
     job
 }
 
-/// What leads a live date's pill (see [`named_text`]): the clock's own codepoint, laid out unseen
-/// to keep its room. Nobody types a private-use character, so no text of theirs reads as one.
-const CLOCK: char = Glyph::Clock.codepoint();
-
 /// The clock a little smaller than the text it leads, as Fluent sets an icon beside a label.
 const CLOCK_SCALE: f32 = 0.86;
 
@@ -268,40 +266,6 @@ pub const CAP_HEIGHT: f32 = 0.7;
 /// The room a pill's closing brackets keep after its text, as a share of the text size, for the
 /// pill whose brackets the edge cut off.
 const ELIDED_PAD: f32 = 0.6;
-
-/// Where a text shows a pill: each question's `[[name]]` and each `{{name}}`, as byte ranges of
-/// the whole marker, in order and never overlapping. The editor draws these as pills, so every
-/// other place that shows the text does too: a card that reads `[[día]]` where the editor showed
-/// «día» is two apps, not one.
-pub fn pill_spans(text: &str) -> Vec<std::ops::Range<usize>> {
-    use crate::yaml::form;
-    let mut spans: Vec<_> = form::markers(text).into_iter().map(|(range, _)| range).collect();
-    let mut at = 0;
-    while let Some(open) = text[at..].find("{{").map(|i| at + i) {
-        let inner = open + 2;
-        let Some(close) = text[inner..].find("}}").map(|i| inner + i) else {
-            break;
-        };
-        let name = text[inner..close].trim();
-        let short = name.chars().count() <= form::NAME_MAX || name.starts_with(CLOCK);
-        if !name.is_empty() && !name.contains(['{', '\n', '\r']) && short {
-            spans.push(open..close + 2);
-            at = close + 2;
-        } else {
-            at = open + 1;
-        }
-    }
-    spans.sort_by_key(|range| range.start);
-    let mut end = 0;
-    spans.retain(|range| {
-        let keep = range.start >= end;
-        if keep {
-            end = range.end;
-        }
-        keep
-    });
-    spans
-}
 
 /// [`marked`], with every marker as the editor shows it: the name in `pill_ink`, its brackets laid
 /// out but not seen, so [`paint_pills`] can draw the pill over the room they leave.
@@ -445,30 +409,6 @@ pub fn label_with_pills(ui: &mut egui::Ui, job: egui::text::LayoutJob, is_light:
         ui.painter().galley(origin, galley, egui::Color32::PLACEHOLDER);
     }
     response
-}
-
-/// Where `needle`, already lowercased, turns up in `text` when case is ignored: byte ranges of
-/// `text`, in order and never overlapping. The same test the lists filter by, so a row that a search
-/// kept shows where it was found.
-///
-/// Lowercasing can change a letter's length in bytes, so the search runs on a lowercased copy that
-/// remembers, for each of its bytes, which of the original's characters it came from.
-pub fn find_ignoring_case(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
-    if needle.is_empty() {
-        return Vec::new();
-    }
-    let mut lower = String::with_capacity(text.len());
-    let mut from: Vec<(usize, usize)> = Vec::with_capacity(text.len());
-    for (at, c) in text.char_indices() {
-        for l in c.to_lowercase() {
-            lower.push(l);
-            from.extend(std::iter::repeat_n((at, at + c.len_utf8()), l.len_utf8()));
-        }
-    }
-    lower
-        .match_indices(needle)
-        .map(|(at, found)| from[at].0..from[at + found.len() - 1].1)
-        .collect()
 }
 
 /// Appends `text` to `job` in `ink`, with every place a search found `needle` in `hit` instead.
@@ -1969,7 +1909,7 @@ pub fn field_underline(ui: &egui::Ui, rect: egui::Rect) {
 
 #[cfg(test)]
 mod tests {
-    use super::{baseline_drop, find_ignoring_case, pill_spans, widget_line};
+    use super::{baseline_drop, widget_line};
 
     /// A trigger in Cascadia Mono beside words in Segoe UI — a prefix chip, «;hola» in Consejos,
     /// a row's trigger and name — stands on the words' baseline once lowered by [`baseline_drop`].
@@ -1993,31 +1933,5 @@ mod tests {
             });
             out.textures_delta.clear();
         }
-    }
-
-    #[test]
-    fn every_marker_is_a_pill_and_stray_brackets_are_text() {
-        let text = "Hola [[cliente]], hoy {{ fecha }}. [[ no
-cierra]] {{}} [[a]]";
-        let found: Vec<&str> = pill_spans(text).into_iter().map(|r| &text[r]).collect();
-        assert_eq!(found, ["[[cliente]]", "{{ fecha }}", "[[a]]"]);
-    }
-
-    #[test]
-    fn finds_every_match_ignoring_case() {
-        assert_eq!(find_ignoring_case("Firma: firma", "firma"), vec![0..5, 7..12]);
-        assert_eq!(find_ignoring_case("abc", ""), Vec::<std::ops::Range<usize>>::new());
-        assert_eq!(find_ignoring_case("abc", "x"), Vec::<std::ops::Range<usize>>::new());
-    }
-
-    #[test]
-    fn ranges_land_on_the_original_text_when_lowercasing_changes_lengths() {
-        // «İ» is two bytes and lowercases to three: the range must still cut the original cleanly.
-        let text = "İstanbul Ñandú";
-        let found = find_ignoring_case(text, "ñandú");
-        assert_eq!(found.len(), 1);
-        assert_eq!(&text[found[0].clone()], "Ñandú");
-        let found = find_ignoring_case(text, "stan");
-        assert_eq!(&text[found[0].clone()], "stan");
     }
 }

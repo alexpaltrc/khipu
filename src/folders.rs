@@ -47,7 +47,7 @@ pub fn prefix(trigger: &str) -> &str {
 /// A trigger made only of symbols has no separable prefix: nothing in it says where one would end.
 /// Every prefix operation therefore skips it rather than guessing — replacing "its prefix" would
 /// either leave nothing at all or staple a second prefix onto the whole trigger. Same rule as
-/// [`crate::ui::edit_form::split_trigger`], which is what lets such a trigger be created.
+/// [`crate::app::draft::split_trigger`], which is what lets such a trigger be created.
 pub fn has_word(trigger: &str) -> bool {
     trigger.chars().any(char::is_alphanumeric)
 }
@@ -187,6 +187,57 @@ pub fn guess(trigger: &str, settings: &Settings) -> Option<String> {
     best.filter(|_| !tied).map(|(_, f)| f.to_owned())
 }
 
+/// The folder somebody means by `typed`: the one of `names` it is, in any case, or a new one.
+pub fn named(names: &[String], typed: &str) -> String {
+    names.iter().find(|f| f.to_lowercase() == typed.to_lowercase()).map_or_else(|| typed.to_owned(), Clone::clone)
+}
+
+/// Somewhere expansions can be moved to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Place {
+    Folder(String),
+    /// «Sin carpeta».
+    Loose,
+    /// A folder that does not exist yet.
+    New(String),
+}
+
+/// Where `triggers` can go, best first, and whether each place would take them: the folder they are
+/// all in already is among them, so it can be shown, and takes nothing.
+///
+/// The folders used lately (`recent`, last first) come before the rest of `names` as they stand;
+/// «Sin carpeta», which the screen calls `loose`, only when any of them is in a folder. `query`
+/// narrows them, and one that names no folder is offered as a new one.
+pub fn places(
+    settings: &Settings,
+    names: &[String],
+    triggers: &[String],
+    recent: &[String],
+    query: &str,
+    loose: &str,
+) -> Vec<(Place, bool)> {
+    let mut homes = triggers.iter().map(|t| settings.folder_of(t));
+    let first = homes.next().flatten();
+    let shared = first.filter(|_| homes.all(|home| home == first));
+    let query = query.trim();
+    let wanted = query.to_lowercase();
+    let shown = |name: &str| wanted.is_empty() || name.to_lowercase().contains(&wanted);
+
+    let lately = recent.iter().filter(|r| names.contains(r));
+    let mut places: Vec<(Place, bool)> = lately
+        .chain(names.iter().filter(|f| !recent.contains(f)))
+        .filter(|f| shown(f))
+        .map(|f| (Place::Folder(f.clone()), shared != Some(f.as_str())))
+        .collect();
+    if triggers.iter().any(|t| settings.folder_of(t).is_some()) && shown(loose) {
+        places.push((Place::Loose, true));
+    }
+    if !wanted.is_empty() && !names.iter().any(|f| f.trim().to_lowercase() == wanted) {
+        places.push((Place::New(query.to_owned()), true));
+    }
+    places
+}
+
 /// How many letters a new trigger must share with a filed one before its folder is guessed.
 /// Three: `cli` says «cliente», `co` could be anything.
 pub const GUESS_MIN: usize = 3;
@@ -310,5 +361,34 @@ mod tests {
         // Two letters are not enough, and nothing alike is nothing.
         assert_eq!(guess(";co", &s), None);
         assert_eq!(guess(";hola", &s), None);
+    }
+
+    #[test]
+    fn a_folder_typed_in_another_case_is_the_one_there_is() {
+        let names = ["Clientes".to_string()];
+        assert_eq!(named(&names, "CLIENTES"), "Clientes");
+        assert_eq!(named(&names, "Ventas"), "Ventas");
+    }
+
+    /// The last used first, the rest as listed; the one they are in is shown and takes nothing.
+    #[test]
+    fn places_to_move_to_come_with_the_last_used_first() {
+        let mut s = Settings::default();
+        s.set_folder(":a", Some("Casa".into()));
+        let names = ["Casa", "Trabajo", "Viajes"].map(String::from);
+        let folder = |name: &str| Place::Folder(name.into());
+        let find = |triggers: &[&str], query: &str| {
+            let triggers: Vec<String> = triggers.iter().map(|t| t.to_string()).collect();
+            let recent = ["Viajes".to_string(), "Borrada".to_string()];
+            places(&s, &names, &triggers, &recent, query, "Sin carpeta")
+        };
+        assert_eq!(
+            find(&[":a"], ""),
+            [(folder("Viajes"), true), (folder("Casa"), false), (folder("Trabajo"), true), (Place::Loose, true)]
+        );
+        // One in a folder and one in none share no home, and one in none has nowhere to come out of.
+        assert_eq!(find(&[":a", ":b"], "cas"), [(folder("Casa"), true), (Place::New("cas".into()), true)]);
+        assert_eq!(find(&[":b"], "sin"), [(Place::New("sin".into()), true)]);
+        assert_eq!(find(&[":a"], " casa "), [(folder("Casa"), false)]);
     }
 }

@@ -1,0 +1,77 @@
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+//! Picking a wording: by language, by number, and the sentences more than one screen says.
+//!
+//! For words that belong to a single place and are easier to read where they are used; what is said
+//! in many lives in `crates/i18n`. Not here: which screen says what.
+
+use super::AppState;
+use crate::folders::PrefixError;
+use crate::i18n::{Lang, fill};
+
+pub fn text<'a>(state: &AppState, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
+    in_lang(state.settings.lang, es, en, fil, hi)
+}
+
+/// [`text`] for the one window that has no [`AppState`]: the launcher, with its questions.
+pub fn in_lang<'a>(lang: Lang, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
+    match lang {
+        Lang::Es => es,
+        Lang::En => en,
+        Lang::Fil => fil,
+        Lang::Hi => hi,
+    }
+}
+
+/// Picks between two already-translated wordings by count.
+///
+/// [`text`] settles the language; this settles the number, which Spanish and Hindi will not let a
+/// single template get away with — "1 expansiones" is not a typo the reader forgives. Both forms
+/// keep their `{n}` placeholder so the caller can go on filling them the same way.
+pub fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 {
+        one
+    } else {
+        many
+    }
+}
+
+/// «3 expansiones».
+pub fn count_label(state: &AppState, n: usize) -> String {
+    let words = plural(
+        n,
+        text(state, "{n} expansión", "{n} expansion", "{n} expansion", "{n} विस्तार"),
+        text(state, "{n} expansiones", "{n} expansions", "{n} expansion", "{n} विस्तार"),
+    );
+    fill(words, &[("n", &n.to_string())])
+}
+
+/// Why a prefix cannot be applied, in the user's language: said by the folder's options, and by the
+/// model as a banner when a prefix typed in Ajustes collides with an existing trigger.
+pub fn prefix_error(state: &AppState, error: &PrefixError) -> String {
+    match error {
+        PrefixError::Invalid => text(state,
+            "Usa de 1 a 8 símbolos, sin letras, números ni espacios. Por ejemplo: : o //.",
+            "Use 1–8 symbols without letters, numbers or spaces. For example: : or //.",
+            "Gumamit ng 1–8 simbolo, walang letra, numero o espasyo. Halimbawa: : o //.",
+            "1–8 चिह्न लिखें, अक्षर, अंक या रिक्त स्थान नहीं। जैसे : या //।").into(),
+        PrefixError::Collision(trigger) => fill(state.t().prefix_collision, &[("list", trigger)]),
+    }
+}

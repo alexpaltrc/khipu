@@ -39,12 +39,12 @@
 //! Start — and keeps swallowing until the last key it took has been let go, so no window is left
 //! holding the release of a press it never saw.
 
-use eframe::egui;
 use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
 use crate::i18n::Lang;
+use crate::wake::Wake;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_NONAME;
 
 /// Arbitrary; only has to be unique within this process.
@@ -465,7 +465,7 @@ impl Capture {
 struct HookState {
     thread: u32,
     events: Sender<Event>,
-    ctx: egui::Context,
+    wake: Wake,
     /// The shortcut's button, when the shortcut is a mouse button.
     trigger: Option<(u32, Button)>,
     /// The shortcut's button went down and was swallowed; its release must be too.
@@ -477,9 +477,9 @@ thread_local! {
     static HOOK: RefCell<Option<HookState>> = const { RefCell::new(None) };
 }
 
-fn tell_to(events: &Sender<Event>, ctx: &egui::Context, event: Event) {
+fn tell_to(events: &Sender<Event>, wake: &Wake, event: Event) {
     let _ = events.send(event);
-    ctx.request_repaint();
+    wake.wake();
 }
 
 fn post_to(thread: u32, message: u32) {
@@ -537,9 +537,9 @@ unsafe extern "system" fn keyboard_hook(
         let swallow = info.vkCode != u32::from(VK_NONAME.0)
             && HOOK.with_borrow_mut(|state| {
                 let Some(state) = state.as_mut() else { return false };
-                let HookState { thread, events, ctx, capture, .. } = state;
+                let HookState { thread, events, wake, capture, .. } = state;
                 let Some(capture) = capture.as_mut() else { return false };
-                let tell = |event| tell_to(events, ctx, event);
+                let tell = |event| tell_to(events, wake, event);
                 let post = |message| post_to(*thread, message);
                 let vk = info.vkCode & 0xFF;
                 if up {
@@ -613,8 +613,8 @@ unsafe extern "system" fn mouse_hook(
         let swallow = match button {
             Some(button) => HOOK.with_borrow_mut(|state| {
                 let Some(state) = state.as_mut() else { return false };
-                let HookState { thread, events, ctx, trigger, trigger_down, capture } = state;
-                let tell = |event| tell_to(events, ctx, event);
+                let HookState { thread, events, wake, trigger, trigger_down, capture } = state;
+                let tell = |event| tell_to(events, wake, event);
                 let post = |message| post_to(*thread, message);
                 if let Some(capture) = capture.as_mut() {
                     if up {
@@ -742,7 +742,7 @@ fn give_back_raw_keyboard() {
 /// Starts the thread and claims `preferred`, or the first of [`CANDIDATES`] that is free if it is
 /// not. The thread stays even when nothing could be claimed, so a shortcut can still be chosen in
 /// Settings.
-pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
+pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, PeekMessageW, MSG, PM_NOREMOVE, WM_HOTKEY, WM_USER};
 
@@ -751,7 +751,7 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
     let (events_tx, events) = std::sync::mpsc::channel();
     let (commands, inbox) = std::sync::mpsc::channel::<Command>();
     let (ready_tx, ready) = std::sync::mpsc::channel();
-    let ctx = ctx.clone();
+    let wake = wake.clone();
     let wanted: Vec<Shortcut> = match preferred {
         Some(shortcut) if shortcut != DEFAULT => std::iter::once(shortcut).chain(CANDIDATES).collect(),
         _ => CANDIDATES.to_vec(),
@@ -771,7 +771,7 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
             *state = Some(HookState {
                 thread,
                 events: events_tx,
-                ctx,
+                wake,
                 trigger: None,
                 trigger_down: false,
                 capture: None,
@@ -787,7 +787,7 @@ pub fn start(ctx: &egui::Context, preferred: Option<Shortcut>) -> HotkeyWatch {
         let mut held = !aside();
         HOLDING.store(held, std::sync::atomic::Ordering::SeqCst);
 
-        let tell = |event: Event| HOOK.with_borrow(|state| state.as_ref().map(|s| tell_to(&s.events, &s.ctx, event)));
+        let tell = |event: Event| HOOK.with_borrow(|state| state.as_ref().map(|s| tell_to(&s.events, &s.wake, event)));
         let capturing = || HOOK.with_borrow(|state| state.as_ref().is_some_and(|s| s.capture.is_some()));
 
         // `GetMessageW` blocks until something arrives, so this thread costs nothing at rest.

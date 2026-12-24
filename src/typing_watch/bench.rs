@@ -831,10 +831,10 @@ fn alone() -> bool {
 /// The engine as the app starts it, with someone answering every question «Ana».
 fn engine() {
     publish(&library(), &[]);
-    let questions = start(egui::Context::default());
+    let questions = start(Wake::default());
     std::thread::spawn(move || {
         while let Ok(q) = questions.recv() {
-            let answer = crate::ui::form_view::filled(&q.spec, &["Ana".into()]);
+            let answer = q.spec.answered(&["Ana".into()]);
             in_a_window(q.target, |launcher| { let _ = q.reply.send((answer, launcher)); });
         }
     });

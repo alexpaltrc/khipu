@@ -31,6 +31,7 @@
 //! it is filled in from [`crate::i18n`] rather than retyped here, so renaming it in one place does
 //! not leave four translations pointing at a name that no longer exists.
 
+use crate::app::secret::{Arrow, Secret};
 use crate::app::{AppState, View};
 use super::{controls, studio};
 use super::studio::text;
@@ -112,42 +113,27 @@ fn part(ui: &mut egui::Ui, first: bool, title: &str, body: &str) {
     para(ui, body);
 }
 
-/// The way to the hidden theme: ↑ ↑ ↓ ↓ ← → ← →, one key after another. Arrows only, so it can be
-/// typed on any keyboard in any layout; no letters, which would mean a different thing on each.
-const SECRET: [egui::Key; 8] = {
-    use egui::Key::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
-    [U, U, D, D, L, R, L, R]
-};
-
-/// How much of [`SECRET`] the keys pressed so far have spelt, after `key`.
-///
-/// A wrong key does not throw away what came before it when that still starts the sequence: a third
-/// ↑ after ↑ ↑ leaves ↑ ↑, not nothing, so whoever is trying is never made to begin again for a key
-/// that was right after all. Anything that is not a plain arrow begins again from nothing.
-fn advance(progress: usize, key: egui::Key) -> usize {
-    let mut typed: Vec<egui::Key> = SECRET[..progress].to_vec();
-    typed.push(key);
-    // The longest tail of what was typed that is also a beginning of the sequence.
-    (1..=typed.len().min(SECRET.len()))
-        .rev()
-        .find(|&n| typed[typed.len() - n..] == SECRET[..n])
-        .unwrap_or(0)
-}
-
 /// Follows the keys pressed while this screen is up, and hands the hidden theme over when they
-/// spell [`SECRET`]. Reads the keys without taking them: whatever else they do here, they still do.
+/// spell [`Secret`]. Reads the keys without taking them: whatever else they do here, they still do.
 fn listen_for_secret(ui: &egui::Ui, state: &mut AppState) {
     if state.settings_open {
         return;
     }
     let id = egui::Id::new("tips-secret");
-    let mut progress = ui.ctx().data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-    let keys: Vec<(egui::Key, egui::Modifiers)> = ui.input(|i| {
+    let mut secret = ui.ctx().data(|d| d.get_temp::<Secret>(id)).unwrap_or_default();
+    let keys: Vec<Option<Arrow>> = ui.input(|i| {
         i.events
             .iter()
             .filter_map(|e| match e {
                 egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => {
-                    Some((*key, *modifiers))
+                    Some(match key {
+                        _ if !modifiers.is_none() => None,
+                        egui::Key::ArrowUp => Some(Arrow::Up),
+                        egui::Key::ArrowDown => Some(Arrow::Down),
+                        egui::Key::ArrowLeft => Some(Arrow::Left),
+                        egui::Key::ArrowRight => Some(Arrow::Right),
+                        _ => None,
+                    })
                 }
                 _ => None,
             })
@@ -156,15 +142,10 @@ fn listen_for_secret(ui: &egui::Ui, state: &mut AppState) {
     if keys.is_empty() {
         return;
     }
-    for (key, modifiers) in keys {
-        progress = if modifiers.is_none() { advance(progress, key) } else { 0 };
-        if progress == SECRET.len() {
-            progress = 0;
-            state.find_khipu_theme();
-            break;
-        }
+    if keys.into_iter().any(|key| secret.press(key)) {
+        state.find_khipu_theme();
     }
-    ui.ctx().data_mut(|d| d.insert_temp(id, progress));
+    ui.ctx().data_mut(|d| d.insert_temp(id, secret));
 }
 
 pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
@@ -765,32 +746,4 @@ pub fn tray_illustration(ui: &mut egui::Ui) {
     let held = scene.ours + (scene.landing.center() - scene.ours) * 0.55;
     super::onboarding_view::paint_tray_mark(painter, ui.visuals(), egui::Rect::from_center_size(held, egui::vec2(19.0, 19.0)));
     super::onboarding_view::paint_pointer(painter, held + egui::vec2(2.0, 3.0), 0.92, 1.0);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::Key::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
-
-    fn spell(keys: &[egui::Key]) -> usize {
-        keys.iter().fold(0, |p, k| if p == SECRET.len() { p } else { advance(p, *k) })
-    }
-
-    #[test]
-    fn the_sequence_unlocks_and_nothing_shorter_does() {
-        assert_eq!(spell(&[U, U, D, D, L, R, L, R]), SECRET.len());
-        assert_eq!(spell(&[U, U, D, D, L, R, L]), 7);
-        // Simultaneous is impossible here by construction; out of order is not the sequence.
-        assert_ne!(spell(&[U, D, U, D, L, R, L, R]), SECRET.len());
-    }
-
-    /// A mistake costs only what it has to: retrying needs no pause and no clearing first.
-    #[test]
-    fn a_wrong_key_keeps_what_still_starts_the_sequence() {
-        assert_eq!(spell(&[U, U, U]), 2);
-        assert_eq!(spell(&[U, U, D, D, L, L]), 0);
-        assert_eq!(spell(&[U, U, D, D, U]), 1);
-        assert_eq!(spell(&[U, U, D, egui::Key::A]), 0);
-        assert_eq!(spell(&[R, U, U, U, D, D, L, R, L, R]), SECRET.len());
-    }
 }

@@ -23,6 +23,7 @@
 //! **Not here:** which rows are drawn and where, which is the list's ([`super`]).
 
 use super::*;
+use crate::app::search::find_ignoring_case;
 
 /// Draws one row, or a gap of exactly its height when it is far enough off screen not to matter.
 ///
@@ -424,7 +425,7 @@ pub(super) fn show_row_inner(
             // several, so it turns the mode on rather than being ignored.
             set_select_mode(ui.ctx(), true);
             set_open_row(ui.ctx(), None);
-            let order = visible_order(list, visible);
+            let order = list.triggers(visible);
             // In picking mode a plain click is a tick, which is what Ctrl already means here.
             state.click_select(trigger, ctrl || picking, shift, &order);
         } else {
@@ -437,7 +438,7 @@ pub(super) fn show_row_inner(
     if edit_clicked {
         set_open_row(ui.ctx(), Some(trigger));
         ui.ctx().data_mut(|d| d.insert_temp(scroll_to_open_key(), true));
-        open_edit_for(state, trigger);
+        state.start_editing(trigger);
     }
     match menu {
         Some(RowMenu::Favorite) => {
@@ -450,7 +451,7 @@ pub(super) fn show_row_inner(
         }
         Some(RowMenu::Move) => ask_to_move(ui.ctx(), vec![trigger.to_owned()]),
         Some(RowMenu::Delete) => {
-            if let Some(index) = entry_index(state, trigger) {
+            if let Some(index) = state.entry_index(trigger) {
                 state.request_delete(index);
             }
         }
@@ -500,7 +501,7 @@ fn closed_row(ui: &mut egui::Ui, row: &ListRow, pass: RowPass<'_>, is_selected: 
                 // found something in it, the rest steps back so the find is what stays lit.
                 let code_ink = if row.off { strong } else { accent(ui.visuals()) };
                 let trigger_text = || egui::RichText::new(&row.trigger).monospace().color(code_ink);
-                let found = !row.off && !controls::find_ignoring_case(&row.trigger, pass.needle).is_empty();
+                let found = !row.off && !find_ignoring_case(&row.trigger, pass.needle).is_empty();
                 let trigger_ink = if found { crate::app::secondary_text(is_light) } else { code_ink };
                 // A hard column, not a minimum: a trigger wider than the column is cut short here
                 // and shown whole in the editor. Letting it push past instead would move the start
@@ -711,7 +712,7 @@ fn comfortable_first_line(ui: &mut egui::Ui, row: &ListRow, pass: RowPass<'_>, i
     // A trigger is already in the accent, so where a search found something in it, the rest of it
     // steps back instead and the find is what stays lit.
     let trigger_job = || {
-        let found = !row.off && !controls::find_ignoring_case(&row.trigger, pass.needle).is_empty();
+        let found = !row.off && !find_ignoring_case(&row.trigger, pass.needle).is_empty();
         let ink = if found { crate::app::secondary_text(is_light) } else { code_ink };
         let mut job = egui::text::LayoutJob::default();
         let mono = egui::TextStyle::Monospace.resolve(ui.style());

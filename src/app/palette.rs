@@ -479,6 +479,7 @@ pub fn disabled_text(is_light: bool) -> egui::Color32 {
 pub fn apply_theme(
     ctx: &egui::Context,
     window: Option<&winit::window::Window>,
+    hwnd: Option<windows::Win32::Foundation::HWND>,
     is_light: bool,
 ) {
     refresh_contrast();
@@ -525,10 +526,10 @@ pub fn apply_theme(
         // «Ultra oscuro» does the same in black, or the one grey strip left would be the title bar.
         let violet = khipu_palette() && is_light && contrast().is_none();
         let black = ultra_dark_palette() && !is_light && contrast().is_none();
-        set_title_bar_colours(
-            window,
-            (violet || black).then(|| (win_background(is_light), win_text(is_light))),
-        );
+        if let Some(hwnd) = hwnd {
+            let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
+            set_title_bar_colours(hwnd, (violet || black).then(|| (rgb(win_background(is_light)), rgb(win_text(is_light)))));
+        }
     }
 }
 

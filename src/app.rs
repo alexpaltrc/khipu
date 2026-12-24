@@ -35,15 +35,21 @@
 //! like the exception and is not: logic only keeps it alive and sends it commands, and it draws
 //! itself in its own pass — see `ui::search_view`.
 
+pub mod draft;
+mod guess;
+pub mod markers;
 mod palette;
+pub mod search;
+pub mod secret;
 mod state;
 mod studio_input;
+pub mod trial;
 mod window;
+pub mod words;
 
 pub use palette::*;
 pub use state::*;
 pub(crate) use studio_input::studio_clicks;
-pub(crate) use window::hwnd_of;
 
 use crate::autostart;
 use crate::fonts;
@@ -51,6 +57,7 @@ use crate::i18n::{Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
 use crate::tray::{Tray, TrayEvents};
 use crate::ui;
+use crate::wake::Wake;
 use crate::yaml::model::MatchFile;
 use eframe::egui;
 use std::collections::BTreeSet;
@@ -59,7 +66,17 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
-use window::{fit_window_to, set_cloaked, stand_on_mica, title_bar_is_dark, work_area_for};
+use window::{WindowIcons, dpi_of, fit_window_to, set_cloaked, stand_on_mica, title_bar_is_dark, work_area_for};
+use windows::Win32::Foundation::HWND;
+
+/// The native handle behind the winit window, for everything asked of Windows directly.
+fn hwnd_of(window: &winit::window::Window) -> Option<HWND> {
+    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as *mut std::ffi::c_void)),
+        _ => None,
+    }
+}
 
 /// Whatever has the keyboard is in the accessibility tree at the end of every pass, drawn or not.
 ///
@@ -98,6 +115,8 @@ pub struct KhipuApp {
     /// timer. See [`crate::tray::spawn_event_pumps`].
     tray_events: TrayEvents,
     window: Option<Arc<winit::window::Window>>,
+    /// The same window, as Windows knows it.
+    hwnd: Option<HWND>,
     last_theme_check: Instant,
     /// Listens for Windows appearance broadcasts. `None` if it could not be started, in which
     /// case `poll_theme` falls back to its timer.
@@ -115,7 +134,7 @@ pub struct KhipuApp {
     /// without re-reading the registry from drawing code.
     last_accent: egui::Color32,
     /// Native small/large window icons are reselected when this window moves between DPI scales.
-    last_icon_dpi: u32,
+    window_icons: Option<WindowIcons>,
     start_hidden_pending: bool,
     /// Set when this frame is drawn for a window nobody can see, or one about to be put away: the
     /// round «+» is then held, after drawing, until the window opens.
@@ -167,12 +186,21 @@ pub struct StartupContext {
     pub load_error: Option<String>,
 }
 
+/// Wakes the root window, always: `request_repaint` alone means whichever window is being drawn at
+/// that moment, which from another thread can be the launcher, and `logic` runs for the root only.
+fn wake_of(ctx: &egui::Context) -> Wake {
+    let ctx = ctx.clone();
+    Wake::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT))
+}
+
 impl KhipuApp {
     pub fn new(cc: &eframe::CreationContext<'_>, mut ctx: StartupContext) -> Self {
         refresh_contrast();
+        let wake = wake_of(&cc.egui_ctx);
         let is_light = contrast_is_light().unwrap_or(ctx.settings.theme_mode.is_light());
         let window = cc.winit_window().cloned();
-        let last_icon_dpi = window.as_deref().map_or(0, crate::icons::apply_window);
+        let hwnd = window.as_deref().and_then(hwnd_of);
+        let window_icons = hwnd.map(WindowIcons::put_on);
         // A size remembered on one machine travels with the folder to the next one, so a window
         // saved on a large monitor can arrive on a laptop taller than the screen. Correct it before
         // anything is drawn, and size the text to the screen that is actually here.
@@ -180,10 +208,10 @@ impl KhipuApp {
             .as_deref()
             .and_then(|w| crate::display::work_area(w.scale_factor() as f32))
             .or_else(|| crate::display::work_area(crate::display::system_scale()));
-        if let Some(window) = window.as_deref()
-            && let Some(area) = work_area_for(window).or(work_area)
+        if let Some(hwnd) = hwnd
+            && let Some(area) = work_area_for(hwnd).or(work_area)
         {
-            fit_window_to(window, area);
+            fit_window_to(hwnd, area);
         }
         // 1.0 when the screen cannot be measured, never more: the sizes in `apply_layout_style` are
         // Windows 11's own, so unscaled is already correct and a larger fallback would blow the
@@ -208,14 +236,12 @@ impl KhipuApp {
         // hidden in the tray or not, and tints it light or dark from the theme `apply_theme` gives
         // the window. Like every Mica window it goes solid while another window is active. A Windows
         // older than build 22523 says no, and the window stays the solid colour it always was.
-        if let Some(window) = window.as_deref() {
-            MICA_READY.store(stand_on_mica(window), std::sync::atomic::Ordering::Relaxed);
+        if let Some(hwnd) = hwnd {
+            MICA_READY.store(stand_on_mica(hwnd), std::sync::atomic::Ordering::Relaxed);
             // Text carried in from another program and let go on the list makes an expansion.
-            if let Some(hwnd) = hwnd_of(window) {
-                crate::textdrop::install(hwnd, &cc.egui_ctx);
-            }
+            crate::textdrop::install(hwnd, &wake);
         }
-        apply_theme(&cc.egui_ctx, window.as_deref(), is_light);
+        apply_theme(&cc.egui_ctx, window.as_deref(), hwnd, is_light);
         let devanagari_on = ctx.settings.lang == Lang::Hi;
         let devanagari_missing = fonts::install(&cc.egui_ctx, devanagari_on);
 
@@ -223,12 +249,12 @@ impl KhipuApp {
         let startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
         let hotkey = {
             let chosen = ctx.settings.launcher_shortcut.as_deref();
-            crate::hotkey::start(&cc.egui_ctx, chosen.and_then(crate::hotkey::Shortcut::from_config))
+            crate::hotkey::start(&wake, chosen.and_then(crate::hotkey::Shortcut::from_config))
         };
         // Built before the tray is handed over to the app: the pump has to recognise the Quit item
         // by its own id, so that it can end the program without waiting for a frame that, hidden in
         // the tray, may never come.
-        let tray_events = crate::tray::spawn_event_pumps(&cc.egui_ctx, ctx.tray.quit_id());
+        let tray_events = crate::tray::spawn_event_pumps(&wake, ctx.tray.quit_id());
 
         let mut state = AppState {
             match_file: ctx.match_file,
@@ -273,7 +299,7 @@ impl KhipuApp {
             list_cache: None,
             list_cache_key: None,
             devanagari_cache: Default::default(),
-            dialog_owner: DialogOwner::new(window.as_deref()),
+            dialog_owner: DialogOwner::new(hwnd),
         };
         state.library_issues = crate::transfer::library_issues(&state.match_file);
         state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
@@ -299,7 +325,7 @@ impl KhipuApp {
             state.whats_new_open = if studio {
                 ui::whats_new_view::studio_wants_it()
             } else {
-                state.settings.whats_new_seen.as_deref() != Some(ui::whats_new_view::RELEASE)
+                state.settings.whats_new_seen.as_deref() != Some(RELEASE)
             };
         } else {
             // Starting with Windows is on from the first run: an expander that is not running is
@@ -329,15 +355,16 @@ impl KhipuApp {
             tray: ctx.tray,
             tray_events,
             window,
+            hwnd,
             last_theme_check: Instant::now(),
-            theme_watch: crate::sysevents::ThemeWatch::start(cc.egui_ctx.clone()),
+            theme_watch: crate::sysevents::ThemeWatch::start(wake.clone()),
             search: Default::default(),
-            questions: crate::typing_watch::start(cc.egui_ctx.clone()),
+            questions: crate::typing_watch::start(wake),
             launcher_held: Vec::new(),
             theme_recheck_until: Instant::now(),
             is_light,
             last_accent: read_system_accent(is_light),
-            last_icon_dpi,
+            window_icons,
             start_hidden_pending: ctx.start_hidden,
             hold_new_button: false,
             save_now: std::cell::Cell::new(false),
@@ -420,11 +447,11 @@ impl KhipuApp {
     /// back. So the geometry is checked against the monitor it is actually on, every time, and
     /// corrected before anyone sees it.
     fn show_and_focus(&self) {
-        let Some(window) = &self.window else {
+        let (Some(window), Some(hwnd)) = (&self.window, self.hwnd) else {
             return;
         };
         // Only ever set by a start hidden in the tray; clearing both is harmless every other time.
-        set_cloaked(window, false);
+        set_cloaked(hwnd, false);
         self.tray.set_news(false, self.state.t());
         {
             use winit::platform::windows::WindowExtWindows as _;
@@ -434,16 +461,14 @@ impl KhipuApp {
         // Restored before it is measured: minimized to the taskbar and then opened from the tray,
         // it would otherwise be checked at the size of nothing.
         window.set_minimized(false);
-        if let Some(area) = work_area_for(window) {
-            fit_window_to(window, area);
+        if let Some(area) = work_area_for(hwnd) {
+            fit_window_to(hwnd, area);
         }
         window.focus_window();
         // winit's own focus call is `SetForegroundWindow`, which Windows ignores for a process that
         // does not own the last input event — and a click on a tray icon is input to the shell, not
         // to us. Without this the window reappears behind everything else on a busy desktop.
-        if let Some(hwnd) = hwnd_of(window) {
-            crate::display::bring_to_front(hwnd);
-        }
+        crate::display::bring_to_front(hwnd);
     }
 
     /// Opens the search window when its shortcut is pressed, or closes it if it is already up, and
@@ -537,10 +562,7 @@ impl KhipuApp {
         if matches!(self.state.view, View::Edit(_) | View::Onboarding) {
             return;
         }
-        crate::ui::studio::create_expansion(ctx, &mut self.state);
-        if let View::Edit(edit) = &mut self.state.view {
-            (edit.prefix, edit.word) = crate::ui::edit_form::split_trigger(trigger);
-        }
+        self.state.start_from_trigger(crate::ui::studio::filter(ctx), trigger);
     }
 
     fn drain_tray_events(&self) {
@@ -606,7 +628,7 @@ impl KhipuApp {
         if window.theme() == Some(wanted) {
             return;
         }
-        if title_bar_is_dark(window) == Some(wanted == winit::window::Theme::Dark) {
+        if self.hwnd.and_then(title_bar_is_dark) == Some(wanted == winit::window::Theme::Dark) {
             return;
         }
         let now = Instant::now();
@@ -633,10 +655,10 @@ impl KhipuApp {
     fn poll_theme(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
 
-        if let Some(window) = self.window.as_deref()
-            && (window.scale_factor() * 96.0).round() as u32 != self.last_icon_dpi
+        if let Some(hwnd) = self.hwnd
+            && self.window_icons.as_ref().is_none_or(|icons| icons.dpi != dpi_of(hwnd))
         {
-            self.last_icon_dpi = crate::icons::apply_window(window);
+            self.window_icons = Some(WindowIcons::put_on(hwnd));
         }
 
         if let Some(watch) = &self.theme_watch
@@ -691,7 +713,7 @@ impl KhipuApp {
         if contrast_changed || is_light != self.is_light || accent_now != self.last_accent {
             self.is_light = is_light;
             self.last_accent = accent_now;
-            apply_theme(ctx, self.window.as_deref(), is_light);
+            apply_theme(ctx, self.window.as_deref(), self.hwnd, is_light);
         }
     }
 
@@ -803,8 +825,7 @@ impl eframe::App for KhipuApp {
         if cfg!(feature = "preview") && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some() {
             studio_clicks(ctx, raw_input);
         }
-        let hwnd = self.window.as_deref().and_then(hwnd_of);
-        if let Some(focused) = hwnd.and_then(crate::display::has_keyboard_focus) {
+        if let Some(focused) = self.hwnd.and_then(crate::display::has_keyboard_focus) {
             raw_input.focused = focused;
         }
         // The studio is never brought to the front, so without this no capture could show what a
@@ -815,6 +836,7 @@ impl eframe::App for KhipuApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::textdrop::list_ready(false);
         if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true) {
             self.pacer.wait_for_compositor();
             ui::list_view::raise_new_button(ctx);
@@ -832,8 +854,8 @@ impl eframe::App for KhipuApp {
         if self.start_hidden_pending {
             self.start_hidden_pending = false;
             self.hold_new_button = true;
-            if let Some(window) = &self.window {
-                set_cloaked(window, true);
+            if let Some(hwnd) = self.hwnd {
+                set_cloaked(hwnd, true);
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
@@ -858,7 +880,7 @@ impl eframe::App for KhipuApp {
             refresh_contrast();
             self.is_light = contrast_is_light().unwrap_or(self.state.settings.theme_mode.is_light());
             self.last_accent = read_system_accent(self.is_light);
-            apply_theme(ctx, self.window.as_deref(), self.is_light);
+            apply_theme(ctx, self.window.as_deref(), self.hwnd, self.is_light);
         }
 
         self.poll_theme(ctx);
@@ -921,7 +943,7 @@ impl eframe::App for KhipuApp {
         // it. It is checked on every frame the window is up, and between frames by a timer that
         // draws nothing, because the repair has to arrive without being asked for.
         if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true)
-            && let Some(hwnd) = self.window.as_deref().and_then(hwnd_of)
+            && let Some(hwnd) = self.hwnd
         {
             crate::display::restore_keyboard_focus(hwnd);
             crate::display::watch_keyboard_focus(hwnd);

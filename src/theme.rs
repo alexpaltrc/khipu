@@ -61,6 +61,17 @@ impl ThemeMode {
     /// The four anyone is offered. The hidden one is added by Ajustes once it has been found.
     pub const ALL: [ThemeMode; 4] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark, ThemeMode::UltraDark];
 
+    /// The theme one click moves on to: sistema, claro, oscuro, ultra oscuro and, once `found` in
+    /// Consejos, «I got chiiills», then round again.
+    pub fn next(self, found: bool) -> ThemeMode {
+        let mut modes = Self::ALL.to_vec();
+        if found {
+            modes.push(ThemeMode::Khipu);
+        }
+        let at = modes.iter().position(|m| *m == self).unwrap_or(0);
+        modes[(at + 1) % modes.len()]
+    }
+
     /// Resolves to the appearance that should actually be drawn right now.
     pub fn is_light(self) -> bool {
         self.resolve(is_light_theme)
@@ -260,5 +271,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// One click at a time, the button visits every theme once and comes back to the first; the
+    /// hidden one only once it has been found.
+    #[test]
+    fn the_theme_button_walks_every_theme_and_back() {
+        for found in [false, true] {
+            let mut mode = ThemeMode::System;
+            let mut seen = Vec::new();
+            loop {
+                seen.push(mode);
+                mode = mode.next(found);
+                if mode == ThemeMode::System {
+                    break;
+                }
+            }
+            assert_eq!(seen.len(), if found { 5 } else { 4 });
+            assert_eq!(seen.contains(&ThemeMode::Khipu), found);
+        }
+        // Wearing the hidden theme after it was forgotten still leads somewhere.
+        assert_eq!(ThemeMode::Khipu.next(false), ThemeMode::Light);
     }
 }

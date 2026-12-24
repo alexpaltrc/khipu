@@ -24,15 +24,15 @@
 //! call a method here, and that method is what validates, saves, reloads and sets the banner. If a
 //! change has to reach the disk, it belongs in this file, not in a view.
 
-use super::hwnd_of;
+use super::draft::EditState;
+use super::words;
 use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
 use crate::theme::ThemeMode;
-use crate::ui;
-use crate::ui::edit_form::EditState;
 use crate::yaml::io as yaml_io;
 use crate::yaml::model::{MatchEntry, MatchFile};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -58,6 +58,9 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
         out
     }
 }
+
+/// The release the «Novedades» card is for. Changing it is what shows the card again, to everyone.
+pub const RELEASE: &str = "0.0.12";
 
 /// Deliberately not boxed. `EditState` makes this enum about 240 bytes, and clippy asks for a
 /// `Box` on that basis — but the reasoning behind that lint is arrays and queues of the enum, and
@@ -267,6 +270,7 @@ impl Banner {
 }
 
 /// One expansion as the list draws it.
+#[derive(Default)]
 pub struct ListRow {
     pub trigger: String,
     /// What the user calls it, if they named it: drawn ahead of the text, and searched like it.
@@ -292,6 +296,7 @@ pub struct ListRow {
 /// per frame instead meant re-reading every expansion, re-rendering every preview and re-sorting
 /// every folder sixty times a second just to draw a list that had not moved — invisible at a dozen
 /// expansions, and several milliseconds of pure waste at a few thousand.
+#[derive(Default)]
 pub struct ListCache {
     /// Folder navigation is rebuilt with the list, never re-sorted on every repaint.
     pub folder_names: Vec<String>,
@@ -309,6 +314,35 @@ pub struct ListCache {
     pub total_entries: usize,
     /// Whether any row is a date, whose text goes stale as the minutes pass; see [`clock_minute`].
     pub live: bool,
+}
+
+impl ListCache {
+    /// Which rows are shown, in the order the file has them: with a folder picked its own, and with
+    /// an empty name the ones in none. Lent from the cache's own grouping, so a frame costs neither
+    /// a scan of the expansions nor a copy of the indices; `favorites` narrows whatever the folder
+    /// shows, and only then is a list of its own built.
+    pub fn shown(&self, folder: Option<&str>, favorites: bool) -> Cow<'_, [usize]> {
+        let shown: &[usize] = match folder {
+            None => &self.all,
+            Some("") => &self.ungrouped,
+            Some(folder) => {
+                self.grouped.iter().find(|(name, _)| name == folder).map_or(&[], |(_, rows)| rows)
+            }
+        };
+        if favorites {
+            shown.iter().copied().filter(|&i| self.rows[i].favorite).collect()
+        } else {
+            shown.into()
+        }
+    }
+
+    /// The triggers a Shift-click range is allowed to run over: `shown`, in the order it is drawn.
+    ///
+    /// Built at the moment of the click rather than kept beside the list: a range is only ever needed
+    /// on the frame a row is actually clicked, which is at most one row in the whole list.
+    pub fn triggers(&self, shown: &[usize]) -> Vec<String> {
+        shown.iter().map(|&i| self.rows[i].trigger.clone()).collect()
+    }
 }
 
 /// What the cached list was built from. Anything that can change the list changes this, so a stale
@@ -358,12 +392,8 @@ pub fn seconds_to_next_minute() -> std::time::Duration {
 pub struct DialogOwner(Option<std::num::NonZeroIsize>);
 
 impl DialogOwner {
-    pub(super) fn new(window: Option<&winit::window::Window>) -> Self {
-        Self(
-            window
-                .and_then(hwnd_of)
-                .and_then(|hwnd| std::num::NonZeroIsize::new(hwnd.0 as isize)),
-        )
+    pub(super) fn new(hwnd: Option<windows::Win32::Foundation::HWND>) -> Self {
+        Self(hwnd.and_then(|hwnd| std::num::NonZeroIsize::new(hwnd.0 as isize)))
     }
 }
 
@@ -410,7 +440,7 @@ pub struct AppState {
     /// What was said while Ajustes was open. It is shown inside the dialog, because the banner
     /// behind it is under the dimmed backdrop, and it is dropped when the dialog closes.
     pub settings_note: Option<Banner>,
-    pub typing_trial: ui::typing_trial::Trial,
+    pub typing_trial: super::trial::Trial,
     /// «Novedades», over the list after an update. See [crate::ui::whats_new_view].
     pub whats_new_open: bool,
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
@@ -460,7 +490,7 @@ pub struct AppState {
     /// and given the keyboard until then.
     pub khipu_spotlight: Option<Instant>,
     /// The first-run screen's trial box, and whether the expansion has fired in it yet.
-    pub welcome_trial: ui::typing_trial::Trial,
+    pub welcome_trial: super::trial::Trial,
     pub onboarding_expanded: bool,
     /// The shortcut that actually opens the search window. Whatever the tips screen promises has to
     /// be this.
@@ -572,14 +602,14 @@ impl AppState {
         self.welcome_trial = Default::default();
         self.settings.onboarding_done = true;
         // Everything is new to somebody who has just arrived: there is no update to tell them about.
-        self.settings.whats_new_seen = Some(crate::ui::whats_new_view::RELEASE.to_string());
+        self.settings.whats_new_seen = Some(RELEASE.to_string());
         let _ = self.settings_store.save(&self.settings);
     }
 
     /// Closes «Novedades» for good, until a release with new things.
     pub fn dismiss_whats_new(&mut self) {
         self.whats_new_open = false;
-        self.settings.whats_new_seen = Some(crate::ui::whats_new_view::RELEASE.to_string());
+        self.settings.whats_new_seen = Some(RELEASE.to_string());
         let _ = self.settings_store.save(&self.settings);
     }
 
@@ -589,7 +619,7 @@ impl AppState {
     /// Starred ones come first unless that is switched off in Ajustes. The launcher ranks by what
     /// the query matched and keeps this order inside each rank, so a star lifts an expansion among
     /// its equals without beating a trigger typed out in full.
-    pub fn list_all(&self) -> Vec<crate::ui::search_view::Hit> {
+    pub fn list_all(&self) -> Vec<super::search::Hit> {
         let t = self.t();
         let mut hits: Vec<_> = self
             .match_file
@@ -597,7 +627,7 @@ impl AppState {
             .iter()
             .filter_map(|entry| match entry {
                 MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger) && entry.is_safely_editable() => {
-                    Some(crate::ui::search_view::Hit {
+                    Some(super::search::Hit {
                         trigger: m.trigger.clone(),
                         entry: Some(m.clone()),
                         name: entry.name().map(str::to_owned),
@@ -625,7 +655,7 @@ impl AppState {
         self.settings.set_favorite(trigger, on);
         self.touch_list();
         if let Err(e) = self.settings_store.save(&self.settings) {
-            let msg = fill(ui::studio::text(
+            let msg = fill(words::text(
                 self,
                 "No se pudo guardar el favorito. {err}",
                 "Could not save the favorite. {err}",
@@ -645,7 +675,7 @@ impl AppState {
         let name = app.name.clone();
         self.settings.excluded_apps.push(app);
         self.settings.excluded_apps.sort_by_key(|a| a.name.to_lowercase());
-        let done = ui::studio::text(
+        let done = words::text(
             self,
             "Tus expansiones ya no se activan en {app}.",
             "Your expansions no longer work in {app}.",
@@ -661,7 +691,7 @@ impl AppState {
             return;
         };
         let name = self.settings.excluded_apps.remove(at).name;
-        let done = ui::studio::text(
+        let done = words::text(
             self,
             "Tus expansiones vuelven a activarse en {app}.",
             "Your expansions work in {app} again.",
@@ -675,7 +705,7 @@ impl AppState {
     fn write_exclusions(&mut self, done: String) {
         crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
         if let Err(e) = self.settings_store.save(&self.settings) {
-            let msg = fill(ui::studio::text(
+            let msg = fill(words::text(
                 self,
                 "No se pudo guardar la lista. {err}",
                 "Could not save the list. {err}",
@@ -825,8 +855,8 @@ impl AppState {
         }
 
         // The order the list is drawn in is one of `all`, `ungrouped` or a folder's bucket, picked
-        // by the screen's filter. The one place that needs it as triggers builds it at the moment
-        // it is asked for: `ui::list_view::visible_order`.
+        // by the screen's filter: [`ListCache::shown`]. The one place that needs it as triggers
+        // builds it at the moment it is asked for: [`ListCache::triggers`].
         let rows_live = rows.iter().any(|row| row.live);
         ListCache {
             folder_names: self.settings.all_folder_names(),
@@ -1542,7 +1572,7 @@ impl AppState {
         if let Some(error) = self.load_error.clone() { self.set_error_banner(error); return; }
         let changes = match crate::folders::plan(&self.match_file.entries, &self.settings, folder, prefix) {
             Ok(changes) => changes,
-            Err(error) => { self.set_error_banner(ui::studio::prefix_error(self, &error)); return; }
+            Err(error) => { self.set_error_banner(words::prefix_error(self, &error)); return; }
         };
         if changes.is_empty() { self.set_info_banner(self.t().prefix_already_applied); return; }
         let before = self.snapshot();
@@ -1634,7 +1664,7 @@ impl AppState {
     /// Writes the logs file (see [`crate::support`]) where the user picks, and says so.
     pub fn save_logs(&mut self) {
         let t = self.t();
-        let word = crate::ui::studio::text(self, "registros", "logs", "mga log", "लॉग");
+        let word = words::text(self, "registros", "logs", "mga log", "लॉग");
         let Some(path) = rfd::FileDialog::new()
             .set_parent(&self.dialog_owner)
             .set_file_name(crate::support::suggested_filename(word))
@@ -1646,7 +1676,7 @@ impl AppState {
         let report = crate::support::report(&self.match_file, self.paused, self.settings.excluded_apps.len());
         match std::fs::write(&path, report) {
             Ok(()) => {
-                let done = crate::ui::studio::text(
+                let done = words::text(
                     self,
                     "Registros guardados. Envía el archivo a quien te ayuda.",
                     "Logs saved. Send the file to whoever is helping you.",
@@ -2099,5 +2129,39 @@ impl AppState {
             None => self.set_info_banner(message),
             Some(warning) => self.set_error_banner(format!("{message}\n\n{warning}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A release goes out with its own card. The commit that drops `-dev` from the version fails
+    /// here until [`RELEASE`] — and the items of the card (`crate::ui::whats_new_view`) — are this
+    /// release's: a card left on the last one tells everyone who updates that nobody looked.
+    #[test]
+    fn a_release_carries_its_own_card() {
+        let version = env!("CARGO_PKG_VERSION");
+        if !version.contains('-') {
+            assert_eq!(RELEASE, version, "renew «Novedades» for {version} before releasing it");
+        }
+    }
+
+    #[test]
+    fn the_list_shows_what_the_folder_and_the_star_leave() {
+        let row = |trigger: &str, favorite| ListRow { trigger: trigger.into(), favorite, ..Default::default() };
+        let list = ListCache {
+            rows: vec![row(":a", true), row(":b", false), row(":c", true)],
+            all: vec![0, 1, 2],
+            grouped: vec![("Casa".into(), vec![1, 2])],
+            ungrouped: vec![0],
+            ..Default::default()
+        };
+        let shown = |folder, favorites| list.triggers(&list.shown(folder, favorites));
+        assert_eq!(shown(None, false), [":a", ":b", ":c"]);
+        assert_eq!(shown(None, true), [":a", ":c"]);
+        assert_eq!(shown(Some(""), false), [":a"]);
+        assert_eq!(shown(Some("Casa"), true), [":c"]);
+        assert!(shown(Some("Borrada"), false).is_empty());
     }
 }

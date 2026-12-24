@@ -17,32 +17,14 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Local trials for Settings and first run. Only committed input reaches the matcher.
-//! The greeting is never published to other applications or written to the library.
+//! The box to try a trigger in, for Ajustes and the welcome. It tells what was typed from what was
+//! pasted, dictated or moved over; what that expands is [`crate::app::trial`].
 
-use crate::yaml::model::{MatchEntry, MatchFile};
+use crate::app::trial::{Edit, Source, Trial};
+use crate::yaml::model::MatchFile;
 use egui::text::{CCursor, CCursorRange};
-use khipu_typing::{Run, Triggers};
-
-#[derive(Default)]
-pub struct Trial {
-    text: String,
-    caret: Option<usize>,
-    run: Run,
-    index: Option<Triggers>,
-}
-
-enum Source<'a> {
-    Library(&'a MatchFile),
-    Welcome(crate::i18n::Lang),
-}
 
 impl Trial {
-    pub fn invalidate(&mut self) {
-        self.index = None;
-        self.run.reset();
-    }
-
     pub fn show(&mut self, ui: &mut egui::Ui, file: &MatchFile, paused: bool, hint: &str) {
         self.field(ui, Source::Library(file), paused, hint);
     }
@@ -59,10 +41,6 @@ impl Trial {
             paused,
             lang.strings().onboarding_try_placeholder,
         )
-    }
-
-    pub fn text(&self) -> &str {
-        &self.text
     }
 
     fn field(
@@ -142,75 +120,15 @@ impl Trial {
             .cursor_range
             .filter(|r| r.is_empty())
             .map(|r| r.primary.index.0);
-        let previous = std::mem::replace(&mut self.caret, caret);
         let focused = response.has_focus() && ui.input(|i| i.focused);
-        let (Some(typed), Some(caret)) = (input.filter(|_| focused && !paused), caret) else {
-            self.run.reset();
-            return (response, false);
+        let edit = Edit {
+            typed: input.as_deref().filter(|_| focused && !paused),
+            caret,
+            entered: response.gained_focus(),
+            changed: response.changed(),
         };
-        if previous != caret.checked_sub(typed.chars().count()) || response.gained_focus() {
-            self.run.reset();
-        }
-        if typed.is_empty() || !response.changed() {
-            return (response, false);
-        }
-        let end = self
-            .text
-            .char_indices()
-            .nth(caret)
-            .map_or(self.text.len(), |(at, _)| at);
-        let Some(before) = self.text[..end].strip_suffix(&typed) else {
-            self.run.reset();
-            return (response, false);
-        };
-        let mut at = before.len();
-        let index = self.index.get_or_insert_with(|| match source {
-            Source::Welcome(_) => Triggers::new([(0, super::onboarding_view::PROBE_TRIGGER)]),
-            Source::Library(file) => Triggers::new(file.entries.iter().enumerate().filter_map(
-                |(i, e)| match e {
-                    MatchEntry::Simple(m)
-                        if !file.is_off(&m.trigger) && m.literal_text().is_some() =>
-                    {
-                        Some((i, m.trigger.as_str()))
-                    }
-                    _ => None,
-                },
-            )),
-        });
-        let mut changed = false;
-        for c in typed.chars() {
-            at += c.len_utf8();
-            let Some(hit) = self.run.push(c, index) else {
-                continue;
-            };
-            let value = match source {
-                Source::Welcome(lang) => super::onboarding_view::probe_reply(lang).to_owned(),
-                Source::Library(file) => {
-                    let Some(MatchEntry::Simple(m)) = file.entries.get(hit.rule) else {
-                        continue;
-                    };
-                    let Some(text) = m.literal_text() else {
-                        continue;
-                    };
-                    text
-                }
-            };
-            let value = crate::native_insert::expansion_lines(&value);
-            if value.is_empty() {
-                continue;
-            }
-            let stop = at - hit.separator_bytes;
-            let Some(prefix) = self.text[..stop].strip_suffix(&hit.original) else {
-                continue;
-            };
-            let start = prefix.len();
-            self.text.replace_range(start..stop, &value);
-            at = start + value.len() + hit.separator_bytes;
-            changed = true;
-        }
-        if changed {
-            let caret = self.text[..at].chars().count();
-            self.caret = Some(caret);
+        let landed = self.read(edit, source);
+        if let Some(caret) = landed {
             output
                 .state
                 .cursor
@@ -218,18 +136,18 @@ impl Trial {
             output.state.store(ui.ctx(), id);
             ui.ctx().request_repaint();
         }
-        (response, changed)
+        (response, landed.is_some())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::yaml::model::SimpleMatch;
+    use crate::yaml::model::{MatchEntry, SimpleMatch};
 
     #[test]
     fn welcome_expands_only_committed_input_in_each_language() {
-        use crate::ui::onboarding_view::{PROBE_TRIGGER, probe_reply};
+        use crate::app::trial::{PROBE_TRIGGER, probe_reply};
         for lang in crate::i18n::Lang::ALL {
             let ctx = egui::Context::default();
             crate::fonts::install(&ctx, true);
@@ -259,7 +177,7 @@ mod tests {
             assert!(!frame(vec![egui::Event::Text(";khi".into())], false));
             assert!(frame(vec![egui::Event::Text("pu".into())], false));
             assert_eq!(
-                trial.text(),
+                trial.text,
                 format!("{PROBE_TRIGGER}{PROBE_TRIGGER}{}", probe_reply(lang))
             );
         }

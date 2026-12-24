@@ -182,17 +182,6 @@ fn theme_glyph(mode: ThemeMode) -> Glyph {
     }
 }
 
-/// The theme one click moves on to: sistema, claro, oscuro, ultra oscuro and, once found in
-/// Consejos, «I got chiiills», then round again.
-fn next_theme(mode: ThemeMode, found: bool) -> ThemeMode {
-    let mut modes = ThemeMode::ALL.to_vec();
-    if found {
-        modes.push(ThemeMode::Khipu);
-    }
-    let at = modes.iter().position(|m| *m == mode).unwrap_or(0);
-    modes[(at + 1) % modes.len()]
-}
-
 fn theme_swap_id() -> egui::Id {
     egui::Id::new("settings_theme_swap")
 }
@@ -292,7 +281,7 @@ fn theme_button(ui: &mut egui::Ui, state: &mut AppState) {
         let next = if spotlight.is_some() {
             ThemeMode::Khipu
         } else {
-            next_theme(mode, state.settings.khipu_theme_found)
+            mode.next(state.settings.khipu_theme_found)
         };
         state.khipu_spotlight = None;
         if animate {
@@ -1025,26 +1014,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// One click at a time, the button visits every theme once and comes back to the first; the
-    /// hidden one only once it has been found.
-    #[test]
-    fn the_theme_button_walks_every_theme_and_back() {
-        for found in [false, true] {
-            let mut mode = ThemeMode::System;
-            let mut seen = Vec::new();
-            loop {
-                seen.push(mode);
-                mode = next_theme(mode, found);
-                if mode == ThemeMode::System {
-                    break;
-                }
-            }
-            assert_eq!(seen.len(), if found { 5 } else { 4 });
-            assert_eq!(seen.contains(&ThemeMode::Khipu), found);
-        }
-        // Wearing the hidden theme after it was forgotten still leads somewhere.
-        assert_eq!(next_theme(ThemeMode::Khipu, false), ThemeMode::Light);
     }
 }

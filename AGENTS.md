@@ -22,7 +22,7 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
   Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas),
   `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing`
   (reconocer un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
-  aún dependen de pantallas y hay que separarlos antes.
+  ya no dependen de pantallas, pero sí de módulos de la app (`native_insert.rs`, `settings.rs`).
 
 ## Decisiones de producto
 
@@ -174,10 +174,14 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `app.rs` | El `App` de eframe: qué corre en cada fotograma, y en cada despertar sin ventana |
 | `app/state.rs` | `AppState`: toda mutación y todo guardado |
-| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la geometría de la ventana |
+| `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
+| `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos, qué impide guardarla y las formas de abrir el editor; qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
+| `app/search.rs` · `app/trial.rs` · `app/secret.rs` | Qué encuentra el launcher y en qué orden; probar un activador dentro de Khipu; las flechas del tema oculto |
+| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la ventana como la ve Windows, por su HWND: tamaño y sitio, Mica, barra de título e iconos |
 | `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
+| `wake.rs` | Cómo un hilo del motor avisa a la ventana de que hay algo para ella, sin saber quién la dibuja |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
 | `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
 | `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
@@ -207,8 +211,9 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `disk.rs` | Reemplazar un archivo entero o no tocarlo: lo usa todo lo que guarda |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
+| `yaml/date_blocks.rs` | Un formato de fecha como bloques, ida y vuelta |
 | `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |
-| `folders.rs` | Carpetas y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
+| `folders.rs` | Carpetas, a dónde se puede mover y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
 | `transfer.rs` | Exportar e importar entre máquinas |
 
 **Pantallas** (`ui/`, ninguna toca el disco: todas llaman a `AppState`)
@@ -217,8 +222,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 |---|---|
 | `list_view.rs` | La pantalla principal: virtualización, resaltado a un fotograma, teclado, barra de arriba |
 | `list_view/` | `row.rs` una fila o tarjeta y su menú; `drag.rs` arrastrar; `dock.rs` el «+»; `motion.rs` las filas que viajan; `modals.rs` sus ventanas |
-| `edit_form.rs` | Crear y editar una expansión: el formulario, guardar y descartar |
-| `edit_form/` | `blanks.rs` el texto con sus preguntas; `pills.rs` cómo se dibujan; `guess.rs` qué pregunta propone; `dates.rs` la burbuja de fecha; `preview.rs` la vista previa; `extras.rs` favorita, carpeta y nombre |
+| `edit_form.rs` | Crear y editar una expansión: el formulario dibujado, guardar y descartar |
+| `edit_form/` | `blanks.rs` el texto con sus preguntas; `dates.rs` la burbuja de fecha; `preview.rs` la vista previa; `extras.rs` favorita, carpeta y nombre |
 | `date_blocks.rs` | Armar un formato de fecha por bloques |
 | `typing_trial.rs` | El campo para probar un activador en Ajustes y en la bienvenida |
 | `settings_view.rs` · `tips_view.rs` · `onboarding_view.rs` | Ajustes, consejos, primera vez |
@@ -242,8 +247,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
   vigilan; no se apagan. En las capturas se mide con palabras de solo mayúsculas (la tinta de una
   «H»), no a ojo.
 - **Ninguna versión sale sin su tarjeta de «Novedades» renovada.** El commit que publica pone
-  `RELEASE` (`ui/whats_new_view.rs`) en la versión nueva y cambia sus elementos por lo nuevo que
-  vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
+  `RELEASE` (`app/state.rs`) en la versión nueva y cambia los elementos de la tarjeta
+  (`ui/whats_new_view.rs`) por lo nuevo que vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
   `a_release_carries_its_own_card` falla si la versión deja de ser `-dev` y `RELEASE` no coincide;
   nunca se apaga ni se esquiva.
 - Las fichas de la Store y su guía viven solo en `docs/store/`.

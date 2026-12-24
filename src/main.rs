@@ -64,6 +64,7 @@ mod transfer;
 mod tray;
 mod typing_watch;
 mod ui;
+mod wake;
 mod yaml;
 
 use app::{KhipuApp, StartupContext};
@@ -311,8 +312,6 @@ fn main() {
         }
     };
 
-    let icon = icons::window_fallback();
-
     // Never larger than the screen it is opening on. The generous defaults suit a desktop monitor;
     // on a laptop panel they would put the buttons below the bottom edge, which on a window started in
     // the tray, with no taskbar button yet, is genuinely hard to recover from.
@@ -322,6 +321,7 @@ fn main() {
         None => desired,
     };
 
+    let icon = icons::window(64);
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(if EXPERIMENTAL { "Khipu · Vista de prueba" } else { install::app_name() })
         .with_inner_size(fit(display::DEFAULT_SIZE))
@@ -335,10 +335,9 @@ fn main() {
         // the cloaked window before hiding it.
         .with_taskbar(!start_hidden)
         // See-through where nothing is painted, so the Mica behind it shows (`app::page_fill`).
-        .with_transparent(true);
-    if let Some(icon) = icon {
-        viewport = viewport.with_icon(icon);
-    }
+        .with_transparent(true)
+        // Until the window is made and takes the exe's own resource (`app::window`).
+        .with_icon(egui::IconData { rgba: icon.rgba, width: icon.width, height: icon.height });
     // The preview build can open behind whatever is in use, for screenshots taken while somebody
     // is typing elsewhere: shown without being activated, so the keyboard stays where it was.
     if EXPERIMENTAL && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some() {

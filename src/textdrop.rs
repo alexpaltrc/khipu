@@ -29,10 +29,10 @@
 //! takes it there ([`crate::ui::list_view::show`]); a drop is offered only while the list is the
 //! screen in front, so the pointer says so before the button comes up.
 //!
-//! Not here: what becomes of the text ([`crate::ui::studio::create_from_paste`]).
+//! Not here: what becomes of the text ([`crate::app::AppState::start_from_text`]).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
@@ -44,17 +44,18 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::core::{Ref, Result, implement};
 
+use crate::wake::Wake;
+
 /// What was dropped, waiting for the list's next frame.
 static DROPPED: Mutex<Option<String>> = Mutex::new(None);
 /// Text that would be taken is being held over the window.
 static OVER: AtomicBool = AtomicBool::new(false);
-/// The frame count after the last frame the list was in front with nothing over it. A drop is
-/// offered only if that frame is the one on screen.
-static LIST_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
+/// The list was in front with nothing over it in the frame on screen. A drop is offered only then.
+static LIST_READY: AtomicBool = AtomicBool::new(false);
 
 /// Puts Khipu's drop target on the main window in place of winit's.
-pub fn install(hwnd: HWND, ctx: &egui::Context) {
-    let target: IDropTarget = Target { ctx: ctx.clone() }.into();
+pub fn install(hwnd: HWND, wake: &Wake) {
+    let target: IDropTarget = Target { wake: wake.clone() }.into();
     // SAFETY: `hwnd` is the live main window, on the thread that created it and that winit
     // initialised OLE on; `RegisterDragDrop` keeps its own reference to the target.
     unsafe {
@@ -63,11 +64,10 @@ pub fn install(hwnd: HWND, ctx: &egui::Context) {
     }
 }
 
-/// Called by the list on each frame it is in front and free to take a drop.
-pub fn list_ready(ctx: &egui::Context) {
-    // The count goes up as a frame ends, so between frames, where OLE calls in, the frame just
-    // drawn reads as this one plus one.
-    LIST_FRAME.store(ctx.cumulative_frame_nr() + 1, Ordering::Relaxed);
+/// Whether the list can take a drop in the frame being drawn. Each frame starts by saying no, and
+/// the list says yes when it is in front and free, so any other screen is a no without asking.
+pub fn list_ready(ready: bool) {
+    LIST_READY.store(ready, Ordering::Relaxed);
 }
 
 /// Whether text that would be taken is being held over the window.
@@ -80,44 +80,44 @@ pub fn take() -> Option<String> {
     DROPPED.lock().ok()?.take()
 }
 
-/// The list is the screen on show, free to take a drop.
-fn ready(ctx: &egui::Context) -> bool {
-    LIST_FRAME.load(Ordering::Relaxed) == ctx.cumulative_frame_nr()
-}
-
 /// Text is held over the window (`offered`) or not; answers whether it would be taken.
-fn hover(ctx: &egui::Context, offered: bool) -> bool {
-    let taken = offered && ready(ctx);
+fn hover(wake: &Wake, offered: bool) -> bool {
+    let taken = offered && LIST_READY.load(Ordering::Relaxed);
     if OVER.swap(taken, Ordering::Relaxed) != taken {
-        ctx.request_repaint();
+        wake.wake();
     }
     taken
 }
 
 /// The held text is let go; answers whether it was taken.
-fn land(ctx: &egui::Context, text: Option<String>) -> bool {
-    let text = text.filter(|t| OVER.load(Ordering::Relaxed) && ready(ctx) && !t.trim().is_empty());
+fn land(wake: &Wake, text: Option<String>) -> bool {
+    let text = text.filter(|t| would_take() && !t.trim().is_empty());
     let taken = text.is_some();
     if let (Some(text), Ok(mut slot)) = (text, DROPPED.lock()) {
         *slot = Some(text.replace("\r\n", "\n"));
     }
     OVER.store(false, Ordering::Relaxed);
-    ctx.request_repaint();
+    wake.wake();
     taken
+}
+
+/// Text let go now would be taken.
+fn would_take() -> bool {
+    OVER.load(Ordering::Relaxed) && LIST_READY.load(Ordering::Relaxed)
 }
 
 /// The preview build's stand-in for a drag from another program, which it cannot make:
 /// `Some("")` holds text over the window, `Some(text)` lets it go, `None` carries it away.
-pub fn studio(ctx: &egui::Context, held: Option<&str>) {
+pub fn studio(wake: &Wake, held: Option<&str>) {
     match held {
         Some("") => {
-            hover(ctx, true);
+            hover(wake, true);
         }
         Some(text) => {
-            land(ctx, Some(text.to_owned()));
+            land(wake, Some(text.to_owned()));
         }
         None => {
-            hover(ctx, false);
+            hover(wake, false);
         }
     }
 }
@@ -131,7 +131,7 @@ fn set_effect(effect: *mut DROPEFFECT, taken: bool) {
 
 #[implement(IDropTarget)]
 struct Target {
-    ctx: egui::Context,
+    wake: Wake,
 }
 
 fn text_format() -> FORMATETC {
@@ -168,24 +168,52 @@ fn read_text(data: &IDataObject) -> Option<String> {
 
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        set_effect(effect, hover(&self.ctx, data.as_ref().is_some_and(has_text)));
+        set_effect(effect, hover(&self.wake, data.as_ref().is_some_and(has_text)));
         Ok(())
     }
 
     fn DragOver(&self, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        set_effect(effect, hover(&self.ctx, OVER.load(Ordering::Relaxed)));
+        set_effect(effect, hover(&self.wake, OVER.load(Ordering::Relaxed)));
         Ok(())
     }
 
     fn DragLeave(&self) -> Result<()> {
-        hover(&self.ctx, false);
+        hover(&self.wake, false);
         Ok(())
     }
 
     fn Drop(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         // Read only when it would be taken: the text may be large, and is not needed otherwise.
-        let text = (OVER.load(Ordering::Relaxed) && ready(&self.ctx)).then(|| data.as_ref().and_then(read_text)).flatten();
-        set_effect(effect, land(&self.ctx, text));
+        let text = would_take().then(|| data.as_ref().and_then(read_text)).flatten();
+        set_effect(effect, land(&self.wake, text));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One test for all of it: what is over the window and what was dropped belong to the process.
+    #[test]
+    fn a_drop_is_taken_only_while_the_list_is_in_front() {
+        let wake = Wake::default();
+        assert!(!hover(&wake, true), "no frame has said the list is there");
+        assert!(!land(&wake, Some("text".into())));
+
+        list_ready(true);
+        assert!(!hover(&wake, false), "files, or nothing at all");
+        assert!(hover(&wake, true) && over());
+        assert!(!land(&wake, Some(" \n".into())), "blank text makes nothing");
+        assert!(hover(&wake, true));
+        assert!(land(&wake, Some("one\r\ntwo".into())) && !over());
+        assert_eq!(take().as_deref(), Some("one\ntwo"));
+        assert_eq!(take(), None);
+
+        // Another screen came up while it was being held.
+        assert!(hover(&wake, true));
+        list_ready(false);
+        assert!(!land(&wake, Some("text".into())));
+        assert_eq!(take(), None);
     }
 }

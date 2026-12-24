@@ -38,6 +38,7 @@
 //! caller gets `None` and falls back to the timer it used before. An appearance that updates a
 //! couple of seconds late is a far better outcome than one that never updates at all.
 
+use crate::wake::Wake;
 use crate::wide;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -64,7 +65,7 @@ const IMMERSIVE_COLOR_SET: &str = "ImmersiveColorSet";
 
 struct Shared {
     changed: Arc<AtomicBool>,
-    ctx: egui::Context,
+    wake: Wake,
 }
 
 /// The window procedure is a bare function pointer with nowhere to hang state, so what it needs
@@ -80,9 +81,9 @@ impl ThemeWatch {
     /// Starts listening. Returns `None` if the hidden window could not be created, in which case
     /// the caller should keep polling.
     ///
-    /// `ctx` is woken whenever something arrives, so a change is picked up immediately even while
+    /// `wake` is called whenever something arrives, so a change is picked up immediately even while
     /// the window is hidden in the tray and nothing else is asking for frames.
-    pub fn start(ctx: egui::Context) -> Option<Self> {
+    pub fn start(wake: Wake) -> Option<Self> {
         let changed = Arc::new(AtomicBool::new(false));
 
         // If this is somehow called twice, the second caller shares the first one's flag rather
@@ -90,7 +91,7 @@ impl ThemeWatch {
         if SHARED
             .set(Shared {
                 changed: Arc::clone(&changed),
-                ctx,
+                wake,
             })
             .is_err()
         {
@@ -220,7 +221,7 @@ unsafe extern "system" fn wndproc(
             shared.changed.store(true, Ordering::Relaxed);
             // Wakes the interface even when it is hidden in the tray, so the palette is already
             // correct the moment the window is shown again.
-            shared.ctx.request_repaint();
+            shared.wake.wake();
         }
 
         DefWindowProcW(hwnd, message, wparam, lparam)

@@ -28,30 +28,13 @@ fn preview_answers_key() -> egui::Id {
     egui::Id::new("editor-preview-answers")
 }
 
-/// The preview's answers for `spec`, each kept under its blank's name, and following the value the
-/// blank starts with until somebody types over it.
+/// The preview's answers for `spec`: see [`Tried`].
 fn preview_answers(ctx: &egui::Context, spec: &FormSpec) -> Vec<String> {
-    let kept: Vec<(String, String, String)> = ctx.data(|d| d.get_temp(preview_answers_key())).unwrap_or_default();
-    spec.fields
-        .iter()
-        .map(|field| {
-            let initial = field.initial();
-            match kept.iter().find(|(name, ..)| *name == field.name) {
-                Some((_, was, answer)) if answer != was => answer.clone(),
-                _ => initial,
-            }
-        })
-        .collect()
+    ctx.data(|d| d.get_temp::<Tried>(preview_answers_key())).unwrap_or_default().answers(spec)
 }
 
 fn keep_preview_answers(ctx: &egui::Context, spec: &FormSpec, answers: &[String]) {
-    let kept: Vec<(String, String, String)> = spec
-        .fields
-        .iter()
-        .zip(answers)
-        .map(|(field, answer)| (field.name.clone(), field.initial(), answer.clone()))
-        .collect();
-    ctx.data_mut(|d| d.insert_temp(preview_answers_key(), kept));
+    ctx.data_mut(|d| d.insert_temp(preview_answers_key(), Tried::new(spec, answers)));
 }
 
 /// What the expansion will actually produce, on a card of its own beside the form.
@@ -185,7 +168,7 @@ pub(super) fn answer_is_open(ctx: &egui::Context) -> bool {
 /// Lets go of what was tried out on the last expansion edited.
 pub(super) fn forget_answers(ctx: &egui::Context) {
     ctx.data_mut(|d| {
-        d.remove::<Vec<(String, String, String)>>(preview_answers_key());
+        d.remove::<Tried>(preview_answers_key());
         d.remove::<(String, u64)>(preview_typing_key());
     });
 }
@@ -233,10 +216,8 @@ fn try_answers(ui: &mut egui::Ui, spec: &FormSpec, answers: &mut [String], is_li
     let mut open = typing;
     if let Some(index) = over.filter(|_| response.clicked()) {
         let field = &spec.fields[index];
-        if field.kind == FieldKind::Choice && !field.options.is_empty() {
-            let now = field.options.iter().position(|o| *o == answers[index]);
-            let next = now.map_or(0, |i| (i + 1) % field.options.len());
-            answers[index] = field.options[next].clone();
+        if field.kind == FieldKind::Choice && let Some(next) = field.next_option(&answers[index]) {
+            answers[index] = next.clone();
             open = None;
         } else if typing.is_some_and(|(i, _)| i == index) {
             open = None;
