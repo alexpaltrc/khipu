@@ -36,7 +36,8 @@
 //! pictures are replaced by still ones that say the same thing.
 
 use crate::app::{AppState, View};
-use crate::app::trial::PROBE_TRIGGER;
+use crate::app::trial::{PATIENCE, PROBE_TRIGGER, went_astray};
+use crate::app::welcome::{Example, examples};
 use crate::ui::controls::{self, Tone};
 use crate::ui::island::ease_out;
 use crate::ui::tips_view::TRAY_SIZE;
@@ -446,71 +447,13 @@ fn drawn(ctx: &egui::Context, kind: &'static str, px: u32, draw: impl FnOnce() -
 
 // --- 2. what an expansion is ----------------------------------------------------------------
 
-/// One of the three things the demonstration types.
-struct Example {
-    /// What is already on the page before the trigger is typed.
-    before: &'static str,
-    trigger: String,
-    result: String,
-}
-
-fn examples(state: &AppState) -> [Example; 3] {
-    use crate::ui::studio::text;
-    let lang = state.settings.lang;
-    // Typed with the user's own prefix, so the demonstration shows what they will really type.
-    let trigger = |es, en, fil, hi| format!("{}{}", state.settings.prefix.trim(), text(state, es, en, fil, hi));
-    // Today, in the friendliest of the formats: the month spelled out, as a person writes it.
-    let mut date = crate::datefmt::format("%B %d, %Y", crate::datefmt::Now::local(), lang);
-    if let Some(first) = date.chars().next() {
-        date = first.to_uppercase().chain(date.chars().skip(1)).collect();
-    }
-    [
-        Example {
-            before: "",
-            trigger: trigger("hola", "hi", "kumusta", "namaste"),
-            result: text(
-                state,
-                "¡Hola! ¿Cómo estás?",
-                "Hi! How are you?",
-                "Kumusta! Ano'ng balita?",
-                "नमस्ते! आप कैसे हैं?",
-            )
-            .to_owned(),
-        },
-        Example {
-            before: text(state, "Fecha de entrega: ", "Delivery date: ", "Petsa ng paghahatid: ", "डिलीवरी की तारीख़: "),
-            trigger: trigger("fecha", "date", "petsa", "tarikh"),
-            result: date,
-        },
-        // Two blank lines before the signature: its caption takes the second.
-        Example {
-            before: text(
-                state,
-                "Gracias por tu ayuda con el informe.\n\n\n",
-                "Thanks for your help with the report.\n\n\n",
-                "Salamat sa tulong mo sa ulat.\n\n\n",
-                "रिपोर्ट में मदद के लिए धन्यवाद।\n\n\n",
-            ),
-            trigger: trigger("firma", "sig", "pirma", "sign"),
-            result: text(
-                state,
-                "Un saludo,\nAna Torres\nEquipo de Ventas",
-                "Best regards,\nAna Torres\nSales team",
-                "Lubos na gumagalang,\nAna Torres\nSales team",
-                "सादर,\nअना टोरेस\nबिक्री टीम",
-            )
-            .to_owned(),
-        },
-    ]
-}
-
 fn what(ui: &mut egui::Ui, state: &AppState, enter: &Enter, frames: &mut Frames) {
     let t = state.t();
     enter.reveal(ui, 0, |ui| title(ui, t.onboarding_what_title));
     ui.add_space(controls::GAP_ROW);
     enter.reveal(ui, 1, |ui| lead(ui, t.onboarding_what_body));
     ui.add_space(controls::GAP_STACK + controls::GAP_ROW);
-    let examples = examples(state);
+    let examples = examples(state.settings.lang, &state.settings.prefix);
     // The two halves named the way Tips names them, so the word the body uses has a thing to point at.
     let captions = [
         crate::ui::studio::text(state, "Activador", "Trigger", "Trigger", "ट्रिगर"),
@@ -759,7 +702,7 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
     });
     let probe = state.welcome_trial.text.as_str();
 
-    let stuck = typing_went_astray(ui.ctx(), probe, state.onboarding_expanded);
+    let stuck = stands_astray(ui.ctx(), probe, state.onboarding_expanded);
     ui.add_space(controls::GAP_SECTION);
     // One reserved line for two answers: the success, or the way back from a trigger that did not
     // take. Kept at the taller of the two from the start, so the step never jumps when either comes.
@@ -799,15 +742,8 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
     }
 }
 
-/// Whether the trial field holds something that is no longer on its way to the trigger, and has
-/// held it long enough that the person typing has stopped to wait for something.
-///
-/// A strict beginning of the trigger is somebody still typing, and is left alone however long it
-/// sits. Anything else is either a different word or the whole trigger left standing: the
-/// trigger is replaced on its last letter, so one still visible was not recognised — usually
-/// because it was typed somewhere expansions do not reach, or while they were paused.
-fn typing_went_astray(ctx: &egui::Context, probe: &str, expanded: bool) -> bool {
-    const PATIENCE: f64 = 1.5;
+/// How long the box has held what it holds, for [`went_astray`].
+fn stands_astray(ctx: &egui::Context, probe: &str, expanded: bool) -> bool {
     let now = ctx.input(|i| i.time);
     let id = flow_id().with("try-last-edit");
     let (seen, since) = ctx
@@ -815,17 +751,11 @@ fn typing_went_astray(ctx: &egui::Context, probe: &str, expanded: bool) -> bool 
         .unwrap_or_else(|| (probe.to_owned(), now));
     let since = if seen == probe { since } else { now };
     ctx.data_mut(|d| d.insert_temp(id, (probe.to_owned(), since)));
-    let typed = probe.trim();
-    let on_its_way = PROBE_TRIGGER.starts_with(typed) && typed != PROBE_TRIGGER;
-    if expanded || typed.is_empty() || on_its_way {
-        return false;
-    }
-    let waited = now - since;
+    let waited = std::time::Duration::from_secs_f64((now - since).max(0.0));
     if waited < PATIENCE {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(PATIENCE - waited));
-        return false;
+        ctx.request_repaint_after(PATIENCE - waited);
     }
-    true
+    went_astray(probe, expanded, waited)
 }
 
 // --- 4. where it goes when closed ---------------------------------------------------------

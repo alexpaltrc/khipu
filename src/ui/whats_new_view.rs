@@ -31,7 +31,8 @@
 //! **Not here:** deciding whether this install is new (a first run gets the first-run screen, and
 //! [`AppState::finish_onboarding`] marks these as seen), and anything about the list behind it.
 
-use crate::app::{accent, AppState, RELEASE};
+use crate::app::{accent, AppState};
+use crate::app::news::{RELEASE, items};
 use crate::ui::controls::{self, Tone};
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::studio::in_lang;
@@ -43,97 +44,24 @@ const WIDEST: f32 = 400.0;
 const RISE: f64 = 0.42;
 const FALL: f64 = 0.24;
 
-/// One new thing: its icon, what it is called, where to start, and — when the place is a few
-/// clicks deep — the way there, drawn with the very icons the person will be looking for.
-struct Item {
-    icon: Glyph,
-    title: String,
-    line: String,
-    path: Vec<Step>,
-}
-
-/// One stop on the way to a new thing: the control's icon, its name, or both, as it looks on screen.
-struct Step {
-    glyph: Option<Glyph>,
-    label: Option<String>,
-}
-
-fn named(glyph: Option<Glyph>, label: &str) -> Step {
-    Step { glyph, label: Some(label.to_string()) }
-}
-
-fn items(state: &AppState) -> Vec<Item> {
-    let lang = state.settings.lang;
-    let t = state.t();
-    let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi).to_string();
-    vec![
-        Item {
-            icon: Glyph::Sparkle,
-            title: s("Solo Khipu", "Only Khipu", "Khipu lang", "सिर्फ़ Khipu"),
-            line: s(
-                "Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.",
-                "Khipu no longer relies on anyone else's software: it does everything itself, and the download is almost three times smaller.",
-                "Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat, at halos tatlong beses na mas maliit ang download.",
-                "Khipu अब किसी दूसरे के सॉफ़्टवेयर पर निर्भर नहीं: सब कुछ खुद करता है, और डाउनलोड लगभग तीन गुना छोटा है।",
-            ),
-            path: vec![],
-        },
-        Item {
-            icon: Glyph::Undo,
-            title: s("Ctrl+Z, de una vez", "Ctrl+Z, in one go", "Ctrl+Z, isang beses lang", "Ctrl+Z, एक बार में"),
-            line: s(
-                "Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.",
-                "Ctrl+Z undoes an expansion in one step, and what you had copied is still there.",
-                "Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.",
-                "Ctrl+Z एक ही बार में विस्तार हटा देता है, और आपका कॉपी किया हुआ वहीं रहता है।",
-            ),
-            path: vec![],
-        },
-        Item {
-            icon: Glyph::Lock,
-            title: s("Nunca en contraseñas", "Never in passwords", "Hindi kailanman sa password", "पासवर्ड में कभी नहीं"),
-            line: s(
-                "No se activan al escribir una contraseña, ni en los programas que elijas.",
-                "Expansions stay off in password fields and in the programs you choose.",
-                "Hindi gumagana ang mga expansion sa password at sa mga program na pinili mo.",
-                "पासवर्ड में और आपके चुने प्रोग्रामों में विस्तार नहीं चलते।",
-            ),
-            path: vec![named(Some(Glyph::Settings), t.settings_title)],
-        },
-        Item {
-            icon: Glyph::Refresh,
-            title: s("Actualiza sin notarlo", "Updates you don't notice", "Tahimik na update", "बिना पता चले अपडेट"),
-            line: s(
-                "Tras una actualización, Khipu vuelve solo a la bandeja.",
-                "After an update, Khipu comes back to the tray by itself.",
-                "Pagkatapos ng update, kusang bumabalik ang Khipu sa tray.",
-                "अपडेट के बाद Khipu अपने आप ट्रे में लौट आता है।",
-            ),
-            path: vec![],
-        },
-    ]
-}
-
 /// The way to a new thing, as one stamped tag: each control's own Fluent icon and name, joined by
 /// a quiet chevron. Typed characters («⋯ › Vista») set in body text read as punctuation, not as
 /// the buttons they stand for.
-fn path(ui: &mut egui::Ui, steps: &[Step], is_light: bool) {
+fn path(ui: &mut egui::Ui, steps: &[(Option<Glyph>, &str)], is_light: bool) {
     let ink = ui.visuals().text_color();
     let quiet = crate::app::text_tertiary(is_light);
     controls::tag_frame(is_light).show(ui, |ui| {
         // On a narrow window the way breaks between its stops rather than running past the card.
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = controls::GAP_TIGHT + 2.0;
-            for (i, step) in steps.iter().enumerate() {
+            for (i, (glyph, label)) in steps.iter().enumerate() {
                 if i > 0 {
                     glyphs::show(ui, Glyph::ChevronRight, 10.0, quiet);
                 }
-                if let Some(glyph) = step.glyph {
-                    glyphs::show(ui, glyph, 14.0, ink);
+                if let Some(glyph) = glyph {
+                    glyphs::show(ui, *glyph, 14.0, ink);
                 }
-                if let Some(label) = &step.label {
-                    ui.label(egui::RichText::new(label).color(ink));
-                }
+                ui.label(egui::RichText::new(*label).color(ink));
             }
         });
     });
@@ -219,7 +147,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
             // while the pointer is over them.
             ui.spacing_mut().scroll = controls::quiet_scroll();
             let scrolled = egui::ScrollArea::vertical().max_height(room.max(controls::FIELD_HEIGHT * 3.0)).show(ui, |ui| {
-                let items = items(state);
+                let items = items(lang);
                 let last = items.len().saturating_sub(1);
                 for (i, item) in items.into_iter().enumerate() {
                     ui.horizontal_top(|ui| {

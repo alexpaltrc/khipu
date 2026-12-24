@@ -234,12 +234,7 @@ fn act_on_selection(
     pressed: crate::ui::selection_island::Pressed,
 ) {
     if pressed.select_all {
-        // "Todas" means every expansion the filter is showing, and nothing else. Anything hidden by
-        // the folder or by the search is not on this screen and cannot be acted on from it.
-        for &i in visible {
-            state.selected.insert(list.rows[i].trigger.clone());
-        }
-        state.selection_anchor = visible.first().map(|&i| list.rows[i].trigger.clone());
+        state.select_all(list, visible);
     }
     if pressed.clear {
         state.clear_selection();

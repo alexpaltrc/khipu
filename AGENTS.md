@@ -176,7 +176,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `app/state.rs` | `AppState`: toda mutación y todo guardado |
 | `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
 | `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos, qué impide guardarla y las formas de abrir el editor; qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
-| `app/search.rs` · `app/trial.rs` · `app/secret.rs` | Qué encuentra el launcher y en qué orden; probar un activador dentro de Khipu; las flechas del tema oculto |
+| `app/launcher.rs` · `app/search.rs` | Una apertura del launcher de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
+| `app/trial.rs` · `app/welcome.rs` · `app/news.rs` · `app/secret.rs` | Probar un activador dentro de Khipu; los ejemplos de la bienvenida; lo que dice «Novedades» y de qué versión es (`RELEASE`); las flechas del tema oculto |
 | `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la ventana como la ve Windows, por su HWND: tamaño y sitio, Mica, barra de título e iconos |
 | `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
@@ -247,8 +248,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
   vigilan; no se apagan. En las capturas se mide con palabras de solo mayúsculas (la tinta de una
   «H»), no a ojo.
 - **Ninguna versión sale sin su tarjeta de «Novedades» renovada.** El commit que publica pone
-  `RELEASE` (`app/state.rs`) en la versión nueva y cambia los elementos de la tarjeta
-  (`ui/whats_new_view.rs`) por lo nuevo que vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
+  `RELEASE` (`app/news.rs`) en la versión nueva y cambia ahí los elementos de la tarjeta por lo
+  nuevo que vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
   `a_release_carries_its_own_card` falla si la versión deja de ser `-dev` y `RELEASE` no coincide;
   nunca se apaga ni se esquiva.
 - Las fichas de la Store y su guía viven solo en `docs/store/`.

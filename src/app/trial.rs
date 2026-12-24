@@ -24,12 +24,12 @@
 //! left starts the trigger over. The greeting is never published to other applications or written to
 //! the library.
 //!
-//! **Not here:** the box itself, and telling what was typed from what was not
-//! (`crate::ui::typing_trial`).
+//! **Not here:** the box itself.
 
 use crate::i18n::Lang;
 use crate::yaml::model::{MatchEntry, MatchFile};
 use khipu_typing::{Run, Triggers};
+use std::time::Duration;
 
 /// What the trial expansion produces. The trigger is the app's own name, so the first expansion
 /// anybody sees says whose it is; the text is a greeting in the language Khipu speaks, so the first
@@ -64,7 +64,10 @@ pub enum Source<'a> {
 /// What just happened to the box.
 pub struct Edit<'a> {
     /// What was typed, if typing is all that happened, the box has the keyboard and Khipu is not
-    /// paused; empty when nothing was.
+    /// paused; empty when nothing was. Typing is a letter from the keyboard or text an input method
+    /// commits. `None` for all else that can happen to a box: pasting, cutting or dropping text,
+    /// composing not yet committed, pressing the pointer in it, its window losing the keyboard, and
+    /// any key [`restarts`] names.
     pub typed: Option<&'a str>,
     /// Where the caret is now, in chars; `None` with something selected.
     pub caret: Option<usize>,
@@ -73,6 +76,28 @@ pub struct Edit<'a> {
     /// Its text is not what it was.
     pub changed: bool,
 }
+
+/// Whether a key, named as GPUI names them, starts the trigger over in the box, as it does typing
+/// anywhere else: the ones that move the caret or erase, and anything held with Ctrl.
+pub fn restarts(key: &str, ctrl: bool) -> bool {
+    const KEYS: [&str; 12] =
+        ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "backspace", "delete", "tab", "enter"];
+    ctrl || KEYS.contains(&key)
+}
+
+/// Whether the box of the welcome holds something no longer on its way to the trigger, `unchanged`
+/// for long enough that whoever typed it has stopped to wait.
+///
+/// A strict beginning of the trigger is somebody still typing, however long it sits. Anything else
+/// is another word, or the whole trigger left standing: it is replaced on its last letter, so one
+/// still in sight was not recognised.
+pub fn went_astray(probe: &str, expanded: bool, unchanged: Duration) -> bool {
+    let typed = probe.trim();
+    let on_its_way = PROBE_TRIGGER.starts_with(typed) && typed != PROBE_TRIGGER;
+    !expanded && !on_its_way && unchanged >= PATIENCE
+}
+
+pub const PATIENCE: Duration = Duration::from_millis(1500);
 
 impl Trial {
     pub fn invalidate(&mut self) {
@@ -157,10 +182,79 @@ mod tests {
 
     /// Puts `typed` at the end of the box, as typing it would.
     fn write(trial: &mut Trial, typed: &str, counts: bool) -> Option<usize> {
+        write_in(trial, typed, counts, Source::Welcome(Lang::En))
+    }
+
+    fn write_in(trial: &mut Trial, typed: &str, counts: bool, source: Source<'_>) -> Option<usize> {
         trial.text.push_str(typed);
         let caret = Some(trial.text.chars().count());
         let edit = Edit { typed: counts.then_some(typed), caret, entered: false, changed: true };
-        trial.read(edit, Source::Welcome(Lang::En))
+        trial.read(edit, source)
+    }
+
+    #[test]
+    fn welcome_expands_only_committed_input_in_each_language() {
+        for lang in Lang::ALL {
+            let mut trial = Trial { caret: Some(0), ..Default::default() };
+            let mut write = |typed, counts| write_in(&mut trial, typed, counts, Source::Welcome(lang)).is_some();
+            assert!(!write(PROBE_TRIGGER, false), "pasted");
+            assert!(!write(PROBE_TRIGGER, false), "typed while paused");
+            assert!(!write(";khi", true));
+            assert!(write("pu", true));
+            assert_eq!(trial.text, format!("{PROBE_TRIGGER}{PROBE_TRIGGER}{}", probe_reply(lang)));
+        }
+    }
+
+    #[test]
+    fn committed_text_expands_once_and_paste_and_pause_leave_it_alone() {
+        let simple = |trigger: &str, replace: &str| {
+            MatchEntry::Simple(crate::yaml::model::SimpleMatch {
+                trigger: trigger.into(),
+                replace: replace.into(),
+                vars: vec![],
+                label: None,
+            })
+        };
+        // It starts with its own trigger: that one was never typed.
+        let replacement = format!(";x\n{}", "á🦜".repeat(1500));
+        let mut asks = crate::yaml::model::SimpleMatch { trigger: ";q".into(), replace: String::new(), vars: vec![], label: None };
+        let spec = crate::yaml::form::FormSpec { template: "[[a]]".into(), fields: vec![Default::default()], date: None };
+        asks.vars = vec![spec.questions()];
+        let file = MatchFile {
+            entries: vec![simple(";x", &replacement), simple(";off", "no"), MatchEntry::Simple(asks)],
+            off: std::iter::once(";off".to_owned()).collect(),
+            ..Default::default()
+        };
+        let mut trial = Trial { caret: Some(0), ..Default::default() };
+        let mut write = |typed, counts| {
+            write_in(&mut trial, typed, counts, Source::Library(&file));
+            trial.text.clone()
+        };
+        assert_eq!(write(";x", false), ";x", "pasted");
+        assert_eq!(write(";x", false), ";x;x", "typed while paused");
+        assert_eq!(write(";", true), ";x;x;");
+        assert_eq!(write("x!", true), format!(";x;x{replacement}!"));
+        for left_alone in [";off", ";q"] {
+            assert!(write(left_alone, true).ends_with(left_alone));
+        }
+    }
+
+    #[test]
+    fn moving_erasing_and_shortcuts_start_the_trigger_over() {
+        assert!(restarts("left", false) && restarts("backspace", false) && restarts("v", true));
+        assert!(!restarts("v", false) && !restarts("space", false));
+    }
+
+    #[test]
+    fn a_word_on_its_way_is_left_alone_however_long_it_sits() {
+        let long = PATIENCE * 10;
+        for probe in ["", " ", ";", ";khip"] {
+            assert!(!went_astray(probe, false, long), "{probe}");
+        }
+        assert!(went_astray(PROBE_TRIGGER, false, PATIENCE), "it stands, so it was not recognised");
+        assert!(went_astray("hola", false, PATIENCE));
+        assert!(!went_astray("hola", false, PATIENCE / 2));
+        assert!(!went_astray("¡Hola!", true, long));
     }
 
     #[test]

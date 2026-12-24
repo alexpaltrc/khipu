@@ -67,7 +67,7 @@ mod motion;
 mod row;
 
 use crate::app::{
-    accent, hairline, truncate, AppState, DragPayload, ListCache, ListRow, PendingConfirmKind, View,
+    accent, hairline, truncate, AppState, Status, DragPayload, ListCache, ListRow, PendingConfirmKind, View,
 };
 use crate::i18n::fill;
 use crate::ui::controls::{self, Tone};
@@ -875,25 +875,13 @@ const STATUS_DOT: f32 = 8.0;
 /// colour says it at a glance, and its shape changes too — full while running, a ring while paused
 /// — so no one needs to tell green from amber to read it.
 fn status_parts(state: &AppState, is_light: bool) -> (egui::Color32, &'static str, bool) {
-    if crate::typing_watch::failed() {
-        (
-            crate::app::danger(is_light),
-            studio::text(state, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
-            true,
-        )
-    } else if state.paused || crate::typing_watch::yielded() {
-        (
-            crate::app::caution(is_light),
-            studio::text(state, "Pausado", "Paused", "Naka-pause", "रुका हुआ"),
-            false,
-        )
-    } else {
-        (
-            crate::app::success(is_light),
-            studio::text(state, "Activo", "Active", "Aktibo", "सक्रिय"),
-            true,
-        )
-    }
+    let status = state.status();
+    let colour = match status {
+        Status::Failed => crate::app::danger(is_light),
+        Status::Paused => crate::app::caution(is_light),
+        Status::Active => crate::app::success(is_light),
+    };
+    (colour, status.word(state.settings.lang), status != Status::Paused)
 }
 
 fn status_width(ui: &egui::Ui, state: &AppState, is_light: bool) -> f32 {

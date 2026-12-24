@@ -52,7 +52,8 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::app::{accent, hairline, text_tertiary};
-use crate::app::search::{Hit, hits, new_trigger};
+use crate::app::launcher::{After, Form, Outcome, Session, Stance};
+use crate::app::search::Hit;
 use crate::i18n::Strings;
 use crate::ui::controls;
 
@@ -89,15 +90,9 @@ fn viewport_id() -> egui::ViewportId {
 #[derive(Default)]
 struct Launcher {
     open: bool,
-    revision: usize,
-    lang: crate::i18n::Lang,
-    target: Option<crate::native_insert::Target>,
-    form: Option<(crate::yaml::form::FormSpec, Vec<String>, bool)>,
-    form_title: String,
-    reply: Option<std::sync::mpsc::Sender<(String, isize)>>,
-    notice: Option<&'static str>,
-    query: String,
-    selected: usize,
+    s: Session,
+    /// The questions have just come up: the first of them gets the keyboard.
+    first: bool,
     /// Asks the list to scroll the lit row back into view on the next frame. Set by the arrows and
     /// by a change to the query, so the selection can never walk off the edge of the window.
     follow: bool,
@@ -105,11 +100,6 @@ struct Launcher {
     /// window appears but the typing goes to whatever was behind it — which is worse than not
     /// opening at all, because it puts stray characters in the user's document.
     needs_focus: bool,
-    /// Set once the window has actually held the keyboard. Losing it after that means the person
-    /// clicked somewhere else, which is a dismissal — but the frames *before* it arrives are not.
-    had_focus: bool,
-    /// A copy of the expansions taken when the window opened.
-    entries: Vec<Hit>,
     t: Option<&'static Strings>,
     /// The size last asked of the window, so it is only asked again when it changes.
     size: egui::Vec2,
@@ -117,9 +107,7 @@ struct Launcher {
     /// into pixels with. Zero until it has drawn once.
     scale: f32,
     /// What was picked, waiting for the main window's logic to collect it.
-    chosen: Option<Chosen>,
-    /// The prefix a new trigger gets when what is typed has none: see [`new_trigger`].
-    prefix: String,
+    chosen: Option<After>,
     /// The search box's height as last drawn, which is what the window's height is worked out
     /// from. Zero until it has been drawn once; [`field_height`] estimates it until then.
     field_height: f32,
@@ -183,45 +171,28 @@ impl SearchWindow {
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| me.draw(ui));
     }
 
-    pub fn prepare_native(&self, target: Option<crate::native_insert::Target>, lang: crate::i18n::Lang, revision: usize) {
-        let mut launcher = self.lock();
-        launcher.revision = revision;
-        launcher.target = target;
-        launcher.lang = lang;
-    }
-
     pub fn is_open(&self) -> bool {
         self.lock().open
     }
 
-    /// A typed trigger stays in the document until the worker confirms the original
-    /// caret again. Dropping the reply channel cancels without selecting any text.
+    /// A typed trigger that asks something, put up over the document it was typed in.
     pub fn ask(&self, ctx: &egui::Context, request: crate::typing_watch::Questions, lang: crate::i18n::Lang) {
-        if self.is_open() || !crate::typing_watch::still_active(request.revision)
-            || request.target.left()
-        {
+        if self.is_open() || !crate::typing_watch::still_active(request.revision) || request.target.left() {
             return;
         }
-        self.prepare_native(Some(request.target), lang, request.revision);
-        self.put_up(ctx, vec![], lang.strings(), "", request.target.window(), None, Some(request));
+        let over = request.target.window();
+        self.put_up(ctx, Session::questions(lang, request), over, None);
     }
 
     /// Whether what is typed in the box is Hindi, so its letters show although no expansion is.
     pub fn query_has_devanagari(&self) -> bool {
         let launcher = self.lock();
-        launcher.open && crate::yaml::model::has_devanagari(&launcher.query)
+        launcher.open && crate::yaml::model::has_devanagari(&launcher.s.query)
     }
 
-    /// Puts the window up over `over`, the window that had the keyboard, with `entries` to search.
-    pub fn open(
-        &self,
-        ctx: &egui::Context,
-        entries: Vec<Hit>,
-        t: &'static Strings,
-        prefix: &str,
-        over: windows::Win32::Foundation::HWND,
-    ) {
-        self.put_up(ctx, entries, t, prefix, over, None, None);
+    /// Puts the window up over `over`, the window that had the keyboard.
+    pub fn open(&self, ctx: &egui::Context, session: Session, over: windows::Win32::Foundation::HWND) {
+        self.put_up(ctx, session, over, None);
     }
 
     /// The preview build's way in, for the Store's screenshots: the same window with `query`
@@ -232,61 +203,38 @@ impl SearchWindow {
     pub fn open_for_studio(
         &self,
         ctx: &egui::Context,
-        entries: Vec<Hit>,
-        t: &'static Strings,
-        prefix: &str,
+        mut session: Session,
         query: &str,
         at: egui::Pos2,
         enter: bool,
     ) {
+        session.set_query(query);
         let over = windows::Win32::Foundation::HWND::default();
-        self.put_up(ctx, entries, t, prefix, over, Some((query, at)), None);
+        self.put_up(ctx, session, over, Some(at));
         self.lock().press_enter = enter;
     }
 
     fn put_up(
         &self,
         ctx: &egui::Context,
-        entries: Vec<Hit>,
-        t: &'static Strings,
-        prefix: &str,
+        session: Session,
         over: windows::Win32::Foundation::HWND,
-        studio: Option<(&str, egui::Pos2)>,
-        questions: Option<crate::typing_watch::Questions>,
+        studio: Option<egui::Pos2>,
     ) {
         let mut l = self.lock();
-        l.entries = entries;
-        l.t = Some(t);
-        l.prefix = prefix.to_owned();
-        l.query = studio.map_or(String::new(), |(query, _)| query.to_owned());
-        l.selected = 0;
+        l.t = Some(session.lang.strings());
+        l.s = session;
+        l.first = true;
         l.follow = true;
         l.needs_focus = studio.is_none();
-        l.had_focus = false;
         l.chosen = None;
-        l.form = None;
-        l.form_title.clear();
-        l.reply = None;
-        l.notice = None;
         l.trigger_width = 0.0;
         l.jump = true;
         l.shown_at = None;
         l.open = true;
-        let size = if let Some(request) = questions {
-            let size = question_size(&request.spec);
-            let answers = request.spec.initial_answers();
-            l.form_title = request.title;
-            l.reply = Some(request.reply);
-            l.form = Some((request.spec, answers, true));
-            size
-        } else {
-            if let Some(target) = l.target && !target.direct() {
-                l.reply = crate::typing_watch::bind_launcher(target, l.revision);
-                if l.reply.is_none() {
-                    l.target = None;
-                }
-            }
-            window_size(ctx, l.field_height, hits(&l.entries, &l.query).len())
+        let size = match &l.s.form {
+            Some(form) => question_size(&form.spec),
+            None => window_size(ctx, l.field_height, l.s.hits().len()),
         };
         l.size = size;
 
@@ -300,7 +248,7 @@ impl SearchWindow {
             .or_else(|| crate::display::work_area(1.0));
         let id = viewport_id();
         ctx.send_viewport_cmd_to(id, egui::ViewportCommand::InnerSize(size));
-        if let Some((_, at)) = studio {
+        if let Some(at) = studio {
             ctx.send_viewport_cmd_to(id, egui::ViewportCommand::OuterPosition(at));
         } else if let Some(area) = area {
             let x = area.left + (area.width - size.x * target_scale) * 0.5;
@@ -328,21 +276,15 @@ impl SearchWindow {
         let mut l = self.lock();
         if l.open {
             l.open = false;
-            l.query.clear();
-            l.form = None;
-            l.reply = None;
-            l.form_title.clear();
-            // As with Escape: whoever closes it goes on writing where they were.
-            if let Some(target) = l.target.take() {
-                target.request_return(l.hwnd);
-            }
+            let hwnd = l.hwnd;
+            std::mem::take(&mut l.s).leave(Outcome::Dismiss, hwnd);
             ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Visible(false));
         }
     }
 
     /// What was picked since the last time this was asked, if anything. The window is already
     /// hidden by the time it shows up here.
-    pub fn take_chosen(&self) -> Option<Chosen> {
+    pub fn take_chosen(&self) -> Option<After> {
         self.lock().chosen.take()
     }
 
@@ -380,30 +322,22 @@ impl SearchWindow {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
 
-        // Clicking anywhere else dismisses it, the way every launcher on every platform behaves. Gated on having held the keyboard first, because the frame
-        // between asking for focus and getting it also reports "not focused", and closing there
-        // would make the window flash and vanish.
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        let mut outcome = if focused {
-            l.had_focus = true;
-            Outcome::Stay
-        } else if l.had_focus {
-            Outcome::Dismiss
-        } else {
-            Outcome::Stay
+        let hwnd = l.hwnd;
+        let in_front = hwnd != 0 && unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize == hwnd
         };
+        let mut outcome = Outcome::Stay;
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             outcome = Outcome::Dismiss;
         }
-        if !crate::typing_watch::still_active(l.revision) {
-            outcome = Outcome::Dismiss;
-        } else if l.reply.is_some() && !focused && !l.had_focus {
-            let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-            if front.0 as isize != l.hwnd && l.target.is_none_or(|target| target.left()) {
-                outcome = Outcome::Dismiss;
-            } else if l.passes == 2 && l.hwnd != 0 && front.0 as isize != l.hwnd {
-                crate::display::bring_to_front(windows::Win32::Foundation::HWND(l.hwnd as *mut _));
+        // The first pass is drawn cloaked, before the window can have the front.
+        if l.passes > 1 {
+            match l.s.stance(focused, in_front) {
+                Stance::Stay => {}
+                Stance::TakeFront => crate::display::bring_to_front(windows::Win32::Foundation::HWND(hwnd as *mut _)),
+                Stance::Dismiss => outcome = Outcome::Dismiss,
             }
         }
         // The preview build presses Enter here, as `open_for_studio` was asked to: this window
@@ -427,87 +361,24 @@ impl SearchWindow {
                 .inner;
         }
 
-        {
-            if let Outcome::Pick(trigger) = &outcome {
-                let entry = l.entries.iter().find(|hit| hit.trigger == *trigger)
-                    .and_then(|hit| hit.entry.as_ref());
-                if let Some(spec) = entry.and_then(crate::native_insert::form) {
-                    let answers = spec.initial_answers();
-                    let size = question_size(&spec);
-                    l.form_title = entry.and_then(|m| m.label.clone()).filter(|s| !s.trim().is_empty())
-                        .unwrap_or_else(|| trigger.clone());
-                    l.form = Some((spec, answers, true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-                    outcome = Outcome::Stay;
-                    ctx.request_repaint();
-                } else if let Some(text) = entry.and_then(|m| m.literal_text()) {
-                    outcome = Outcome::Insert(text);
-                } else {
-                    l.notice = Some(super::studio::in_lang(l.lang,
-                        "Esta expansión aún no se puede insertar.", "This expansion cannot be inserted yet.",
-                        "Hindi pa maipasok ang expansion na ito.", "यह विस्तार अभी नहीं डाला जा सकता।"));
-                    outcome = Outcome::Stay;
-                    ctx.request_repaint();
-                }
-            }
-            if matches!(outcome, Outcome::Insert(_)) {
-                if l.target.is_none() {
-                    l.notice = Some(super::studio::in_lang(l.lang,
-                        "Aquí todavía no se puede insertar texto.", "Text cannot be inserted here yet.",
-                        "Hindi pa maipasok ang teksto rito.", "यहाँ अभी टेक्स्ट नहीं डाला जा सकता।"));
-                    outcome = Outcome::Stay;
-                    ctx.request_repaint();
-                } else if l.hwnd == 0 || unsafe {
-                    windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize != l.hwnd
-                } {
-                    outcome = Outcome::Dismiss;
-                }
-            }
+        let asked = l.s.form.is_some();
+        let outcome = l.s.settle(outcome, in_front);
+        if !asked && let Some(form) = &l.s.form {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(question_size(&form.spec)));
+            ctx.request_repaint();
         }
-        match outcome {
-            Outcome::Stay => {}
-            Outcome::Dismiss | Outcome::Pick(_) | Outcome::Create(_) | Outcome::Insert(_) => {
-                l.open = false;
-                l.query.clear();
-                l.form = None;
-                l.form_title.clear();
-                // Left to itself Windows can bring up another window of the same program. Also when
-                // nothing was picked: whoever pressed Escape goes on writing where they were.
-                if !matches!(outcome, Outcome::Create(_)) && let Some(target) = l.target {
-                    target.request_return(l.hwnd);
-                }
-                l.chosen = match (l.reply.take(), outcome) {
-                    (Some(reply), Outcome::Insert(text)) => {
-                        let _ = reply.send((text, l.hwnd));
-                        None
-                    }
-                    (None, Outcome::Insert(text)) => l.target.take().map(|target| Chosen::Native(target, text, l.hwnd, l.revision)),
-                    (_, Outcome::Create(trigger)) => Some(Chosen::Create(trigger)),
-                    _ => None,
-                };
-                l.target = None;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-                // The main window may well be asleep in the tray; this is what wakes its logic to
-                // collect the pick.
-                ctx.request_repaint_of(egui::ViewportId::ROOT);
-            }
+        if l.s.notice.is_some() {
+            ctx.request_repaint();
+        }
+        if outcome != Outcome::Stay {
+            l.open = false;
+            l.chosen = std::mem::take(&mut l.s).leave(outcome, hwnd);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            // The main window may well be asleep in the tray; this is what wakes its logic to
+            // collect the pick.
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
     }
-}
-
-enum Outcome {
-    Insert(String),
-    Stay,
-    Dismiss,
-    Pick(String),
-    Create(String),
-}
-
-/// What the window was left for: an expansion to write, or a trigger nothing has yet, to make one
-/// with.
-pub enum Chosen {
-    Native(crate::native_insert::Target, String, isize, usize),
-    Create(String),
 }
 
 /// The scale of the screen `hwnd` is on: 1.0 at 100 %, 1.5 at 150 %.
@@ -679,6 +550,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
     let is_light = !ui.visuals().dark_mode;
     let animate = crate::theme::animations_enabled();
     let mut outcome = Outcome::Stay;
+    let lang = l.s.lang;
 
     let (up, down, enter, escape) = ui.input(|i| {
         (
@@ -692,7 +564,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
         return Outcome::Dismiss;
     }
 
-    if let Some(message) = l.notice {
+    if let Some(message) = l.s.notice {
         let said = egui::Frame::default().inner_margin(18).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(message);
@@ -711,17 +583,18 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
         }
         return said.inner;
     }
-    if let Some((spec, answers, first)) = &mut l.form {
+    let first = std::mem::take(&mut l.first);
+    if let Some(Form { title, spec, answers }) = &mut l.s.form {
         return egui::Frame::default().inner_margin(18).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(controls::h3(&l.form_title)).truncate());
+            ui.add(egui::Label::new(controls::h3(title.as_str())).truncate());
             ui.add_space(controls::GAP);
             let height = (ui.available_height() - controls::FIELD_HEIGHT - controls::GAP_SECTION).max(40.0);
             let mut submit = egui::ScrollArea::vertical().id_salt("questions")
                 .max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                    let submit = super::form_view::fields(ui, "native-launcher", spec, answers, std::mem::take(first));
+                    let submit = super::form_view::fields(ui, "native-launcher", spec, answers, first);
                     ui.add_space(controls::GAP_SECTION);
-                    ui.label(controls::small_muted(super::form_view::preview_label(l.lang), is_light));
+                    ui.label(controls::small_muted(crate::app::words::preview_label(lang), is_light));
                     ui.add_space(controls::GAP_TIGHT);
                     super::form_view::result_preview(ui, spec, answers);
                     submit
@@ -731,35 +604,32 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             controls::dialog_buttons(ui, |ui| {
                 cancel = controls::button(ui, t.cancel, controls::Tone::Normal, true).clicked();
                 ui.add_space(controls::GAP);
-                submit |= controls::button(ui, super::form_view::insert_label(l.lang), controls::Tone::Primary, true).clicked();
+                submit |= controls::button(ui, crate::app::words::insert_label(lang), controls::Tone::Primary, true).clicked();
             });
             if cancel { Outcome::Dismiss }
             else if submit { Outcome::Insert(spec.answered(answers)) }
             else { Outcome::Stay }
         }).inner;
     }
-    let count = hits(&l.entries, &l.query).len();
+    let count = l.s.hits().len();
     // Keep the highlight inside the list as it shrinks under a longer query.
-    if l.selected >= count {
-        l.selected = count.saturating_sub(1);
+    if l.s.selected >= count {
+        l.s.selected = count.saturating_sub(1);
     }
     // Going round from one end to the other is a jump, not a glide: sliding the fill across the
     // whole list would show a journey nobody made.
     if down && count > 0 {
-        l.selected = (l.selected + 1) % count;
-        l.jump |= l.selected == 0;
+        l.jump |= l.s.go(true);
         l.follow = true;
     }
     if up && count > 0 {
-        l.jump |= l.selected == 0;
-        l.selected = l.selected.checked_sub(1).unwrap_or(count - 1);
+        l.jump |= l.s.go(false);
         l.follow = true;
     }
     if enter {
-        if let Some(hit) = hits(&l.entries, &l.query).get(l.selected) {
-            return Outcome::Pick(hit.trigger.clone());
-        } else if let Some(trigger) = new_trigger(&l.query, &l.prefix).filter(|_| count == 0) {
-            return Outcome::Create(trigger);
+        let chosen = l.s.accept();
+        if chosen != Outcome::Stay {
+            return chosen;
         }
     }
 
@@ -781,10 +651,11 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             ui.multiply_opacity(1.0 - (1.0 - appear).powi(3));
             ui.spacing_mut().item_spacing.y = 0.0;
 
+            let mut query = l.s.query.clone();
             let field = controls::search_field(
                 ui,
                 egui::Id::new("launcher-search"),
-                &mut l.query,
+                &mut query,
                 t.search_window_hint,
                 ui.available_width(),
             );
@@ -795,16 +666,15 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                 field.request_focus();
             }
             if field.changed() {
-                // A different query is a different list; start it from the top.
-                l.selected = 0;
+                l.s.set_query(&query);
                 l.follow = true;
                 l.jump = true;
             }
             if l.trigger_width == 0.0 {
-                l.trigger_width = trigger_width(ui, &l.entries);
+                l.trigger_width = trigger_width(ui, &l.s.entries);
             }
 
-            let results = hits(&l.entries, &l.query);
+            let results = l.s.hits();
             // Sized to what it is showing: the window grows and shrinks as the query narrows,
             // instead of leaving a slab of empty window under the last result.
             let size = window_size(ui.ctx(), l.field_height, results.len());
@@ -821,8 +691,8 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
             );
             let columns = Columns { trigger: l.trigger_width, drop };
             // Lowercased and trimmed the way [`hits`] searched.
-            let needle = l.query.trim().to_lowercase();
-            if let Some(trigger) = new_trigger(&l.query, &l.prefix).filter(|_| results.is_empty()) {
+            let needle = l.s.query.trim().to_lowercase();
+            if let Some(trigger) = l.s.new_trigger() {
                 // Nothing has it yet: the one row left is the expansion it could be, already
                 // chosen, so Enter makes it.
                 let band = glide_selection(ui, &mut l.glide, 0, true, animate, is_light);
@@ -847,7 +717,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                 return;
             }
 
-            let selected = l.selected;
+            let selected = l.s.selected;
             let follow = std::mem::take(&mut l.follow);
             let jump = std::mem::take(&mut l.jump);
             // Pointing chooses, but only a pointer that is moving: rows sliding under a still one
@@ -877,7 +747,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                     }
                 });
             if let Some(i) = pointed {
-                l.selected = i;
+                l.s.selected = i;
                 ui.ctx().request_repaint();
             }
         });
@@ -1007,39 +877,4 @@ fn row(
         egui::Color32::PLACEHOLDER,
     );
     response
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cancelling_or_leaving_a_form_discards_its_answers() {
-        for escape in [true, false] {
-            let search = SearchWindow::default();
-            let (reply, receive) = std::sync::mpsc::channel();
-            {
-                let mut l = search.lock();
-                l.reply = Some(reply);
-                l.open = true;
-                l.had_focus = true;
-                l.t = Some(crate::i18n::Lang::Es.strings());
-                l.form = Some((Default::default(), vec!["demo".into()], false));
-            }
-            let mut input = egui::RawInput::default();
-            input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().focused = Some(escape);
-            if escape {
-                input.events.push(egui::Event::Key {
-                    key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false,
-                    modifiers: Default::default(),
-                });
-            }
-            let mut output = egui::Context::default().run_ui(input, |ui| search.draw(ui));
-            output.textures_delta.clear();
-            assert!(!search.is_open());
-            assert!(search.take_chosen().is_none());
-            assert!(search.lock().form.is_none());
-            assert!(matches!(receive.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
-        }
-    }
 }

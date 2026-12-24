@@ -18,7 +18,9 @@ was published.
   or winit, ahead of the move to GPUI. Threads wake the window through `Wake` (`wake.rs`), the icons
   are an image of our own, and `app/window.rs` works on the window's handle. The rules that lived in
   the screens moved out with their tests: `app/draft.rs`, `guess.rs`, `markers.rs`, `search.rs`,
-  `trial.rs`, `secret.rs`, `words.rs` and `yaml/date_blocks.rs`. Nothing behaves differently.
+  `trial.rs`, `secret.rs`, `words.rs`, `launcher.rs` (a whole opening of the launcher: what each
+  choice leads to, when it closes and in what order), `welcome.rs`, `news.rs` and
+  `yaml/date_blocks.rs`. Nothing behaves differently.
 
 ### Fixed
 

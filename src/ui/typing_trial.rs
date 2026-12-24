@@ -20,7 +20,7 @@
 //! The box to try a trigger in, for Ajustes and the welcome. It tells what was typed from what was
 //! pasted, dictated or moved over; what that expands is [`crate::app::trial`].
 
-use crate::app::trial::{Edit, Source, Trial};
+use crate::app::trial::{Edit, Source, Trial, restarts};
 use crate::yaml::model::MatchFile;
 use egui::text::{CCursor, CCursorRange};
 
@@ -67,20 +67,7 @@ impl Trial {
                         pressed: true,
                         modifiers,
                         ..
-                    } if modifiers.command
-                        || matches!(
-                            key,
-                            egui::Key::ArrowLeft
-                                | egui::Key::ArrowRight
-                                | egui::Key::ArrowUp
-                                | egui::Key::ArrowDown
-                                | egui::Key::Home
-                                | egui::Key::End
-                                | egui::Key::Backspace
-                                | egui::Key::Delete
-                                | egui::Key::Tab
-                                | egui::Key::Enter
-                        ) =>
+                    } if restarts(&key.name().to_lowercase(), modifiers.command) =>
                     {
                         return None;
                     }
@@ -137,86 +124,5 @@ impl Trial {
             ui.ctx().request_repaint();
         }
         (response, landed.is_some())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::yaml::model::{MatchEntry, SimpleMatch};
-
-    #[test]
-    fn welcome_expands_only_committed_input_in_each_language() {
-        use crate::app::trial::{PROBE_TRIGGER, probe_reply};
-        for lang in crate::i18n::Lang::ALL {
-            let ctx = egui::Context::default();
-            crate::fonts::install(&ctx, true);
-            let mut trial = Trial::default();
-            let mut frame = |events, paused| {
-                let mut changed = false;
-                let mut out = ctx.run_ui(
-                    egui::RawInput {
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        let id = ui.make_persistent_id("welcome-trial");
-                        ui.memory_mut(|m| m.request_focus(id));
-                        changed |= trial.welcome(ui, lang, paused).1;
-                    },
-                );
-                out.textures_delta.clear();
-                changed
-            };
-            frame(vec![], false);
-            assert!(!frame(
-                vec![egui::Event::Paste(PROBE_TRIGGER.into())],
-                false
-            ));
-            assert!(!frame(vec![egui::Event::Text(PROBE_TRIGGER.into())], true));
-            assert!(!frame(vec![egui::Event::Text(";khi".into())], false));
-            assert!(frame(vec![egui::Event::Text("pu".into())], false));
-            assert_eq!(
-                trial.text,
-                format!("{PROBE_TRIGGER}{PROBE_TRIGGER}{}", probe_reply(lang))
-            );
-        }
-    }
-
-    #[test]
-    fn committed_text_expands_once_and_paste_and_pause_leave_it_alone() {
-        let ctx = egui::Context::default();
-        let mut trial = Trial::default();
-        let replacement = format!(";x\n{}", "á🦜".repeat(1500));
-        let file = MatchFile {
-            entries: vec![MatchEntry::Simple(SimpleMatch {
-                trigger: ";x".into(),
-                replace: replacement.clone(),
-                vars: vec![],
-                label: None,
-            })],
-            ..Default::default()
-        };
-        let mut frame = |events, paused| {
-            let input = egui::RawInput {
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| {
-                let id = ui.make_persistent_id("typing-trial");
-                ui.memory_mut(|m| m.request_focus(id));
-                trial.show(ui, &file, paused, "Try");
-            });
-            output.textures_delta.clear();
-            trial.text.clone()
-        };
-        frame(vec![], false);
-        assert_eq!(frame(vec![egui::Event::Paste(";x".into())], false), ";x");
-        assert_eq!(frame(vec![egui::Event::Text(";x".into())], true), ";x;x");
-        assert_eq!(frame(vec![egui::Event::Text(";".into())], false), ";x;x;");
-        assert_eq!(
-            frame(vec![egui::Event::Text("x!".into())], false),
-            format!(";x;x{replacement}!")
-        );
     }
 }

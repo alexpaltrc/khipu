@@ -628,8 +628,13 @@ impl AppState {
         }
     }
 
-    /// Opens it already answering to `trigger`: a search that found nothing, left with Enter.
+    /// Opens it already answering to `trigger`: a search that found nothing, left with Enter. An
+    /// expansion already being written, or the welcome, stays as it is: nothing is ever lost to
+    /// something done in the launcher.
     pub fn start_from_trigger(&mut self, folder: Option<String>, trigger: &str) {
+        if matches!(self.view, View::Edit(_) | View::Onboarding) {
+            return;
+        }
         self.start_creating(folder);
         if let View::Edit(edit) = &mut self.view {
             (edit.prefix, edit.word) = split_trigger(trigger);

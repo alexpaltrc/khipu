@@ -37,13 +37,16 @@
 
 pub mod draft;
 mod guess;
+pub mod launcher;
 pub mod markers;
+pub mod news;
 mod palette;
 pub mod search;
 pub mod secret;
 mod state;
 mod studio_input;
 pub mod trial;
+pub mod welcome;
 mod window;
 pub mod words;
 
@@ -51,17 +54,12 @@ pub use palette::*;
 pub use state::*;
 pub(crate) use studio_input::studio_clicks;
 
-use crate::autostart;
 use crate::fonts;
 use crate::i18n::{Lang, Strings};
-use crate::settings::{Settings, SettingsStore};
 use crate::tray::{Tray, TrayEvents};
 use crate::ui;
 use crate::wake::Wake;
-use crate::yaml::model::MatchFile;
 use eframe::egui;
-use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -170,20 +168,9 @@ pub struct KhipuApp {
 const TITLE_BAR_RECHECK: Duration = Duration::from_millis(250);
 
 pub struct StartupContext {
-    pub match_file: MatchFile,
-    pub match_file_path: PathBuf,
-    pub backups_dir: PathBuf,
-    pub settings: Settings,
-    pub settings_store: SettingsStore,
-    pub exe_path: PathBuf,
+    pub loaded: Loaded,
     pub tray: Tray,
     pub start_hidden: bool,
-    /// What already went wrong before the window even opened, so we can surface it as soon as the
-    /// UI is visible instead of it being silently lost.
-    pub startup_warnings: Vec<String>,
-    /// Set if the expansions file exists but could not be read. The model is the empty fallback,
-    /// so saving stays refused until the app is restarted against a file it can parse.
-    pub load_error: Option<String>,
 }
 
 /// Wakes the root window, always: `request_repaint` alone means whichever window is being drawn at
@@ -194,10 +181,10 @@ fn wake_of(ctx: &egui::Context) -> Wake {
 }
 
 impl KhipuApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, mut ctx: StartupContext) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, ctx: StartupContext) -> Self {
         refresh_contrast();
         let wake = wake_of(&cc.egui_ctx);
-        let is_light = contrast_is_light().unwrap_or(ctx.settings.theme_mode.is_light());
+        let is_light = contrast_is_light().unwrap_or(ctx.loaded.settings.theme_mode.is_light());
         let window = cc.winit_window().cloned();
         let hwnd = window.as_deref().and_then(hwnd_of);
         let window_icons = hwnd.map(WindowIcons::put_on);
@@ -229,7 +216,7 @@ impl KhipuApp {
         crate::theme::refresh_animations();
         apply_motion(&cc.egui_ctx);
         keep_focus_in_accessibility_tree(&cc.egui_ctx);
-        set_palette_for(ctx.settings.theme_mode);
+        set_palette_for(ctx.loaded.settings.theme_mode);
         // The window stands on Mica — the wallpaper, blurred and tinted to the theme — as
         // Explorer's and Settings' do: the title bar wears it, and the page is left clear so it shows
         // through there too (`page_fill`). Set once, because DWM keeps it on the window for life,
@@ -242,13 +229,11 @@ impl KhipuApp {
             crate::textdrop::install(hwnd, &wake);
         }
         apply_theme(&cc.egui_ctx, window.as_deref(), hwnd, is_light);
-        let devanagari_on = ctx.settings.lang == Lang::Hi;
+        let devanagari_on = ctx.loaded.settings.lang == Lang::Hi;
         let devanagari_missing = fonts::install(&cc.egui_ctx, devanagari_on);
 
-        let warnings = std::mem::take(&mut ctx.startup_warnings);
-        let startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
         let hotkey = {
-            let chosen = ctx.settings.launcher_shortcut.as_deref();
+            let chosen = ctx.loaded.settings.launcher_shortcut.as_deref();
             crate::hotkey::start(&wake, chosen.and_then(crate::hotkey::Shortcut::from_config))
         };
         // Built before the tray is handed over to the app: the pump has to recognise the Quit item
@@ -256,85 +241,18 @@ impl KhipuApp {
         // the tray, may never come.
         let tray_events = crate::tray::spawn_event_pumps(&wake, ctx.tray.quit_id());
 
-        let mut state = AppState {
-            match_file: ctx.match_file,
-            match_file_path: ctx.match_file_path,
-            backups_dir: ctx.backups_dir,
-            settings: ctx.settings,
-            settings_store: ctx.settings_store,
-            view: View::List,
-            settings_open: false,
-            whats_new_open: false,
-            prefix_before: None,
-            settings_note: None,
-            typing_trial: Default::default(),
-            search: String::new(),
-            banner: None,
-            load_error: ctx.load_error,
-            // Asked before `exe_path` is moved just below: the answer depends on which executable
-            // this is, because a Run entry naming a different copy starts that one, not this one.
-            autostart_enabled: autostart::is_enabled(&ctx.exe_path),
-            exe_path: ctx.exe_path,
-            selected: BTreeSet::new(),
-            selection_anchor: None,
-            paused: false,
-            pause_toggle_requested: false,
-            renaming_folder: None,
-            pending_confirm: None,
-            history: History::default(),
-            pending_transfer: None,
-            library_issues: vec![],
-            review_open: false,
-            pending_language_refresh: false,
-            pending_theme_refresh: false,
-            khipu_spotlight: None,
-            welcome_trial: Default::default(),
-            onboarding_expanded: false,
-            search_shortcut: hotkey.current.unwrap_or(crate::hotkey::DEFAULT),
-            hotkey: Some(hotkey),
-            shortcut_capture: None,
-            shortcut_taken: None,
-            list_revision: 0,
-            typing_published: 0,
-            list_cache: None,
-            list_cache_key: None,
-            devanagari_cache: Default::default(),
-            dialog_owner: DialogOwner::new(hwnd),
-        };
-        state.library_issues = crate::transfer::library_issues(&state.match_file);
-        state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
-        if state.library_issues.is_empty() {
-            state.drop_orphan_folders();
-        }
+        let mut state = AppState::new(ctx.loaded);
+        state.search_shortcut = hotkey.current.unwrap_or(crate::hotkey::DEFAULT);
+        state.hotkey = Some(hotkey);
+        state.dialog_owner = DialogOwner::new(hwnd);
 
-        if let Some(warning) = startup_warning {
-            state.set_error_banner(warning);
+        // Starting with Windows is on from the first run: an expander that is not running does
+        // nothing, and the last step of the welcome says where to turn it off.
+        if matches!(state.view, View::Onboarding) {
+            state.enable_autostart();
         }
-
-        // First run gets the welcome screen. The preview build can be shown the first run again, in
-        // any saved language and theme, by a file beside the exe — a real first run can only ever speak Windows' language.
-        let replay = cfg!(feature = "preview")
-            && std::env::current_exe()
-                .ok()
-                .and_then(|exe| Some(exe.parent()?.join("preview-onboarding")))
-                .is_some_and(|flag| flag.exists());
-        if state.settings.onboarding_done && !replay {
-            // After an update, the few new things worth trying, once. The studio shows it only when
-            // asked, so that every other capture is of the screen it was meant to be of.
-            let studio = cfg!(feature = "preview");
-            state.whats_new_open = if studio {
-                ui::whats_new_view::studio_wants_it()
-            } else {
-                state.settings.whats_new_seen.as_deref() != Some(RELEASE)
-            };
-        } else {
-            // Starting with Windows is on from the first run: an expander that is not running is
-            // one that does nothing, and the last step of the welcome says where to turn it off.
-            // A first run only — whoever already has a settings file has already chosen.
-            if !replay {
-                state.enable_autostart();
-            }
-            state.view = View::Onboarding;
+        if cfg!(feature = "preview") {
+            state.whats_new_open = ui::whats_new_view::studio_wants_it();
         }
         // Only ever true for somebody who has chosen Hindi: it is the one case where the face is
         // asked for at all. It used to be raised by a missing *symbols* font too, and raised
@@ -504,8 +422,9 @@ impl KhipuApp {
         let Some(revision) = crate::typing_watch::launcher_revision(target) else { return };
         // Nothing is written on this: a field between two owners of the keyboard is still there.
         if target.is_some_and(|target| target.left()) { return; }
-        self.search.prepare_native(target, self.state.settings.lang, revision);
-        self.search.open(ctx, self.state.list_all(), self.state.t(), &prefix, over);
+        let reply = target.filter(|target| !target.direct()).and_then(|target| crate::typing_watch::bind_launcher(target, revision));
+        let session = launcher::Session::search(self.state.settings.lang, prefix, self.state.list_all(), target, reply, revision);
+        self.search.open(ctx, session, over);
     }
 
     /// The preview build opens the launcher for a screenshot when `preview-launcher.txt` appears
@@ -530,8 +449,8 @@ impl KhipuApp {
         let prefix = self.state.settings.prefix.clone();
         // As if from Alt+Space now, so it is not closed at once as left over from before.
         let revision = crate::typing_watch::launcher_revision(None).unwrap_or_default();
-        self.search.prepare_native(None, self.state.settings.lang, revision);
-        self.search.open_for_studio(ctx, self.state.list_all(), self.state.t(), &prefix, query, at, enter);
+        let session = launcher::Session::search(self.state.settings.lang, prefix, self.state.list_all(), None, None, revision);
+        self.search.open_for_studio(ctx, session, query, at, enter);
     }
 
     /// Keeps the search window alive, and inserts the expansion once one is picked: on a thread
@@ -542,10 +461,10 @@ impl KhipuApp {
             self.search.ask(ctx, request, self.state.settings.lang);
         }
         match self.search.take_chosen() {
-            Some(crate::ui::search_view::Chosen::Native(target, text, launcher, revision)) => {
+            Some(launcher::After::Write { target, text, launcher, revision }) => {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
-            Some(crate::ui::search_view::Chosen::Create(trigger)) => self.create_from_search(ctx, &trigger),
+            Some(launcher::After::Create(trigger)) => self.create_from_search(ctx, &trigger),
             None => {}
         }
     }
@@ -558,9 +477,6 @@ impl KhipuApp {
         // The preview build, opened behind everything, stays there.
         if !(cfg!(feature = "preview") && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some()) {
             self.show_and_focus();
-        }
-        if matches!(self.state.view, View::Edit(_) | View::Onboarding) {
-            return;
         }
         self.state.start_from_trigger(crate::ui::studio::filter(ctx), trigger);
     }

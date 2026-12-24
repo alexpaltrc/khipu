@@ -165,12 +165,6 @@ pub fn forget_settings(ctx: &egui::Context) {
     ctx.data_mut(|d| d.remove::<Island>(Source::Settings(egui::Pos2::ZERO).id()));
 }
 
-/// What the island says: the message as it was posted, without its closing stop, which would sit
-/// oddly in front of «Deshacer».
-fn island_words(message: &str) -> String {
-    message.trim_end_matches(['.', '।']).to_string()
-}
-
 /// A spring: where it is, how fast it moves, where it is going. Stiffness and damping are its
 /// character; the ones here are a little under-damped, so they pass their mark and settle.
 #[derive(Clone, Copy)]
@@ -545,7 +539,7 @@ pub fn show(
     let t = state.t();
 
     // Where the island is going follows from what there is to say.
-    let note = if step_aside { None } else { state.note(settings) }.map(|n| (island_words(n.message), n.kind == BannerKind::Error, n.undo, n.left, n.key));
+    let note = if step_aside { None } else { state.note(settings) }.map(|n| (n.message.to_owned(), n.kind == BannerKind::Error, n.undo, n.left, n.key));
     let mut island: Option<Island> = ctx.data(|d| d.get_temp(id));
     if let Some((text, error, undo, left, key)) = note {
         let act = if undo {

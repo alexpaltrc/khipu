@@ -26,9 +26,7 @@
 //! **Not here:** reading the form out of the file (`crate::yaml::form`), and anything that saves.
 
 use crate::app::{accent, secondary_text};
-use crate::i18n::Lang;
 use crate::ui::controls;
-use crate::ui::studio::in_lang;
 use crate::yaml::form::{FieldKind, FormSpec, Piece, label};
 
 /// The tallest the preview grows before it scrolls.
@@ -201,13 +199,4 @@ pub fn result_job_with_answers(
         }
     }
     (job, spans)
-}
-
-/// The words of the window, which has no [`crate::app::AppState`] to ask.
-pub fn insert_label(lang: Lang) -> &'static str {
-    in_lang(lang, "Insertar", "Insert", "Ilagay", "डालें")
-}
-
-pub fn preview_label(lang: Lang) -> &'static str {
-    in_lang(lang, "Así quedará", "How it will read", "Ganito ang lalabas", "ऐसा दिखेगा")
 }

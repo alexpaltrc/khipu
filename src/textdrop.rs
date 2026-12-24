@@ -64,8 +64,8 @@ pub fn install(hwnd: HWND, wake: &Wake) {
     }
 }
 
-/// Whether the list can take a drop in the frame being drawn. Each frame starts by saying no, and
-/// the list says yes when it is in front and free, so any other screen is a no without asking.
+/// Whether the list can take a drop: it is the screen in front, with nothing over it. It stays as it
+/// was last said, so whoever changes screen or opens a dialog has to say it again.
 pub fn list_ready(ready: bool) {
     LIST_READY.store(ready, Ordering::Relaxed);
 }

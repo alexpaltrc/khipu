@@ -371,18 +371,17 @@ fn main() {
     // Ready to expand as soon as the window exists.
     typing_watch::publish(&match_file, &settings.excluded_apps);
 
-    let startup_ctx = StartupContext {
+    let loaded = app::Loaded {
         match_file,
         match_file_path,
         backups_dir,
         settings,
         settings_store,
         exe_path,
-        tray,
-        start_hidden,
-        startup_warnings,
+        warnings: startup_warnings,
         load_error,
     };
+    let startup_ctx = StartupContext { loaded, tray, start_hidden };
 
     let opened = eframe::run_native(
         "Khipu",

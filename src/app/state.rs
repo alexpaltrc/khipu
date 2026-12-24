@@ -25,6 +25,7 @@
 //! change has to reach the disk, it belongs in this file, not in a view.
 
 use super::draft::EditState;
+use super::news::RELEASE;
 use super::words;
 use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
@@ -58,9 +59,6 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
         out
     }
 }
-
-/// The release the «Novedades» card is for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.12";
 
 /// Deliberately not boxed. `EditState` makes this enum about 240 bytes, and clippy asks for a
 /// `Box` on that basis — but the reasoning behind that lint is arrays and queues of the enum, and
@@ -222,6 +220,35 @@ pub struct Snapshot {
     posted: u64,
 }
 
+/// Whether expansions are working, as the library says it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Status {
+    Active,
+    Paused,
+    /// The typing watch stopped, and nothing here can start it again.
+    Failed,
+}
+
+impl Status {
+    /// Paused by hand or stepped aside for Khipu Dev is the same to whoever is typing; a watch that
+    /// stopped is not, and says so even while paused.
+    fn of(failed: bool, paused: bool, yielded: bool) -> Self {
+        match (failed, paused || yielded) {
+            (true, _) => Self::Failed,
+            (_, true) => Self::Paused,
+            _ => Self::Active,
+        }
+    }
+
+    pub fn word(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Active => words::in_lang(lang, "Activo", "Active", "Aktibo", "सक्रिय"),
+            Self::Paused => words::in_lang(lang, "Pausado", "Paused", "Naka-pause", "रुका हुआ"),
+            Self::Failed => words::in_lang(lang, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
+        }
+    }
+}
+
 /// How many messages have been posted: each takes the next number as its key.
 static POSTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -229,6 +256,7 @@ static POSTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 /// taken back, the share of its time still to go (none for an error, which waits to be closed), and
 /// which message it is — a new one has a new key.
 pub struct Note<'a> {
+    /// Without its closing stop, which would sit oddly in front of «Deshacer».
     pub message: &'a str,
     pub kind: BannerKind,
     pub undo: bool,
@@ -516,7 +544,79 @@ pub struct AppState {
     pub(super) dialog_owner: DialogOwner,
 }
 
+/// What start-up read before there was any interface.
+pub struct Loaded {
+    pub match_file: MatchFile,
+    pub match_file_path: PathBuf,
+    pub backups_dir: PathBuf,
+    pub settings: Settings,
+    pub settings_store: SettingsStore,
+    pub exe_path: PathBuf,
+    /// What went wrong on the way, said together once there is a window.
+    pub warnings: Vec<String>,
+    /// See [`AppState::load_error`].
+    pub load_error: Option<String>,
+}
+
 impl AppState {
+    /// The state as the program opens with it: the welcome on a first run, and «Novedades» over the
+    /// list after an update.
+    pub fn new(loaded: Loaded) -> Self {
+        let Loaded { match_file, match_file_path, backups_dir, settings, settings_store, exe_path, warnings, load_error } = loaded;
+        let mut state = Self {
+            library_issues: crate::transfer::library_issues(&match_file),
+            match_file,
+            match_file_path,
+            backups_dir,
+            view: if settings.onboarding_done { View::List } else { View::Onboarding },
+            whats_new_open: settings.onboarding_done && settings.whats_new_seen.as_deref() != Some(RELEASE),
+            settings,
+            settings_store,
+            settings_open: false,
+            settings_note: None,
+            typing_trial: Default::default(),
+            prefix_before: None,
+            search: String::new(),
+            banner: None,
+            load_error,
+            // Asked with the path: a Run entry naming a different copy starts that one, not this one.
+            autostart_enabled: autostart::is_enabled(&exe_path),
+            exe_path,
+            selected: BTreeSet::new(),
+            selection_anchor: None,
+            paused: false,
+            pause_toggle_requested: false,
+            renaming_folder: None,
+            pending_confirm: None,
+            history: History::default(),
+            pending_transfer: None,
+            review_open: false,
+            pending_language_refresh: false,
+            pending_theme_refresh: false,
+            khipu_spotlight: None,
+            welcome_trial: Default::default(),
+            onboarding_expanded: false,
+            search_shortcut: crate::hotkey::DEFAULT,
+            hotkey: None,
+            shortcut_capture: None,
+            shortcut_taken: None,
+            list_revision: 0,
+            typing_published: 0,
+            list_cache: None,
+            list_cache_key: None,
+            devanagari_cache: Default::default(),
+            dialog_owner: DialogOwner::new(None),
+        };
+        state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
+        if state.library_issues.is_empty() {
+            state.drop_orphan_folders();
+        }
+        if !warnings.is_empty() {
+            state.set_error_banner(warnings.join("\n\n"));
+        }
+        state
+    }
+
     pub fn set_info_banner(&mut self, message: impl Into<String>) {
         self.post(BannerKind::Info, message.into());
     }
@@ -716,6 +816,10 @@ impl AppState {
             return;
         }
         self.set_info_banner(done);
+    }
+
+    pub fn status(&self) -> Status {
+        Status::of(crate::typing_watch::failed(), self.paused, crate::typing_watch::yielded())
     }
 
     /// Shorthand for the active language's string table.
@@ -1170,6 +1274,14 @@ impl AppState {
     pub fn set_selection(&mut self, selected: BTreeSet<String>) {
         self.selected = selected;
         self.selection_anchor = None;
+    }
+
+    /// «Seleccionar todas»: every expansion in `shown`, which is what the folder, the star and the
+    /// search leave, and nothing else. What is hidden cannot be acted on from there.
+    pub fn select_all(&mut self, list: &ListCache, shown: &[usize]) {
+        let triggers = list.triggers(shown);
+        self.selection_anchor = triggers.first().cloned();
+        self.selected.extend(triggers);
     }
 
     /// The list's look: comfortable rows, compact rows, or, with `grid`, the grid of cards.
@@ -1927,8 +2039,7 @@ impl AppState {
         // A change that said nothing is undone saying nothing: it was in sight, a star or a folder.
         if !quiet && !said.is_empty() && self.banner.is_none() {
             let template = if undoing { t.undone_what } else { t.redone_what };
-            let what = said.trim_end_matches(['.', '।']);
-            self.set_info_banner(fill(template, &[("what", what)]));
+            self.set_info_banner(fill(template, &[("what", words::without_stop(&said))]));
         }
         let back = Step { state: here, file, said };
         if undoing {
@@ -1957,7 +2068,7 @@ impl AppState {
             (1.0 - banner.posted.elapsed().as_secs_f32() / life.as_secs_f32()).clamp(0.0, 1.0)
         });
         Some(Note {
-            message: &banner.message,
+            message: words::without_stop(&banner.message),
             kind: banner.kind,
             undo: banner.undo.is_some(),
             left,
@@ -2132,19 +2243,92 @@ impl AppState {
     }
 }
 
+/// A state over a folder of its own, for any test that needs one.
+#[cfg(test)]
+pub fn sample(name: &str, triggers: &[&str]) -> AppState {
+    let dir = std::env::temp_dir().join(format!("khipu-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let entries = triggers
+        .iter()
+        .map(|trigger| {
+            let trigger = (*trigger).to_owned();
+            MatchEntry::Simple(crate::yaml::model::SimpleMatch { replace: format!("text of {trigger}"), trigger, vars: vec![], label: None })
+        })
+        .collect();
+    let settings_store = SettingsStore::new(&dir);
+    AppState::new(Loaded {
+        match_file: MatchFile { entries, ..Default::default() },
+        match_file_path: dir.join("expansions.yml"),
+        backups_dir: dir.join("backups"),
+        settings: Settings { onboarding_done: true, whats_new_seen: Some(RELEASE.into()), lang: Lang::Es, ..Default::default() },
+        settings_store,
+        exe_path: dir.join("Khipu.exe"),
+        warnings: vec![],
+        load_error: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A release goes out with its own card. The commit that drops `-dev` from the version fails
-    /// here until [`RELEASE`] — and the items of the card (`crate::ui::whats_new_view`) — are this
-    /// release's: a card left on the last one tells everyone who updates that nobody looked.
     #[test]
-    fn a_release_carries_its_own_card() {
-        let version = env!("CARGO_PKG_VERSION");
-        if !version.contains('-') {
-            assert_eq!(RELEASE, version, "renew «Novedades» for {version} before releasing it");
-        }
+    fn a_watch_that_stopped_says_so_even_while_paused() {
+        assert_eq!(Status::of(false, false, false), Status::Active);
+        assert_eq!(Status::of(false, true, false), Status::Paused);
+        assert_eq!(Status::of(false, false, true), Status::Paused, "stepped aside for Khipu Dev");
+        assert_eq!(Status::of(true, true, false), Status::Failed);
+    }
+
+    #[test]
+    fn everything_is_what_the_filter_shows_and_a_range_follows_its_order() {
+        let mut state = sample("select", &[";a", ";b", ";c", ";d"]);
+        let list = state.list();
+        state.select_all(&list, &[1, 2]);
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";b", ";c"]);
+        assert_eq!(state.selection_anchor.as_deref(), Some(";b"));
+        // Drawn in another order, the range is what lies between the two rows as they are seen.
+        let seen = [";d", ";b", ";a", ";c"].map(str::to_owned);
+        state.click_select(";a", false, true, &seen);
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";a", ";b"]);
+    }
+
+    #[test]
+    fn the_first_run_gets_the_welcome_and_an_update_gets_the_news() {
+        let state = sample("first", &[]);
+        assert!(matches!(state.view, View::List) && !state.whats_new_open);
+        let again = |settings: Settings| {
+            AppState::new(Loaded {
+                match_file: MatchFile::default(),
+                match_file_path: state.match_file_path.clone(),
+                backups_dir: state.backups_dir.clone(),
+                settings,
+                settings_store: SettingsStore::new(&state.backups_dir),
+                exe_path: state.exe_path.clone(),
+                warnings: vec!["uno".into(), "dos".into()],
+                load_error: None,
+            })
+        };
+        let first = again(Settings::default());
+        assert!(matches!(first.view, View::Onboarding) && !first.whats_new_open);
+        assert_eq!(first.banner.as_ref().map(|b| b.message.as_str()), Some("uno\n\ndos"));
+        let updated = again(Settings { onboarding_done: true, whats_new_seen: Some("0.0.1".into()), ..Default::default() });
+        assert!(matches!(updated.view, View::List) && updated.whats_new_open);
+    }
+
+    #[test]
+    fn a_search_that_found_nothing_never_replaces_a_draft_or_the_welcome() {
+        let mut state = sample("draft-kept", &[]);
+        state.start_from_trigger(None, ";nueva");
+        let View::Edit(edit) = &mut state.view else { panic!("The form is open") };
+        assert_eq!((edit.prefix.as_str(), edit.word.as_str()), (";", "nueva"));
+        edit.replace = "a medio escribir".into();
+        state.start_from_trigger(None, ";otra");
+        assert!(matches!(&state.view, View::Edit(edit) if edit.word == "nueva" && edit.replace == "a medio escribir"));
+        state.view = View::Onboarding;
+        state.start_from_trigger(None, ";otra");
+        assert!(matches!(state.view, View::Onboarding));
     }
 
     #[test]
