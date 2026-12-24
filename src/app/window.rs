@@ -291,7 +291,7 @@ fn supplied_icon(size: i32) -> Option<Owned<HICON>> {
 fn drawn_icon(size: i32) -> Option<Owned<HICON>> {
     let mut image = crate::icons::window(size as u32);
     // Windows keeps blue first.
-    image.rgba.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+    image.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
     // One bit a pixel in rows of whole 16-bit words, all clear: the alpha says what shows.
     let mask = vec![0u8; (image.width.div_ceil(16) * 2 * image.height) as usize];
     // SAFETY: both buffers are as long as this size and depth ask for, and Windows copies them.

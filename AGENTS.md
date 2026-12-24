@@ -22,7 +22,7 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
   Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas),
   `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing`
   (reconocer un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
-  aún dependen de pantallas y hay que separarlos antes.
+  ya no dependen de pantallas, pero sí de módulos de la app (`native_insert.rs`, `settings.rs`).
 
 ## Decisiones de producto
 
