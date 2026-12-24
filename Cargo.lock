@@ -1677,7 +1677,7 @@ dependencies = [
 
 [[package]]
 name = "khipu"
-version = "0.0.12"
+version = "0.0.13-dev"
 dependencies = [
  "eframe",
  "egui",
