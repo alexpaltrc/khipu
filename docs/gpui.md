@@ -1,7 +1,8 @@
-# ¿Pasar la interfaz de Khipu a GPUI?
+# La interfaz de Khipu en GPUI
 
-Etapa 1, 24 de diciembre de 2026: un prototipo de la ventana principal en GPUI, para compararlo con la
-de egui. La interfaz actual sigue siendo la de Khipu; nada se migra hasta que se decida.
+**Decidido el 24 de diciembre de 2026: la interfaz pasa entera a GPUI**, escrita desde cero y no traducida
+de la de egui. El motor no cambia. Este documento guarda la etapa 1: el prototipo con el que se
+comparó y lo que se midió.
 
 - **Dónde está.** `prototypes/gpui/`, un workspace aparte. No toca `src/`. Está fijado a un commit de la
   rama principal de GPUI (`cdd4e3f`), porque la 0.3.0 publicada no descansa nunca en reposo.
@@ -36,8 +37,11 @@ el compositor de Windows.
   ajuste GPUI daba 14,7 ms. Lo mismo debería poder hacerse en egui.
 - Con 16 expansiones, la rueda da en GPUI más pausas (4 %): llega antes al final de la lista y espera
   ahí. Por eso la comparación justa es la de 5000.
-- **Nitidez a 100 %**, tinta maciza sobre el total (más es más nítido): cuerpo 35 % en egui y 28 % en
-  GPUI; nombres 44 y 43 %; título 60 y 61 %. En oscuro, 52 y 41 %, 62 y 59 %, 67 y 72 %.
+- **Nitidez.** El texto de GPUI es el de Windows: contra las mismas líneas dibujadas con Direct2D, ningún
+  píxel se aparta más de 2 niveles de 255 (escala 100 %, claro y oscuro, nombre y cuerpo). egui se aparta
+  hasta 155, porque encaja cada letra en píxeles enteros: los trazos salen más firmes y el espacio entre
+  letras, desigual. La primera lectura de esta comparación contaba solo píxeles de color pleno, premiaba
+  ese ajuste y daba a GPUI por menos nítido; era un error de la medida.
 - **Alineación en GPUI**: mayúsculas centradas a un píxel o menos y una sola línea base entre nombre y
   activador, a 100, 125, 150 y 200 %, en `prototypes/gpui/src/shots.rs`.
 
@@ -47,7 +51,8 @@ el compositor de Windows.
   los trazos verticales son más firmes.
 - GPUI dibuja los emojis en color y usa Cascadia Mono. egui los dibuja en un tono y, en un Windows donde
   `CascadiaMono.ttf` no está en su carpeta de fuentes, cae a Consolas.
-- Con la ventana opaca GPUI usa ClearType, más nítido y con bordes de color. Con Mica no puede.
+- Con la ventana opaca GPUI usa ClearType, con bordes de color. Con Mica usa grises, y así se queda: es el
+  mismo texto que Direct2D dibuja en grises.
 
 ## Sin comprobar
 
@@ -55,26 +60,15 @@ Narrador, contraste alto real de Windows (solo se simuló), escalas distintas de
 verdad (solo capturas sin ventana), otras tarjetas gráficas, Escritorio remoto, Windows 10, consumo de
 energía y días seguidos abierta.
 
-## Lo que pesa en contra
+## Lo que la migración tiene que resolver
 
-- GPUI no ha llegado a la 1.0: entre la 0.3.0 y el commit usado hay 384 commits, 55 con cambios que
-  rompen.
-- Si la tarjeta gráfica se pierde y no vuelve, GPUI cierra el programa, y con él las expansiones. Se
-  resolvería separando el motor en su propio proceso.
-- Los menús no pueden salir de la ventana, no hay campo de texto propio (el del prototipo está hecho
-  aquí), no se oculta una ventana sin cerrarla y soltar texto desde otro programa hay que hacerlo aparte.
-- La interfaz de hoy son unas 24 000 líneas; el prototipo, unas 4000 para una parte.
+- GPUI no ha llegado a la 1.0: queda fijado a un commit y se sube de versión a propósito, con las pruebas.
+- Si la tarjeta gráfica se pierde y no vuelve, GPUI cierra el programa. Las expansiones tienen que seguir.
+- Los menús no pueden salir de la ventana, no hay campo de texto propio, no se oculta una ventana sin
+  cerrarla y soltar texto desde otro programa hay que hacerlo aparte.
 
 ## A favor
 
 - Sobran las copias de `eframe` y `epaint` en `vendor/`.
 - El texto lo compone el motor de Windows, en cualquier idioma y con emojis en color.
 - Trae capturas automáticas a cualquier escala sin abrir una ventana.
-
-## Recomendación
-
-No migrar todavía. En lo que se nota al usarla no hay una mejora que compense rehacer una interfaz
-terminada, y el texto pequeño a 100 % sale algo menos nítido. Volver a mirarlo cuando GPUI publique su
-siguiente versión, si esa versión descansa en reposo, no cierra el programa al perder la gráfica y pasa
-la prueba con Narrador. Mientras tanto, llevar a la interfaz actual lo que el prototipo enseñó: la
-respuesta más rápida del resaltado y Cascadia Mono donde Windows la tenga en otro sitio.
