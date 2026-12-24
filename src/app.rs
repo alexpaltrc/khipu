@@ -60,7 +60,7 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
-use window::{fit_window_to, set_cloaked, stand_on_mica, title_bar_is_dark, work_area_for};
+use window::{apply_icons, fit_window_to, set_cloaked, stand_on_mica, title_bar_is_dark, work_area_for};
 
 /// Whatever has the keyboard is in the accessibility tree at the end of every pass, drawn or not.
 ///
@@ -173,7 +173,7 @@ impl KhipuApp {
         refresh_contrast();
         let is_light = contrast_is_light().unwrap_or(ctx.settings.theme_mode.is_light());
         let window = cc.winit_window().cloned();
-        let last_icon_dpi = window.as_deref().map_or(0, crate::icons::apply_window);
+        let last_icon_dpi = window.as_deref().map_or(0, apply_icons);
         // A size remembered on one machine travels with the folder to the next one, so a window
         // saved on a large monitor can arrive on a laptop taller than the screen. Correct it before
         // anything is drawn, and size the text to the screen that is actually here.
@@ -643,7 +643,7 @@ impl KhipuApp {
         if let Some(window) = self.window.as_deref()
             && (window.scale_factor() * 96.0).round() as u32 != self.last_icon_dpi
         {
-            self.last_icon_dpi = crate::icons::apply_window(window);
+            self.last_icon_dpi = apply_icons(window);
         }
 
         if let Some(watch) = &self.theme_watch

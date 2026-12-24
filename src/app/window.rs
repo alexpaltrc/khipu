@@ -193,3 +193,32 @@ pub(super) fn work_area_for(window: &winit::window::Window) -> Option<crate::dis
         .and_then(|hwnd| crate::display::work_area_of_window(hwnd, scale))
         .or_else(|| crate::display::work_area(scale))
 }
+
+/// winit exposes separate small/title and large/taskbar icons on Windows. Let the resource loader
+/// choose the exact supplied size, rather than shrink a 256px icon into the 16px title bar. Khipu
+/// Dev draws its own instead: the exe's resource has no «DEV» on it.
+pub(super) fn apply_icons(window: &winit::window::Window) -> u32 {
+    use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+    use windows::Win32::UI::WindowsAndMessaging::{SM_CXICON, SM_CXSMICON};
+    use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+    let dpi = (window.scale_factor() * 96.0).round() as u32;
+    let load = |metric| {
+        let size = unsafe { GetSystemMetricsForDpi(metric, dpi) }.clamp(8, 256) as u32;
+        let drawn = || {
+            // Preserve the existing build-without-Windows-SDK behaviour: resources are
+            // optional on that developer machine, but the running app still has an icon.
+            let data = crate::icons::window(size);
+            winit::window::Icon::from_rgba(data.rgba, data.width, data.height)
+        };
+        if crate::install::is_dev() {
+            drawn().ok()
+        } else {
+            winit::window::Icon::from_resource(1, Some(winit::dpi::PhysicalSize::new(size, size)))
+                .or_else(|_| drawn())
+                .ok()
+        }
+    };
+    window.set_window_icon(load(SM_CXSMICON));
+    window.set_taskbar_icon(load(SM_CXICON));
+    dpi
+}

@@ -1684,6 +1684,7 @@ dependencies = [
  "khipu-datefmt",
  "khipu-i18n",
  "khipu-typing",
+ "png",
  "raw-window-handle",
  "rfd",
  "serde",

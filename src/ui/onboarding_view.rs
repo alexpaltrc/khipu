@@ -446,7 +446,7 @@ fn whole_pixels(ctx: &egui::Context, rect: Rect) -> (Rect, u32) {
 
 /// One drawing of a mark at one pixel size, made the first time it is asked for and kept. The
 /// sizes in use are few: one per display scale, and the handful the tray demonstration grows through.
-fn drawn(ctx: &egui::Context, kind: &'static str, px: u32, draw: impl FnOnce() -> egui::IconData) -> egui::TextureHandle {
+fn drawn(ctx: &egui::Context, kind: &'static str, px: u32, draw: impl FnOnce() -> crate::icons::Image) -> egui::TextureHandle {
     let id = egui::Id::new(("khipu-mark", kind, px));
     if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return texture;
