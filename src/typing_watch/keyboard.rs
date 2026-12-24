@@ -114,6 +114,11 @@ pub(super) fn mute(muted: bool) {
     MUTED.store(muted, Ordering::Release);
 }
 
+#[cfg(test)]
+pub(super) fn muted() -> bool {
+    MUTED.load(Ordering::Acquire)
+}
+
 /// Sends the hook's events to `events`. Once per process.
 pub(super) fn connect(events: SyncSender<Event>) -> bool {
     EVENTS.set(events).is_ok()

@@ -24,6 +24,9 @@ was published.
 
 ### Fixed
 
+- **A question nobody could show left Khipu deaf.** If the interface had gone, the typing watch
+  returned with the keyboard muted, and if it never answered, the watch waited for ever. The mute now
+  ends with the wait, and the wait ends after 5 s without the questions coming up, or on a pause.
 - `letters_are_cut_from_the_line_as_it_was_shaped` failed in debug builds before checking anything: it
   dropped egui's texture updates without clearing them.
 

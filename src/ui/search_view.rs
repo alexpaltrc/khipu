@@ -177,7 +177,7 @@ impl SearchWindow {
 
     /// A typed trigger that asks something, put up over the document it was typed in.
     pub fn ask(&self, ctx: &egui::Context, request: crate::typing_watch::Questions, lang: crate::i18n::Lang) {
-        if self.is_open() || !crate::typing_watch::still_active(request.revision) || request.target.left() {
+        if self.is_open() || !request.take() {
             return;
         }
         let over = request.target.window();

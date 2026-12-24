@@ -108,6 +108,69 @@ pub struct Questions {
     pub title: String,
     pub reply: Sender<(String, isize)>,
     pub revision: usize,
+    taken: Arc<Mutex<Taken>>,
+}
+
+/// Whether anybody is asking them yet. The worker does not wait for ever for a window that never
+/// comes up, and a window does not come up for a worker that stopped waiting.
+#[derive(Clone, Copy, PartialEq)]
+enum Taken {
+    NotYet,
+    Asked,
+    TooLate,
+}
+
+/// The first to say what became of them settles it. Returns whether it was `what`.
+fn settle(taken: &Mutex<Taken>, what: Taken) -> bool {
+    let mut taken = taken.lock().unwrap_or_else(|p| p.into_inner());
+    if *taken == Taken::NotYet {
+        *taken = what;
+    }
+    *taken == what
+}
+
+impl Questions {
+    /// Called as they are about to be shown: `false` when nobody is waiting for them any more.
+    pub fn take(&self) -> bool {
+        still_active(self.revision) && !self.target.left() && settle(&self.taken, Taken::Asked)
+    }
+}
+
+/// How long the questions have to show up.
+const SHOW_UP: Duration = Duration::from_secs(5);
+/// How often a wait looks at whether it still makes sense.
+const LOOK_AGAIN: Duration = Duration::from_millis(500);
+
+/// The answer, however long the person takes over it once the questions are up. Closing them drops
+/// the sender, and a pause or a change to the library ends the wait too.
+fn answer(receive: &Receiver<(String, isize)>, taken: &Mutex<Taken>, active: &dyn Fn() -> bool, show_up: Duration) -> Option<(String, isize)> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let until = Instant::now() + show_up;
+    loop {
+        match receive.recv_timeout(LOOK_AGAIN.min(show_up)) {
+            Ok(answered) => return Some(answered),
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) if !active() => return None,
+            Err(RecvTimeoutError::Timeout) if Instant::now() >= until && settle(taken, Taken::TooLate) => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+/// While it lives, what is typed is not for the field that was asked about.
+struct Muted;
+
+impl Muted {
+    fn begin() -> Self {
+        keyboard::mute(true);
+        Self
+    }
+}
+
+impl Drop for Muted {
+    fn drop(&mut self) {
+        keyboard::mute(false);
+    }
 }
 
 pub fn still_active(revision: usize) -> bool {
@@ -133,6 +196,16 @@ struct Prompts {
 }
 
 impl Prompts {
+    /// Hands the questions to the interface and waits. No answers ever go to the ordinary paste path.
+    fn ask(&self, target: Target, spec: crate::yaml::form::FormSpec, title: String, revision: usize) -> Option<(String, isize)> {
+        let _muted = Muted::begin();
+        let (reply, receive) = channel();
+        let taken = Arc::new(Mutex::new(Taken::NotYet));
+        self.send.send(Questions { target, spec, title, reply, revision, taken: taken.clone() }).ok()?;
+        self.wake.wake();
+        answer(&receive, &taken, &|| still_active(revision), SHOW_UP)
+    }
+
     /// Asks, and waits for the window to have the keyboard again once there is an answer.
     fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation) -> Option<(String, field::Place)> {
         let spec = crate::native_insert::form(entry)?;
@@ -154,16 +227,8 @@ impl Prompts {
             Way::Classic(position, _) => Some(position.bookmark(target)?),
             _ => None,
         };
-        let (reply, receive) = channel();
         let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
-        // What is typed elsewhere while the questions wait is not for this field.
-        keyboard::mute(true);
-        self.send.send(Questions { target, spec, title, reply, revision }).ok()?;
-        self.wake.wake();
-        // Closing the form drops its sender. No answers ever go to the ordinary paste path.
-        let answered = receive.recv();
-        keyboard::mute(false);
-        let (value, launcher) = answered.ok()?;
+        let (value, launcher) = self.ask(target, spec, title, revision)?;
         if !still_active(revision) || !target.wait_for_return(launcher) {
             return None;
         }
@@ -788,6 +853,40 @@ mod tests {
             let hit = ":a ".chars().filter_map(|c| run.push(c, &triggers)).last().expect("fires");
             assert_eq!((hit.rule, hit.separator_bytes), (0, separator));
         }
+    }
+
+    /// The keyboard was left deaf for good when the interface had gone, and the worker with it when
+    /// the interface never answered.
+    #[test]
+    fn nobody_to_ask_leaves_the_keyboard_listening() {
+        let (send, receive) = channel();
+        drop(receive);
+        let prompts = Prompts { wake: Wake::default(), send };
+        assert!(prompts.ask(Target::nowhere(), Default::default(), String::new(), 0).is_none());
+        assert!(!keyboard::muted());
+    }
+
+    #[test]
+    fn a_wait_ends_when_nobody_asks_and_lasts_while_somebody_answers() {
+        let short = Duration::from_millis(20);
+        let (reply, receive) = channel();
+        let taken = Mutex::new(Taken::NotYet);
+        assert!(answer(&receive, &taken, &|| true, short).is_none(), "the questions never came up");
+        assert!(!settle(&taken, Taken::Asked), "so they do not come up later");
+
+        let taken = Mutex::new(Taken::NotYet);
+        assert!(settle(&taken, Taken::Asked));
+        std::thread::scope(|scope| {
+            let slow = reply.clone();
+            scope.spawn(move || {
+                std::thread::sleep(short * 5);
+                let _ = slow.send(("Ana".into(), 7));
+            });
+            assert_eq!(answer(&receive, &taken, &|| true, short), Some(("Ana".into(), 7)));
+        });
+        assert!(answer(&receive, &taken, &|| false, short).is_none(), "paused meanwhile");
+        drop(reply);
+        assert!(answer(&receive, &taken, &|| true, short).is_none(), "closed without answering");
     }
 
     #[test]
