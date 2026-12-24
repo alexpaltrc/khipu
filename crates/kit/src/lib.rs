@@ -5,12 +5,14 @@
 //! - [`motion`]: springs that change their mind without a jump, and things that leave.
 //! - [`Glide`]: the one highlight that travels between the controls of a group.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
+//! - [`field`]: where text is written, a line or several, with pills in it.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
 //!
 //! At rest nothing here asks for a frame or holds a timer.
 
 mod button;
+pub mod field;
 mod frame;
 mod glide;
 pub mod glyph;
@@ -27,6 +29,7 @@ mod tip;
 mod shots;
 
 pub use button::Button;
+pub use field::{Editor, FieldEvent, Pill, TextField};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;

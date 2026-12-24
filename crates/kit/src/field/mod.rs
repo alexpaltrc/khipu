@@ -1,0 +1,283 @@
+//! Where text is written: a line or several, with pills in it.
+//!
+//! - [`Editor`]: what is written and everything done to it. The view keeps one for each field and
+//!   listens to its [`FieldEvent`]s.
+//! - [`TextField`]: the box it is drawn in, of one line or of several, made anew with every frame.
+//! - [`Pill`]: a stretch of the text that is one thing, shown as a chip: a question, a date.
+//!
+//! `draft` is the text and its undo, `lines` where each letter is, `editor` what the keys and the
+//! pointer do, `element` how it is painted. Nothing that is written, copied or pasted here is ever
+//! printed or logged.
+
+mod caret;
+mod draft;
+mod editor;
+mod element;
+mod lines;
+
+#[cfg(test)]
+mod tests;
+
+use gpui::{
+    AccessibleAction, AnyElement, App, CursorStyle, Entity, EntityId, IntoElement, MouseButton, Role, ScrollHandle, SharedString, View, Window, deferred,
+    div, prelude::*, px,
+};
+
+pub use draft::Pill;
+pub(crate) use editor::bind;
+pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
+
+use crate::icon::Icon;
+use crate::label::{Face, Ink, Label};
+use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
+use crate::theme::{Theme, mix};
+use editor::Look;
+use element::Letters;
+use lines::CHIP_PAD;
+
+/// The box of a field. Its accent line says where the keyboard is, so it has no ring.
+#[derive(IntoElement)]
+pub struct TextField {
+    editor: Entity<Editor>,
+    name: SharedString,
+    placeholder: SharedString,
+    error: Option<SharedString>,
+    look: Look,
+    quiet: bool,
+    rows: (usize, usize),
+    page: Option<ScrollHandle>,
+    leading: Option<Icon>,
+    trailing: Option<AnyElement>,
+}
+
+impl TextField {
+    /// `name` is what Narrator calls it.
+    pub fn new(editor: &Entity<Editor>, name: impl Into<SharedString>) -> Self {
+        Self {
+            editor: editor.clone(),
+            name: name.into(),
+            placeholder: SharedString::default(),
+            error: None,
+            look: Look { face: Face::BODY, disabled: false, read_only: false },
+            quiet: false,
+            rows: (1, usize::MAX),
+            page: None,
+            leading: None,
+            trailing: None,
+        }
+    }
+
+    /// What it says while it is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn face(mut self, face: Face) -> Self {
+        self.look.face = face;
+        self
+    }
+
+    /// For a trigger, or any text where every sign counts.
+    pub fn code(self) -> Self {
+        self.face(Face::CODE)
+    }
+
+    /// Something is wrong with what is written. The box turns red and Narrator reads what; showing it
+    /// is up to the owner.
+    pub fn error(mut self, error: Option<SharedString>) -> Self {
+        self.error = error;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.look.disabled = disabled;
+        self
+    }
+
+    /// Can be selected and copied, not changed.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.look.read_only = read_only;
+        self
+    }
+
+    /// No box until the pointer or the keyboard is on it.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
+        self
+    }
+
+    /// How tall one of several lines is: as many rows as it has, but no fewer than `least`, and past
+    /// `most` it scrolls.
+    pub fn rows(mut self, least: usize, most: usize) -> Self {
+        self.rows = (least.max(1), most.max(least).max(1));
+        self
+    }
+
+    /// The page it is on, which scrolls for the caret to stay in sight while the field grows.
+    pub fn on_page(mut self, page: &ScrollHandle) -> Self {
+        self.page = Some(page.clone());
+        self
+    }
+
+    pub fn leading(mut self, icon: Icon) -> Self {
+        self.leading = Some(icon);
+        self
+    }
+
+    /// At the end of the box, such as a button that empties it.
+    pub fn trailing(mut self, element: impl IntoElement) -> Self {
+        self.trailing = Some(element.into_any_element());
+        self
+    }
+}
+
+impl View for TextField {
+    fn entity_id(&self) -> Option<EntityId> {
+        Some(self.editor.entity_id())
+    }
+
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = Theme::of(cx).palette;
+        let Look { face, disabled, read_only } = self.look;
+        let editor = self.editor;
+        let (hover, lit, flying) = editor.update(cx, |field, cx| {
+            field.wear(self.look, self.page);
+            let (hover, lit) = field.melt(window, cx);
+            (hover, lit, field.flying(window, cx))
+        });
+        let field = editor.read(cx);
+        let (several, focus) = (field.several, field.focus.clone().tab_stop(!disabled));
+        let context = format!("Field{}{}", if several { " lines" } else { "" }, if field.is_carrying() { " carrying" } else { "" });
+        let cursor = if disabled {
+            CursorStyle::Arrow
+        } else if field.over.is_shown() {
+            CursorStyle::PointingHand
+        } else {
+            CursorStyle::IBeam
+        };
+        let invalid = self.error.is_some();
+        // A line nobody is writing in says that it goes on.
+        let resting = (!several && !field.is_held(window) && field.pills().is_empty()).then(|| SharedString::from(field.text()));
+        let ink = if disabled { Ink::Disabled } else { Ink::Text };
+        let words = match resting.clone().filter(|text| !text.is_empty()) {
+            Some(text) => Some(Label::new(text).ink(ink)),
+            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
+            None => None,
+        };
+        // Put together only while something is there to read it.
+        let spoken = window.is_a11y_active().then(|| field.draft.spoken());
+
+        let shown = if self.quiet { hover.max(lit) } else { 1.0 };
+        let fill = if disabled { p.control_pressed } else { mix(p.control, p.control_hover, hover * (1.0 - lit)) };
+        let edge = match () {
+            () if disabled => if p.contrast { p.disabled } else { p.hairline },
+            () if invalid => p.danger,
+            () => p.line_strong,
+        };
+        let line = if invalid { p.danger } else { p.accent_fill };
+        let layer = || div().absolute().inset_0().rounded(RADIUS);
+        let surface = layer().bg(fill.opacity(shown)).border_1().border_color(edge.opacity(shown));
+        // In a contrast theme hover and focus are the whole edge.
+        let outline = p.ring().filter(|_| !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
+            let share = if invalid { 1.0 } else { hover.max(lit) };
+            layer().border_2().border_color(mix(ring, p.accent_fill, lit).opacity(share))
+        });
+        let underline = (!p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
+
+        let room = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .children(words.map(|words| div().absolute().inset_0().child(words.face(face).truncate())))
+            .child(Letters {
+                editor: editor.clone(),
+                rows: if several { self.rows } else { (1, 1) },
+                letters: resting.is_none(),
+                behind: (!several && !p.contrast && resting.is_none()).then(|| fill.opacity(shown)),
+            })
+            .children(flying.map(|(words, chip, lift)| {
+                let wash = if p.contrast { p.window } else { mix(p.control, p.accent, p.pill().a) };
+                deferred(
+                    div()
+                        .absolute()
+                        .left(chip.left())
+                        .top(chip.top())
+                        .w(chip.size.width)
+                        .h(chip.size.height)
+                        .flex()
+                        .items_center()
+                        .px(CHIP_PAD)
+                        .rounded_full()
+                        .bg(wash)
+                        .when(p.contrast, |el| el.border_2().px(CHIP_PAD - px(2.0)).border_color(p.accent))
+                        .shadow(p.popup_shadow().into_iter().map(|shadow| gpui::BoxShadow { color: shadow.color.opacity(lift), ..shadow }).collect())
+                        .child(Label::new(words).face(face).ink(Ink::Accent)),
+                )
+                .with_priority(1)
+            }));
+
+        let pad = (CONTROL - window.pixel_snap(face.line_height(cx))) / 2.0;
+        div()
+            .id("field")
+            .relative()
+            .w_full()
+            .flex()
+            .gap(GAP)
+            .pl(WIDE)
+            // A button at the end is the end of the box.
+            .pr(if self.trailing.is_some() { px(0.0) } else { WIDE })
+            .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
+            .child(surface)
+            .children(self.leading.map(|icon| icon.ink(if disabled { Ink::Disabled } else { Ink::Secondary })))
+            .child(room)
+            .children(self.trailing)
+            .children(outline)
+            .children(underline)
+            .cursor(cursor)
+            .role(if several { Role::MultilineTextInput } else { Role::TextInput })
+            .aria_label(self.name)
+            .when_some(spoken, |el, spoken| el.aria_value(spoken))
+            .aria_disabled(disabled)
+            .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
+            .when_some(self.error, |el, error| el.aria_description(error))
+            .a11y_synthetic_children(move |node| {
+                let node = node.parent_node();
+                if read_only {
+                    node.set_read_only();
+                }
+                if invalid {
+                    node.set_invalid(gpui::accesskit::Invalid::True);
+                }
+            })
+            .when(!disabled, |el| {
+                el.track_focus(&focus)
+                    .key_context(context.as_str())
+                    .on_hover(window.listener_for(&editor, |field, over: &bool, _, cx| field.point_at(*over, cx)))
+                    .on_mouse_down(MouseButton::Left, window.listener_for(&editor, Editor::press))
+                    .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
+                    .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
+                    .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
+                    .on_scroll(window.listener_for(&editor, Editor::scroll_by))
+                    .on_action(window.listener_for(&editor, Editor::go))
+                    .on_action(window.listener_for(&editor, Editor::erase))
+                    .on_action(window.listener_for(&editor, Editor::enter))
+                    .on_action(window.listener_for(&editor, |field, _: &Cut, window, cx| field.cut(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Copy, _, cx| field.copy(cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Paste, window, cx| field.paste(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Undo, window, cx| field.undo(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Redo, window, cx| field.redo(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &SelectAll, window, cx| field.select_all(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &editor::OpenMenu, window, cx| field.open_menu(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &editor::PutBack, _, cx| field.put_back(cx)))
+                    .on_a11y_action(AccessibleAction::SetValue, {
+                        let editor = editor.clone();
+                        move |data, window, cx| {
+                            if let Some(gpui::accesskit::ActionData::Value(text)) = data {
+                                editor.update(cx, |field, cx| field.dictate(text, window, cx));
+                            }
+                        }
+                    })
+            })
+    }
+}

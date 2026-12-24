@@ -20,12 +20,12 @@ use crate::motion::Presence;
 use crate::{Button, CaptionWords, Contrast, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, Trap, WindowFrame, glyph};
 
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
-const FRAME: Duration = Duration::from_millis(8);
+pub(crate) const FRAME: Duration = Duration::from_millis(8);
 const BIRD: &[u8] = include_bytes!("../../../assets/khipu/fuentes/khipu-aplicacion.svg");
 
 actions!(shots, [New, Erase, Close]);
 
-fn studio() -> TestAppContext {
+pub(crate) fn studio() -> TestAppContext {
     let cx = TestAppContext::builder()
         .with_text_system(gpui_platform::current_text_system())
         .with_renderer_factory(gpui_platform::current_headless_renderer)
@@ -43,11 +43,11 @@ fn studio() -> TestAppContext {
     cx
 }
 
-fn put_on(palette: Palette, cx: &mut App) {
+pub(crate) fn put_on(palette: Palette, cx: &mut App) {
     Theme { palette, ..Theme::default() }.install(cx);
 }
 
-fn themes() -> [(&'static str, Palette); 5] {
+pub(crate) fn themes() -> [(&'static str, Palette); 5] {
     let night = Contrast {
         window: [0x20, 0x20, 0x20],
         text: [0xFF, 0xFF, 0xFF],
@@ -68,13 +68,13 @@ fn themes() -> [(&'static str, Palette); 5] {
 }
 
 /// A window of the tests: the view, and the few things done to it.
-struct Stage<V> {
-    window: AnyWindowHandle,
-    view: Entity<V>,
+pub(crate) struct Stage<V> {
+    pub window: AnyWindowHandle,
+    pub view: Entity<V>,
 }
 
 impl<V: Render> Stage<V> {
-    fn open(cx: &mut TestAppContext, (w, h): (f32, f32), scale: f32, build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static) -> Self {
+    pub fn open(cx: &mut TestAppContext, (w, h): (f32, f32), scale: f32, build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static) -> Self {
         let window = cx
             .open_headless_window(size(px(w), px(h)), |window, cx| cx.new(|cx| build(window, cx)))
             .unwrap_or_else(|e| panic!("{e}"));
@@ -89,11 +89,11 @@ impl<V: Render> Stage<V> {
         stage
     }
 
-    fn with<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
+    pub fn with<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
         cx.update_window(self.window, |_, window, cx| f(window, cx)).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    fn draw(&self, cx: &mut TestAppContext) {
+    pub fn draw(&self, cx: &mut TestAppContext) {
         self.with(cx, |window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -102,7 +102,7 @@ impl<V: Render> Stage<V> {
     }
 
     /// Lets time go by, a frame at a time.
-    fn play(&self, cx: &mut TestAppContext, time: Duration) {
+    pub fn play(&self, cx: &mut TestAppContext, time: Duration) {
         let mut left = time;
         while !left.is_zero() {
             let step = left.min(FRAME);
@@ -113,7 +113,7 @@ impl<V: Render> Stage<V> {
     }
 
     /// Plays until nothing asks for a frame, and says how long that took.
-    fn settle(&self, cx: &mut TestAppContext) -> Duration {
+    pub fn settle(&self, cx: &mut TestAppContext) -> Duration {
         cx.run_until_parked();
         for frames in 0..250 {
             if !cx.run_frame() {
@@ -125,11 +125,11 @@ impl<V: Render> Stage<V> {
         panic!("still asking for frames after two seconds");
     }
 
-    fn point_at(&self, cx: &mut TestAppContext, x: f32, y: f32) {
+    pub fn point_at(&self, cx: &mut TestAppContext, x: f32, y: f32) {
         self.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: at(x, y), pressed_button: None, modifiers: Modifiers::default() }));
     }
 
-    fn press(&self, cx: &mut TestAppContext, x: f32, y: f32) {
+    pub fn press(&self, cx: &mut TestAppContext, x: f32, y: f32) {
         self.send(
             cx,
             PlatformInput::MouseDown(MouseDownEvent {
@@ -142,19 +142,19 @@ impl<V: Render> Stage<V> {
         );
     }
 
-    fn let_go(&self, cx: &mut TestAppContext, x: f32, y: f32) {
+    pub fn let_go(&self, cx: &mut TestAppContext, x: f32, y: f32) {
         self.send(
             cx,
             PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: at(x, y), modifiers: Modifiers::default(), click_count: 1 }),
         );
     }
 
-    fn send(&self, cx: &mut TestAppContext, input: PlatformInput) {
+    pub fn send(&self, cx: &mut TestAppContext, input: PlatformInput) {
         self.with(cx, |window, cx| window.dispatch_event(input, cx));
         cx.run_until_parked();
     }
 
-    fn keys(&self, cx: &mut TestAppContext, keys: &str) {
+    pub fn keys(&self, cx: &mut TestAppContext, keys: &str) {
         for key in keys.split(' ') {
             cx.simulate_keystrokes(self.window, key);
             cx.run_until_parked();
@@ -162,7 +162,7 @@ impl<V: Render> Stage<V> {
         }
     }
 
-    fn shoot(&self, cx: &mut TestAppContext) -> RgbaImage {
+    pub fn shoot(&self, cx: &mut TestAppContext) -> RgbaImage {
         let shot = cx.capture_screenshot(self.window).unwrap_or_else(|e| panic!("{e}"));
         let size = shot.size();
         let mut image = RgbaImage::from_raw(size.width.into(), size.height.into(), shot.into_bytes()).unwrap_or_default();
@@ -171,11 +171,11 @@ impl<V: Render> Stage<V> {
     }
 }
 
-fn at(x: f32, y: f32) -> Point<Pixels> {
+pub(crate) fn at(x: f32, y: f32) -> Point<Pixels> {
     point(px(x), px(y))
 }
 
-fn save(image: &RgbaImage, name: &str) {
+pub(crate) fn save(image: &RgbaImage, name: &str) {
     if let Some(folder) = std::env::var_os("SHOTS") {
         image.save(PathBuf::from(folder).join(format!("{name}.png"))).unwrap_or_else(|e| panic!("{e}"));
     }

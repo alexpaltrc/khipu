@@ -11,9 +11,10 @@ use crate::theme::Theme;
 
 actions!(kit, [NextControl, PreviousControl]);
 
-/// Tab and Shift + Tab. Called once, when the app starts.
+/// Tab and Shift + Tab, and the keys of a field. Called once, when the app starts.
 pub fn bind(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("tab", NextControl, None), KeyBinding::new("shift-tab", PreviousControl, None)]);
+    crate::field::bind(cx);
 }
 
 /// Whether the keyboard is on this control and is what is being used, which is when a ring shows.
