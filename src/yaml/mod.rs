@@ -18,8 +18,10 @@
  */
 
 //! `expansions.yml`: its shape (`model`), its reading and writing (`io`), the date variables the
-//! form knows how to build (`presets`), and the expansions with blanks to fill in (`form`).
+//! form knows how to build (`presets`) or to assemble (`date_blocks`), and the expansions with
+//! blanks to fill in (`form`).
 
+pub mod date_blocks;
 pub mod form;
 pub mod io;
 pub mod model;

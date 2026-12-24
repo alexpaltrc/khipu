@@ -17,14 +17,13 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The text of an expansion, with its questions and its date as pills (see [`super::pills`]): the
+//! The text of an expansion, with its questions and its date as pills (see [`crate::app::markers`]): the
 //! box, what can be put into it, and the bubble under a pill, which is the only place a question or
 //! the date is changed.
 
 use super::dates::date_options;
-use super::guess::guessed_question;
-use super::pills::{byte_at, highlighted, moved, pills, snapped, whole_markers, Marker, Pill};
 use super::*;
+use crate::app::markers::{byte_at, moved, pills, snapped, whole_markers, Marker, Pill};
 
 pub(super) fn replace_id() -> egui::Id {
     egui::Id::new("editor-replace")
@@ -115,18 +114,6 @@ pub(super) fn forget_bubble(ctx: &egui::Context) {
 /// How wide the bubble is at least: room for a name and its starting value without wrapping.
 pub(super) const BUBBLE_MIN_WIDTH: f32 = 280.0;
 
-/// What a new question is called before it is renamed: «Pregunta 1», «Pregunta 2»… Never a name in
-/// `taken`, which is every name this editor has seen: one freed by a deleted question still has
-/// its answer in the preview and its draft in the name box, and a new question under it read as
-/// the old one come back.
-fn new_blank_name(state: &AppState, taken: &[String]) -> String {
-    let word = studio::text(state, "Pregunta", "Question", "Tanong", "सवाल");
-    (1..)
-        .map(|n| format!("{word} {n}"))
-        .find(|name| !taken.contains(name))
-        .unwrap_or_default()
-}
-
 /// Puts `what` over `chars` in the text, leaves the caret after it and the focus in the box.
 fn put(ctx: &egui::Context, text: &mut String, chars: std::ops::Range<usize>, what: &str) {
     let range = byte_at(text, chars.start)..byte_at(text, chars.end);
@@ -150,83 +137,10 @@ fn selection(ctx: &egui::Context, text: &str) -> std::ops::Range<usize> {
         })
 }
 
-/// Fills an empty box with a short text that asks two questions, one typed and one picked from
-/// options, in the interface's language: the quickest way to see what a question is.
-fn write_example(ctx: &egui::Context, state: &AppState, edit: &mut EditState, text: &mut String) {
-    let lang = state.settings.lang;
-    let ask = |es, en, fil, hi| studio::in_lang(lang, es, en, fil, hi);
-    let who = ask("¿A quién?", "Who to?", "Para kanino?", "किसे?").to_string();
-    let day = ask("¿Qué día?", "Which day?", "Anong araw?", "कौन-सा दिन?").to_string();
-    let days: Vec<String> = ask(
-        "lunes / martes / miércoles / jueves / viernes",
-        "Monday / Tuesday / Wednesday / Thursday / Friday",
-        "Lunes / Martes / Miyerkules / Huwebes / Biyernes",
-        "सोमवार / मंगलवार / बुधवार / गुरुवार / शुक्रवार",
-    )
-    .split(" / ")
-    .map(String::from)
-    .collect();
-    let template = ask(
-        "Hola {who}, te confirmo nuestra reunión del {day}. ¡Saludos!",
-        "Hi {who}, confirming our meeting on {day}. Best!",
-        "Hi {who}, kinukumpirma ko ang meeting natin sa {day}. Salamat!",
-        "नमस्ते {who}, {day} की हमारी मीटिंग पक्की है। धन्यवाद!",
-    );
-    let who_marker = edit.new_blank(who.clone());
-    let day_marker = edit.new_blank(day.clone());
-    *edit.field_mut(&who) = FormField { name: who.clone(), ..Default::default() };
-    *edit.field_mut(&day) = FormField { name: day.clone(), kind: FieldKind::Choice, default: days[0].clone(), options: days };
-    let written = template.replace("{who}", &who_marker).replace("{day}", &day_marker);
-    put(ctx, text, 0..text.chars().count(), &written);
-}
-
-/// What a selection turned into a blank is called, and what kind of blank it makes.
-///
-/// The name is the question the selection plainly answers ([`guessed_question`]), or else its first
-/// line, so the pill still reads like the text it replaced until it is renamed. Several lines make a long text; options split by « / » make a list, the
-/// first one chosen; anything else is a short text that starts as what was selected. A list is
-/// not named after its options, which would read as one more of them: it gets «Pregunta 1» unless
-/// they all say what they answer.
-fn blank_from(state: &AppState, taken: &[String], picked: &str) -> FormField {
-    let options: Vec<String> = picked.split(" / ").map(|o| o.trim().to_string()).collect();
-    let is_list = !picked.contains('\n') && options.len() > 1 && options.iter().all(|o| !o.is_empty());
-    let first = if is_list { "" } else { picked.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("") };
-    let asked: Vec<&str> = if is_list { options.iter().map(String::as_str).collect() } else { vec![picked] };
-    let first = guessed_question(&asked, state.settings.lang).unwrap_or(first);
-    let cleaned: String = first.chars().filter(|c| !matches!(c, '[' | ']')).take(form::NAME_MAX).collect();
-    let base = cleaned.trim();
-    let name = if base.is_empty() {
-        None
-    } else if !taken.iter().any(|n| n == base) {
-        Some(base.to_string())
-    } else {
-        (2..100)
-            .map(|n| format!("{base} {n}"))
-            .find(|n| n.chars().count() <= form::NAME_MAX && !taken.contains(n))
-    };
-    let name = name.unwrap_or_else(|| new_blank_name(state, taken));
-    if picked.contains('\n') {
-        FormField { name, kind: FieldKind::Long, default: picked.to_string(), options: Vec::new() }
-    } else if is_list {
-        FormField { name, kind: FieldKind::Choice, default: options[0].clone(), options }
-    } else {
-        FormField { name, kind: FieldKind::Short, default: picked.trim().to_string(), options: Vec::new() }
-    }
-}
-
 /// Turns the chars in `chars` into a blank and opens its bubble with the name ready to type over.
 fn make_blank(ctx: &egui::Context, state: &AppState, edit: &mut EditState, text: &mut String, chars: std::ops::Range<usize>) {
     let picked = text[byte_at(text, chars.start)..byte_at(text, chars.end)].to_string();
-    let mut taken = form::names(text);
-    taken.extend(edit.fields.iter().map(|f| f.name.clone()));
-    let field = if picked.trim().is_empty() {
-        FormField { name: new_blank_name(state, &taken), ..Default::default() }
-    } else {
-        blank_from(state, &taken, &picked)
-    };
-    let marker = edit.new_blank(field.name.clone());
-    let name = field.name.clone();
-    *edit.field_mut(&name) = field;
+    let (name, marker) = edit.ask_for(text, &picked, state.settings.lang);
     // An empty selection is a caret: the blank goes in beside it, and takes nothing with it.
     let over = if picked.trim().is_empty() { chars.end..chars.end } else { chars };
     put(ctx, text, over, &marker);
@@ -237,6 +151,35 @@ fn make_blank(ctx: &egui::Context, state: &AppState, edit: &mut EditState, text:
 fn open_bubble(ctx: &egui::Context, what: Marker) {
     let frame = ctx.cumulative_frame_nr();
     ctx.data_mut(|d| d.insert_temp(bubble_key(), (what, frame)));
+}
+
+/// The text with every marker's name in the accent, so what changes each time stands out from what
+/// is fixed. A marker's brackets are laid out but not seen: the pill drawn over them is its edge,
+/// and the caret still steps over them.
+fn highlighted(ui: &egui::Ui, text: &str, date: &str, ink: egui::Color32, wrap: f32) -> egui::text::LayoutJob {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let blank = crate::app::accent(ui.visuals());
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = wrap;
+    let mut add = |part: &str, color| job.append(part, 0.0, egui::TextFormat::simple(font.clone(), color));
+    for piece in form::pieces(text, Some(date)) {
+        match piece {
+            form::Piece::Text(part) => add(part, ink),
+            // Every marker opens and closes with two ASCII characters.
+            form::Piece::Blank(_, part) | form::Piece::Date(part) => {
+                let (open, rest) = part.split_at(2);
+                let (name, close) = rest.split_at(rest.len() - 2);
+                add(open, egui::Color32::TRANSPARENT);
+                add(name, blank);
+                add(close, egui::Color32::TRANSPARENT);
+            }
+        }
+    }
+    // An empty box still has a line, with the cursor the height of the text it is waiting for.
+    if job.sections.is_empty() {
+        job.append("", 0.0, egui::TextFormat::simple(font, ink));
+    }
+    job
 }
 
 /// The text box with its pills and its right-click menu, the buttons that put a marker in it, and
@@ -501,7 +444,9 @@ pub(super) fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut E
         }
     });
     if example {
-        write_example(&ctx, state, edit, text);
+        let example = edit.example(state.settings.lang);
+        let all = 0..text.chars().count();
+        put(&ctx, text, all, &example);
     }
     // «Pregunta» does what «Preguntar esto» does to a selection, and makes an
     // empty blank at the caret when there is none.
@@ -512,13 +457,11 @@ pub(super) fn text_with_blanks(ui: &mut egui::Ui, state: &AppState, edit: &mut E
         make_blank(&ctx, state, edit, text, chars);
     }
     // The date goes in at the caret with its bubble open, so how it is written is chosen right
-    // there. One written in words starts out in the interface's language.
+    // there.
     if add_date {
-        if !edit.date_in(text) && edit.date == DateChoice::default() {
-            edit.date.month_lang = state.settings.lang;
-        }
+        let marker = edit.date_marker(text, state.settings.lang);
         let at = selection(&ctx, text).end;
-        put(&ctx, text, at..at, &format!("{{{{{}}}}}", edit.date.name));
+        put(&ctx, text, at..at, &marker);
         open_bubble(&ctx, Marker::Date);
     }
     if cut || copy {
@@ -644,21 +587,13 @@ fn bubble(
                     .desired_width(f32::INFINITY),
             );
             if named.changed() {
-                let new = draft.trim();
-                let valid = !new.is_empty()
-                    && new.chars().count() <= form::NAME_MAX
-                    && !new.contains(['[', ']', '\n', '\r'])
-                    && !form::names(text).iter().any(|n| n == new);
-                let over = if valid { new.to_string() } else { field.name.clone() };
+                let over = if edit.rename_blank(text, &field.name, &draft) {
+                    kept = Some(draft.trim().to_string());
+                    draft.trim().to_string()
+                } else {
+                    field.name.clone()
+                };
                 ctx.data_mut(|d| d.insert_temp(draft_id, (over, draft.clone())));
-                if valid {
-                    *text = form::rename(text, &field.name, new);
-                    edit.fields.retain(|f| f.name != new);
-                    if let Some(f) = edit.fields.iter_mut().find(|f| f.name == field.name) {
-                        f.name = new.to_string();
-                    }
-                    kept = Some(new.to_string());
-                }
             }
             // Enter is done: back to the text, where the caret was.
             if named.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -669,18 +604,14 @@ fn bubble(
 
             ui.add_space(controls::GAP);
             if let Some(picked) = controls::segmented(ui, "editor-blank-kind", &kinds, Some(usize::from(is_choice))) {
-                let f = edit.field_mut(&current);
-                if picked == 1 && f.kind != FieldKind::Choice {
-                    f.kind = FieldKind::Choice;
-                    // Options start from the answer it already had, or from one empty row that
-                    // takes the caret, so there is never a blank list to wonder about.
-                    if f.options.iter().all(|o| o.trim().is_empty()) {
-                        f.options = vec![std::mem::take(&mut f.default)];
+                if picked == 1 && edit.field_mut(&current).kind != FieldKind::Choice {
+                    // The first option takes the caret.
+                    if edit.offer_options(&current) {
                         let row = egui::Id::new(("editor-option", 0usize));
                         ctx.memory_mut(|m| m.request_focus(row));
                     }
-                } else if picked == 0 && f.kind == FieldKind::Choice {
-                    f.kind = FieldKind::Short;
+                } else if picked == 0 && edit.field_mut(&current).kind == FieldKind::Choice {
+                    edit.field_mut(&current).kind = FieldKind::Short;
                 }
             }
 
@@ -791,7 +722,7 @@ fn date_bubble(ui: &mut egui::Ui, state: &AppState, edit: &mut EditState, anchor
     let Some(shown) = bubble_popup(ui, egui::Id::new("editor-bubble-popup"), anchor)
         .show(|ui| {
             ui.set_min_width(BUBBLE_MIN_WIDTH);
-            date_options(ui, state.t(), &mut date.preset, &mut date.custom_format, &mut date.custom_tz, &mut date.month_lang);
+            date_options(ui, state.t(), date);
         })
     else {
         return false;

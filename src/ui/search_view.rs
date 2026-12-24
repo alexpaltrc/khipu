@@ -679,7 +679,7 @@ fn new_trigger(query: &str, prefix: &str) -> Option<String> {
     if typed.is_empty() || typed.contains(char::is_whitespace) {
         return None;
     }
-    let (own, _) = crate::ui::edit_form::split_trigger(typed);
+    let (own, _) = crate::app::draft::split_trigger(typed);
     Some(if own.is_empty() { format!("{prefix}{typed}") } else { typed.to_owned() })
 }
 

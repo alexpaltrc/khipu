@@ -71,7 +71,6 @@ use crate::app::{
 };
 use crate::i18n::fill;
 use crate::ui::controls::{self, Tone};
-use crate::ui::edit_form::EditState;
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::island::{ease_out_back, Source};
 use crate::ui::keys;
@@ -1521,7 +1520,7 @@ fn keyboard(
     if keys::pressed(&ctx, keys::DELETE) {
         if picking && !state.selected.is_empty() {
             state.request_delete_selected();
-        } else if let Some(index) = open.as_deref().and_then(|t| entry_index(state, t)) {
+        } else if let Some(index) = open.as_deref().and_then(|t| state.entry_index(t)) {
             state.request_delete(index);
         }
         return;
@@ -1536,7 +1535,7 @@ fn keyboard(
     if focused.is_none() && keys::pressed(&ctx, keys::OPEN)
         && let Some(trigger) = open
     {
-        open_edit_for(state, &trigger);
+        state.start_editing(&trigger);
     }
 }
 
@@ -1879,27 +1878,6 @@ fn empty_state(ui: &mut egui::Ui, title: &str, hint: &str, is_light: bool) {
         }
     });
     ui.add_space(48.0);
-}
-
-fn open_edit_for(state: &mut AppState, trigger: &str) {
-    let Some(index) = entry_index(state, trigger) else {
-        return;
-    };
-    if let crate::yaml::model::MatchEntry::Simple(m) = &state.match_file.entries[index] {
-        let folder = state.settings.folder_of(&m.trigger).map(str::to_string);
-        state.view = View::Edit(EditState {
-            favorite: state.settings.is_favorite(&m.trigger),
-            ..EditState::new_for_edit(index, m, folder)
-        });
-    }
-}
-
-fn entry_index(state: &AppState, trigger: &str) -> Option<usize> {
-    state
-        .match_file
-        .entries
-        .iter()
-        .position(|e| e.trigger_str() == trigger)
 }
 
 /// The drag handle's id for a row, used both to drive the drag and to tint the hovered row.

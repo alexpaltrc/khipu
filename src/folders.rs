@@ -47,7 +47,7 @@ pub fn prefix(trigger: &str) -> &str {
 /// A trigger made only of symbols has no separable prefix: nothing in it says where one would end.
 /// Every prefix operation therefore skips it rather than guessing — replacing "its prefix" would
 /// either leave nothing at all or staple a second prefix onto the whole trigger. Same rule as
-/// [`crate::ui::edit_form::split_trigger`], which is what lets such a trigger be created.
+/// [`crate::app::draft::split_trigger`], which is what lets such a trigger be created.
 pub fn has_word(trigger: &str) -> bool {
     trigger.chars().any(char::is_alphanumeric)
 }

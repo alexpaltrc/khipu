@@ -127,7 +127,7 @@ impl Glyph {
             Glyph::ViewGrid => '\u{E8A9}',
             Glyph::News => '\u{E789}',
             Glyph::Calendar => '\u{E787}',
-            Glyph::Clock => '\u{E121}',
+            Glyph::Clock => crate::app::markers::CLOCK,
             Glyph::Sun => '\u{E706}',
             Glyph::Moon => '\u{E708}',
             Glyph::MoonFilled => '\u{F1DB}',

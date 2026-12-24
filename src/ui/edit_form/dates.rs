@@ -185,10 +185,7 @@ fn field_label(ui: &mut egui::Ui, text: &str) {
 pub(super) fn date_options(
     ui: &mut egui::Ui,
     t: &'static Strings,
-    preset: &mut Option<DatePreset>,
-    custom_format: &mut String,
-    custom_tz: &mut String,
-    month_lang: &mut Lang,
+    date: &mut DateChoice,
 ) {
     // Every option carries the date it would produce *right now*, right next to it. That is the
     // whole explanation most people need: you pick the one that looks like what you want, instead
@@ -200,67 +197,32 @@ pub(super) fn date_options(
     for p in DatePreset::ALL {
         if date_option(
             ui,
-            *preset == Some(p),
+            date.preset == Some(p),
             p.label(t),
-            Some(p.sample(*month_lang)),
+            Some(p.sample(date.month_lang)),
             column,
         ) {
-            *preset = Some(p);
-            *custom_format = p.format().to_string();
-            *custom_tz = p.tz().unwrap_or("").to_string();
+            date.choose(Some(p));
         }
     }
 
-    {
-        let sample = preset.is_none().then(|| {
-            let tz = (!custom_tz.trim().is_empty()).then(|| custom_tz.trim());
-            datefmt::sample(custom_format, tz, *month_lang)
-        });
-        if date_option(ui, preset.is_none(), t.preset_custom, sample, column) && preset.is_some() {
-            // Arriving at "Personalizado" starts from nothing.
-            //
-            // It used to inherit whatever preset was selected a moment ago, which meant the block
-            // builder only appeared if that preset happened to be one the blocks can express —
-            // coming from the ISO date it showed up, coming from any of the other three it silently
-            // did not. Starting empty removes that entirely, and it is the better first impression
-            // anyway: an empty row that says where to drop things explains itself, a row pre-filled
-            // with somebody else's format does not.
-            *preset = None;
-            custom_format.clear();
-            custom_tz.clear();
-        }
+    let custom = date.preset.is_none();
+    let sample = custom.then(|| date.custom_sample());
+    if date_option(ui, custom, t.preset_custom, sample, column) {
+        date.choose(None);
     }
 
-    if preset.is_none() {
+    if date.preset.is_none() {
         ui.indent("custom_date", |ui| {
             // The builder is the whole of it now. The strftime field, the time-zone box and the
             // "Ejemplo: %Y-%m-%d" line that used to sit underneath are gone: they were the old way
             // of doing this, kept as a safety net, and leaving them there just asked people to
             // learn the notation the blocks exist to replace. The time zone is no longer typed
             // either — it follows from whether an "Hora (UTC)" block is in the row.
-            //
-            // Only formats the blocks can carry *back out* go to the builder. The blocks hold one
-            // time zone between them — UTC or the machine's own — and when they are rebuilt they
-            // write the whole `tz` field from that. So a match carrying `tz: Europe/Madrid` handed
-            // to the builder would come back with its time zone deleted the first time any block
-            // was touched: the same silent loss the advanced field below exists to prevent, which
-            // is where such a format goes.
-            //
-            // The comparison ignores case for the same reason the preview does: `tz: utc` is read as
-            // UTC, and the two must not disagree about what it means.
-            let tz = custom_tz.trim();
-            let tz_is_utc = tz.eq_ignore_ascii_case("UTC");
-            let expressible = tz.is_empty() || tz_is_utc;
-            match expressible
-                .then(|| crate::ui::date_blocks::parse(custom_format, tz_is_utc))
-                .flatten()
-            {
+            match date.blocks() {
                 Some(blocks) => {
-                    if let Some(rebuilt) = crate::ui::date_blocks::show(ui, t, &blocks, month_lang) {
-                        *custom_format = crate::ui::date_blocks::to_format(&rebuilt);
-                        *custom_tz = crate::ui::date_blocks::timezone_for(&rebuilt)
-                            .unwrap_or("")
-                            .to_string();
+                    if let Some(rebuilt) = crate::ui::date_blocks::show(ui, t, &blocks, &mut date.month_lang) {
+                        date.build_from(&rebuilt);
                     }
                 }
                 None => {
@@ -272,7 +234,7 @@ pub(super) fn date_options(
                     ui.add_space(controls::GAP);
                     ui.horizontal(|ui| {
                         ui.label(controls::field_label(t.format_label));
-                        ui.add(controls::text_field(custom_format).desired_width(220.0));
+                        ui.add(controls::text_field(&mut date.custom_format).desired_width(220.0));
                     });
                     // The third place this question has to be asked, and the one it was missing
                     // from. A format the blocks cannot express is the *only* kind that can carry
@@ -280,9 +242,9 @@ pub(super) fn date_options(
                     // most likely to turn up — and saving pins a `locale:` for it either way.
                     // Without the picker an imported `%A %-d %B %Y` that named no language quietly
                     // became English, with nothing on screen to say so or to say otherwise.
-                    if datefmt::needs_locale(custom_format) {
+                    if datefmt::needs_locale(&date.custom_format) {
                         ui.add_space(controls::GAP_SECTION);
-                        month_language(ui, t, month_lang);
+                        month_language(ui, t, &mut date.month_lang);
                     }
                 }
             }
@@ -291,8 +253,8 @@ pub(super) fn date_options(
 
     // Under the presets, the same question the block builder asks about its own row: a format that
     // writes the month in words has to say which words.
-    if (*preset).is_some_and(|p| datefmt::needs_locale(p.format())) {
+    if date.preset.is_some_and(|p| datefmt::needs_locale(p.format())) {
         ui.add_space(controls::GAP_SECTION);
-        month_language(ui, t, month_lang);
+        month_language(ui, t, &mut date.month_lang);
     }
 }

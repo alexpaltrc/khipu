@@ -35,6 +35,9 @@
 //! like the exception and is not: logic only keeps it alive and sends it commands, and it draws
 //! itself in its own pass — see `ui::search_view`.
 
+pub mod draft;
+mod guess;
+pub mod markers;
 mod palette;
 mod state;
 mod studio_input;
@@ -554,10 +557,7 @@ impl KhipuApp {
         if matches!(self.state.view, View::Edit(_) | View::Onboarding) {
             return;
         }
-        crate::ui::studio::create_expansion(ctx, &mut self.state);
-        if let View::Edit(edit) = &mut self.state.view {
-            (edit.prefix, edit.word) = crate::ui::edit_form::split_trigger(trigger);
-        }
+        self.state.start_from_trigger(crate::ui::studio::filter(ctx), trigger);
     }
 
     fn drain_tray_events(&self) {

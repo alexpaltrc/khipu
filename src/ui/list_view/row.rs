@@ -437,7 +437,7 @@ pub(super) fn show_row_inner(
     if edit_clicked {
         set_open_row(ui.ctx(), Some(trigger));
         ui.ctx().data_mut(|d| d.insert_temp(scroll_to_open_key(), true));
-        open_edit_for(state, trigger);
+        state.start_editing(trigger);
     }
     match menu {
         Some(RowMenu::Favorite) => {
@@ -450,7 +450,7 @@ pub(super) fn show_row_inner(
         }
         Some(RowMenu::Move) => ask_to_move(ui.ctx(), vec![trigger.to_owned()]),
         Some(RowMenu::Delete) => {
-            if let Some(index) = entry_index(state, trigger) {
+            if let Some(index) = state.entry_index(trigger) {
                 state.request_delete(index);
             }
         }

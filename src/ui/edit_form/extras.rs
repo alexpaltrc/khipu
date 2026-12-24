@@ -110,8 +110,7 @@ fn folder_menu(ui: &egui::Ui, state: &AppState, edit: &mut EditState, button: &e
             ui.spacing_mut().item_spacing.y = 0.0;
             let first = ui.next_auto_id();
             if controls::menu_check_item(ui, t.no_folder, None, edit.folder.is_none()).clicked() {
-                edit.folder = None;
-                edit.guessing = false;
+                edit.choose_folder(None);
             }
             if by_keyboard {
                 ui.memory_mut(|m| m.request_focus(first));
@@ -123,8 +122,7 @@ fn folder_menu(ui: &egui::Ui, state: &AppState, edit: &mut EditState, button: &e
                     for name in &folder_names {
                         let chosen = edit.folder.as_deref() == Some(name.as_str());
                         if controls::menu_check_item(ui, &crate::app::truncate(name, 32), None, chosen).clicked() {
-                            edit.folder = Some(name.clone());
-                            edit.guessing = false;
+                            edit.choose_folder(Some(name.clone()));
                         }
                     }
                 });
@@ -137,14 +135,10 @@ fn folder_menu(ui: &egui::Ui, state: &AppState, edit: &mut EditState, button: &e
                         .id(new_folder_field_id())
                         .hint_text(t.new_folder),
                 );
-                let name = edit.new_folder_input.trim().to_string();
-                if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.is_empty() {
-                    // An existing name typed again is that folder, chosen.
-                    let existing = folder_names.iter().find(|f| f.to_lowercase() == name.to_lowercase());
-                    edit.folder = Some(existing.cloned().unwrap_or(name));
-                    edit.guessing = false;
-                    edit.choosing_new_folder = false;
-                    edit.new_folder_input.clear();
+                if field.lost_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    && edit.name_new_folder(&folder_names)
+                {
                     ui.close();
                 }
             } else if controls::menu_item_staying(ui, Some(Glyph::Add), new_folder).clicked() {

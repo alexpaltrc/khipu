@@ -55,6 +55,7 @@ use crate::app::{
     secondary_text, selection_hover_tint, text_tertiary,
     selection_tint, wash, win_card, win_control, win_sunken,
 };
+use crate::app::markers::{CLOCK, pill_spans};
 use crate::i18n::Lang;
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::keys;
@@ -255,10 +256,6 @@ pub fn named_text(
     job
 }
 
-/// What leads a live date's pill (see [`named_text`]): the clock's own codepoint, laid out unseen
-/// to keep its room. Nobody types a private-use character, so no text of theirs reads as one.
-const CLOCK: char = Glyph::Clock.codepoint();
-
 /// The clock a little smaller than the text it leads, as Fluent sets an icon beside a label.
 const CLOCK_SCALE: f32 = 0.86;
 
@@ -268,40 +265,6 @@ pub const CAP_HEIGHT: f32 = 0.7;
 /// The room a pill's closing brackets keep after its text, as a share of the text size, for the
 /// pill whose brackets the edge cut off.
 const ELIDED_PAD: f32 = 0.6;
-
-/// Where a text shows a pill: each question's `[[name]]` and each `{{name}}`, as byte ranges of
-/// the whole marker, in order and never overlapping. The editor draws these as pills, so every
-/// other place that shows the text does too: a card that reads `[[día]]` where the editor showed
-/// «día» is two apps, not one.
-pub fn pill_spans(text: &str) -> Vec<std::ops::Range<usize>> {
-    use crate::yaml::form;
-    let mut spans: Vec<_> = form::markers(text).into_iter().map(|(range, _)| range).collect();
-    let mut at = 0;
-    while let Some(open) = text[at..].find("{{").map(|i| at + i) {
-        let inner = open + 2;
-        let Some(close) = text[inner..].find("}}").map(|i| inner + i) else {
-            break;
-        };
-        let name = text[inner..close].trim();
-        let short = name.chars().count() <= form::NAME_MAX || name.starts_with(CLOCK);
-        if !name.is_empty() && !name.contains(['{', '\n', '\r']) && short {
-            spans.push(open..close + 2);
-            at = close + 2;
-        } else {
-            at = open + 1;
-        }
-    }
-    spans.sort_by_key(|range| range.start);
-    let mut end = 0;
-    spans.retain(|range| {
-        let keep = range.start >= end;
-        if keep {
-            end = range.end;
-        }
-        keep
-    });
-    spans
-}
 
 /// [`marked`], with every marker as the editor shows it: the name in `pill_ink`, its brackets laid
 /// out but not seen, so [`paint_pills`] can draw the pill over the room they leave.
@@ -1969,7 +1932,7 @@ pub fn field_underline(ui: &egui::Ui, rect: egui::Rect) {
 
 #[cfg(test)]
 mod tests {
-    use super::{baseline_drop, find_ignoring_case, pill_spans, widget_line};
+    use super::{baseline_drop, find_ignoring_case, widget_line};
 
     /// A trigger in Cascadia Mono beside words in Segoe UI — a prefix chip, «;hola» in Consejos,
     /// a row's trigger and name — stands on the words' baseline once lowered by [`baseline_drop`].
@@ -1993,14 +1956,6 @@ mod tests {
             });
             out.textures_delta.clear();
         }
-    }
-
-    #[test]
-    fn every_marker_is_a_pill_and_stray_brackets_are_text() {
-        let text = "Hola [[cliente]], hoy {{ fecha }}. [[ no
-cierra]] {{}} [[a]]";
-        let found: Vec<&str> = pill_spans(text).into_iter().map(|r| &text[r]).collect();
-        assert_eq!(found, ["[[cliente]]", "{{ fecha }}", "[[a]]"]);
     }
 
     #[test]

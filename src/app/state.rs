@@ -24,13 +24,13 @@
 //! call a method here, and that method is what validates, saves, reloads and sets the banner. If a
 //! change has to reach the disk, it belongs in this file, not in a view.
 
+use super::draft::EditState;
 use super::words;
 use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
 use crate::theme::ThemeMode;
 use crate::ui;
-use crate::ui::edit_form::EditState;
 use crate::yaml::io as yaml_io;
 use crate::yaml::model::{MatchEntry, MatchFile};
 use std::collections::BTreeSet;

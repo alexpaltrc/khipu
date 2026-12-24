@@ -51,7 +51,7 @@
 //! shape is still what the v1 export writes, so a file exported here opens in an older Khipu.
 //!
 //! What does **not** go here: the window (`crate::ui::form_view`), and the editor's half
-//! (`crate::ui::edit_form`).
+//! (`crate::app::draft`).
 use super::model::{SimpleMatch, VarEntry};
 use serde_norway::{Mapping, Value};
 

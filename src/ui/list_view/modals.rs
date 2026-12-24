@@ -337,7 +337,7 @@ pub fn show_rename_modal(ctx: &egui::Context, state: &mut AppState) {
         if first {
             field.request_focus();
             if let Some(mut edit) = egui::TextEdit::load_state(ctx, id) {
-                let (prefix, _) = crate::ui::edit_form::split_trigger(&old);
+                let (prefix, _) = crate::app::draft::split_trigger(&old);
                 let start = prefix.chars().count();
                 let end = old.chars().count();
                 edit.cursor.set_char_range(Some(egui::text::CCursorRange::two(

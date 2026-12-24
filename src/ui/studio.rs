@@ -23,31 +23,17 @@
 //! **Not here:** anything that writes to disk, and anything that belongs to one screen alone.
 
 use crate::app::{AppState, View};
-use crate::ui::edit_form::EditState;
 pub use crate::app::words::{count_label, in_lang, plural, prefix_error, text};
 
+/// Opens the form empty, in the folder the list is showing.
 pub fn create_expansion(ctx: &egui::Context, state: &mut AppState) {
-    let folder = filter(ctx).filter(|f| !f.is_empty());
-    let list = state.list();
-    let prefix = folder.as_ref().and_then(|f| list.folders.get(f))
-        .filter(|info| info.prefixes.len() == 1).and_then(|info| info.prefixes.first())
-        .unwrap_or(&state.settings.prefix);
-    let mut edit = EditState::new_for_create(prefix);
-    // Opened from a folder, it is that folder's; from all of them, the trigger picks one.
-    edit.guessing = folder.is_none();
-    edit.folder = folder;
-    state.view = View::Edit(edit);
+    state.start_creating(filter(ctx));
 }
 
 /// Ctrl+V on the list: a new expansion that already says what was copied, with a word guessed
 /// from it to type it. The word arrives selected, so typing replaces the guess.
 pub fn create_from_paste(ctx: &egui::Context, state: &mut AppState, text: &str) {
-    create_expansion(ctx, state);
-    let taken: Vec<String> = state.list().rows.iter().map(|row| row.trigger.clone()).collect();
-    if let View::Edit(edit) = &mut state.view {
-        edit.replace = text.trim_end().to_owned();
-        edit.word = crate::ui::edit_form::suggest_word(text, &edit.prefix, &taken);
-    }
+    state.start_from_text(filter(ctx), text);
 }
 
 pub fn filter(ctx: &egui::Context) -> Option<String> {
