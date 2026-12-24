@@ -10,6 +10,7 @@
 //! - [`Dialog`]: a card over the dimmed window, open while its [`Modal`] is.
 //! - [`Scrolling`]: every area and list that scrolls, with its bar and its wheel.
 //! - [`Card`], [`Expander`], [`InfoBar`], [`Notice`] and [`Badge`]: what a page is laid out with.
+//! - [`field`]: where text is written, a line or several, with pills in it.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
 //!
@@ -22,6 +23,7 @@ mod button;
 mod card;
 mod choice;
 mod dialog;
+pub mod field;
 mod frame;
 mod glide;
 pub mod glyph;
@@ -47,6 +49,7 @@ pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
 pub use choice::{Segmented, Select};
 pub use dialog::{Dialog, Modal, Stage};
+pub use field::{Editor, FieldEvent, Pill, TextField};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;

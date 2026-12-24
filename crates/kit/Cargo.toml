@@ -14,6 +14,14 @@ workspace = true
 # Pinned to a commit after 0.3.0, the published version: 0.3.0 redraws an idle window on every
 # refresh of the screen, and lacks what this crate builds on.
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
+# What the text field cuts text with: letters and words, and where a line may be broken. GPUI brings
+# both, at these versions, and keeps them to itself.
+icu_segmenter = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
+unicode-segmentation = "1.10"
+
+# How fast the caret blinks, which Windows knows.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging"] }
 
 # The real renderer and Windows' own letters, without a window: `src/shots.rs`.
 [dev-dependencies]

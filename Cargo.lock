@@ -3707,7 +3707,10 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "icu_segmenter",
  "image",
+ "unicode-segmentation",
+ "windows",
 ]
 
 [[package]]

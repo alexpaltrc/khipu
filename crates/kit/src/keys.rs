@@ -14,7 +14,7 @@ use crate::theme::Theme;
 actions!(kit, [NextControl, PreviousControl]);
 actions!(kit, [Dismiss, Accept, Up, Down, Left, Right, First, Last, Pick]);
 
-/// Called once, when the app starts.
+/// Every key the kit answers to. Called once, when the app starts.
 pub fn bind(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("tab", NextControl, None),
@@ -31,6 +31,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("enter", Pick, Some("Menu")),
         KeyBinding::new("space", Pick, Some("Menu")),
     ]);
+    crate::field::bind(cx);
 }
 
 /// Whether the keyboard is on this control and is what is being used, which is when a ring shows.
