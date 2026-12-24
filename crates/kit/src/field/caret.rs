@@ -11,7 +11,7 @@ pub(super) fn blinks() -> Option<(Duration, u32)> {
     (pace > 0 && pace != u32::MAX).then_some((Duration::from_millis(pace.into()), turns.next_multiple_of(2)))
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(all(windows, not(any(test, feature = "studio"))))]
 fn asked() -> (u32, u32) {
     use windows::Win32::UI::WindowsAndMessaging::{GetCaretBlinkTime, SPI_GETCARETTIMEOUT, SystemParametersInfoW};
     let mut patience = USUAL.1;
@@ -23,7 +23,7 @@ fn asked() -> (u32, u32) {
     }
 }
 
-#[cfg(any(not(windows), test))]
+#[cfg(any(not(windows), test, feature = "studio"))]
 fn asked() -> (u32, u32) {
     USUAL
 }

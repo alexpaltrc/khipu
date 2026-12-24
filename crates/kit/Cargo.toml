@@ -10,6 +10,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# `khipu_kit::studio`: the harness of these tests, for those of whatever is built with the kit. Only
+# ever from a dev-dependency.
+studio = ["gpui/test-support", "dep:gpui_platform", "gpui_platform/test-support", "dep:image"]
+
 [dependencies]
 # Pinned to a commit after 0.3.0, the published version: 0.3.0 redraws an idle window on every
 # refresh of the screen, and lacks what this crate builds on.
@@ -18,12 +23,14 @@ gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
 # both, at these versions, and keeps them to itself.
 icu_segmenter = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
 unicode-segmentation = "1.10"
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 # How fast the caret blinks, which Windows knows.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging"] }
 
-# The real renderer and Windows' own letters, without a window: `src/shots.rs`.
+# What the feature `studio` brings, always there for the kit's own tests.
 [dev-dependencies]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }

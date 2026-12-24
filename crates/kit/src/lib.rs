@@ -13,6 +13,7 @@
 //! - [`field`]: where text is written, a line or several, with pills in it.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
+//! - `studio`, with the feature of that name: all of it drawn and used without a window, for tests.
 //!
 //! What a control tells, it tells by reference and with the window: `cx.listener(..)` goes straight
 //! into any `on_…`. What is on, chosen or open is the view's, and a control draws what it is told.
@@ -37,6 +38,8 @@ pub mod motion;
 mod notice;
 mod popover;
 mod scroll;
+#[cfg(any(test, feature = "studio"))]
+pub mod studio;
 mod theme;
 mod tip;
 mod toggle;

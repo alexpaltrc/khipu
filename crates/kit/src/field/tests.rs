@@ -5,15 +5,15 @@
 use std::time::Duration;
 
 use gpui::{
-    ClipboardItem, ClipboardKind, Context, Entity, EntityInputHandler, FocusHandle, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, Render, ScrollDelta, ScrollEvent, ScrollHandle, TestAppContext, Window, div, point, prelude::*, px,
+    ClipboardItem, ClipboardKind, Context, Entity, EntityInputHandler, FocusHandle, Modifiers, MouseButton, Render, ScrollDelta, ScrollHandle, TestAppContext,
+    Window, div, point, prelude::*, px,
 };
 
 use super::*;
 use crate::glyph;
 use crate::keys::{NextControl, PreviousControl};
 use crate::metrics::SECTION_GAP;
-use crate::shots::{FRAME, Stage, at, put_on, save, studio, themes};
+use crate::studio::{FRAME, Stage, app as studio, at, put_on, save, themes};
 use crate::{Button, Palette};
 
 /// `[[name]]`, as the app has them.
@@ -92,7 +92,7 @@ impl Stage<Form> {
     }
 
     /// What the fields have told since the last time.
-    fn told(&self, cx: &mut TestAppContext) -> Vec<(&'static str, FieldEvent)> {
+    fn events(&self, cx: &mut TestAppContext) -> Vec<(&'static str, FieldEvent)> {
         self.view.update(cx, |form, _| std::mem::take(&mut form.told))
     }
 
@@ -110,21 +110,16 @@ impl Stage<Form> {
         self.draw(cx);
     }
 
-    fn click(&self, cx: &mut TestAppContext, x: f32, y: f32, times: usize) {
-        for click_count in 1..=times {
-            self.button(cx, MouseButton::Left, (x, y), click_count, Modifiers::default());
+    fn clicks(&self, cx: &mut TestAppContext, x: f32, y: f32, times: usize) {
+        for click in 1..=times {
+            self.button(cx, MouseButton::Left, (x, y), click, Modifiers::default());
             self.let_go(cx, x, y);
         }
         self.draw(cx);
     }
 
-    fn button(&self, cx: &mut TestAppContext, button: MouseButton, (x, y): (f32, f32), click_count: usize, modifiers: Modifiers) {
-        self.send(cx, PlatformInput::MouseDown(MouseDownEvent { button, position: at(x, y), modifiers, click_count, first_mouse: false }));
-        self.draw(cx);
-    }
-
-    fn drag(&self, cx: &mut TestAppContext, x: f32, y: f32) {
-        self.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: at(x, y), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }));
+    fn button(&self, cx: &mut TestAppContext, button: MouseButton, at: (f32, f32), clicks: usize, modifiers: Modifiers) {
+        self.press_with(cx, button, at, clicks, modifiers);
         self.draw(cx);
     }
 }
@@ -201,7 +196,7 @@ fn enter_breaks_a_line_or_is_told() {
     let (name, text) = (stage.name(cx), stage.text(cx));
     let enters = |keys: &str, cx: &mut TestAppContext| {
         stage.keys(cx, keys);
-        let enters = stage.told(cx).into_iter().filter_map(|(of, event)| if let FieldEvent::Enter { shift, ctrl } = event { Some((of, shift, ctrl)) } else { None });
+        let enters = stage.events(cx).into_iter().filter_map(|(of, event)| if let FieldEvent::Enter { shift, ctrl } = event { Some((of, shift, ctrl)) } else { None });
         enters.collect::<Vec<_>>()
     };
     stage.focus(cx, &name);
@@ -286,7 +281,7 @@ fn a_field_that_is_only_read_is_copied_and_not_changed() {
     put_on_clipboard(cx, "x");
     stage.view.update(cx, |form, _| form.read_only = true);
     stage.draw(cx);
-    stage.click(cx, X + 3.0, LINE, 2);
+    stage.clicks(cx, X + 3.0, LINE, 2);
     stage.keys(cx, "a backspace ctrl-v ctrl-x delete");
     assert_eq!((state(cx, &name).as_str(), clipboard(cx).as_deref()), ("<uno >dos".replace(" >", "> ").as_str(), Some("x")));
     stage.keys(cx, "ctrl-c");
@@ -348,22 +343,22 @@ fn clicks_take_a_letter_a_word_and_a_paragraph() {
     let cx = &mut studio();
     let stage = form(cx, "", "uno dos tres\ncuatro cinco", (3, 6));
     let text = stage.text(cx);
-    stage.click(cx, X, FIRST, 1);
+    stage.clicks(cx, X, FIRST, 1);
     assert_eq!(state(cx, &text), "|uno dos tres\ncuatro cinco");
-    stage.click(cx, X + 36.0, FIRST, 2);
+    stage.clicks(cx, X + 36.0, FIRST, 2);
     assert_eq!(state(cx, &text), "uno <dos> tres\ncuatro cinco");
-    stage.click(cx, X + 36.0, FIRST, 3);
+    stage.clicks(cx, X + 36.0, FIRST, 3);
     assert_eq!(state(cx, &text), "<uno dos tres>\ncuatro cinco");
     // Past the end of a row, and under the last one.
-    stage.click(cx, 300.0, FIRST, 1);
+    stage.clicks(cx, 300.0, FIRST, 1);
     assert_eq!(state(cx, &text), "uno dos tres|\ncuatro cinco");
-    stage.click(cx, 300.0, FIRST + ROW * 2.0, 1);
+    stage.clicks(cx, 300.0, FIRST + ROW * 2.0, 1);
     assert_eq!(state(cx, &text), "uno dos tres\ncuatro cinco|");
     stage.button(cx, MouseButton::Left, (X, FIRST + ROW), 1, Modifiers::shift());
     stage.let_go(cx, X, FIRST + ROW);
     assert_eq!(state(cx, &text), "uno dos tres\n<cuatro cinco>");
     // Dragged after a double click, whole words, both ways.
-    stage.click(cx, X + 36.0, FIRST, 1);
+    stage.clicks(cx, X + 36.0, FIRST, 1);
     stage.button(cx, MouseButton::Left, (X + 36.0, FIRST), 2, Modifiers::default());
     stage.drag(cx, X + 10.0, FIRST + ROW);
     assert_eq!(state(cx, &text), "uno <dos tres\ncuatro> cinco");
@@ -400,13 +395,13 @@ fn the_right_button_and_the_menu_key_ask_for_a_menu() {
     let cx = &mut studio();
     let stage = form(cx, "uno dos", "", (3, 6));
     let name = stage.name(cx);
-    let menu = |cx: &mut TestAppContext| stage.told(cx).into_iter().find_map(|(_, event)| if let FieldEvent::Menu { at } = event { Some(at) } else { None });
+    let menu = |cx: &mut TestAppContext| stage.events(cx).into_iter().find_map(|(_, event)| if let FieldEvent::Menu { at } = event { Some(at) } else { None });
     let right = |cx: &mut TestAppContext, x: f32| {
         stage.button(cx, MouseButton::Right, (x, LINE), 1, Modifiers::default());
-        stage.send(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Right, position: at(x, LINE), modifiers: Modifiers::default(), click_count: 1 }));
+        stage.let_go_of(cx, MouseButton::Right, x, LINE);
         stage.draw(cx);
     };
-    stage.click(cx, X + 3.0, LINE, 2);
+    stage.clicks(cx, X + 3.0, LINE, 2);
     right(cx, X + 6.0);
     assert_eq!((menu(cx), state(cx, &name).as_str()), (Some(at(X + 6.0, LINE)), "<uno> dos"), "on what is selected, it stays");
     // The menu has the keyboard: what it is about is still to be seen, and not the caret.
@@ -464,9 +459,7 @@ fn the_caret_blinks_for_a_while_and_rests() {
     assert_eq!(stage.drawn(cx), drawn, "at rest it asks for nothing");
     // Of another window: no caret, no blinking.
     stage.keys(cx, "a");
-    gpui::VisualTestContext::from_window(stage.window, cx).deactivate_window();
-    cx.run_until_parked();
-    stage.draw(cx);
+    stage.deactivate(cx);
     assert!(!lit(cx));
     stage.settle(cx);
     let drawn = stage.drawn(cx);
@@ -511,7 +504,7 @@ fn the_caret_is_kept_in_sight() {
     stage.keys(cx, "ctrl-end");
     let end = scroll(cx);
     assert_eq!(end, px(ROW * 5.0));
-    stage.send(cx, PlatformInput::Scroll(ScrollEvent { position: at(X, FIRST), delta: ScrollDelta::Lines(point(0.0, 3.0)), ..Default::default() }));
+    stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, 3.0)));
     stage.draw(cx);
     assert!(scroll(cx) < end);
     stage.keys(cx, "a");
@@ -567,10 +560,10 @@ fn a_pill_is_pressed_with_the_pointer_or_with_enter() {
     let text = stage.text(cx);
     let pressed = |cx: &mut TestAppContext| {
         let press = |(_, event)| if let FieldEvent::PillPressed { range, bounds } = event { Some((range, bounds)) } else { None };
-        stage.told(cx).into_iter().filter_map(press).collect::<Vec<_>>()
+        stage.events(cx).into_iter().filter_map(press).collect::<Vec<_>>()
     };
     let (x, y) = chip(&stage, cx, 5);
-    stage.click(cx, x + 1.0, y, 1);
+    stage.clicks(cx, x + 1.0, y, 1);
     let presses = pressed(cx);
     let [(range, bounds)] = &presses[..] else { panic!("{presses:?}") };
     assert_eq!((range, bounds.contains(&at(x, y)), bounds.size.height), (&(5..15), true, px(ROW - 2.0)));
@@ -701,9 +694,7 @@ fn the_letters_do_not_move_when_the_keyboard_comes() {
     for scale in [1.0, 1.25, 1.5, 2.0] {
         let cx = &mut studio();
         let stage = form(cx, "Agua, prójimo y ñandú", "Hola", (3, 6));
-        if let Some(window) = cx.platform().window(stage.window) {
-            window.simulate_scale_factor_change(scale);
-        }
+        stage.rescale(cx, scale);
         stage.draw(cx);
         let letters = |cx: &mut TestAppContext| {
             let shot = stage.shoot(cx);
@@ -814,7 +805,7 @@ fn album(theme: &str, palette: Palette, scale: f32) {
     stage.press(cx, chip.x.into(), chip.y.into());
     stage.draw(cx);
     let to = chip - point(px(60.0), px(47.0));
-    stage.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }));
+    stage.drag(cx, to.x.into(), to.y.into());
     shoot(cx, "carrying");
     stage.let_go(cx, to.x.into(), to.y.into());
     stage.play(cx, FRAME * 8);

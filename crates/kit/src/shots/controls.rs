@@ -4,8 +4,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::accesskit::TreeUpdate;
-use gpui::{ListAlignment, ListState, Role, ScrollDelta, ScrollEvent, ScrollHandle, Toggled, UniformListScrollHandle, VisualTestContext, actions, uniform_list};
+use gpui::{
+    ListAlignment, ListState, Modifiers, MouseButton, Point, Role, ScrollDelta, ScrollHandle, Toggled, UniformListScrollHandle, actions, point, uniform_list,
+};
 
 use super::*;
 use crate::{
@@ -152,8 +153,7 @@ impl Render for Controls {
                 cx.listener(|page, _, _, cx| {
                     page.news.hide();
                     cx.notify();
-                })
-                ,
+                }),
             )
         });
         let close = || {
@@ -161,7 +161,6 @@ impl Render for Controls {
                 page.question.close(window, cx);
                 cx.notify();
             })
-            
         };
         let (dismiss, cancel, accept, long) = (close(), close(), close(), self.long);
         let done = self.done.clone();
@@ -204,16 +203,6 @@ fn open(cx: &mut TestAppContext, scale: f32) -> Stage<Controls> {
     Stage::open(cx, (1000.0, 640.0), scale, |_, cx| Controls::new(cx))
 }
 
-impl Stage<Controls> {
-    fn change(&self, cx: &mut TestAppContext, f: impl FnOnce(&mut Controls, &mut Window, &mut Context<Controls>)) {
-        self.with(cx, |window, cx| self.view.update(cx, |page, cx| {
-            f(page, window, cx);
-            cx.notify();
-        }));
-        cx.run_until_parked();
-    }
-}
-
 /// The page at rest, with its menu, with its message and with its dialog.
 #[test]
 fn the_controls_draw_in_every_theme() {
@@ -249,36 +238,6 @@ const MORE: (f32, f32) = (960.0, 72.0);
 const EMPTY: (f32, f32) = (600.0, 610.0);
 
 impl Stage<Controls> {
-    fn click(&self, cx: &mut TestAppContext, (x, y): (f32, f32)) {
-        self.point_at(cx, x, y);
-        self.press(cx, x, y);
-        self.let_go(cx, x, y);
-        self.settle(cx);
-    }
-
-    /// What Narrator is told: every control with its role, its name and its state.
-    fn told(&self, cx: &mut TestAppContext) -> TreeUpdate {
-        VisualTestContext::from_window(self.window, cx).simulate_accessibility_activation();
-        self.draw(cx);
-        self.with(cx, |window, _| window.last_a11y_tree_update().cloned()).unwrap_or_else(|| panic!("nothing told"))
-    }
-
-    /// The name of what Narrator says the keyboard is on.
-    fn focused_name(&self, cx: &mut TestAppContext) -> String {
-        let told = self.told(cx);
-        told.nodes.iter().find(|(id, _)| *id == told.focus).and_then(|(_, node)| node.label()).unwrap_or_default().to_string()
-    }
-
-    fn tab_to(&self, cx: &mut TestAppContext, name: &str) {
-        for _ in 0..30 {
-            if self.focused_name(cx) == name {
-                return;
-            }
-            self.keys(cx, "tab");
-        }
-        panic!("Tab never gets to {name}");
-    }
-
     fn done(&self, cx: &TestAppContext) -> Vec<&'static str> {
         self.view.read_with(cx, |page, _| page.done.borrow().clone())
     }
@@ -392,18 +351,17 @@ fn a_menu_closes_on_a_press_outside() {
     let mut cx = studio();
     let stage = open(&mut cx, 1.0);
     let right = |cx: &mut TestAppContext, x: f32, y: f32| {
-        let event = MouseDownEvent { button: MouseButton::Right, position: at(x, y), modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
-        stage.send(cx, PlatformInput::MouseDown(event));
+        stage.press_with(cx, MouseButton::Right, (x, y), 1, Modifiers::default());
     };
     stage.point_at(&mut cx, 500.0, 500.0);
     right(&mut cx, 500.0, 500.0);
     stage.settle(&mut cx);
     assert_eq!(stage.context(&cx), (true, None));
     // The switch under the press does not turn.
-    stage.click(&mut cx, (453.0, 283.0));
+    stage.click(&mut cx, 453.0, 283.0);
     assert!(!stage.context(&cx).0);
     assert!(stage.view.read_with(&cx, |page, _| page.on[0]), "the press went through");
-    stage.click(&mut cx, (453.0, 283.0));
+    stage.click(&mut cx, 453.0, 283.0);
     assert!(!stage.view.read_with(&cx, |page, _| page.on[0]));
 
     right(&mut cx, 500.0, 200.0);
@@ -424,8 +382,7 @@ fn a_menu_closes_on_a_press_outside() {
     right(&mut cx, 500.0, 200.0);
     stage.settle(&mut cx);
     assert!(stage.context(&cx).0);
-    VisualTestContext::from_window(stage.window, &cx).deactivate_window();
-    stage.draw(&mut cx);
+    stage.deactivate(&mut cx);
     assert!(!stage.context(&cx).0, "it stayed behind another window");
 }
 
@@ -442,12 +399,12 @@ fn a_button_opens_and_closes_its_menu() {
     stage.keys(&mut cx, "escape");
     stage.settle(&mut cx);
     assert_eq!(stage.focused_name(&mut cx), "Más");
-    stage.click(&mut cx, MORE);
+    stage.click(&mut cx, MORE.0, MORE.1);
     let opened = stage.shoot(&mut cx);
-    stage.click(&mut cx, MORE);
+    stage.click(&mut cx, MORE.0, MORE.1);
     let again = stage.shoot(&mut cx);
     assert!(opened != again && opened != blank);
-    stage.click(&mut cx, MORE);
+    stage.click(&mut cx, MORE.0, MORE.1);
     assert!(stage.shoot(&mut cx) == opened);
 }
 
@@ -572,7 +529,7 @@ fn a_tall_dialog_scrolls_inside() {
     let shade = |image: &RgbaImage, y: u32| image.get_pixel(500, y).0[0];
     // 36 from the edges of the window.
     assert!(shade(&before, 34) < 200 && shade(&before, 38) > 200 && shade(&before, 601) > 200 && shade(&before, 606) < 200);
-    stage.wheel(&mut cx, (500.0, 300.0), ScrollDelta::Lines(point(0.0, -9.0)));
+    stage.wheel(&mut cx, 500.0, 300.0, ScrollDelta::Lines(point(0.0, -9.0)));
     stage.settle(&mut cx);
     let after = stage.shoot(&mut cx);
     let same = |[x, y, w, h]: [u32; 4]| image::imageops::crop_imm(&before, x, y, w, h).to_image() == image::imageops::crop_imm(&after, x, y, w, h).to_image();
@@ -582,16 +539,10 @@ fn a_tall_dialog_scrolls_inside() {
 
 // ---- What scrolls ----
 
-impl<V: Render> Stage<V> {
-    fn wheel(&self, cx: &mut TestAppContext, (x, y): (f32, f32), delta: ScrollDelta) {
-        self.send(cx, PlatformInput::Scroll(ScrollEvent { position: at(x, y), delta, ..Default::default() }));
-    }
-}
-
 const TURN: ScrollDelta = ScrollDelta::Lines(Point { x: 0.0, y: -3.0 });
 
 /// An area with another one inside, at its top.
-fn nested(cx: &mut TestAppContext) -> (Stage<super::Page>, ScrollHandle, ScrollHandle) {
+fn nested(cx: &mut TestAppContext) -> (Stage<studio::Page>, ScrollHandle, ScrollHandle) {
     let (outer, inner) = (ScrollHandle::new(), ScrollHandle::new());
     let handles = (outer.clone(), inner.clone());
     let stage = page(cx, (300.0, 200.0), 1.0, move |_, _| {
@@ -612,7 +563,7 @@ fn a_wheel_glides() {
     let mut cx = studio();
     let (stage, outer, inner) = nested(&mut cx);
     let low = (150.0, 150.0);
-    stage.wheel(&mut cx, low, TURN);
+    stage.wheel(&mut cx, low.0, low.1, TURN);
     assert_eq!(top(&outer), 0.0, "it jumped");
     stage.play(&mut cx, FRAME * 4);
     let halfway = top(&outer);
@@ -621,15 +572,15 @@ fn a_wheel_glides() {
     assert!(0.0 < halfway && halfway < one, "{halfway} of {one}");
     // Two turns at once go twice as far, and one back undoes one.
     for _ in 0..2 {
-        stage.wheel(&mut cx, low, TURN);
+        stage.wheel(&mut cx, low.0, low.1, TURN);
         stage.play(&mut cx, FRAME * 2);
     }
     stage.settle(&mut cx);
     assert!((top(&outer) - one * 3.0).abs() < 0.6);
-    stage.wheel(&mut cx, low, TURN);
+    stage.wheel(&mut cx, low.0, low.1, TURN);
     stage.play(&mut cx, FRAME * 6);
     let before = top(&outer);
-    stage.wheel(&mut cx, low, ScrollDelta::Lines(point(0.0, 3.0)));
+    stage.wheel(&mut cx, low.0, low.1, ScrollDelta::Lines(point(0.0, 3.0)));
     stage.play(&mut cx, FRAME * 12);
     assert!(top(&outer) < before);
 
@@ -639,12 +590,12 @@ fn a_wheel_glides() {
     assert_eq!(top(&outer), 0.0, "what the wheel wanted came back");
     // Over the inner one: it goes first, alone, and at its end the outer one follows.
     let high = (150.0, 50.0);
-    stage.wheel(&mut cx, high, TURN);
+    stage.wheel(&mut cx, high.0, high.1, TURN);
     stage.settle(&mut cx);
     assert!(top(&inner) > 0.0 && top(&outer) == 0.0, "{} and {}", top(&inner), top(&outer));
-    stage.wheel(&mut cx, high, TURN);
+    stage.wheel(&mut cx, high.0, high.1, TURN);
     stage.settle(&mut cx);
-    stage.wheel(&mut cx, high, TURN);
+    stage.wheel(&mut cx, high.0, high.1, TURN);
     stage.settle(&mut cx);
     assert!(top(&inner) == 50.0 && top(&outer) > 0.0, "{} and {}", top(&inner), top(&outer));
 }
@@ -654,13 +605,13 @@ fn a_wheel_glides() {
 fn a_touchpad_is_left_as_it_is() {
     let mut cx = studio();
     let (stage, outer, _) = nested(&mut cx);
-    stage.wheel(&mut cx, (150.0, 150.0), ScrollDelta::Pixels(at(0.0, -37.0)));
+    stage.wheel(&mut cx, 150.0, 150.0, ScrollDelta::Pixels(at(0.0, -37.0)));
     assert_eq!(top(&outer), 37.0);
     stage.settle(&mut cx);
     assert_eq!(top(&outer), 37.0);
     // Without animations, neither does a wheel.
     cx.update(|cx| cx.set_reduce_motion(true));
-    stage.wheel(&mut cx, (150.0, 150.0), TURN);
+    stage.wheel(&mut cx, 150.0, 150.0, TURN);
     assert!(top(&outer) > 37.0);
 }
 
@@ -722,7 +673,7 @@ fn lists_scroll_like_areas() {
         [even, held.scroll_px_offset_for_scrollbar().y].map(|y| -f32::from(y))
     };
     for (i, x) in [100.0, 300.0].into_iter().enumerate() {
-        stage.wheel(&mut cx, (x, 100.0), TURN);
+        stage.wheel(&mut cx, x, 100.0, TURN);
         assert_eq!(tops()[i], 0.0, "list {i} jumped");
         stage.play(&mut cx, FRAME * 4);
         let halfway = tops()[i];
@@ -830,9 +781,7 @@ fn narrator_hears_every_control() {
     let mut cx = studio();
     let stage = open(&mut cx, 1.0);
     let heard = |cx: &mut TestAppContext, name: &str| {
-        let told = stage.told(cx);
-        let node = told.nodes.iter().map(|(_, node)| node).find(|node| node.label() == Some(name)).cloned();
-        node.unwrap_or_else(|| panic!("«{name}» is not told"))
+        stage.heard(cx, name).unwrap_or_else(|| panic!("«{name}» is not told"))
     };
     let node = heard(&mut cx, "Idioma");
     assert_eq!((node.role(), node.value(), node.is_expanded()), (Role::ComboBox, Some("Español"), Some(false)));
@@ -872,37 +821,30 @@ fn films_of_the_controls() {
         let stage = open(&mut cx, 1.5);
         cx.advance_clock(Duration::from_secs(3));
         stage.settle(&mut cx);
-        let film = |cx: &mut TestAppContext, what: &str, [x, y, w, h]: [u32; 4], frames: u32, columns: u32| {
-            let mut strip = RgbaImage::new((w + 4) * columns, (h + 4) * frames.div_ceil(columns));
-            for i in 0..frames {
-                let image = image::imageops::crop_imm(&stage.shoot(cx), x, y, w, h).to_image();
-                image::imageops::replace(&mut strip, &image, i64::from(i % columns * (w + 4)), i64::from(i / columns * (h + 4)));
-                stage.play(cx, FRAME * 3);
-            }
-            save(&strip, &format!("film-{name}-{what}"));
-            stage.settle(cx);
+        let film = |cx: &mut TestAppContext, what: &str, area: [f32; 4], frames: u32, columns: u32| {
+            save(&stage.film(cx, area, frames, columns), &format!("film-{name}-{what}"));
         };
-        let menu = [1090, 80, 390, 400];
+        let menu = [726.0, 54.0, 260.0, 266.0];
         stage.change(&mut cx, |page, window, cx| page.context.open_at(at(740.0, 72.0), window, cx));
         film(&mut cx, "menu-in", menu, 8, 4);
         stage.keys(&mut cx, "escape");
         film(&mut cx, "menu-out", menu, 4, 4);
-        let dialog = [350, 300, 800, 380];
+        let dialog = [234.0, 200.0, 532.0, 254.0];
         stage.change(&mut cx, |page, window, cx| page.question.open("Trabajo", window, cx));
         film(&mut cx, "dialog-in", dialog, 8, 2);
         stage.keys(&mut cx, "escape");
         film(&mut cx, "dialog-out", dialog, 4, 2);
-        let card = [30, 300, 710, 320];
+        let card = [20.0, 200.0, 474.0, 214.0];
         stage.change(&mut cx, |page, _, _| {
             page.prefix = Some(4);
             page.on = [false, true];
             page.picked = [false, true];
         });
         film(&mut cx, "choices", card, 10, 2);
-        let topics = [760, 150, 720, 330];
+        let topics = [506.0, 100.0, 480.0, 220.0];
         stage.change(&mut cx, |page, _, _| page.open = [false, true, false]);
         film(&mut cx, "topics", topics, 10, 2);
-        let head = [0, 0, 800, 220];
+        let head = [0.0, 0.0, 534.0, 146.0];
         stage.change(&mut cx, |page, _, _| page.news.show((Tone::Info, "Se importaron 12 expansiones")));
         film(&mut cx, "message-in", head, 8, 2);
         stage.change(&mut cx, |page, _, _| page.news.hide());
