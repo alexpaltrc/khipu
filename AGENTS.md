@@ -112,6 +112,7 @@ Khipu\                   este repo (solo código y documentos)
 ├─ crates/               lo que es Rust puro: i18n (las cadenas), datefmt (fechas) y typing (disparadores)
 ├─ assets/khipu/         el paquete de identidad, tal cual se entregó
 ├─ vendor/               eframe con un cambio y epaint con dos (vendor/README.md)
+├─ prototypes/gpui/      la ventana principal en GPUI, para comparar (docs/gpui.md); solo va en Khipu Dev
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
 ├─ docs/                 capturas del README, roadmap, maquetas pendientes (docs/disenos/) y Store (docs/store/)
 └─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`
@@ -126,7 +127,8 @@ Khipu\                   este repo (solo código y documentos)
 - **MSIX**: `packaging/build-msix.ps1` (`-Channel Store` por defecto, `-Channel Dev` para Khipu
   Dev). Sale en `target\msix\out\`. Las dos llevan solo `Khipu.exe`, `LICENSE.txt` y
   `THIRD-PARTY-NOTICES.txt` (`packaging/third-party-notices.ps1`, rehacerlo si cambia `Cargo.lock`); el
-  script se niega a empaquetar otro programa. El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
+  script se niega a empaquetar otro programa (en Dev, además, el prototipo `KhipuGPUI.exe` mientras
+  exista). El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
   (la firma la Store); no instalarla en un equipo que la vaya a recibir de la Store. Canales:
   Store, winget (solo fuente msstore) y el ZIP.
 - **Icono**: el paquete de identidad vive tal cual en `assets/khipu/` (su `README.md` e

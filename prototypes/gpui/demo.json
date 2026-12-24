@@ -1,0 +1,18 @@
+[
+ {"trigger":";firma","name":"Firma de correo","text":"Saludos cordiales,\nMariana Torres\nAtención a clientes · Northwind","folder":"Correos","favorite":true},
+ {"trigger":";fecha","date":"%-d de %B de %Y","folder":"Trabajo","favorite":true},
+ {"trigger":";cliente","name":"Pedido en camino","text":"Hola [[nombre]], tu pedido sale el [[día]]. Pago: [[pago]].","folder":"Trabajo"},
+ {"trigger":";gracias","text":"Muchas gracias por responder tan rápido 😊","folder":"Correos"},
+ {"trigger":";seguimiento","name":"Seguimiento","text":"Retomo mi mensaje de la semana pasada. ¿Hay algo más que necesites de mi parte para avanzar?","folder":"Correos"},
+ {"trigger":";dir","name":"Dirección de la oficina","text":"Av. Reforma 222, piso 5, Juárez, Ciudad de México","folder":"Personal"},
+ {"trigger":";fuera","text":"Estoy fuera de la oficina hasta el lunes. Te respondo en cuanto regrese.","folder":"Correos"},
+ {"trigger":";hora","date":"%H:%M","folder":"Trabajo"},
+ {"trigger":";cita","name":"Confirmar una cita","text":"¿Te queda bien el [[día]] a las [[hora]]? Si prefieres otro horario, dime cuál.","folder":"Trabajo"},
+ {"trigger":";junta","name":"Enlace de la junta","text":"Aquí está el enlace para la llamada: https://example.com/junta/mariana"},
+ {"trigger":";iban","name":"Datos de pago","text":"Banco Ejemplo · Cuenta 0000 1234 5678 9012 · Referencia 0042","folder":"Personal","off":true},
+ {"trigger":";cafe","text":"¿Un café esta semana? Yo invito ☕","folder":"Personal"},
+ {"trigger":";bienvenida","name":"Bienvenida","text":"¡Te damos la bienvenida! Estos son los primeros pasos para empezar con tu cuenta nueva.","folder":"Trabajo"},
+ {"trigger":";nota","text":"Pingüino, corazón, ñandú, àéîõü, Äpfel, œuvre · “comillas” — guiones – 1234567890"},
+ {"trigger":";tel","name":"Teléfono","text":"55 0000 0000, de lunes a viernes de 9:00 a 18:00","folder":"Personal"},
+ {"trigger":";cierre","name":"Cierre de mes","text":"Adjunto el resumen del mes. Quedo al pendiente de cualquier duda o comentario.","folder":"Trabajo"}
+]

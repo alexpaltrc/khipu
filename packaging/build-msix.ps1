@@ -58,11 +58,21 @@ if ($Channel -eq "Dev") {
 }
 $msixVersion = "$numeric.$Revision"
 
+# While prototypes\gpui exists, Khipu Dev carries it as a second app of its own in Start, to open
+# beside Khipu Dev and compare. The Store package never does.
+$prototype = $Channel -eq "Dev" -and (Test-Path (Join-Path $repo "prototypes\gpui\Cargo.toml"))
+$expected = @($exeName)
+if ($prototype) { $expected += "KhipuGPUI.exe" }
+
 # --- Build.
 Push-Location $repo
 try {
     cargo build --release --locked
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    if ($prototype) {
+        cargo build --release --locked --manifest-path prototypes\gpui\Cargo.toml --target-dir target\gpui
+        if ($LASTEXITCODE -ne 0) { throw "cargo build of the GPUI prototype failed" }
+    }
 } finally { Pop-Location }
 
 $stage = Join-Path $work "layout"
@@ -70,6 +80,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $res = Join-Path $stage "Program Files"
 New-Item -ItemType Directory -Force $res, (Join-Path $stage "Assets") | Out-Null
 Copy-Item (Join-Path $repo "target\release\Khipu.exe") (Join-Path $stage $exeName)
+if ($prototype) { Copy-Item (Join-Path $repo "target\gpui\release\KhipuGPUI.exe") $stage }
 # The GPL text and whose work is linked in, under which licence (third-party-notices.ps1).
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $res "LICENSE.txt")
 Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
@@ -125,6 +136,19 @@ $manifest = $manifest.Replace('$NAME$', (X $Name)).Replace('$PUBLISHER$', (X $Pu
     Replace('$VERSION$', $msixVersion).Replace('$DISPLAYNAME$', (X $DisplayName)).
     Replace('$PUBLISHERDISPLAYNAME$', (X $PublisherDisplayName)).Replace('$DESCRIPTION$', (X $Description)).
     Replace('$EXE$', (X $exeName))
+if ($prototype) {
+    $manifest = $manifest.Replace('  </Applications>', @"
+    <Application Id="GPUI" Executable="KhipuGPUI.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Khipu Dev GPUI"
+        Description="The GPUI prototype of the window, with made-up expansions."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+"@)
+}
 [System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
 # --- resources.pri: the index that maps Assets\Square44x44Logo.png in the manifest to the right
@@ -148,14 +172,14 @@ if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 $outDir = Join-Path $work "out"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir "$DisplayName $msixVersion.msix"
-# Khipu.exe is the only program in the package, and it carries nothing that talks to the old
-# engine. A stale build or a leftover runtime must never reach a user.
+# Khipu.exe is the only program in the package (in Dev, with the prototype), and nothing in it
+# talks to the old engine. A stale build or a leftover runtime must never reach a user.
 $programs = @(Get-ChildItem -LiteralPath $stage -Recurse -File |
     Where-Object { $_.Extension -in '.exe', '.dll', '.cmd', '.bat', '.ps1' })
-if ($programs.Count -ne 1 -or $programs[0].FullName -ne (Join-Path $stage $exeName)) {
+if (Compare-Object @($programs.FullName) @($expected | ForEach-Object { Join-Path $stage $_ })) {
     throw "Unexpected executable payload in $DisplayName"
 }
-$binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($programs[0].FullName))
+$binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $stage $exeName)))
 foreach ($marker in 'espansoworkerv2', 'RequestMatchExpansion', 'ESPANSO_RUNTIME_DIR') {
     if ($binary.Contains($marker)) { throw "Legacy engine marker in ${DisplayName}: $marker" }
 }

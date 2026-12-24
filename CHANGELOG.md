@@ -5,6 +5,18 @@ was published.
 
 ## Unreleased
 
+### Added
+
+- **A GPUI prototype of the main window** (`prototypes/gpui/`, a workspace of its own), to compare with
+  the egui one: `docs/gpui.md` has the measurements and the recommendation. Khipu Dev carries it as a
+  second app, «Khipu Dev GPUI», with made-up expansions and no engine; the Store package never does.
+  Nothing in Khipu itself uses it.
+
+### Fixed
+
+- `letters_are_cut_from_the_line_as_it_was_shaped` failed in debug builds before checking anything: it
+  dropped egui's texture updates without clearing them.
+
 ## 0.0.12 — 2026-12-23
 
 ### Changed
