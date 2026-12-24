@@ -539,15 +539,6 @@ fn trigger_column(available: f32) -> f32 {
     (available * 0.28).clamp(92.0, 210.0)
 }
 
-/// The triggers a Shift-click range is allowed to run over: what the filter leaves visible, in the
-/// order it is drawn.
-///
-/// Built at the moment of the click rather than kept beside the list: a range is only ever needed on
-/// the frame a row is actually clicked, which is at most one row in the whole list.
-fn visible_order(list: &ListCache, visible: &[usize]) -> Vec<String> {
-    visible.iter().map(|&i| list.rows[i].trigger.clone()).collect()
-}
-
 // ---------------------------------------------------------------------------------------------
 // The box drawn to pick several
 // ---------------------------------------------------------------------------------------------
@@ -851,26 +842,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         // A date row shows the time it is; it is redrawn when the minute turns, and not before.
         ui.ctx().request_repaint_after(crate::app::seconds_to_next_minute());
     }
-    // Which rows the filter leaves, in the order the file has them. Borrowed from the cache's own
-    // grouping, so a frame costs neither a scan of the expansions nor a copy of the indices.
-    let visible: &[usize] = match active.as_deref() {
-        None => &list.all,
-        Some("") => &list.ungrouped,
-        Some(folder) => list
-            .grouped
-            .iter()
-            .find(|(name, _)| name == folder)
-            .map_or(&[], |(_, indices)| indices.as_slice()),
-    };
-    // The star narrows whatever the folder picker shows. Only then is a list of its own built; the
-    // rest of the time the cache's grouping is borrowed as it is.
-    let starred: Vec<usize>;
-    let visible: &[usize] = if studio::favorites_only(&ctx) {
-        starred = visible.iter().copied().filter(|&i| list.rows[i].favorite).collect();
-        &starred
-    } else {
-        visible
-    };
+    let visible = &*list.shown(active.as_deref(), studio::favorites_only(&ctx));
 
     // The current row has to be one the list is showing: the arrows move from a row on the screen,
     // not from one the search has just filtered away.
@@ -1026,14 +998,6 @@ fn header(ui: &mut egui::Ui, state: &mut AppState, is_light: bool) {
     }
 }
 
-fn next_layout(compact: bool, grid: bool) -> (bool, bool) {
-    match (compact, grid) {
-        (_, true) => (false, false),
-        (false, false) => (true, false),
-        (true, false) => (true, true),
-    }
-}
-
 /// Cycle the view, pause or resume, and the rest behind «…». A new expansion has a button of its
 /// own, floating over the list: [`new_button`].
 fn commands(ui: &mut egui::Ui, state: &mut AppState) {
@@ -1045,7 +1009,7 @@ fn commands(ui: &mut egui::Ui, state: &mut AppState) {
     ];
     let index = |compact, grid| if grid { 2 } else { usize::from(compact) };
     let shown = index(state.settings.compact_view, state.settings.grid_view);
-    let (compact, grid) = next_layout(state.settings.compact_view, state.settings.grid_view);
+    let (compact, grid) = crate::settings::next_layout(state.settings.compact_view, state.settings.grid_view);
     let next = index(compact, grid);
     let tip = format!("{} · {} → {}", t.view_label, views[shown].1, views[next].1);
     if controls::cycle_button(ui, views[shown].0, views[next].0, &tip).clicked() {
@@ -1931,20 +1895,4 @@ fn skip_run(
         }
     }
     skipped
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cycling_views_returns_to_comfortable_from_either_saved_grid_density() {
-        let comfortable = (false, false);
-        let compact = next_layout(false, false);
-        assert_eq!(compact, (true, false));
-        let grid = next_layout(compact.0, compact.1);
-        assert_eq!(grid, (true, true));
-        assert_eq!(next_layout(grid.0, grid.1), comfortable);
-        assert_eq!(next_layout(false, true), comfortable);
-    }
 }

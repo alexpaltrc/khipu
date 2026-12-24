@@ -40,6 +40,7 @@ mod guess;
 pub mod markers;
 mod palette;
 pub mod search;
+pub mod secret;
 mod state;
 mod studio_input;
 pub mod trial;
@@ -322,7 +323,7 @@ impl KhipuApp {
             state.whats_new_open = if studio {
                 ui::whats_new_view::studio_wants_it()
             } else {
-                state.settings.whats_new_seen.as_deref() != Some(ui::whats_new_view::RELEASE)
+                state.settings.whats_new_seen.as_deref() != Some(RELEASE)
             };
         } else {
             // Starting with Windows is on from the first run: an expander that is not running is

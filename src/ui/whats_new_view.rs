@@ -31,13 +31,10 @@
 //! **Not here:** deciding whether this install is new (a first run gets the first-run screen, and
 //! [`AppState::finish_onboarding`] marks these as seen), and anything about the list behind it.
 
-use crate::app::{accent, AppState};
+use crate::app::{accent, AppState, RELEASE};
 use crate::ui::controls::{self, Tone};
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::studio::in_lang;
-
-/// The release these notes are for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.12";
 
 /// The widest the card's contents get.
 const WIDEST: f32 = 400.0;
@@ -289,18 +286,4 @@ pub fn studio_wants_it() -> bool {
         .ok()
         .and_then(|exe| Some(exe.parent()?.join("preview-whats-new")))
         .is_some_and(|flag| flag.exists())
-}
-
-#[cfg(test)]
-mod tests {
-    /// A release goes out with its own card. The commit that drops `-dev` from the version fails
-    /// here until [`super::RELEASE`] — and the items under it — are this release's: a card left
-    /// on the last one tells everyone who updates that nobody looked.
-    #[test]
-    fn a_release_carries_its_own_card() {
-        let version = env!("CARGO_PKG_VERSION");
-        if !version.contains('-') {
-            assert_eq!(super::RELEASE, version, "renew «Novedades» for {version} before releasing it");
-        }
-    }
 }

@@ -425,7 +425,7 @@ pub(super) fn show_row_inner(
             // several, so it turns the mode on rather than being ignored.
             set_select_mode(ui.ctx(), true);
             set_open_row(ui.ctx(), None);
-            let order = visible_order(list, visible);
+            let order = list.triggers(visible);
             // In picking mode a plain click is a tick, which is what Ctrl already means here.
             state.click_select(trigger, ctrl || picking, shift, &order);
         } else {
