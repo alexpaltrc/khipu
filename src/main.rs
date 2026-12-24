@@ -41,6 +41,7 @@ pub const EXPERIMENTAL: bool = cfg!(feature = "preview");
 mod app;
 mod autostart;
 mod coexist;
+mod crash;
 use khipu_datefmt as datefmt;
 mod disk;
 mod display;
@@ -51,6 +52,7 @@ mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
 mod install;
+mod instance;
 mod legacy;
 mod native_insert;
 mod pacing;
@@ -72,30 +74,9 @@ use eframe::egui;
 use settings::SettingsStore;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-use windows::Win32::System::Threading::CreateMutexW;
 
 pub(crate) fn wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
-}
-
-/// What came of asking Windows for the only-one-copy mutex.
-///
-/// Three outcomes, and there used to be two: "another copy is running" and "the mutex could not be
-/// created" both arrived as the same `None`, and the caller left on either. The second one is a
-/// door with no sign on it -- double-clicking the program produced no window, no tray icon, no
-/// message, nothing whatsoever -- and the failure behind it is not exotic on an office machine:
-/// run one copy as administrator and its mutex carries a high integrity label, so the next
-/// ordinary launch is denied access to it rather than told that it already exists.
-enum InstanceGuard {
-    /// We hold it. The handle stays alive for as long as the program runs.
-    Held(windows::Win32::Foundation::HANDLE),
-    /// Another copy holds it. The user has been shown where that copy is; this one should go.
-    AlreadyRunning,
-    /// Windows would not hand it over at all, so whether another copy is running is unknowable.
-    /// The usual cause is a copy opened as administrator, which is what the warning says.
-    Unavailable,
 }
 
 /// A message from Khipu itself, before there is a window of its own to say it in.
@@ -107,63 +88,15 @@ fn say(level: rfd::MessageLevel, text: &str) {
         .show();
 }
 
-/// Prevents two copies running at once (e.g. the autostart entry firing while the user also
-/// double-clicks the exe), which would otherwise create two tray icons. We deliberately don't try
-/// to "wake up" the other instance's window — just tell the user where it already is.
-fn acquire_single_instance_guard(t: &'static i18n::Strings) -> InstanceGuard {
-    let dev = !EXPERIMENTAL && install::is_dev();
-    let name = wide(if EXPERIMENTAL {
-        "Local\\Khipu-Studio-SingleInstance-20260909"
-    } else if dev {
-        coexist::DEV_INSTANCE
-    } else {
-        coexist::INSTANCE
-    });
-    // Reading the thread's last error straight afterwards is sound: on the success path nothing
-    // in between touches it. `CreateMutexW` builds its error lazily, with
-    // `.ok_or_else(Error::from_thread)`, so ERROR_ALREADY_EXISTS is still there to be read.
-    // Dev owns its mutex from the start, so the everyday copy learns the moment it closes
-    // (see `coexist`).
-    let handle = match unsafe { CreateMutexW(None, dev, PCWSTR(name.as_ptr())) } {
-        Ok(handle) => handle,
-        Err(_) => return InstanceGuard::Unavailable,
-    };
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        say(rfd::MessageLevel::Info, t.already_running);
-        return InstanceGuard::AlreadyRunning;
-    }
-    if dev && !coexist::dev_arrives() {
-        // An everyday copy from before 0.0.12 is open, and it cannot step aside.
-        say(rfd::MessageLevel::Info, t.already_running);
-        return InstanceGuard::AlreadyRunning;
-    }
-    if !EXPERIMENTAL && !dev {
-        coexist::watch_for_dev();
-    }
-    InstanceGuard::Held(handle)
-}
-
-fn install_panic_hook(t: &'static i18n::Strings) {
-    std::panic::set_hook(Box::new(move |info| {
-        let message = info
-            .payload()
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "unknown error".to_string());
-        let location = info
-            .location()
-            .map(|l| format!("{}:{}", l.file(), l.line()))
-            .unwrap_or_default();
-        rfd::MessageDialog::new()
-            .set_title(t.panic_title)
-            .set_description(i18n::fill(
-                t.panic_body,
-                &[("location", &location), ("message", &message)],
-            ))
-            .set_level(rfd::MessageLevel::Error)
-            .show();
-    }));
+/// A panic, said to whoever has seen it happen too often for Khipu to start again by itself.
+fn say_panic(t: &i18n::Strings, panic: &std::panic::PanicHookInfo) {
+    let location = panic.location().map(|at| format!("{}:{}", at.file(), at.line())).unwrap_or_default();
+    let message = panic.payload_as_str().unwrap_or("unknown error");
+    rfd::MessageDialog::new()
+        .set_title(t.panic_title)
+        .set_description(i18n::fill(t.panic_body, &[("location", &location), ("message", message)]))
+        .set_level(rfd::MessageLevel::Error)
+        .show();
 }
 
 fn report_startup_failure(err: &std::io::Error) {
@@ -190,7 +123,8 @@ fn main() {
     let (mut settings, settings_issue) = settings_store.load();
     let t = settings.t();
 
-    install_panic_hook(t);
+    let after_crash = crash::count(std::env::args());
+    crash::arm(after_crash, move |panic| say_panic(t, panic));
 
     // Warnings gathered before the window exists, shown together once it does. Nothing here is
     // worth refusing to start over, and nothing here should be lost either.
@@ -214,18 +148,17 @@ fn main() {
         None => {}
     }
 
-    let _instance_guard = match acquire_single_instance_guard(t) {
-        InstanceGuard::Held(handle) => handle,
-        InstanceGuard::AlreadyRunning => return,
-        InstanceGuard::Unavailable => {
-            // Starting without the guard means a second copy could appear alongside a first. That
-            // is a nuisance, and a visible, self-explanatory one — two icons in the tray. Refusing
-            // to start, with nothing on screen to say why, is the worse of the two by a distance.
-            // `HANDLE` is a bare pointer with no destructor, so a null one costs nothing to hold.
-            startup_warnings.push(t.instance_guard_warning.to_string());
-            windows::Win32::Foundation::HANDLE::default()
-        }
-    };
+    match instance::claim(after_crash.is_some()) {
+        instance::Claim::Ours => {}
+        instance::Claim::Taken => return say(rfd::MessageLevel::Info, t.already_running),
+        instance::Claim::Unknown => startup_warnings.push(t.instance_guard_warning.to_string()),
+    }
+    if !install::is_dev() {
+        coexist::watch_for_dev();
+    } else if !coexist::dev_arrives() {
+        // An everyday copy from before 0.0.12 is open, and it cannot step aside.
+        return say(rfd::MessageLevel::Info, t.already_running);
+    }
 
     // An update from the Store closes Khipu to replace it; this asks Windows to start it again
     // afterwards, quietly, into the tray where it was. Not after a crash, a hang or a reboot: the

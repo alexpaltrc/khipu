@@ -7,6 +7,10 @@ was published.
 
 ### Added
 
+- **Khipu comes back from a crash** (`crash.rs`). A panic on any thread, or a fault in a driver,
+  starts `Khipu.exe --tray --after-crash=<n>`, which waits for the old one's mutex and expands again
+  without a window. At most three in a row, each within ten minutes; after that the panic dialog, as
+  before. Nothing is written to disk. The tray icon the dead copy left is taken away first.
 - **A GPUI prototype of the main window** (`prototypes/gpui/`, a workspace of its own), to compare with
   the egui one: `docs/gpui.md` has the measurements and the decision. Khipu Dev carries it as a
   second app, «Khipu Dev GPUI», with made-up expansions and no engine; the Store package never does.

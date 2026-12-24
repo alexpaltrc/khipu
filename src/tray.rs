@@ -151,6 +151,19 @@ fn tray_guid() -> Option<u128> {
     }
 }
 
+/// Takes away the icon a copy that crashed left behind, which would keep its identity from being
+/// used again. There is no other to take: the place is ours before the tray is made.
+fn clear_ghost(guid: u128) {
+    use windows::Win32::UI::Shell::{NIF_GUID, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
+    let ghost = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        uFlags: NIF_GUID,
+        guidItem: windows::core::GUID::from_u128(guid),
+        ..Default::default()
+    };
+    let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &ghost) };
+}
+
 fn taskbar_is_up() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
     use windows::core::w;
@@ -194,6 +207,9 @@ impl Tray {
             .build()
             .map_err(|e| e.to_string())
         };
+        if let Some(guid) = tray_guid() {
+            clear_ghost(guid);
+        }
         let mut icon = build(tray_guid())?;
         // Should the shell ever refuse the fixed identity, an icon without it beats no icon. Only
         // when the taskbar is up: before it is, every icon fails and waits for it alike.

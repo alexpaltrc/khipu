@@ -168,8 +168,10 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 
 | Archivo | Qué manda |
 |---|---|
-| `main.rs` | El orden del arranque: idioma → hook de pánico → mutex de instancia única → ventana |
+| `main.rs` | El orden del arranque: idioma → vuelta tras un fallo → mutex de instancia única → ventana |
 | `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` y la mudanza de la biblioteca desde la 0.0.11, y los archivos de expansiones que no se mudan |
+| `crash.rs` | Volver a la bandeja tras un fallo, tres veces como mucho. No escribe nada |
+| `instance.rs` | Una sola copia a la vez, y la segunda le pide a la primera que se muestre |
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `app.rs` | El `App` de eframe: qué corre en cada fotograma, y en cada despertar sin ventana |
