@@ -56,7 +56,7 @@ mod dates;
 mod extras;
 mod preview;
 
-use crate::app::draft::{problem_text, problem_with, shadowing_pair, DateChoice, EditState, Problem};
+use crate::app::draft::{problem_text, problem_with, shadowing_pair, DateChoice, EditState, Problem, Tried};
 use crate::app::{AppState, View};
 use crate::datefmt;
 use crate::i18n::{fill, Lang, Strings};

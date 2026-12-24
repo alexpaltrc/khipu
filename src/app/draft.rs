@@ -579,6 +579,28 @@ pub fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) ->
     }
 }
 
+/// What was answered in the preview, to see how the text reads. Each is kept under its question's
+/// name, and follows the value the question starts with until somebody types over it.
+#[derive(Clone, Default)]
+pub struct Tried(Vec<(String, String, String)>);
+
+impl Tried {
+    pub fn new(spec: &FormSpec, answers: &[String]) -> Self {
+        let kept = |(field, answer): (&FormField, &String)| (field.name.clone(), field.initial(), answer.clone());
+        Self(spec.fields.iter().zip(answers).map(kept).collect())
+    }
+
+    pub fn answers(&self, spec: &FormSpec) -> Vec<String> {
+        spec.fields
+            .iter()
+            .map(|field| match self.0.iter().find(|(name, ..)| *name == field.name) {
+                Some((_, was, answer)) if answer != was => answer.clone(),
+                _ => field.initial(),
+            })
+            .collect()
+    }
+}
+
 // --- The ways into the form ---------------------------------------------------------------------
 
 impl AppState {
@@ -814,6 +836,17 @@ mod tests {
         assert_eq!(text, "Hola [[cliente]], de [[quién]]");
         assert_eq!(edit.field_mut("cliente").default, "Ana");
         assert_eq!(edit.fields.len(), 1);
+    }
+
+    #[test]
+    fn an_answer_tried_follows_the_starting_value_until_it_is_typed_over() {
+        let asks = |start: &str| FormSpec {
+            fields: vec![FormField { name: "n".into(), default: start.into(), ..Default::default() }],
+            ..Default::default()
+        };
+        assert_eq!(Tried::default().answers(&asks("a")), ["a"]);
+        assert_eq!(Tried::new(&asks("a"), &["a".into()]).answers(&asks("b")), ["b"]);
+        assert_eq!(Tried::new(&asks("a"), &["mine".into()]).answers(&asks("b")), ["mine"]);
     }
 
     #[test]

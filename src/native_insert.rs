@@ -467,7 +467,7 @@ mod tests {
             label: None,
         };
         let resolved = form(&entry).unwrap();
-        let output = crate::ui::form_view::filled(&resolved, &["Álex 🦜".into()]);
+        let output = resolved.answered(&["Álex 🦜".into()]);
         let day = spec.date_text();
         assert_eq!(output, format!("Cita Álex 🦜, {day}"));
 

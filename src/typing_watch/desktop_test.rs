@@ -61,7 +61,7 @@ fn write(place: &field::Place, uia: &IUIAutomation, value: &str, revision: usize
 }
 
 fn answer(spec: &FormSpec) -> String {
-    crate::ui::form_view::filled(spec, &["Ana 🦜".into()])
+    spec.answered(&["Ana 🦜".into()])
 }
 
 #[test]

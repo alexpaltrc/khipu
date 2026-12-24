@@ -211,6 +211,15 @@ pub fn rename(template: &str, old: &str, new: &str) -> String {
     out
 }
 
+/// A question's name as its label: the first letter raised, the rest as the user wrote it.
+pub fn label(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 /// The trigger as the helper's argument: hexadecimal, so no character of it can mean anything to
 /// the command line on the way through.
 pub fn encode_trigger(trigger: &str) -> String {
@@ -399,6 +408,25 @@ impl FormSpec {
             .collect()
     }
 
+    /// What each field holds when the form opens, in the order of [`FormSpec::fields`].
+    pub fn initial_answers(&self) -> Vec<String> {
+        self.fields.iter().map(FormField::initial).collect()
+    }
+
+    /// The text the form produces with these answers, one per field.
+    pub fn answered(&self, answers: &[String]) -> String {
+        self.filled(|name| self.answer_to(answers, name).to_string())
+    }
+
+    /// What was answered to the question called `name`.
+    pub fn answer_to<'a>(&self, answers: &'a [String], name: &str) -> &'a str {
+        self.fields
+            .iter()
+            .position(|f| f.name == name)
+            .and_then(|i| answers.get(i))
+            .map_or("", String::as_str)
+    }
+
     /// Whether the form writes anything in Devanagari: its text, or what its blanks offer.
     pub fn has_devanagari(&self) -> bool {
         use super::model::has_devanagari;
@@ -412,6 +440,12 @@ impl FormField {
     pub fn has_devanagari(&self) -> bool {
         use super::model::has_devanagari;
         has_devanagari(&self.default) || self.options.iter().any(|o| has_devanagari(o))
+    }
+
+    /// The option after `answer`, round to the first; `None` when there are none to pick.
+    pub fn next_option(&self, answer: &str) -> Option<&String> {
+        let now = self.options.iter().position(|o| o == answer);
+        self.options.get(now.map_or(0, |i| (i + 1) % self.options.len()))
     }
 
     /// What the field holds when the window opens: its starting value, or a list's first option.
@@ -492,6 +526,37 @@ mod tests {
             "Hola CLIENTE, sobre ASUNTO. Gracias, CLIENTE. [[]] [[a\nb]] [x]"
         );
         assert_eq!(rename("[[a]] y [[ a ]] y [[b]]", "a", "c"), "[[c]] y [[c]] y [[b]]");
+    }
+
+    #[test]
+    fn the_answers_go_where_their_names_were() {
+        let spec = FormSpec {
+            template: "Hola [[cliente]], [[tono]]. Adiós, [[cliente]].".into(),
+            fields: vec![
+                FormField { name: "cliente".into(), ..Default::default() },
+                FormField {
+                    name: "tono".into(),
+                    kind: FieldKind::Choice,
+                    options: vec!["Formal".into(), "Cercano".into()],
+                    ..Default::default()
+                },
+            ],
+            date: None,
+        };
+        let mut answers = spec.initial_answers();
+        assert_eq!(answers, ["", "Formal"]);
+        answers[0] = "Ana".into();
+        assert_eq!(spec.answered(&answers), "Hola Ana, Formal. Adiós, Ana.");
+        assert_eq!(label("cliente"), "Cliente");
+        assert_eq!(label("ñandú"), "Ñandú");
+    }
+
+    #[test]
+    fn an_option_gives_way_to_the_next_one_and_the_last_to_the_first() {
+        let field = FormField { options: vec!["a".into(), "b".into()], ..Default::default() };
+        let next = |answer| field.next_option(answer).map(String::as_str);
+        assert_eq!((next("a"), next("b"), next("other")), (Some("b"), Some("a"), Some("a")));
+        assert_eq!(FormField::default().next_option("a"), None);
     }
 
     #[test]

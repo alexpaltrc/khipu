@@ -29,37 +29,10 @@ use crate::app::{accent, secondary_text};
 use crate::i18n::Lang;
 use crate::ui::controls;
 use crate::ui::studio::in_lang;
-use crate::yaml::form::{FieldKind, FormSpec, Piece};
+use crate::yaml::form::{FieldKind, FormSpec, Piece, label};
 
 /// The tallest the preview grows before it scrolls.
 const PREVIEW_MAX: f32 = 140.0;
-
-/// What each field holds when the form opens, in the order of [`FormSpec::fields`].
-pub fn initial_answers(spec: &FormSpec) -> Vec<String> {
-    spec.fields.iter().map(|f| f.initial()).collect()
-}
-
-/// The text the form produces with these answers.
-pub fn filled(spec: &FormSpec, answers: &[String]) -> String {
-    spec.filled(|name| answer_of(spec, answers, name).to_string())
-}
-
-fn answer_of<'a>(spec: &FormSpec, answers: &'a [String], name: &str) -> &'a str {
-    spec.fields
-        .iter()
-        .position(|f| f.name == name)
-        .and_then(|i| answers.get(i))
-        .map_or("", String::as_str)
-}
-
-/// A field's name as its label: the first letter raised, the rest as the user wrote it.
-fn label(name: &str) -> String {
-    let mut chars = name.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
 
 fn field_id(salt: &str, index: usize) -> egui::Id {
     egui::Id::new((salt, "form-field", index))
@@ -214,7 +187,7 @@ pub fn result_job_with_answers(
                 piece(&mut job, text, ink);
             }
             Piece::Blank(name, _) => {
-                let chars = match answer_of(spec, answers, name) {
+                let chars = match spec.answer_to(answers, name) {
                     "" => piece(&mut job, &label(name), faint),
                     answer => piece(&mut job, answer, answer_ink),
                 };
@@ -237,33 +210,4 @@ pub fn insert_label(lang: Lang) -> &'static str {
 
 pub fn preview_label(lang: Lang) -> &'static str {
     in_lang(lang, "Así quedará", "How it will read", "Ganito ang lalabas", "ऐसा दिखेगा")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::yaml::form::FormField;
-
-    #[test]
-    fn the_answers_go_where_their_names_were() {
-        let spec = FormSpec {
-            template: "Hola [[cliente]], [[tono]]. Adiós, [[cliente]].".into(),
-            fields: vec![
-                FormField { name: "cliente".into(), ..Default::default() },
-                FormField {
-                    name: "tono".into(),
-                    kind: FieldKind::Choice,
-                    options: vec!["Formal".into(), "Cercano".into()],
-                    ..Default::default()
-                },
-            ],
-            date: None,
-        };
-        let mut answers = initial_answers(&spec);
-        assert_eq!(answers, ["", "Formal"]);
-        answers[0] = "Ana".into();
-        assert_eq!(filled(&spec, &answers), "Hola Ana, Formal. Adiós, Ana.");
-        assert_eq!(label("cliente"), "Cliente");
-        assert_eq!(label("ñandú"), "Ñandú");
-    }
 }

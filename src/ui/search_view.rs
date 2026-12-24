@@ -288,7 +288,7 @@ impl SearchWindow {
         l.open = true;
         let size = if let Some(request) = questions {
             let size = question_size(&request.spec);
-            let answers = super::form_view::initial_answers(&request.spec);
+            let answers = request.spec.initial_answers();
             l.form_title = request.title;
             l.reply = Some(request.reply);
             l.form = Some((request.spec, answers, true));
@@ -446,7 +446,7 @@ impl SearchWindow {
                 let entry = l.entries.iter().find(|hit| hit.trigger == *trigger)
                     .and_then(|hit| hit.entry.as_ref());
                 if let Some(spec) = entry.and_then(crate::native_insert::form) {
-                    let answers = super::form_view::initial_answers(&spec);
+                    let answers = spec.initial_answers();
                     let size = question_size(&spec);
                     l.form_title = entry.and_then(|m| m.label.clone()).filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| trigger.clone());
@@ -788,7 +788,7 @@ fn show(ui: &mut egui::Ui, l: &mut Launcher) -> Outcome {
                 submit |= controls::button(ui, super::form_view::insert_label(l.lang), controls::Tone::Primary, true).clicked();
             });
             if cancel { Outcome::Dismiss }
-            else if submit { Outcome::Insert(super::form_view::filled(spec, answers)) }
+            else if submit { Outcome::Insert(spec.answered(answers)) }
             else { Outcome::Stay }
         }).inner;
     }
