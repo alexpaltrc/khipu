@@ -24,6 +24,7 @@
 //! **Not here:** the pill of folders they are dropped on, which is [`crate::ui::drop_island`].
 
 use super::*;
+use crate::folders::{self, Place};
 
 // ---------------------------------------------------------------------------------------------
 // Dragging
@@ -195,13 +196,7 @@ pub(super) fn pair_name_box(ui: &mut egui::Ui, state: &mut AppState, rect: egui:
         let entered = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let typed = pairing.name.trim();
         if entered && !typed.is_empty() {
-            // A name a folder already has, in other capitals, is that folder.
-            let folder = state
-                .settings
-                .all_folder_names()
-                .into_iter()
-                .find(|f| f.to_lowercase() == typed.to_lowercase())
-                .unwrap_or_else(|| typed.to_owned());
+            let folder = folders::named(&state.settings.all_folder_names(), typed);
             remember_folder(&ctx, &folder);
             let mut all: Vec<String> = pairing.carried.to_vec();
             all.push(pairing.onto.clone());
@@ -213,27 +208,23 @@ pub(super) fn pair_name_box(ui: &mut egui::Ui, state: &mut AppState, rect: egui:
     }
 }
 
-/// Where a drag can drop what it carries, in the order the drop island offers them: the folders
-/// used lately, then the rest as the folder picker lists them, and «Sin carpeta» when any of it is
-/// in a folder. The folder they all share already is among them, marked, so it can be shown dimmed.
+/// Where a drag can drop what it carries, in the order the drop island offers them: see
+/// [`folders::places`].
 pub(super) fn drop_targets(ctx: &egui::Context, state: &AppState, list: &ListCache) -> Vec<crate::ui::drop_island::Target> {
     use crate::ui::drop_island::Target;
     let carried = egui::DragAndDrop::payload::<DragPayload>(ctx);
     let carried: &[String] = carried.as_deref().map_or(&[], |p| p.as_slice());
-    let mut homes = carried.iter().map(|t| state.settings.folder_of(t));
-    let shared = homes.next().flatten().filter(|first| homes.all(|h| h == Some(*first)));
-    let foldered = carried.iter().any(|t| state.settings.folder_of(t).is_some());
     let recent = ctx.data(|d| d.get_temp::<Vec<String>>(recent_folders_key())).unwrap_or_default();
-    let mut names: Vec<&String> = recent.iter().filter_map(|r| list.folder_names.iter().find(|f| *f == r)).collect();
-    names.extend(list.folder_names.iter().filter(|f| !recent.contains(f)));
-    let mut targets: Vec<Target> = names
+    folders::places(&state.settings, &list.folder_names, carried, &recent, "", "")
         .into_iter()
-        .map(|f| Target { folder: Some(f.clone()), current: shared == Some(f.as_str()), last: recent.first() == Some(f) })
-        .collect();
-    if foldered {
-        targets.push(Target { folder: None, current: false, last: false });
-    }
-    targets
+        .map(|(place, takes)| {
+            let folder = match place {
+                Place::Folder(name) | Place::New(name) => Some(name),
+                Place::Loose => None,
+            };
+            Target { current: !takes, last: folder.is_some() && recent.first() == folder.as_ref(), folder }
+        })
+        .collect()
 }
 
 // --- Several carried at once -------------------------------------------------------------------

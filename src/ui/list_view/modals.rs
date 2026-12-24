@@ -21,6 +21,7 @@
 //! prefix asks. A deletion passes through here too, on its way to being seen off.
 
 use super::*;
+use crate::folders::{self, Place};
 
 // ---------------------------------------------------------------------------------------------
 // Modals
@@ -42,14 +43,6 @@ pub fn show_move_modal(ctx: &egui::Context, state: &mut AppState) {
         return;
     }
 
-    /// What one line of the list does when taken.
-    #[derive(Clone)]
-    enum Pick {
-        Folder(String),
-        Loose,
-        Create(String),
-    }
-
     let t = state.t();
     let field_id = egui::Id::new("library-move-field");
     let query_key = egui::Id::new("library-move-query");
@@ -59,53 +52,41 @@ pub fn show_move_modal(ctx: &egui::Context, state: &mut AppState) {
 
     let list = state.list();
 
-    // Where they all are already, when they agree: that line is shown but cannot be taken.
-    let here = {
-        let mut places = targets.iter().map(|tr| state.settings.folder_of(tr));
-        let first = places.next().flatten();
-        places.all(|p| p == first).then_some(first)
-    };
-    let foldered = targets.iter().any(|tr| state.settings.folder_of(tr).is_some());
-
-    // The folders used lately first, as the drop island offers them, then the rest A→Z.
     let recent = ctx.data(|d| d.get_temp::<Vec<String>>(recent_folders_key())).unwrap_or_default();
     let all = state.settings.all_folder_names();
-    let mut ordered: Vec<&String> = recent.iter().filter(|r| all.contains(r)).collect();
-    ordered.extend(all.iter().filter(|f| !recent.contains(f)));
-
-    let wanted = query.trim().to_lowercase();
-    let mut lines: Vec<(Pick, String, Option<String>, bool)> = ordered
-        .into_iter()
-        .filter(|f| wanted.is_empty() || f.to_lowercase().contains(&wanted))
-        .map(|f| {
-            let current = here == Some(Some(f.as_str()));
-            let count = list.grouped.iter().find(|(name, _)| name == f).map_or(0, |(_, i)| i.len());
-            let tail = if current {
-                studio::text(state, "Aquí está", "It's here", "Nandito na", "यहीं है").to_owned()
-            } else {
-                count.to_string()
-            };
-            (Pick::Folder(f.clone()), truncate(f, 32), Some(tail), !current)
-        })
-        .collect();
-    if foldered && (wanted.is_empty() || t.no_folder.to_lowercase().contains(&wanted)) {
-        lines.push((Pick::Loose, t.no_folder.to_owned(), None, here != Some(None)));
-    }
-    let exact = all.iter().any(|f| f.trim().to_lowercase() == wanted);
-    if !wanted.is_empty() && !exact {
-        let name = query.trim().to_owned();
-        let label = crate::i18n::fill(
-            studio::text(state, "Crear «{name}»", "Create “{name}”", "Gumawa ng “{name}”", "“{name}” बनाएँ"),
-            &[("name", &truncate(&name, 32))],
-        );
-        lines.push((Pick::Create(name), label, None, true));
-    }
+    let foldered = targets.iter().any(|tr| state.settings.folder_of(tr).is_some());
+    let lines: Vec<(Place, String, Option<String>, bool)> =
+        folders::places(&state.settings, &all, &targets, &recent, &query, t.no_folder)
+            .into_iter()
+            .map(|(place, takes)| {
+                let (label, tail) = match &place {
+                    Place::Folder(f) => {
+                        let count = list.grouped.iter().find(|(name, _)| name == f).map_or(0, |(_, i)| i.len());
+                        let tail = if takes {
+                            count.to_string()
+                        } else {
+                            studio::text(state, "Aquí está", "It's here", "Nandito na", "यहीं है").to_owned()
+                        };
+                        (truncate(f, 32), Some(tail))
+                    }
+                    Place::Loose => (t.no_folder.to_owned(), None),
+                    Place::New(name) => {
+                        let label = crate::i18n::fill(
+                            studio::text(state, "Crear «{name}»", "Create “{name}”", "Gumawa ng “{name}”", "“{name}” बनाएँ"),
+                            &[("name", &truncate(name, 32))],
+                        );
+                        (label, None)
+                    }
+                };
+                (place, label, tail, takes)
+            })
+            .collect();
     let takeable: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].3).collect();
     // The list keeps the height it opened with while the name is typed: the dialog stays where it
     // is instead of shrinking under the field and jumping to the middle again with every letter.
     let rows_at_open = all.len() + usize::from(foldered);
 
-    let mut chosen: Option<Pick> = None;
+    let mut chosen: Option<Place> = None;
     let mut close = false;
     let modal = controls::dialog(ctx, "library-move").show(ctx, |ui| {
         let is_light = !ui.visuals().dark_mode;
@@ -174,9 +155,9 @@ pub fn show_move_modal(ctx: &egui::Context, state: &mut AppState) {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, (pick, label, tail, takes)) in lines.iter().enumerate() {
                     let glyph = match pick {
-                        Pick::Folder(_) => Some(Glyph::Folder),
-                        Pick::Loose => None,
-                        Pick::Create(_) => Some(Glyph::Add),
+                        Place::Folder(_) => Some(Glyph::Folder),
+                        Place::Loose => None,
+                        Place::New(_) => Some(Glyph::Add),
                     };
                     let picked = takeable.get(lit) == Some(&i);
                     let line = controls::pick_line(ui, glyph, label, tail.as_deref(), *takes, picked);
@@ -204,8 +185,8 @@ pub fn show_move_modal(ctx: &egui::Context, state: &mut AppState) {
         // Filing them under a new name is what makes the folder, so one Deshacer takes back both
         // the move and the folder.
         let folder = match pick {
-            Pick::Folder(name) | Pick::Create(name) => Some(name),
-            Pick::Loose => None,
+            Place::Folder(name) | Place::New(name) => Some(name),
+            Place::Loose => None,
         };
         state.assign_folder_to_triggers(&targets, folder);
         close = true;

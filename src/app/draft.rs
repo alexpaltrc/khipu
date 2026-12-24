@@ -384,8 +384,7 @@ impl EditState {
         if name.is_empty() {
             return false;
         }
-        let known = existing.iter().find(|f| f.to_lowercase() == name.to_lowercase());
-        self.choose_folder(Some(known.cloned().unwrap_or(name)));
+        self.choose_folder(Some(crate::folders::named(existing, &name)));
         self.choosing_new_folder = false;
         self.new_folder_input.clear();
         true
