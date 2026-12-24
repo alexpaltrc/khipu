@@ -18,13 +18,13 @@
  */
 
 //! What more than one screen shares and is not a control: making a new expansion, the folder the
-//! list is showing, picking a wording by language and by number, and why a prefix is refused.
+//! list is showing, and the wordings of [`crate::app::words`].
 //!
 //! **Not here:** anything that writes to disk, and anything that belongs to one screen alone.
 
 use crate::app::{AppState, View};
-use crate::i18n::Lang;
 use crate::ui::edit_form::EditState;
+pub use crate::app::words::{count_label, in_lang, plural, prefix_error, text};
 
 pub fn create_expansion(ctx: &egui::Context, state: &mut AppState) {
     let folder = filter(ctx).filter(|f| !f.is_empty());
@@ -48,57 +48,6 @@ pub fn create_from_paste(ctx: &egui::Context, state: &mut AppState, text: &str) 
         edit.replace = text.trim_end().to_owned();
         edit.word = crate::ui::edit_form::suggest_word(text, &edit.prefix, &taken);
     }
-}
-
-/// Why a prefix cannot be applied, in the user's language. Lives here rather than in
-/// [`crate::ui::folder_view`] because [`crate::app`] raises the same sentence as a banner when a
-/// prefix typed in the settings collides with an existing trigger.
-pub fn prefix_error(state: &AppState, error: &crate::folders::PrefixError) -> String {
-    match error {
-        crate::folders::PrefixError::Invalid => text(state,
-            "Usa de 1 a 8 símbolos, sin letras, números ni espacios. Por ejemplo: : o //.",
-            "Use 1–8 symbols without letters, numbers or spaces. For example: : or //.",
-            "Gumamit ng 1–8 simbolo, walang letra, numero o espasyo. Halimbawa: : o //.",
-            "1–8 चिह्न लिखें, अक्षर, अंक या रिक्त स्थान नहीं। जैसे : या //।").into(),
-        crate::folders::PrefixError::Collision(trigger) => crate::i18n::fill(state.t().prefix_collision, &[("list", trigger)]),
-    }
-}
-
-pub fn text<'a>(state: &AppState, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
-    in_lang(state.settings.lang, es, en, fil, hi)
-}
-
-/// [`text`] for the one window that has no [`AppState`]: the launcher, with its questions.
-pub fn in_lang<'a>(lang: Lang, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
-    match lang {
-        Lang::Es => es,
-        Lang::En => en,
-        Lang::Fil => fil,
-        Lang::Hi => hi,
-    }
-}
-
-/// Picks between two already-translated wordings by count.
-///
-/// [`text`] settles the language; this settles the number, which Spanish and Hindi will not let a
-/// single template get away with — "1 expansiones" is not a typo the reader forgives. Both forms
-/// keep their `{n}` placeholder so the caller can go on filling them the same way.
-pub fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
-    if n == 1 {
-        one
-    } else {
-        many
-    }
-}
-
-/// «3 expansiones».
-pub fn count_label(state: &AppState, n: usize) -> String {
-    let words = plural(
-        n,
-        text(state, "{n} expansión", "{n} expansion", "{n} expansion", "{n} विस्तार"),
-        text(state, "{n} expansiones", "{n} expansions", "{n} expansion", "{n} विस्तार"),
-    );
-    crate::i18n::fill(words, &[("n", &n.to_string())])
 }
 
 pub fn filter(ctx: &egui::Context) -> Option<String> {

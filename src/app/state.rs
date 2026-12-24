@@ -24,6 +24,7 @@
 //! call a method here, and that method is what validates, saves, reloads and sets the banner. If a
 //! change has to reach the disk, it belongs in this file, not in a view.
 
+use super::words;
 use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
@@ -620,7 +621,7 @@ impl AppState {
         self.settings.set_favorite(trigger, on);
         self.touch_list();
         if let Err(e) = self.settings_store.save(&self.settings) {
-            let msg = fill(ui::studio::text(
+            let msg = fill(words::text(
                 self,
                 "No se pudo guardar el favorito. {err}",
                 "Could not save the favorite. {err}",
@@ -640,7 +641,7 @@ impl AppState {
         let name = app.name.clone();
         self.settings.excluded_apps.push(app);
         self.settings.excluded_apps.sort_by_key(|a| a.name.to_lowercase());
-        let done = ui::studio::text(
+        let done = words::text(
             self,
             "Tus expansiones ya no se activan en {app}.",
             "Your expansions no longer work in {app}.",
@@ -656,7 +657,7 @@ impl AppState {
             return;
         };
         let name = self.settings.excluded_apps.remove(at).name;
-        let done = ui::studio::text(
+        let done = words::text(
             self,
             "Tus expansiones vuelven a activarse en {app}.",
             "Your expansions work in {app} again.",
@@ -670,7 +671,7 @@ impl AppState {
     fn write_exclusions(&mut self, done: String) {
         crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
         if let Err(e) = self.settings_store.save(&self.settings) {
-            let msg = fill(ui::studio::text(
+            let msg = fill(words::text(
                 self,
                 "No se pudo guardar la lista. {err}",
                 "Could not save the list. {err}",
@@ -1537,7 +1538,7 @@ impl AppState {
         if let Some(error) = self.load_error.clone() { self.set_error_banner(error); return; }
         let changes = match crate::folders::plan(&self.match_file.entries, &self.settings, folder, prefix) {
             Ok(changes) => changes,
-            Err(error) => { self.set_error_banner(ui::studio::prefix_error(self, &error)); return; }
+            Err(error) => { self.set_error_banner(words::prefix_error(self, &error)); return; }
         };
         if changes.is_empty() { self.set_info_banner(self.t().prefix_already_applied); return; }
         let before = self.snapshot();
@@ -1629,7 +1630,7 @@ impl AppState {
     /// Writes the logs file (see [`crate::support`]) where the user picks, and says so.
     pub fn save_logs(&mut self) {
         let t = self.t();
-        let word = crate::ui::studio::text(self, "registros", "logs", "mga log", "लॉग");
+        let word = words::text(self, "registros", "logs", "mga log", "लॉग");
         let Some(path) = rfd::FileDialog::new()
             .set_parent(&self.dialog_owner)
             .set_file_name(crate::support::suggested_filename(word))
@@ -1641,7 +1642,7 @@ impl AppState {
         let report = crate::support::report(&self.match_file, self.paused, self.settings.excluded_apps.len());
         match std::fs::write(&path, report) {
             Ok(()) => {
-                let done = crate::ui::studio::text(
+                let done = words::text(
                     self,
                     "Registros guardados. Envía el archivo a quien te ayuda.",
                     "Logs saved. Send the file to whoever is helping you.",

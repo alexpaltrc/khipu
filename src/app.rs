@@ -39,6 +39,7 @@ mod palette;
 mod state;
 mod studio_input;
 mod window;
+pub mod words;
 
 pub use palette::*;
 pub use state::*;
