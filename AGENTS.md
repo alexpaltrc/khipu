@@ -174,7 +174,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `app.rs` | El `App` de eframe: qué corre en cada fotograma, y en cada despertar sin ventana |
 | `app/state.rs` | `AppState`: toda mutación y todo guardado |
-| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la geometría de la ventana |
+| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la ventana como la ve Windows, por su HWND: tamaño y sitio, Mica, barra de título e iconos |
 | `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |

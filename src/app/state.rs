@@ -24,7 +24,6 @@
 //! call a method here, and that method is what validates, saves, reloads and sets the banner. If a
 //! change has to reach the disk, it belongs in this file, not in a view.
 
-use super::hwnd_of;
 use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
@@ -358,12 +357,8 @@ pub fn seconds_to_next_minute() -> std::time::Duration {
 pub struct DialogOwner(Option<std::num::NonZeroIsize>);
 
 impl DialogOwner {
-    pub(super) fn new(window: Option<&winit::window::Window>) -> Self {
-        Self(
-            window
-                .and_then(hwnd_of)
-                .and_then(|hwnd| std::num::NonZeroIsize::new(hwnd.0 as isize)),
-        )
+    pub(super) fn new(hwnd: Option<windows::Win32::Foundation::HWND>) -> Self {
+        Self(hwnd.and_then(|hwnd| std::num::NonZeroIsize::new(hwnd.0 as isize)))
     }
 }
 
