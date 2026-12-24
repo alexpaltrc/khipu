@@ -907,8 +907,8 @@ mod tests {
     fn letters_are_cut_from_the_line_as_it_was_shaped() {
         let ctx = egui::Context::default();
         crate::fonts::install(&ctx, false);
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             for text in ["विस्तार हटा दिया गया", "Expansión eliminada", "पूर्ववत करें"] {
                 let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(14.0), egui::Color32::BLACK);
                 for row in &galley.rows {
@@ -928,5 +928,6 @@ mod tests {
                 }
             }
         });
+        out.textures_delta.clear();
     }
 }
