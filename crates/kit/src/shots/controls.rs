@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::accesskit::TreeUpdate;
-use gpui::{Role, ScrollDelta, ScrollEvent, ScrollHandle, Toggled, UniformListScrollHandle, VisualTestContext, actions, uniform_list};
+use gpui::{ListAlignment, ListState, Role, ScrollDelta, ScrollEvent, ScrollHandle, Toggled, UniformListScrollHandle, VisualTestContext, actions, uniform_list};
 
 use super::*;
 use crate::{
@@ -699,6 +699,46 @@ fn the_bar_scrolls_and_goes_away() {
     cx.advance_clock(Duration::from_secs(3));
     cx.run_until_parked();
     assert!(!cx.run_frame(), "a frame at rest");
+}
+
+/// The two kinds of list glide with the wheel and follow their thumb like any area.
+#[test]
+fn lists_scroll_like_areas() {
+    let mut cx = studio();
+    let (rows, state) = (UniformListScrollHandle::new(), ListState::new(60, ListAlignment::Top, px(2000.0)));
+    let (kept, held) = (rows.clone(), state.clone());
+    let stage = page(&mut cx, (400.0, 200.0), 1.0, move |_, _| {
+        let line = || div().h(px(20.0)).w_full();
+        let even = uniform_list("even", 60, move |range, _, _| range.map(|_| line()).collect::<Vec<_>>());
+        let uneven = gpui::list(state.clone(), move |_, _, _| line().into_any_element());
+        let side = || div().w(px(200.0)).h_full().flex().flex_col();
+        div()
+            .flex()
+            .child(side().child(Scrolling::rows("rows", &rows, even).flex_1()))
+            .child(side().child(Scrolling::list("list", &state, uneven).flex_1()))
+    });
+    let tops = || {
+        let even = kept.0.borrow().base_handle.offset().y;
+        [even, held.scroll_px_offset_for_scrollbar().y].map(|y| -f32::from(y))
+    };
+    for (i, x) in [100.0, 300.0].into_iter().enumerate() {
+        stage.wheel(&mut cx, (x, 100.0), TURN);
+        assert_eq!(tops()[i], 0.0, "list {i} jumped");
+        stage.play(&mut cx, FRAME * 4);
+        let halfway = tops()[i];
+        stage.settle(&mut cx);
+        assert!(0.0 < halfway && halfway < tops()[i], "list {i}: {halfway} of {}", tops()[i]);
+        let thumb = x + 94.0;
+        stage.point_at(&mut cx, thumb, 30.0);
+        stage.settle(&mut cx);
+        stage.press(&mut cx, thumb, 30.0);
+        stage.point_at(&mut cx, thumb, 600.0);
+        stage.draw(&mut cx);
+        assert_eq!(tops()[i], 1000.0, "list {i} did not follow its thumb");
+        stage.let_go(&mut cx, thumb, 600.0);
+        stage.settle(&mut cx);
+        assert_eq!(tops()[i], 1000.0, "list {i} went back");
+    }
 }
 
 // ---- What a page is laid out with ----
