@@ -39,6 +39,7 @@ pub mod draft;
 mod guess;
 pub mod markers;
 mod palette;
+pub mod search;
 mod state;
 mod studio_input;
 mod window;

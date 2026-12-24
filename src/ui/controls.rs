@@ -56,6 +56,7 @@ use crate::app::{
     selection_tint, wash, win_card, win_control, win_sunken,
 };
 use crate::app::markers::{CLOCK, pill_spans};
+use crate::app::search::find_ignoring_case;
 use crate::i18n::Lang;
 use crate::ui::glyphs::{self, Glyph};
 use crate::ui::keys;
@@ -408,30 +409,6 @@ pub fn label_with_pills(ui: &mut egui::Ui, job: egui::text::LayoutJob, is_light:
         ui.painter().galley(origin, galley, egui::Color32::PLACEHOLDER);
     }
     response
-}
-
-/// Where `needle`, already lowercased, turns up in `text` when case is ignored: byte ranges of
-/// `text`, in order and never overlapping. The same test the lists filter by, so a row that a search
-/// kept shows where it was found.
-///
-/// Lowercasing can change a letter's length in bytes, so the search runs on a lowercased copy that
-/// remembers, for each of its bytes, which of the original's characters it came from.
-pub fn find_ignoring_case(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
-    if needle.is_empty() {
-        return Vec::new();
-    }
-    let mut lower = String::with_capacity(text.len());
-    let mut from: Vec<(usize, usize)> = Vec::with_capacity(text.len());
-    for (at, c) in text.char_indices() {
-        for l in c.to_lowercase() {
-            lower.push(l);
-            from.extend(std::iter::repeat_n((at, at + c.len_utf8()), l.len_utf8()));
-        }
-    }
-    lower
-        .match_indices(needle)
-        .map(|(at, found)| from[at].0..from[at + found.len() - 1].1)
-        .collect()
 }
 
 /// Appends `text` to `job` in `ink`, with every place a search found `needle` in `hit` instead.
@@ -1932,7 +1909,7 @@ pub fn field_underline(ui: &egui::Ui, rect: egui::Rect) {
 
 #[cfg(test)]
 mod tests {
-    use super::{baseline_drop, find_ignoring_case, widget_line};
+    use super::{baseline_drop, widget_line};
 
     /// A trigger in Cascadia Mono beside words in Segoe UI — a prefix chip, «;hola» in Consejos,
     /// a row's trigger and name — stands on the words' baseline once lowered by [`baseline_drop`].
@@ -1956,23 +1933,5 @@ mod tests {
             });
             out.textures_delta.clear();
         }
-    }
-
-    #[test]
-    fn finds_every_match_ignoring_case() {
-        assert_eq!(find_ignoring_case("Firma: firma", "firma"), vec![0..5, 7..12]);
-        assert_eq!(find_ignoring_case("abc", ""), Vec::<std::ops::Range<usize>>::new());
-        assert_eq!(find_ignoring_case("abc", "x"), Vec::<std::ops::Range<usize>>::new());
-    }
-
-    #[test]
-    fn ranges_land_on_the_original_text_when_lowercasing_changes_lengths() {
-        // «İ» is two bytes and lowercases to three: the range must still cut the original cleanly.
-        let text = "İstanbul Ñandú";
-        let found = find_ignoring_case(text, "ñandú");
-        assert_eq!(found.len(), 1);
-        assert_eq!(&text[found[0].clone()], "Ñandú");
-        let found = find_ignoring_case(text, "stan");
-        assert_eq!(&text[found[0].clone()], "stan");
     }
 }

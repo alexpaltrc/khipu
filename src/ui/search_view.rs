@@ -52,12 +52,9 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::app::{accent, hairline, text_tertiary};
+use crate::app::search::{Hit, hits, new_trigger};
 use crate::i18n::Strings;
 use crate::ui::controls;
-
-/// An upper bound on how many matches are held at once. High enough that no real search ever meets
-/// it, low enough that one keystroke can never turn into thousands of rows.
-const MAX_RESULTS: usize = 200;
 
 /// How many rows the window is tall. Everything past this is reached by scrolling.
 const VISIBLE_ROWS: usize = 5;
@@ -82,17 +79,6 @@ const TRIGGER_SHARE: f32 = 0.4;
 
 /// How long the contents take to fade in when the window opens.
 const APPEAR: f32 = 0.12;
-
-pub struct Hit {
-    /// The expansion itself; None only for the row that offers to create one.
-    pub entry: Option<crate::yaml::model::SimpleMatch>,
-    pub trigger: String,
-    /// The name the user gave it, if any: drawn ahead of the text and searched like the trigger.
-    pub name: Option<String>,
-    pub preview: String,
-    /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
-    pub live: bool,
-}
 
 fn viewport_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("khipu_search")
@@ -643,46 +629,6 @@ fn set_cloaked(hwnd: isize, cloaked: bool) -> bool {
     }
 }
 
-/// The expansions matching the query, best first.
-///
-/// Matches on the trigger, on the name *and* on the replacement text, because half the time you
-/// remember what the expansion says or what it is for rather than what you type. A trigger match
-/// sorts first: if you typed something that looks like a trigger, that is almost certainly what you
-/// meant. A name comes next, because you chose it to find this by.
-fn hits<'a>(entries: &'a [Hit], query: &str) -> Vec<&'a Hit> {
-    let needle = query.trim().to_lowercase();
-    let mut by_trigger = Vec::new();
-    let mut by_name = Vec::new();
-    let mut by_text = Vec::new();
-
-    for hit in entries {
-        if needle.is_empty() || hit.trigger.to_lowercase().contains(&needle) {
-            by_trigger.push(hit);
-        } else if hit.name.as_ref().is_some_and(|name| name.to_lowercase().contains(&needle)) {
-            by_name.push(hit);
-        } else if hit.preview.to_lowercase().contains(&needle) {
-            by_text.push(hit);
-        }
-    }
-
-    by_trigger.extend(by_name);
-    by_trigger.extend(by_text);
-    by_trigger.truncate(MAX_RESULTS);
-    by_trigger
-}
-
-/// The trigger a search that found nothing could become: what was typed, with `prefix` ahead of it
-/// when it has none of its own. `None` when it could not be one: empty, or with a space in it,
-/// which is someone looking for words, not typing a trigger.
-fn new_trigger(query: &str, prefix: &str) -> Option<String> {
-    let typed = query.trim();
-    if typed.is_empty() || typed.contains(char::is_whitespace) {
-        return None;
-    }
-    let (own, _) = crate::app::draft::split_trigger(typed);
-    Some(if own.is_empty() { format!("{prefix}{typed}") } else { typed.to_owned() })
-}
-
 /// How tall and wide the window has to be to show `rows` results without cutting anything off.
 ///
 /// Every gap in the window is one of the constants above and nothing else, so what this computes
@@ -1095,15 +1041,5 @@ mod tests {
             assert!(search.lock().form.is_none());
             assert!(matches!(receive.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
         }
-    }
-
-    /// What was typed becomes the trigger, with the prefix only when it brought none; words with
-    /// a space between them are a search, not a trigger.
-    #[test]
-    fn a_search_that_found_nothing_offers_its_trigger() {
-        assert_eq!(new_trigger(" firma ", ":").as_deref(), Some(":firma"));
-        assert_eq!(new_trigger(";firma", ":").as_deref(), Some(";firma"));
-        assert_eq!(new_trigger("buenos días", ":"), None);
-        assert_eq!(new_trigger("  ", ":"), None);
     }
 }

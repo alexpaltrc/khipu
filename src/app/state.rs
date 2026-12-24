@@ -585,7 +585,7 @@ impl AppState {
     /// Starred ones come first unless that is switched off in Ajustes. The launcher ranks by what
     /// the query matched and keeps this order inside each rank, so a star lifts an expansion among
     /// its equals without beating a trigger typed out in full.
-    pub fn list_all(&self) -> Vec<crate::ui::search_view::Hit> {
+    pub fn list_all(&self) -> Vec<super::search::Hit> {
         let t = self.t();
         let mut hits: Vec<_> = self
             .match_file
@@ -593,7 +593,7 @@ impl AppState {
             .iter()
             .filter_map(|entry| match entry {
                 MatchEntry::Simple(m) if !self.match_file.is_off(&m.trigger) && entry.is_safely_editable() => {
-                    Some(crate::ui::search_view::Hit {
+                    Some(super::search::Hit {
                         trigger: m.trigger.clone(),
                         entry: Some(m.clone()),
                         name: entry.name().map(str::to_owned),
