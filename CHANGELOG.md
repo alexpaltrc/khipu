@@ -3,7 +3,119 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
-## Unreleased
+## 0.0.12 — 2026-12-23
+
+### Changed
+
+- **A new «Novedades» card for 0.0.12.** Only Khipu, Ctrl+Z in one go, never in passwords, and
+  updates that reopen Khipu where it was.
+- **Khipu has its own engine; espanso is gone from every edition.** The Store MSIX, the
+  portable ZIP and Khipu Dev carry one program, `Khipu.exe`, plus its licence and the
+  third-party notices; the build refuses a package with any other program in it. Removed:
+  `espansod.exe` and its DLLs, the IPC client (`espanso_ctl.rs`), its log (`espanso_log.rs`),
+  the restart after every save (`reload.rs`), the patches to espanso's `default.yml`
+  (`config_patch.rs`), the exclusions file written into its config, the `--form` helper window
+  that espanso ran, the runtime download in `build-msix.ps1`, the `native-dev` feature and the
+  espanso strings in all four languages. The normal build is the definitive engine and the one
+  every test exercises. Store package: 11.2 MB → 3.9 MB.
+- How it works (`typing_watch.rs`, `crates/typing`, `native_insert.rs`, `paste.rs`), as first built
+  (recognizing and replacing changed later: see «The engine finished» below): a
+  low-level keyboard hook only signals that a key went down; a worker reads the text added
+  before the caret through UI Automation or the standard EDIT messages and feeds the matcher.
+  Before replacing anything it checks that the window, the focused element (and, for embedded
+  editors, both the host and the editor), the empty caret and the exact trigger are still
+  there, selects the trigger and waits for the app to report the selection. Native edit
+  controls get one undoable `EM_REPLACESEL`; other apps get one paste through delayed rendering
+  that hands the clipboard back format by format and keeps the text out of Win+V history.
+  Injected keys, the tray pause, «Don't expand in», password fields and Khipu's own windows are
+  left alone. Matching compares canonically equivalent Unicode, keeps case and accents
+  distinct, and a trigger that starts a longer one waits for a space. Nothing typed is logged.
+- Questions (forms) open in the launcher's window from a typed trigger or Alt+Space; the trigger
+  stays in the document until they are answered, and cancelling leaves it as it was. New and
+  edited questions are saved as data (`khipu.questions`); questions from earlier versions are
+  read in place and never run, and become data when edited or renamed. v1 exports still write
+  the shape older versions read.
+- Alt+Space inserts where it was opened, bound to the original field even on pages with several
+  fields; picks are dropped across pause, library and exclusion changes.
+- Every save needs its backup: one that cannot make its copy does not happen, and the library
+  stays as it was. Both library files are re-read before being replaced.
+- A malformed `settings.json` is kept aside and Khipu starts with defaults, saying so; one that
+  cannot be read at all still stops startup without touching it.
+- A trigger that starts a longer one now gets a quiet note that it expands after a space, in
+  place of the old warning that one of the two could never work — with this engine both do.
+- `Khipu.exe` links the C runtime statically: it no longer needs the Visual C++ Redistributable,
+  which the package does not carry.
+- Third-party notices regenerated without espanso and the VC++ runtime. The licence stays
+  GPL-3.0-or-later; only the description in its notice line changed.
+- Exported expansions are named in the app's language; choosing one folder puts its name in.
+- View sits at the top of the library menu, and cycles comfortable, compact and grid from one
+  toolbar button. Shared hover springs shed momentum on reversal and settle exactly.
+- **Carrying several expansions shows all of them** flying to the hand and back (`list_view::Ride`).
+
+### Upgrading from 0.0.11
+
+- Before the first run, an untouched copy of both library files and `settings.json` is
+  published atomically in `.khipu/before-native-v1/` — now for the portable edition too — and
+  startup stops, saying why, if it cannot be made. It is never rotated away.
+- **Everything Khipu keeps is now under `.khipu/`.** The library moves once from
+  `.espanso/match/` (`base.yml`, `_disabled.yml`) to `.khipu/library/` (`expansions.yml`,
+  `expansions-off.yml`): copied into a sibling folder, checked byte for byte and published by one
+  rename. `.espanso/` is never read again, changed or deleted, so 0.0.11 still opens it as it was
+  the moment the library moved. A library gone missing stops the start instead of being replaced
+  by an empty one.
+- Questions written the 0.0.11 way (a `script` calling `khipu-form.cmd`) are rewritten once as
+  `khipu.questions` data, with a backup; lookalike scripts are left as they are. Nothing is run.
+- The portable copy's Windows start entry, still named «Espanso Manager», is renamed «Khipu».
+- An `espansod.exe` left running from this copy's own folder or package is stopped at start
+  (`legacy.rs`), so no trigger expands twice; other copies are left alone. Nothing of the old
+  engine's (`.espanso/config/`, `.espanso-runtime/`, the Run entry's old name) is deleted, so
+  0.0.11 still finds its files after a rollback.
+- Entries the engine cannot type (shell or script commands, unsupported date codes, regex,
+  several triggers…) are kept untouched and listed once on upgrade and in Settings, with
+  ambiguous triggers.
+- Other `.yml` files in the library folder, which the old engine also loaded, are named once at
+  start; Import now reads a plain library file, so they can be brought in.
+- Tested on a frozen 0.0.11 library: plain and multi-line texts, emoji and accents, every date
+  preset in four languages, custom formats, names, questions, a switched-off expansion, 3 000
+  more entries, folders, stars, prefix, shortcut, language, theme and exclusions.
+
+### Fixed
+
+- **The launcher and its questions are sharp** (`search_view::whole_client`): for the shadow of a
+  window without decorations, winit moves the client area one pixel down in `WM_NCCALCSIZE`, and
+  Windows fitted the frame into one row less, so every letter and border sat between two pixels.
+  The launcher now answers `WM_NCCALCSIZE` itself (a window subclass), keeping its client area the
+  whole window, with a one-pixel DWM frame margin for the shadow and the rounded corners. Measured
+  on the preview build: borders one pixel wide again, letters identical to the main window's.
+  The preview build's launcher no longer closes as soon as it opens.
+- **Khipu and Khipu Dev can be open at once** (`coexist.rs`): while Dev is open the everyday copy
+  stops expanding and leaves the launcher shortcut free, and takes both back when Dev closes,
+  however it closes. Dev owns its own instance mutex; the everyday copy waits on it from one
+  thread. Beside 0.0.11, which cannot step aside, Dev still refuses to open.
+- **Keys other programs send now count** (touch and on-screen keyboards, remote support,
+  AutoHotkey): only Khipu's own input, tagged in `dwExtraInfo`, is skipped. The document is still
+  what gets read.
+- **Text is drawn in the cut of Segoe UI Variable made for its size**, as Windows does: Small
+  (`opsz` 8) up to 12.5 pt, Display (36) for titles from 20 pt, Text (10.5) between, at real
+  weights (400 and 600). Requested through `FontTweak::coords` with a vendored epaint change
+  (`vendor/README.md`).
+- **Shortcuts typed while Teams is still opening, or in a field it rebuilds, still expand.** Teams and Outlook announce focus and replace the field's element while someone types (support files showed 301 of 310 focus notices dropping the run). A focus notice now keeps the run while it stays in the window being typed in, and when there is no element to compare against, the keys are read back from the text just before the caret — exactly as many characters as keys were pressed, continuing the run only if the text in front of them is what it remembers (`Run::resume`). Keys that arrive while the field cannot be read at all are kept and read back the same way. The selection wait before inserting is 600 ms instead of 300. The support file also counts unreadable looks and recoveries.
+- **Shortcuts typed in Teams, Outlook and Save As no longer get lost halfway.** These editors announce focus while someone types without moving it, and every notice made the watch forget what was typed. A focus notice now starts over only when the window, the control or the UI Automation element really changed. Keys whose text a slow editor had not shown yet carry over to the next look instead of making it look like a paste. Text added beyond the keys pressed (a click past existing text) is refused in UI Automation editors too, as it already was in classic edit boxes. The support file counts reads, slow reads, focus notices kept and reset, matches, insertions and give-ups — numbers only.
+- **An update from the Store no longer leaves Khipu closed:** it registers with
+  `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot).
+- **The tray icon stays pinned across updates:** the installed copies register it with a fixed
+  GUID (`NIF_GUID`), one for the Store and one for Dev, and fall back to none if the shell
+  refuses it. tray-icon 0.24 → 0.29. The update that brings this starts unpinned once.
+- Mica extends into the client area, with a tint when the compositor returns black; the chosen
+  appearance comes back after contrast mode.
+- Text from opaque variables keeps its line endings; malformed values are left out of YAML
+  shape errors. Doubled carriage returns and trailing line breaks are normalised before
+  insertion, keeping blank lines between paragraphs.
+- System text is grid-fitted at whole-pixel origins, keeping antialiasing and weights.
+- Tips headings have continuous hit areas; one scrolling highlight runs across folder filters.
+- `update-dev.ps1` no longer opens a second Khipu Dev when Windows already reopened it.
+
+### The engine finished, and a general review
 
 - **The engine now runs on the keyboard, and expands where it could not read the text.**
   `typing_watch/keyboard.rs` works out each key itself (layout, dead keys, Caps Lock, AltGr,
@@ -140,123 +252,6 @@ was published.
 - egui 0.36.2, rfd 0.18, tray-icon 0.29 and every compatible update. The changes to `vendor/` were made
   again over 0.36.2. `windows` stays at 0.62, the version accesskit uses too. No dependency that reaches
   the program has a known vulnerability.
-
-## 0.0.12 — 2026-12-13
-
-### Changed
-
-- **A new «Novedades» card for 0.0.12.** Only Khipu, Ctrl+Z in one go, never in passwords, and
-  updates that reopen Khipu where it was.
-- **Khipu has its own engine; espanso is gone from every edition.** The Store MSIX, the
-  portable ZIP and Khipu Dev carry one program, `Khipu.exe`, plus its licence and the
-  third-party notices; the build refuses a package with any other program in it. Removed:
-  `espansod.exe` and its DLLs, the IPC client (`espanso_ctl.rs`), its log (`espanso_log.rs`),
-  the restart after every save (`reload.rs`), the patches to espanso's `default.yml`
-  (`config_patch.rs`), the exclusions file written into its config, the `--form` helper window
-  that espanso ran, the runtime download in `build-msix.ps1`, the `native-dev` feature and the
-  espanso strings in all four languages. The normal build is the definitive engine and the one
-  every test exercises. Store package: 11.2 MB → 3.9 MB.
-- How it works (`typing_watch.rs`, `crates/typing`, `native_insert.rs`, `paste.rs`): a
-  low-level keyboard hook only signals that a key went down; a worker reads the text added
-  before the caret through UI Automation or the standard EDIT messages and feeds the matcher.
-  Before replacing anything it checks that the window, the focused element (and, for embedded
-  editors, both the host and the editor), the empty caret and the exact trigger are still
-  there, selects the trigger and waits for the app to report the selection. Native edit
-  controls get one undoable `EM_REPLACESEL`; other apps get one paste through delayed rendering
-  that hands the clipboard back format by format and keeps the text out of Win+V history.
-  Injected keys, the tray pause, «Don't expand in», password fields and Khipu's own windows are
-  left alone. Matching compares canonically equivalent Unicode, keeps case and accents
-  distinct, and a trigger that starts a longer one waits for a space. Nothing typed is logged.
-- Questions (forms) open in the launcher's window from a typed trigger or Alt+Space; the trigger
-  stays in the document until they are answered, and cancelling leaves it as it was. New and
-  edited questions are saved as data (`khipu.questions`); questions from earlier versions are
-  read in place and never run, and become data when edited or renamed. v1 exports still write
-  the shape older versions read.
-- Alt+Space inserts where it was opened, bound to the original field even on pages with several
-  fields; picks are dropped across pause, library and exclusion changes.
-- Every save needs its backup: one that cannot make its copy does not happen, and the library
-  stays as it was. Both library files are re-read before being replaced.
-- A malformed `settings.json` is kept aside and Khipu starts with defaults, saying so; one that
-  cannot be read at all still stops startup without touching it.
-- A trigger that starts a longer one now gets a quiet note that it expands after a space, in
-  place of the old warning that one of the two could never work — with this engine both do.
-- `Khipu.exe` links the C runtime statically: it no longer needs the Visual C++ Redistributable,
-  which the package does not carry.
-- Third-party notices regenerated without espanso and the VC++ runtime. The licence stays
-  GPL-3.0-or-later; only the description in its notice line changed.
-- Exported expansions are named in the app's language; choosing one folder puts its name in.
-- View sits at the top of the library menu, and cycles comfortable, compact and grid from one
-  toolbar button. Shared hover springs shed momentum on reversal and settle exactly.
-- **Carrying several expansions shows all of them** flying to the hand and back (`list_view::Ride`).
-
-### Upgrading from 0.0.11
-
-- Before the first run, an untouched copy of both library files and `settings.json` is
-  published atomically in `.khipu/before-native-v1/` — now for the portable edition too — and
-  startup stops, saying why, if it cannot be made. It is never rotated away.
-- **Everything Khipu keeps is now under `.khipu/`.** The library moves once from
-  `.espanso/match/` (`base.yml`, `_disabled.yml`) to `.khipu/library/` (`expansions.yml`,
-  `expansions-off.yml`): copied into a sibling folder, checked byte for byte and published by one
-  rename. `.espanso/` is never read again, changed or deleted, so 0.0.11 still opens it as it was
-  the moment the library moved. A library gone missing stops the start instead of being replaced
-  by an empty one.
-- Questions written the 0.0.11 way (a `script` calling `khipu-form.cmd`) are rewritten once as
-  `khipu.questions` data, with a backup; lookalike scripts are left as they are. Nothing is run.
-- The portable copy's Windows start entry, still named «Espanso Manager», is renamed «Khipu».
-- An `espansod.exe` left running from this copy's own folder or package is stopped at start
-  (`legacy.rs`), so no trigger expands twice; other copies are left alone. Nothing of the old
-  engine's (`.espanso/config/`, `.espanso-runtime/`, the Run entry's old name) is deleted, so
-  0.0.11 still finds its files after a rollback.
-- Entries the engine cannot type (shell or script commands, unsupported date codes, regex,
-  several triggers…) are kept untouched and listed once on upgrade and in Settings, with
-  ambiguous triggers.
-- Other `.yml` files in the library folder, which the old engine also loaded, are named once at
-  start; Import now reads a plain library file, so they can be brought in.
-- Tested on a frozen 0.0.11 library: plain and multi-line texts, emoji and accents, every date
-  preset in four languages, custom formats, names, questions, a switched-off expansion, 3 000
-  more entries, folders, stars, prefix, shortcut, language, theme and exclusions.
-
-### Fixed
-
-- **The launcher and its questions are sharp** (`search_view::whole_client`): for the shadow of a
-  window without decorations, winit moves the client area one pixel down in `WM_NCCALCSIZE`, and
-  Windows fitted the frame into one row less, so every letter and border sat between two pixels.
-  The launcher now answers `WM_NCCALCSIZE` itself (a window subclass), keeping its client area the
-  whole window, with a one-pixel DWM frame margin for the shadow and the rounded corners. Measured
-  on the preview build: borders one pixel wide again, letters identical to the main window's.
-  The preview build's launcher no longer closes as soon as it opens.
-- **Khipu and Khipu Dev can be open at once** (`coexist.rs`): while Dev is open the everyday copy
-  stops expanding and leaves the launcher shortcut free, and takes both back when Dev closes,
-  however it closes. Dev owns its own instance mutex; the everyday copy waits on it from one
-  thread. Beside 0.0.11, which cannot step aside, Dev still refuses to open.
-- **Keys other programs send now count** (touch and on-screen keyboards, remote support,
-  AutoHotkey): only Khipu's own input, tagged in `dwExtraInfo`, is skipped. The document is still
-  what gets read.
-- **Text is drawn in the cut of Segoe UI Variable made for its size**, as Windows does: Small
-  (`opsz` 8) up to 12.5 pt, Display (36) for titles from 20 pt, Text (10.5) between, at real
-  weights (400 and 600). Requested through `FontTweak::coords` with a vendored epaint change
-  (`vendor/README.md`).
-- **Shortcuts typed while Teams is still opening, or in a field it rebuilds, still expand.** Teams and Outlook announce focus and replace the field's element while someone types (support files showed 301 of 310 focus notices dropping the run). A focus notice now keeps the run while it stays in the window being typed in, and when there is no element to compare against, the keys are read back from the text just before the caret — exactly as many characters as keys were pressed, continuing the run only if the text in front of them is what it remembers (`Run::resume`). Keys that arrive while the field cannot be read at all are kept and read back the same way. The selection wait before inserting is 600 ms instead of 300. The support file also counts unreadable looks and recoveries.
-- **Shortcuts typed in Teams, Outlook and Save As no longer get lost halfway.** These editors announce focus while someone types without moving it, and every notice made the watch forget what was typed. A focus notice now starts over only when the window, the control or the UI Automation element really changed. Keys whose text a slow editor had not shown yet carry over to the next look instead of making it look like a paste. Text added beyond the keys pressed (a click past existing text) is refused in UI Automation editors too, as it already was in classic edit boxes. The support file counts reads, slow reads, focus notices kept and reset, matches, insertions and give-ups — numbers only.
-- **An update from the Store no longer leaves Khipu closed:** it registers with
-  `RegisterApplicationRestart("--tray")` (not after a crash, a hang or a reboot).
-- **The tray icon stays pinned across updates:** the installed copies register it with a fixed
-  GUID (`NIF_GUID`), one for the Store and one for Dev, and fall back to none if the shell
-  refuses it. tray-icon 0.24 → 0.27. The update that brings this starts unpinned once.
-- Mica extends into the client area, with a tint when the compositor returns black; the chosen
-  appearance comes back after contrast mode.
-- Text from opaque variables keeps its line endings; malformed values are left out of YAML
-  shape errors. Doubled carriage returns and trailing line breaks are normalised before
-  insertion, keeping blank lines between paragraphs.
-- System text is grid-fitted at whole-pixel origins, keeping antialiasing and weights.
-- Tips headings have continuous hit areas; one scrolling highlight runs across folder filters.
-- `update-dev.ps1` no longer opens a second Khipu Dev when Windows already reopened it.
-
-### Known
-
-- Hidden in the tray on the author's machine, about 100 MB of working set and about 1 s of CPU
-  per minute, most of it in threads of the NVIDIA OpenGL driver that the window's renderer
-  loads. Not changed by this release; a renderer that does not load it is the way to lower it.
 
 ## 0.0.11 — 2026-12-02
 

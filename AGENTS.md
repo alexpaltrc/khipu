@@ -39,10 +39,8 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 
 ## Estado
 
-- **Última versión publicada: 0.0.11** (etiqueta `v0.0.11`, GitHub Releases y Store).
-- **La 0.0.12 está preparada, sin publicar**: `Cargo.toml` ya dice 0.0.12 y hay un borrador en GitHub
-  Releases, anterior a lo que lista *Unreleased* en `CHANGELOG.md` (el motor por teclado y la
-  revisión general). Antes de publicarla hay que rehacer ese borrador y sus paquetes.
+- **Última versión publicada: 0.0.12** (etiqueta `v0.0.12`, GitHub Releases). La Store la entrega
+  cuando supera la certificación; hasta entonces sigue ahí la 0.0.11.
 - Después de publicar, la siguiente se trabaja con `-dev` en la versión. El `-dev` se quita en el
   commit que publica, y ese commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub
   Releases, Store) solo cuando el autor lo decide.
@@ -120,7 +118,7 @@ Khipu\                   este repo (solo código y documentos)
 ```
 
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
-- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.11`. Desde la 0.0.5 el ZIP se
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.12`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.

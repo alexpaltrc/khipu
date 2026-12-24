@@ -1,6 +1,6 @@
 # Khipu · Roadmap
 
-Puesto al día el 23 de diciembre de 2026, sobre la 0.0.12, sin publicar. La propuesta original (7 de octubre,
+Puesto al día el 23 de diciembre de 2026, con la 0.0.12. La propuesta original (7 de octubre,
 sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro camino. Aquí queda
 qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
 se elija.
@@ -15,8 +15,8 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
   desde la 0.0.11 guarda una copia intacta, avisa de lo que no puede escribir y de los archivos
   que no lee. Paquete de la Store: de 11,2 MB a 3,9 MB, un solo programa.
 - **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
-  Guardar como, el Outlook nuevo y Teams. **Falta** Teams mientras se abre, con teclado físico, y los
-  programas abiertos como administrador.
+  Guardar como, el Outlook nuevo y Teams, también mientras se abre. **Faltan** los programas
+  abiertos como administrador.
 - **Consumo en reposo.** Oculta en la bandeja: unos 60 MB y 0,05 s de CPU por minuto (antes, 174 MB
   y 0,75 s), sin dibujar ningún cuadro; lo poco que queda es del controlador de la tarjeta gráfica.
   Mientras alguien usa el equipo, entre 0,05 y 0,25 s.
