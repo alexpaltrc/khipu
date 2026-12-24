@@ -4,6 +4,8 @@
 //! With `SHOTS` set to a folder, the gallery's pictures are left there: every theme at every scale,
 //! and the entrances frame by frame.
 
+mod controls;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

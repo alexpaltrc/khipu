@@ -49,13 +49,20 @@ fn chase(edge: SpringState, to: f32, reach: f32, dt: f32) -> SpringState {
 /// Left, top, right, bottom.
 type Edges = [f32; 4];
 
+struct Target {
+    key: usize,
+    at: Bounds<Pixels>,
+    /// Where it can be seen: the shape stays in the part of the group that scrolls, with its lines.
+    within: Bounds<Pixels>,
+}
+
 fn edges(b: Bounds<Pixels>) -> Edges {
     [b.left(), b.top(), b.right(), b.bottom()].map(f32::from)
 }
 
 #[derive(Default)]
 struct State {
-    targets: Vec<(usize, Bounds<Pixels>)>,
+    targets: Vec<Target>,
     /// What the keyboard is on.
     keyed: Option<usize>,
     pressed: bool,
@@ -71,11 +78,11 @@ struct State {
 
 impl State {
     fn under(&self, p: Point<Pixels>) -> Option<usize> {
-        self.targets.iter().find(|(_, b)| b.contains(&p)).map(|(key, _)| *key)
+        self.targets.iter().find(|target| target.at.contains(&p) && target.within.contains(&p)).map(|target| target.key)
     }
 
     fn edges_of(&self, key: usize) -> Option<Edges> {
-        self.targets.iter().find(|(k, _)| *k == key).map(|(_, b)| edges(*b))
+        self.targets.iter().find(|target| target.key == key).map(|target| edges(target.at))
     }
 
     fn put(&mut self, at: Edges) {
@@ -154,7 +161,11 @@ impl Glide {
     /// Marks its parent, which must be `relative()`, as somewhere the shape can go.
     pub fn target(&self, key: usize) -> impl IntoElement + use<> {
         let state = self.0.clone();
-        canvas(move |bounds, _, _| state.borrow_mut().targets.push((key, bounds)), |_, _, _, _| {}).absolute().inset_0()
+        let say = move |at: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+            let within = window.content_mask().bounds;
+            state.borrow_mut().targets.push(Target { key, at, within });
+        };
+        canvas(say, |_, _, _, _| {}).absolute().inset_0()
     }
 
     /// Says what the keyboard is on. The shape goes there while the keyboard is what is being used.
@@ -265,7 +276,7 @@ impl Layer {
             window.paint_layer(|window| {
                 if let Some(color) = self.look.hairline {
                     let line = window.pixel_snap(px(1.0)).max(px(1.0) / window.scale_factor());
-                    for (_, row) in state.targets.iter().filter(|(key, _)| *key > 0) {
+                    for row in state.targets.iter().filter(|target| target.key > 0).map(|target| target.at) {
                         let near = row.top() >= shape.top() - line && row.top() <= shape.bottom() + line;
                         let left = if near { 1.0 - state.alpha } else { 1.0 };
                         window.paint_quad(fill(Bounds::new(row.origin, size(row.size.width, line)), color.opacity(left)));
@@ -277,7 +288,9 @@ impl Layer {
                         Some(color) => outline(shape, color.opacity(state.alpha), BorderStyle::Solid).border_widths(px(2.0)),
                         None => fill(shape, wash.opacity(state.alpha)),
                     };
-                    window.paint_quad(quad.corner_radii(self.look.radius));
+                    let on = state.on.and_then(|(on, _)| state.targets.iter().find(|target| target.key == on));
+                    let within = on.map(|target| ContentMask { bounds: target.within });
+                    window.with_content_mask(within, |window| window.paint_quad(quad.corner_radii(self.look.radius)));
                 }
             });
         });
@@ -326,8 +339,11 @@ mod tests {
     use std::time::Duration;
 
     fn list(rows: usize) -> State {
-        let row = |i: usize| Bounds::new(point(px(0.0), px(i as f32 * 56.0)), size(px(300.0), px(56.0)));
-        State { targets: (0..rows).map(|i| (i, row(i))).collect(), ..State::default() }
+        let row = |key: usize| {
+            let at = Bounds::new(point(px(0.0), px(key as f32 * 56.0)), size(px(300.0), px(56.0)));
+            Target { key, at, within: at }
+        };
+        State { targets: (0..rows).map(row).collect(), ..State::default() }
     }
 
     fn run(state: &mut State, goal: Option<usize>, now: &mut Instant, frames: usize) -> usize {
@@ -382,8 +398,8 @@ mod tests {
     fn it_travels_with_what_it_is_on() {
         let (mut state, mut now) = (list(8), Instant::now());
         run(&mut state, Some(2), &mut now, 100);
-        for (_, row) in &mut state.targets {
-            row.origin.y -= px(20.0);
+        for row in &mut state.targets {
+            row.at.origin.y -= px(20.0);
         }
         assert!(!state.step(Some(2), now, true));
         assert_eq!(top(&state), 2.0 * 56.0 - 20.0);

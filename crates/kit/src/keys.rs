@@ -1,19 +1,36 @@
-//! The keyboard between controls: Tab, the ring that shows where it is, a dialog that keeps it, and
-//! how a shortcut is written.
+//! The keyboard between controls: Tab, the ring that shows where it is, a dialog that keeps it, the
+//! keys that menus, choices and dialogs answer, and how a shortcut is written.
 //!
 //! GPUI does not bind Tab. [`bind`] does, [`crate::WindowFrame`] answers it for the whole window,
-//! and an open dialog answers it first through its [`Trap`]. The shortcuts themselves are the app's:
-//! here is only how they are printed.
+//! and an open dialog answers it first through its [`Trap`]. The other keys bound here count only
+//! inside the control that names their context, which is deeper than any screen, so Esc closes what
+//! is on top and nothing else. The shortcuts themselves are the app's: here is only how they are
+//! printed.
 
 use gpui::{Action, App, Div, FocusHandle, Global, KeyBinding, Pixels, SharedString, Window, actions, div, prelude::*, px};
 
 use crate::theme::Theme;
 
 actions!(kit, [NextControl, PreviousControl]);
+actions!(kit, [Dismiss, Accept, Up, Down, Left, Right, First, Last, Pick]);
 
-/// Tab and Shift + Tab. Called once, when the app starts.
+/// Called once, when the app starts.
 pub fn bind(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("tab", NextControl, None), KeyBinding::new("shift-tab", PreviousControl, None)]);
+    cx.bind_keys([
+        KeyBinding::new("tab", NextControl, None),
+        KeyBinding::new("shift-tab", PreviousControl, None),
+        KeyBinding::new("escape", Dismiss, Some("Popup || Dialog")),
+        // On a button, Enter is the button's; in something open over the dialog, that thing's.
+        KeyBinding::new("enter", Accept, Some("Dialog && !Button && !Popup")),
+        KeyBinding::new("up", Up, Some("Menu || Select || Choices")),
+        KeyBinding::new("down", Down, Some("Menu || Select || Choices")),
+        KeyBinding::new("left", Left, Some("Menu || Choices")),
+        KeyBinding::new("right", Right, Some("Menu || Choices")),
+        KeyBinding::new("home", First, Some("Menu || Choices")),
+        KeyBinding::new("end", Last, Some("Menu || Choices")),
+        KeyBinding::new("enter", Pick, Some("Menu")),
+        KeyBinding::new("space", Pick, Some("Menu")),
+    ]);
 }
 
 /// Whether the keyboard is on this control and is what is being used, which is when a ring shows.
@@ -28,6 +45,7 @@ pub fn focus_ring(radius: Pixels, cx: &App) -> Div {
 }
 
 /// Keeps Tab inside a dialog while it is open, and gives the keyboard back when it closes.
+#[derive(Clone)]
 pub struct Trap {
     handle: FocusHandle,
     opener: Option<FocusHandle>,
@@ -54,12 +72,15 @@ impl Trap {
 
     /// Makes `dialog` the place Tab does not leave.
     pub fn around(&self, dialog: Div) -> Div {
-        let (next, previous) = (self.handle.clone(), self.handle.clone());
-        dialog
-            .track_focus(&self.handle)
-            .on_action(move |_: &NextControl, window, cx| go(&next, Window::focus_next, window, cx))
-            .on_action(move |_: &PreviousControl, window, cx| go(&previous, Window::focus_prev, window, cx))
+        keep_tab(&self.handle, dialog.track_focus(&self.handle))
     }
+}
+
+/// Answers Tab for what is in `el`, which has `within`.
+pub(crate) fn keep_tab(within: &FocusHandle, el: Div) -> Div {
+    let (next, previous) = (within.clone(), within.clone());
+    el.on_action(move |_: &NextControl, window, cx| go(&next, Window::focus_next, window, cx))
+        .on_action(move |_: &PreviousControl, window, cx| go(&previous, Window::focus_prev, window, cx))
 }
 
 /// Goes on until it is inside `within` again, or has been everywhere.

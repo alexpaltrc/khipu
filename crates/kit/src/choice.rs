@@ -1,0 +1,308 @@
+//! One among several: [`Select`] when there are many or their names are long, [`Segmented`] when all
+//! of them fit in sight.
+//!
+//! Both are a single stop for Tab, and the arrows go from one choice to the next without opening
+//! anything. What is chosen belongs to the view: these say what was asked for, and draw what they
+//! are told.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{
+    App, Bounds, ElementId, FocusHandle, IntoElement, Pixels, RenderOnce, Role, SharedString, Toggled, Window, canvas, div, fill, prelude::*, px,
+};
+
+use crate::button::Button;
+use crate::glide::{Glide, Look};
+use crate::glyph;
+use crate::icon::Icon;
+use crate::keys::{Down, First, Last, Left, Right, Up, focus_ring, is_keyed};
+use crate::label::{Face, Ink, Label};
+use crate::menu::Item;
+use crate::metrics::{CONTROL, RADIUS, WIDE};
+use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
+use crate::popover::{Flyout, Place};
+use crate::theme::Theme;
+
+type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+
+/// A box that says what is chosen, and opens the rest as wide as itself.
+#[derive(IntoElement)]
+pub struct Select {
+    id: ElementId,
+    name: SharedString,
+    options: Vec<SharedString>,
+    chosen: Option<usize>,
+    width: Option<Pixels>,
+    disabled: bool,
+    on_change: Option<OnChange>,
+}
+
+impl Select {
+    /// `name` is what Narrator calls it; a label beside it says it to everyone else.
+    pub fn new<T: Into<SharedString>>(id: impl Into<ElementId>, name: impl Into<SharedString>, options: impl IntoIterator<Item = T>, chosen: Option<usize>) -> Self {
+        let options = options.into_iter().map(Into::into).collect();
+        Self { id: id.into(), name: name.into(), options, chosen, width: None, disabled: false, on_change: None }
+    }
+
+    /// Without one, it fills what it is in.
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+}
+
+impl RenderOnce for Select {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let (chosen, count) = (self.chosen, self.options.len());
+        let value = chosen.and_then(|chosen| self.options.get(chosen)).cloned().unwrap_or_default();
+        let chevron = Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)).ink(if self.disabled { Ink::Disabled } else { Ink::Secondary });
+        let face = Button::new(self.id, self.name).value(value).trailing(chevron).disabled(self.disabled);
+        let change = self.on_change.filter(|_| !self.disabled);
+
+        // The arrows on the closed box, as Windows does it.
+        let step = |by: isize| {
+            let change = change.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let to = chosen.map_or(Some(0), |chosen| chosen.checked_add_signed(by)).filter(|to| *to < count);
+                if let (Some(change), Some(to)) = (&change, to) {
+                    change(&to, window, cx);
+                }
+            }
+        };
+        let (up, down) = (step(-1), step(1));
+        let picked = change.clone();
+        let options = self.options;
+        let list = Flyout::new(face).place(Place::below().as_wide()).menu(move |menu, _, _| {
+            let items = options.into_iter().enumerate().map(|(i, option)| {
+                let change = picked.clone();
+                Item::new(option).checked(chosen == Some(i)).on_pick(move |_, window, cx| {
+                    if let Some(change) = change.as_ref().filter(|_| chosen != Some(i)) {
+                        change(&i, window, cx);
+                    }
+                })
+            });
+            menu.items(items).scrolling(px(320.0)).start(chosen)
+        });
+        div()
+            .key_context("Select")
+            .map(|el| match self.width {
+                Some(width) => el.flex_none().w(width),
+                None => el.w_full(),
+            })
+            .on_action(move |_: &Up, window, cx| up(window, cx))
+            .on_action(move |_: &Down, window, cx| down(window, cx))
+            .child(list)
+    }
+}
+
+/// Inside the edge of the track, whose line is one more.
+const INSET: Pixels = px(1.0);
+const SEGMENT: Pixels = px(28.0);
+const CHOSEN_RADIUS: Pixels = px(3.0);
+
+/// All of them side by side in one track, with the mark sliding to the chosen one.
+#[derive(IntoElement)]
+pub struct Segmented {
+    id: ElementId,
+    name: SharedString,
+    options: Vec<SharedString>,
+    chosen: Option<usize>,
+    codes: usize,
+    on_change: Option<OnChange>,
+}
+
+impl Segmented {
+    /// None of them may be the chosen one.
+    pub fn new<T: Into<SharedString>>(id: impl Into<ElementId>, name: impl Into<SharedString>, options: impl IntoIterator<Item = T>, chosen: Option<usize>) -> Self {
+        let options = options.into_iter().map(Into::into).collect();
+        Self { id: id.into(), name: name.into(), options, chosen, codes: 0, on_change: None }
+    }
+
+    /// The first ones are something to type.
+    pub fn codes(mut self, first: usize) -> Self {
+        self.codes = first;
+        self
+    }
+
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+}
+
+/// The mark, between the places of two segments.
+struct Mark {
+    on: Option<usize>,
+    left: Spring,
+    right: Spring,
+    shown: Spring,
+    /// Where each segment is in the window. Said again in every frame.
+    places: Vec<Bounds<Pixels>>,
+}
+
+impl Mark {
+    fn new(shown: bool) -> Self {
+        Self { on: None, left: Spring::length(0.0), right: Spring::length(0.0), shown: Spring::phase(f32::from(shown)), places: Vec::new() }
+    }
+
+    /// Goes to where the chosen one is. The edge that leads is the faster, so it stretches on its
+    /// way. When it is the page that moves, or it does not `glide`, the mark is already there.
+    fn follow(&mut self, chosen: Option<usize>, track: Bounds<Pixels>, glide: bool) {
+        self.shown.to(f32::from(chosen.is_some()), if chosen.is_some() { ARRIVE } else { LEAVE });
+        let Some((on, place)) = chosen.and_then(|on| Some((on, *self.places.get(on)?))) else {
+            self.on = None;
+            return;
+        };
+        // From the start of the track, so that it does not notice when the page moves.
+        let (left, right) = ((place.left() - track.left()).into(), (place.right() - track.left()).into());
+        let moved = self.on.replace(on);
+        let resting = self.left.at_rest() && self.right.at_rest();
+        if moved.is_none() || (moved == Some(on) && resting) || !glide {
+            self.left.jump(left);
+            self.right.jump(right);
+        } else {
+            let ahead = left > self.left.value();
+            self.left.to(left, if ahead { ARRIVE } else { GLIDE });
+            self.right.to(right, if ahead { GLIDE } else { ARRIVE });
+        }
+    }
+}
+
+struct Choices {
+    focus: FocusHandle,
+    glide: Glide,
+    mark: Rc<RefCell<Mark>>,
+    inks: Vec<Spring>,
+}
+
+impl RenderOnce for Segmented {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = Theme::of(cx).palette;
+        let (chosen, count) = (self.chosen.filter(|chosen| *chosen < self.options.len()), self.options.len());
+        let state = window.use_keyed_state((self.id.clone(), "choices"), cx, |_, cx| Choices {
+            focus: cx.focus_handle(),
+            glide: Glide::default(),
+            mark: Rc::new(RefCell::new(Mark::new(chosen.is_some()))),
+            inks: Vec::new(),
+        });
+        let (focus, glide, mark, inks) = state.update(cx, |state, cx| {
+            let mut inks = Vec::with_capacity(count);
+            for i in 0..count {
+                let share = f32::from(chosen == Some(i));
+                if i == state.inks.len() {
+                    state.inks.push(Spring::phase(share));
+                }
+                if p.contrast { state.inks[i].jump(share) } else { state.inks[i].to(share, ARRIVE) }
+                inks.push(state.inks[i].frame(window, cx));
+            }
+            (state.focus.clone().tab_stop(true), state.glide.clone(), state.mark.clone(), inks)
+        });
+        let change = self.on_change;
+        let go = |to: fn(Option<usize>, usize) -> usize| {
+            let change = change.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let to = to(chosen, count);
+                if let Some(change) = change.as_ref().filter(|_| to < count && chosen != Some(to)) {
+                    change(&to, window, cx);
+                }
+            }
+        };
+        let back = |on: Option<usize>, count: usize| on.map_or(0, |on| (on + count - 1) % count);
+        let on = |on: Option<usize>, count: usize| on.map_or(0, |on| (on + 1) % count);
+        let (left, up, right, down) = (go(back), go(back), go(on), go(on));
+        let (first, last) = (go(|_, _| 0), go(|_, count| count.saturating_sub(1)));
+
+        let (fill_chosen, ink_chosen) = p.selection();
+        let ink_chosen = ink_chosen.unwrap_or(p.text);
+        let sliding = mark.clone();
+        let slide = canvas(
+            |_, _, _| (),
+            move |track: Bounds<Pixels>, _, window, cx| {
+                let mut mark = sliding.borrow_mut();
+                // In a contrast theme the words change with it, and could not be read halfway.
+                mark.follow(chosen, track, !p.contrast);
+                let (left, right, shown) = (mark.left.frame(window, cx), mark.right.frame(window, cx), mark.shown.frame(window, cx).clamp(0.0, 1.0));
+                if shown > 0.0 && right > left {
+                    let mut at = track;
+                    at.origin.x = window.pixel_snap(track.left() + px(left));
+                    at.size.width = window.pixel_snap(px(right - left));
+                    let quad = fill(at, fill_chosen.opacity(shown)).corner_radii(CHOSEN_RADIUS);
+                    window.paint_quad(quad.border_widths(px(1.0)).border_color(p.accent.opacity(shown)));
+                }
+            },
+        );
+        let measured = mark.clone();
+        // Before any segment says where it is.
+        let clear = canvas(move |_, _, _| measured.borrow_mut().places.clear(), |_, _, _, _| {}).absolute().size_0();
+
+        let segments = self.options.into_iter().enumerate().map(|(i, option)| {
+            let here = chosen == Some(i);
+            let say = mark.clone();
+            let measure = canvas(move |at, _, _| say.borrow_mut().places.push(at), |_, _, _, _| {});
+            let words = if i < self.codes { Label::code(option.clone()) } else { Label::new(option.clone()) };
+            let change = change.clone();
+            div()
+                .relative()
+                .h(SEGMENT)
+                .min_w(SEGMENT)
+                .px(WIDE)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(p.melt(p.secondary, ink_chosen, inks[i]))
+                .child(measure.absolute().inset_0())
+                .children((!here).then(|| glide.target(i)))
+                // Body letters with no width, and their height, so that something to type stands on
+                // the line of the words beside it.
+                .child(div().min_w_0().h(Face::BODY.line_height(cx)).flex().items_baseline().child(Label::new("\u{200B}")).child(words.truncate()))
+                .id(i)
+                .role(Role::RadioButton)
+                .aria_label(option)
+                .aria_toggled(if here { Toggled::True } else { Toggled::False })
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(count)
+                .on_click(move |_, window, cx| {
+                    if let Some(change) = change.as_ref().filter(|_| !here) {
+                        change(&i, window, cx);
+                    }
+                })
+        });
+        let row = div().relative().min_w_0().flex().gap(px(2.0)).child(clear).child(slide.absolute().inset_0()).children(segments);
+        div()
+            .id(self.id)
+            .key_context("Choices")
+            .role(Role::RadioGroup)
+            .aria_label(self.name)
+            .track_focus(&focus)
+            .on_action(move |_: &Left, window, cx| left(window, cx))
+            .on_action(move |_: &Up, window, cx| up(window, cx))
+            .on_action(move |_: &Right, window, cx| right(window, cx))
+            .on_action(move |_: &Down, window, cx| down(window, cx))
+            .on_action(move |_: &First, window, cx| first(window, cx))
+            .on_action(move |_: &Last, window, cx| last(window, cx))
+            .flex()
+            .flex_none()
+            .self_start()
+            .max_w_full()
+            .h(CONTROL)
+            .p(INSET)
+            .rounded(RADIUS)
+            .bg(p.control)
+            .border_1()
+            .border_color(p.line_strong)
+            .relative()
+            .children(is_keyed(&focus, window).then(|| div().absolute().inset(px(-1.0)).child(focus_ring(RADIUS, cx))))
+            .child(glide.under(Look { radius: CHOSEN_RADIUS, ..Look::controls(&p) }, row))
+    }
+}

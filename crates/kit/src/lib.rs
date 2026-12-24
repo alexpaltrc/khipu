@@ -5,12 +5,23 @@
 //! - [`motion`]: springs that change their mind without a jump, and things that leave.
 //! - [`Glide`]: the one highlight that travels between the controls of a group.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
+//! - [`Popup`] and [`Flyout`]: what opens over the page, with a [`Menu`] or anything else in it.
+//! - [`Select`], [`Segmented`], [`Switch`] and [`Tick`]: choosing, and turning on and off.
+//! - [`Dialog`]: a card over the dimmed window, open while its [`Modal`] is.
+//! - [`Scrolling`]: every area and list that scrolls, with its bar and its wheel.
+//! - [`Card`], [`Expander`], [`InfoBar`], [`Notice`] and [`Badge`]: what a page is laid out with.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
+//!
+//! What a control tells, it tells by reference and with the window: `cx.listener(..)` goes straight
+//! into any `on_…`. What is on, chosen or open is the view's, and a control draws what it is told.
 //!
 //! At rest nothing here asks for a frame or holds a timer.
 
 mod button;
+mod card;
+mod choice;
+mod dialog;
 mod frame;
 mod glide;
 pub mod glyph;
@@ -18,19 +29,35 @@ mod icon;
 pub mod keys;
 mod label;
 mod letters;
+mod menu;
 pub mod metrics;
 pub mod motion;
+mod notice;
+mod popover;
+mod scroll;
 mod theme;
 mod tip;
+mod toggle;
+mod unfold;
 
 #[cfg(test)]
 mod shots;
 
 pub use button::Button;
+pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
+pub use choice::{Segmented, Select};
+pub use dialog::{Dialog, Modal, Stage};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;
 pub use keys::{Trap, focus_ring};
 pub use label::{Face, Ink, Label};
 pub use letters::Letters;
+pub use menu::{Item, Line, Menu};
+pub use notice::{InfoBar, Notice, Tone};
+pub use popover::{Flyout, Place, Popup};
+pub use scroll::Scrolling;
 pub use theme::{Contrast, Palette, Theme, ink_on, mix};
+pub use tip::Tipped;
+pub use toggle::{Switch, Tick};
+pub use unfold::{Expander, Unfold};

@@ -19,7 +19,7 @@ use crate::label::{Face, Label};
 use crate::metrics::{GAP, SECTION_GAP};
 use crate::theme::Theme;
 
-const BAR: Pixels = px(32.0);
+pub(crate) const BAR: Pixels = px(32.0);
 const CAPTION_BUTTON: Pixels = px(46.0);
 const CAPTION_GLYPH: Pixels = px(10.0);
 

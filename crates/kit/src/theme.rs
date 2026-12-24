@@ -244,6 +244,17 @@ impl Palette {
         }
     }
 
+    /// One role on its way to being another. A contrast theme goes from one to the other at once:
+    /// what is in between is not one of its colours.
+    pub fn melt(&self, from: Hsla, to: Hsla, share: f32) -> Hsla {
+        if self.contrast { if share < 0.5 { from } else { to } } else { mix(from, to, share.clamp(0.0, 1.0)) }
+    }
+
+    /// Behind a whole notice in this colour.
+    pub fn tint(&self, color: Hsla) -> Hsla {
+        if self.contrast { self.window } else { color.opacity(if self.light { 0.09 } else { 0.16 }) }
+    }
+
     /// The outline that takes the place of a wash in a contrast theme.
     pub fn ring(&self) -> Option<Hsla> {
         self.contrast.then_some(self.text)

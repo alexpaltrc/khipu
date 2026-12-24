@@ -53,6 +53,10 @@ pub struct Button {
     glide: Option<(Glide, usize)>,
     focus: Option<FocusHandle>,
     on_click: Option<OnClick>,
+    /// Whether what it opens is open.
+    expanded: Option<bool>,
+    /// Shown in place of the name, along the whole width: the face of a drop-down.
+    value: Option<SharedString>,
 }
 
 impl Button {
@@ -70,6 +74,8 @@ impl Button {
             glide: None,
             focus: None,
             on_click: None,
+            expanded: None,
+            value: None,
         }
     }
 
@@ -150,6 +156,20 @@ impl Button {
 
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
+        self
+    }
+
+    pub(crate) fn id(&self) -> &ElementId {
+        &self.id
+    }
+
+    pub(crate) fn expanded(mut self, open: bool) -> Self {
+        self.expanded = Some(open);
+        self
+    }
+
+    pub(crate) fn value(mut self, value: SharedString) -> Self {
+        self.value = Some(value);
         self
     }
 }
@@ -256,15 +276,26 @@ impl RenderOnce for Button {
                 .h(CONTROL)
                 .px(if kind == Kind::Subtle { ROW_GAP } else { WIDE })
                 .children(self.leading)
-                .child(Label::new(self.name.clone()).face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY }))
+                .map(|el| match &self.value {
+                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).truncate())),
+                    None => el.child(Label::new(self.name.clone()).face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
+                })
                 .children(self.trailing),
         };
         let (run, action) = (self.on_click, self.action);
         let radius = if self.kind == Kind::Link { px(2.0) } else { RADIUS };
+        let role = match self.kind {
+            Kind::Link => Role::Link,
+            _ if self.value.is_some() => Role::ComboBox,
+            _ => Role::Button,
+        };
         button
             .id(self.id)
-            .role(if self.kind == Kind::Link { Role::Link } else { Role::Button })
+            .key_context("Button")
+            .role(role)
             .aria_label(self.name)
+            .when_some(self.value, |el, value| el.aria_value(value))
+            .when_some(self.expanded, |el, open| el.aria_expanded(open))
             .aria_disabled(self.disabled)
             .when_some(self.on, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when_some(keys, |el, keys| el.aria_keyshortcuts(keys))

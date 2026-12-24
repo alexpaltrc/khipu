@@ -8,7 +8,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Anchor, App, Bounds, Context, Global, Instant, Pixels, SharedString, Task, Window, anchored, canvas, deferred, div, point, prelude::*, px};
+use gpui::{
+    Anchor, AnyElement, App, Bounds, Context, Div, ElementId, Global, Instant, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement,
+    Styled, Task, Window, anchored, canvas, deferred, div, point, prelude::*, px,
+};
 
 use crate::label::{Ink, Label};
 use crate::metrics::{GAP, RADIUS};
@@ -113,5 +116,64 @@ impl Tip {
             deferred(place.child(bubble)).priority(LAYER)
         });
         div().absolute().inset_0().child(measure).children(bubble)
+    }
+}
+
+/// A tooltip for what is not a button: words that were cut short, a mark, a sample.
+#[derive(IntoElement)]
+pub struct Tipped {
+    id: ElementId,
+    tip: SharedString,
+    area: Div,
+}
+
+#[derive(Default)]
+struct Over {
+    over: bool,
+    tip: Tip,
+}
+
+impl Tipped {
+    pub fn new(id: impl Into<ElementId>, tip: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), tip: tip.into(), area: div() }
+    }
+}
+
+impl Styled for Tipped {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.area.style()
+    }
+}
+
+impl ParentElement for Tipped {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.area.extend(elements);
+    }
+}
+
+impl RenderOnce for Tipped {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state((self.id.clone(), "tip"), cx, |_, _| Over::default());
+        let layer = state.update(cx, |state, cx| {
+            state.tip.want(state.over, |state: &mut Over| &mut state.tip, cx);
+            state.tip.layer(&self.tip, None, window, cx)
+        });
+        let pressed = state.clone();
+        self.area
+            .relative()
+            .child(layer)
+            .id(self.id)
+            .on_hover(move |over, _, cx| {
+                state.update(cx, |state, cx| {
+                    state.over = *over;
+                    cx.notify();
+                })
+            })
+            .on_any_mouse_down(move |_, _, cx| {
+                pressed.update(cx, |state, cx| {
+                    state.tip.dismiss(cx);
+                    cx.notify();
+                })
+            })
     }
 }

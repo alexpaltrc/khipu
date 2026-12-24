@@ -42,6 +42,11 @@ pub fn ease_out_back(p: f32, s: f32) -> f32 {
     1.0 + (s + 1.0) * q.powi(3) + s * q * q
 }
 
+/// The part of `p` between two moments, as its own 0 to 1: what a choreography is made of.
+pub fn span(p: f32, from: f32, to: f32) -> f32 {
+    ((p - from) / (to - from)).clamp(0.0, 1.0)
+}
+
 /// What counts as gone by in the first frame, so the first picture already shows it moving.
 const FIRST: f32 = 1.0 / 120.0;
 /// After a stall it goes on from where it was seen, instead of appearing at the end.
