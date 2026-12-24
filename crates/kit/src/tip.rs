@@ -94,8 +94,8 @@ impl Tip {
             let words = div()
                 .flex()
                 .items_baseline()
-                .child(Label::caption(name.clone()).wrap())
-                .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).ink(Ink::Secondary)));
+                .child(Label::caption(name.clone()).silent().wrap())
+                .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).silent().ink(Ink::Secondary)));
             let bubble = div()
                 .max_w(WIDEST)
                 .px(GAP)

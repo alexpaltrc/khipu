@@ -23,6 +23,7 @@ use crate::metrics::{CONTROL, RADIUS, WIDE};
 use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
 use crate::popover::{Flyout, Place};
 use crate::theme::Theme;
+use crate::voice;
 
 type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
@@ -250,7 +251,7 @@ impl RenderOnce for Segmented {
             let here = chosen == Some(i);
             let say = mark.clone();
             let measure = canvas(move |at, _, _| say.borrow_mut().places.push(at), |_, _, _, _| {});
-            let words = if i < self.codes { Label::code(option.clone()) } else { Label::new(option.clone()) };
+            let words = if i < self.codes { Label::code(option.clone()) } else { Label::new(option.clone()) }.silent();
             let change = change.clone();
             div()
                 .relative()
@@ -265,7 +266,7 @@ impl RenderOnce for Segmented {
                 .children((!here).then(|| glide.target(i)))
                 // Body letters with no width, and their height, so that something to type stands on
                 // the line of the words beside it.
-                .child(div().min_w_0().h(Face::BODY.line_height(cx)).flex().items_baseline().child(Label::new("\u{200B}")).child(words.truncate()))
+                .child(div().min_w_0().h(Face::BODY.line_height(cx)).flex().items_baseline().child(Label::new("\u{200B}").silent()).child(words.truncate()))
                 .id(i)
                 .role(Role::RadioButton)
                 .aria_label(option)
@@ -286,6 +287,7 @@ impl RenderOnce for Segmented {
             .key_context("Choices")
             .role(Role::RadioGroup)
             .aria_label(self.name)
+            .when_some(voice::explained(cx), |el, about| el.aria_description(about))
             .track_focus(&focus)
             .on_action(move |_: &Left, window, cx| left(window, cx))
             .on_action(move |_: &Up, window, cx| up(window, cx))

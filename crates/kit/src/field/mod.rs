@@ -30,7 +30,8 @@ pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
 use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
-use crate::theme::{Theme, mix};
+use crate::theme::{Theme, faint, mix};
+use crate::voice;
 use editor::Look;
 use element::Letters;
 use lines::CHIP_PAD;
@@ -161,8 +162,8 @@ impl View for TextField {
         let resting = (!several && !field.is_held(window) && field.pills().is_empty()).then(|| SharedString::from(field.text()));
         let ink = if disabled { Ink::Disabled } else { Ink::Text };
         let words = match resting.clone().filter(|text| !text.is_empty()) {
-            Some(text) => Some(Label::new(text).ink(ink)),
-            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
+            Some(text) => Some(Label::new(text).silent().ink(ink)),
+            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).silent().ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
             None => None,
         };
         // Put together only while something is there to read it.
@@ -216,8 +217,8 @@ impl View for TextField {
                         .rounded_full()
                         .bg(wash)
                         .when(p.contrast, |el| el.border_2().px(CHIP_PAD - px(2.0)).border_color(p.accent))
-                        .shadow(p.popup_shadow().into_iter().map(|shadow| gpui::BoxShadow { color: shadow.color.opacity(lift), ..shadow }).collect())
-                        .child(Label::new(words).face(face).ink(Ink::Accent)),
+                        .shadow(faint(p.popup_shadow(), lift))
+                        .child(Label::new(words).silent().face(face).ink(Ink::Accent)),
                 )
                 .with_priority(1)
             }));
@@ -245,7 +246,7 @@ impl View for TextField {
             .when_some(spoken, |el, spoken| el.aria_value(spoken))
             .aria_disabled(disabled)
             .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
-            .when_some(self.error, |el, error| el.aria_description(error))
+            .when_some(self.error.or(voice::explained(cx)), |el, about| el.aria_description(about))
             .a11y_synthetic_children(move |node| {
                 let node = node.parent_node();
                 if read_only {

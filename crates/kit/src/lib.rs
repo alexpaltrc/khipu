@@ -44,6 +44,7 @@ mod theme;
 mod tip;
 mod toggle;
 mod unfold;
+mod voice;
 
 #[cfg(test)]
 mod shots;

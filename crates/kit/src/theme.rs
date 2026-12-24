@@ -77,6 +77,11 @@ fn bytes([r, g, b]: [u8; 3]) -> Hsla {
     hex(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
 }
 
+/// A shadow of which only a share is there.
+pub(crate) fn faint(shadow: Vec<BoxShadow>, share: f32) -> Vec<BoxShadow> {
+    shadow.into_iter().map(|shadow| BoxShadow { color: shadow.color.opacity(share), ..shadow }).collect()
+}
+
 /// `a` with `amount` of `b` mixed in, channel by channel as it is written on the screen.
 pub fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
     let (a, b) = (a.to_rgb(), b.to_rgb());

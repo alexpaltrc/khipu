@@ -19,6 +19,7 @@ use crate::label::{Face, Ink, Label};
 use crate::metrics::{GAP, ROW_GAP, TIGHT, WIDE};
 use crate::motion::{LEAVE, SETTLE, Spring, span};
 use crate::theme::Theme;
+use crate::voice::{self, Words};
 
 /// Takes a share of the height of what it holds, from 0 to 1, and shows that much of it.
 #[derive(IntoElement)]
@@ -129,7 +130,7 @@ impl RenderOnce for Expander {
             .children(line)
             .child(glide.target(key))
             .child(Icon::svg(CHEVRON).size(px(12.0)).turned(share * 0.25).ink(Ink::Secondary))
-            .child(Label::new(self.title.clone()).face(Face::STRONG).truncate())
+            .child(Label::new(self.title.clone()).silent().face(Face::STRONG).truncate())
             .id(self.id.clone())
             .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
             .key_context("Button")
@@ -142,7 +143,7 @@ impl RenderOnce for Expander {
         let body = (share > 0.0).then(|| {
             // The title has air of its own under it; the line of the next topic has none over it.
             let body = div().pl(INDENT).pb(WIDE).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
-            Unfold::new(self.id, share).child(body)
+            Unfold::new(self.id, share).child(voice::read(&Words::default(), body))
         });
         div().flex().flex_col().child(header).children(body)
     }

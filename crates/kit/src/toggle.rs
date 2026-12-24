@@ -13,6 +13,7 @@ use crate::keys::{focus_ring, is_keyed};
 use crate::metrics::{CHECKBOX, RADIUS};
 use crate::motion::{ARRIVE, GLIDE, LEAVE, SETTLE, STRETCH, Spring, span};
 use crate::theme::{Palette, Theme};
+use crate::voice;
 
 const WIDTH: f32 = 40.0;
 const HEIGHT: f32 = 20.0;
@@ -90,6 +91,7 @@ impl RenderOnce for Switch {
             .id(self.id)
             .role(Role::Switch)
             .aria_label(self.name)
+            .when_some(voice::explained(cx), |el, about| el.aria_description(about))
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .track_focus(&focus)
             .cursor(CursorStyle::PointingHand)
@@ -111,7 +113,10 @@ fn paint_switch(p: &Palette, track: Bounds<Pixels>, on: bool, [share, grown, hel
     let body = fill(track, p.melt(p.control, p.accent_fill, ink)).corner_radii(px(HEIGHT / 2.0));
     window.paint_quad(body.border_widths(px(1.0)).border_color(p.melt(p.line_strong, p.accent_fill, ink)));
 
-    let radius = 5.0 + ink + grown.clamp(0.0, 1.0);
+    // Each size it rests at leaves whole device pixels over and under it, or it could not be centred.
+    let fit = |radius: f32| HEIGHT / 2.0 - f32::from(window.pixel_snap(px(HEIGHT / 2.0 - radius)));
+    let (small, large, larger) = (fit(5.0), fit(6.0), fit(7.0));
+    let radius = small + (large - small) * ink + (larger - large) * grown.clamp(0.0, 1.0);
     // Held, it reaches for the other side.
     let reach = LEAN * held.clamp(-0.5, 1.0);
     let (back, ahead) = if on { (reach, 0.0) } else { (0.0, reach) };

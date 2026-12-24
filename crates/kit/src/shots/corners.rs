@@ -9,7 +9,7 @@ use gpui::{Role, ScrollDelta, ScrollHandle, point};
 
 use super::*;
 use crate::studio::Page;
-use crate::{Card, CardRow, Dialog, Editor, Expander, Flyout, Item, Line, Menu, Modal, Place, Popup, Scrolling, Segmented, Select, Switch, TextField};
+use crate::{Card, CardRow, Dialog, Editor, Expander, Flyout, Item, Line, Menu, Modal, Place, Popup, Scrolling, Segmented, Select, Switch, TextField, Notice, Tone};
 
 /// A page of 400 by 300 with a menu open near its corner, its first line from 20 to 52 down.
 fn menu(cx: &mut TestAppContext, lines: impl Fn(Menu) -> Menu + 'static) -> (Stage<Page>, Popup) {
@@ -282,6 +282,62 @@ impl Render for Halves {
     }
 }
 
+/// The knob of a switch has as much of the track over it as under it, however it stands.
+#[test]
+fn the_knob_is_in_the_middle_of_its_track() {
+    let mut cx = studio();
+    for scale in SCALES {
+        for on in [false, true] {
+            let stage = page(&mut cx, (40.0, 60.0), scale, move |_, _| div().child(div().h(px(20.0)).child(Switch::new("switch", "Avisar", on))));
+            for hovered in [false, true] {
+                if hovered {
+                    stage.point_at(&mut cx, 20.0, 10.0);
+                    stage.settle(&mut cx);
+                }
+                let image = stage.shoot(&mut cx);
+                let (x, tall) = (((if on { 30.0 } else { 10.0 }) * scale) as u32, (20.0 * scale) as u32);
+                let shade = |y: u32| i32::from(image.get_pixel(x, y).0[0]);
+                let knob = shade(tall / 2);
+                for near in [30, 60, 100] {
+                    let is_knob = |y: &u32| (shade(*y) - knob).abs() < near;
+                    let (first, last) = ((0..tall).find(is_knob), (0..tall).rev().find(is_knob));
+                    let air = (first.unwrap_or_default(), tall - 1 - last.unwrap_or_default());
+                    assert!(air.0 == air.1 && air.0 > 0, "{air:?} at {scale}, on {on}, hovered {hovered}");
+                }
+            }
+        }
+    }
+}
+
+/// A card that is still coming is never seen through its shadow, and one that leaves drops the shadow
+/// first.
+#[test]
+fn a_shadow_waits_for_its_card() {
+    let mut cx = studio();
+    let (stage, modal) = asking(&mut cx, |dialog, _, _| dialog.child(div().h(px(80.0))));
+    // On the card, on the page far from it, and on the page right under it.
+    let shades = |cx: &mut TestAppContext| {
+        let image = stage.shoot(cx);
+        [(110, 200), (20, 390), (300, 306)].map(|(x, y)| i32::from(image.get_pixel(x, y).0[0]))
+    };
+    let [whole, far, near] = shades(&mut cx);
+    assert!(near < far - 4, "it has no shadow when it is there");
+    stage.with(&mut cx, |window, cx| {
+        modal.borrow_mut().close(window, cx);
+        window.refresh();
+    });
+    let mut faded = 0;
+    for i in 0..12 {
+        stage.play(&mut cx, FRAME);
+        let [card, far, near] = shades(&mut cx);
+        if card != whole {
+            faded += 1;
+            assert!((far - near).abs() <= 1, "frame {i}: under a card that is half gone, {near} on a page of {far}");
+        }
+    }
+    assert!(faded > 1);
+}
+
 /// The thumb is let go when what it scrolls stops scrolling, and when the button is not held after
 /// all.
 #[test]
@@ -368,6 +424,37 @@ fn what_opens_says_what_it_is() {
     stage.settle(&mut cx);
     stage.click(&mut cx, 176.0, 16.0);
     assert_eq!(of_role(&stage, &mut cx, Role::Menu).iter().map(|node| node.label()).collect::<Vec<_>>(), [Some("Más")]);
+}
+
+/// What a dialog says is read as it opens and can be read again by itself, without the names of its
+/// buttons; an explanation is heard at its control, and a notice is one.
+#[test]
+fn what_is_not_a_name_is_heard_too() {
+    let mut cx = studio();
+    let topics = Glide::default();
+    let (stage, _) = asking(&mut cx, move |dialog, _, _| {
+        dialog
+            .about("De una copia de seguridad")
+            .child(Label::new("Se reemplazan las que ya tienes").wrap())
+            .child(CardRow::new("Avisar").about("Solo la primera vez").control(Switch::new("tell", "Avisar", true)))
+            .child(CardRow::new("Sin control").about("Pero con explicación"))
+            .child(Notice::new(Tone::Error).child(Label::strong("Se perderán 3")).child(Label::new("No hay vuelta atrás")))
+            .child(Expander::new("more", "Saber más", true, &topics, 0).child(Label::new("La copia es de ayer").wrap()))
+            .action(Button::new("go", "Importar").accent())
+    });
+    let said = ["De una copia de seguridad", "Se reemplazan las que ya tienes", "Sin control", "Pero con explicación", "Se perderán 3", "No hay vuelta atrás"];
+    let dialog = of_role(&stage, &mut cx, Role::Dialog);
+    let whole = [&said[..], &["La copia es de ayer"]].concat().join("\n");
+    assert_eq!(dialog.iter().map(|node| (node.label(), node.description())).collect::<Vec<_>>(), [(Some("Importar expansiones"), Some(whole.as_str()))]);
+    let labels = of_role(&stage, &mut cx, Role::Label);
+    for words in said.iter().chain(&["La copia es de ayer"]) {
+        assert_eq!(labels.iter().filter(|node| node.label() == Some(words)).count(), 1, "{words}");
+    }
+    let heard = |cx: &mut TestAppContext, name: &str| stage.heard(cx, name).unwrap_or_else(|| panic!("«{name}» is not told"));
+    let switch = heard(&mut cx, "Avisar");
+    assert_eq!((switch.role(), switch.description()), (Role::Switch, Some("Solo la primera vez")));
+    assert_eq!(heard(&mut cx, "Importar").description(), None);
+    assert_eq!(heard(&mut cx, "Se perderán 3\nNo hay vuelta atrás").role(), Role::Alert);
 }
 
 /// With the keyboard on a choice, what is heard is the one that is chosen, also after an arrow.

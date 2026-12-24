@@ -9,11 +9,12 @@ use gpui::{AnyElement, App, Div, IntoElement, ParentElement, Pixels, RenderOnce,
 use crate::label::{Ink, Label};
 use crate::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS, RADIUS_LARGE, ROW_GAP, SECTION_PAD, WIDE};
 use crate::theme::Theme;
+use crate::voice;
 
 /// The title of a group, which Narrator can jump to.
 pub fn heading(text: impl Into<SharedString>) -> impl IntoElement {
     let text = text.into();
-    div().id(text.clone()).role(Role::Heading).aria_label(text.clone()).flex().child(Label::strong(text).truncate())
+    div().id(text.clone()).role(Role::Heading).aria_label(text.clone()).flex().child(Label::strong(text).silent().truncate())
 }
 
 fn frame(cx: &App) -> Div {
@@ -97,17 +98,20 @@ impl CardRow {
 
 impl RenderOnce for CardRow {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        // The control is called like the row and says what is said here of it.
+        let named = self.control.is_some() || self.below.is_some();
+        let label = |label: Label| if named { label.silent() } else { label };
         let words = div()
             .flex_1()
             .min_w_0()
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .child(Label::new(self.title).wrap())
-            .children(self.about.map(|about| Label::caption(about).ink(Ink::Secondary).wrap()));
+            .child(label(Label::new(self.title)).wrap())
+            .children(self.about.clone().map(|about| label(Label::caption(about)).ink(Ink::Secondary).wrap()));
         let line = div().flex().items_center().gap(WIDE).child(words).children(self.control.map(|control| div().flex_none().child(control)));
         let line = line.when(self.below.is_none(), |el| el.min_h(CONTROL));
-        div().px(CARD_X).py(CARD_Y).flex().flex_col().gap(ROW_GAP).child(line).children(self.below)
+        voice::about(self.about, div().px(CARD_X).py(CARD_Y).flex().flex_col().gap(ROW_GAP).child(line).children(self.below))
     }
 }
 
@@ -147,7 +151,7 @@ impl RenderOnce for Badge {
         match self.count {
             Some(count) => {
                 let pill = div().flex_none().h(PILL).min_w(PILL).px(px(5.0)).rounded_full().bg(p.accent_fill).flex().items_center().justify_center();
-                pill.child(Label::caption(count).ink(Ink::OnAccent))
+                pill.child(Label::caption(count).silent().ink(Ink::OnAccent))
             }
             None => {
                 let dot = div().flex_none().size(DOT).rounded_full();

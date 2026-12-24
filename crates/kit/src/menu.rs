@@ -139,15 +139,15 @@ impl Item {
         let line = div().relative().h(CONTROL).flex().items_center().px(ROW_GAP).text_color(self.ink().color(cx));
         let mark = self.mark();
         if half {
-            return line.flex_1().justify_center().gap(GAP).children(mark).child(Label::new(self.name.clone()));
+            return line.flex_1().justify_center().gap(GAP).children(mark).child(Label::new(self.name.clone()).silent());
         }
-        let detail = self.detail.take().or(keys).map(|detail| {
+        let detail = self.detail.clone().or(keys).map(|detail| {
             let ink = if self.disabled { Ink::Disabled } else { Ink::Tertiary };
-            div().flex_none().child(Label::caption(detail).ink(ink))
+            div().flex_none().child(Label::caption(detail).silent().ink(ink))
         });
         let words = div().flex_1().min_w_0().flex().items_baseline().gap(APART);
         line.child(div().flex_none().w(ICONS).children(mark))
-            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).truncate())).children(detail))
+            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).silent().truncate())).children(detail))
     }
 }
 
@@ -388,7 +388,10 @@ fn point(popup: &Popup, on: bool, cx: &mut App) {
 
 /// What Narrator says of a line.
 fn describe(el: Stateful<Div>, item: &Item, role: Role) -> Stateful<Div> {
-    let el = el.aria_label(item.tip.clone().unwrap_or_else(|| item.name.clone())).aria_disabled(item.disabled);
+    let el = el
+        .aria_label(item.tip.clone().unwrap_or_else(|| item.name.clone()))
+        .when_some(item.detail.clone(), |el, detail| el.aria_description(detail))
+        .aria_disabled(item.disabled);
     match (role, item.checked) {
         (Role::ListBoxOption, checked) => el.role(role).aria_selected(checked.unwrap_or_default()),
         (role, None) => el.role(role),

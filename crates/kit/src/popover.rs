@@ -24,7 +24,8 @@ use crate::menu::{Lines, Menu};
 use crate::metrics::{GAP, RADIUS_LARGE, TIGHT, WIDE};
 use crate::motion::{Presence, span};
 use crate::scroll::Scrolling;
-use crate::theme::Theme;
+use crate::theme::{Theme, faint};
+use crate::voice::{self, Words};
 
 /// Above dialogs, below tooltips.
 const LAYER: usize = 50;
@@ -198,7 +199,8 @@ impl Popup {
         let state = self.0.read(cx);
         let (within, scroll) = (state.focus.clone(), state.lines.scroll.clone());
         self.draw(place, window, cx, |root, window, cx| {
-            let content = Scrolling::new("content", &scroll).child(div().p(WIDE).child(content(window, cx)));
+            let content = voice::read(&Words::default(), div().p(WIDE).child(content(window, cx)));
+            let content = Scrolling::new("content", &scroll).child(content);
             keep_tab(&within, root).key_context("Popup").child(content).id("card").role(Role::Group)
         })
     }
@@ -322,8 +324,9 @@ impl Element for Floating {
             .bg(p.card)
             .border_1()
             .border_color(p.hairline)
-            .shadow(p.popup_shadow())
-            // There almost at once, so that what is under it is never read through it.
+            // There almost at once, so that what is under it is never read through it, and its shadow
+            // once it is, or it would be seen through it.
+            .shadow(faint(p.popup_shadow(), span(self.phase, 0.2, 0.7)))
             .opacity(span(self.phase, 0.0, 0.2))
             .into_any_element();
         surface.prepaint_as_root(shape.origin, shape.size.map(AvailableSpace::Definite), window, cx);

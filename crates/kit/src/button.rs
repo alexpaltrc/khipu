@@ -20,6 +20,7 @@ use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, WIDE};
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring};
 use crate::theme::{Palette, Theme, mix};
 use crate::tip::Tip;
+use crate::voice;
 
 /// How much smaller an icon is drawn while it is held: 14 in place of 16.
 const SINK: f32 = 0.125;
@@ -284,14 +285,14 @@ impl RenderOnce for Button {
         let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
         let button = match self.kind {
             Kind::Icon(glyph) => button.size(CONTROL).child(Icon::new(glyph).drawn(1.0 - SINK * press)),
-            Kind::Link => button.child(Label::new(self.name.clone())).when(hover > 0.5, |el| el.underline()),
+            Kind::Link => button.child(Label::new(self.name.clone()).silent()).when(hover > 0.5, |el| el.underline()),
             kind => button
                 .h(CONTROL)
                 .px(if kind == Kind::Subtle { ROW_GAP } else { WIDE })
                 .children(self.leading.map(inside))
                 .map(|el| match &self.value {
-                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).truncate())),
-                    None => el.child(Label::new(self.name.clone()).face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
+                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
+                    None => el.child(Label::new(self.name.clone()).silent().face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
                 })
                 .children(self.trailing.map(inside)),
         };
@@ -307,6 +308,7 @@ impl RenderOnce for Button {
             .key_context("Button")
             .role(role)
             .aria_label(self.name)
+            .when_some(voice::explained(cx), |el, about| el.aria_description(about))
             .when_some(self.value, |el, value| el.aria_value(value))
             .when_some(self.expanded, |el, open| el.aria_expanded(open))
             .aria_disabled(self.disabled)

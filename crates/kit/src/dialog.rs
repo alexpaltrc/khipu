@@ -21,7 +21,8 @@ use crate::label::{Face, Ink, Label};
 use crate::metrics::{GAP, RADIUS_LARGE, SECTION_GAP, TIGHT};
 use crate::motion::{Presence, span};
 use crate::scroll::Scrolling;
-use crate::theme::Theme;
+use crate::theme::{Theme, faint};
+use crate::voice::{self, Words};
 
 /// Below menus, which can open from it.
 const LAYER: usize = 20;
@@ -190,20 +191,21 @@ impl RenderOnce for Dialog {
         // The card is there almost at once, so that the page is never read through it.
         let part = |from: f32, to: f32| if open { span(phase, from, to) } else { span(phase, 0.3, 0.8) };
 
+        let said = Words::default();
         let words = div()
             .flex_1()
             .min_w_0()
             .flex()
             .flex_col()
             .gap(TIGHT)
-            .child(Label::new(self.title.clone()).face(self.face).wrap())
-            .children(self.about.map(|about| Label::new(about).ink(Ink::Secondary).wrap()));
+            .child(Label::new(self.title.clone()).silent().face(self.face).wrap())
+            .children(self.about.map(|about| voice::read(&said, Label::new(about).ink(Ink::Secondary).wrap())));
         let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
         let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().flex().gap(TIGHT).children(self.header)));
         // The bar goes in the margin of the card, not over what it scrolls.
         let body = (!self.body.is_empty()).then(|| {
             let page = div().px(PAD).flex().flex_col().children(self.body);
-            div().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(Scrolling::new("body", &scroll).child(page))
+            div().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(Scrolling::new("body", &scroll).child(voice::read(&said, page)))
         });
         let actions = (!self.actions.is_empty())
             .then(|| div().flex_none().pt(px(8.0)).flex().justify_end().gap(GAP).opacity(part(0.5, 1.0)).children(self.actions));
@@ -236,7 +238,8 @@ impl RenderOnce for Dialog {
             .bg(p.card)
             .border_1()
             .border_color(p.hairline)
-            .shadow(p.dialog_shadow())
+            // Only under a card that is all there: it would be seen through any other.
+            .shadow(faint(p.dialog_shadow(), span(phase, 0.3, 0.8)))
             .text_color(p.text)
             .opacity(span(phase, 0.0, 0.3))
             .occlude()
@@ -247,7 +250,13 @@ impl RenderOnce for Dialog {
             .when(!open, |el| el.child(cover().occlude()))
             .id(self.id)
             .role(Role::Dialog)
-            .aria_label(self.title);
+            .aria_label(self.title)
+            // Read as it opens, after its title.
+            .a11y_synthetic_children(move |b| {
+                if let Some(said) = said.whole() {
+                    b.parent_node().set_description(said);
+                }
+            });
 
         let behind = cover().top(BAR).when(open, |el| {
             el.occlude().on_mouse_down(MouseButton::Left, move |_, window, cx| {

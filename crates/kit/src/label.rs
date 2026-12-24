@@ -20,6 +20,7 @@ use gpui::{
 
 use crate::letters::{Letters, Spelled};
 use crate::theme::Theme;
+use crate::voice;
 
 /// One size of the scale: a cut, its size and the height of its line.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -177,11 +178,12 @@ pub struct Label {
     marks: Vec<Range<usize>>,
     letters: Option<(ElementId, Letters)>,
     spoken: Option<ElementId>,
+    silent: bool,
 }
 
 impl Label {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), letters: None, spoken: None }
+        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), letters: None, spoken: None, silent: false }
     }
 
     pub fn caption(text: impl Into<SharedString>) -> Self {
@@ -246,15 +248,23 @@ impl Label {
         self
     }
 
-    /// Lets Narrator read it by itself. Words inside a control are already read with its name.
+    /// Lets Narrator read it by itself, on a page. In a dialog, a notice, a card that opens and under
+    /// the title of an [`crate::Expander`] every label already is.
     pub fn spoken(mut self, id: impl Into<ElementId>) -> Self {
         self.spoken = Some(id.into());
+        self
+    }
+
+    /// It is the name of the control it is in, which Narrator already reads.
+    pub fn silent(mut self) -> Self {
+        self.silent = true;
         self
     }
 }
 
 impl RenderOnce for Label {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let spoken = self.spoken.or_else(|| if self.silent { None } else { voice::say(&self.text, cx) });
         let lift = self.face.lift(window, cx);
         let accent = Theme::of(cx).palette.accent;
         let mark = HighlightStyle { color: Some(accent), ..Default::default() };
@@ -277,7 +287,7 @@ impl RenderOnce for Label {
             .map(|el| if self.fit == Fit::Whole { el.flex_none() } else { el.min_w_0() })
             .when_some(self.ink, |el, ink| el.text_color(ink.color(cx)))
             .child(line)
-            .map(|el| match self.spoken {
+            .map(|el| match spoken {
                 Some(id) => el.id(id).role(Role::Label).aria_label(self.text).into_any_element(),
                 None => el.into_any_element(),
             })
