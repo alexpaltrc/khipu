@@ -54,11 +54,11 @@ pub(crate) fn studio_clicks(ctx: &egui::Context, raw_input: &mut egui::RawInput)
             // `o:` holds text from another program over the window, `o:text` lets it go there,
             // and `o-` carries it away again: what OLE would tell Khipu of a real drag.
             if let Some(held) = line.strip_prefix("o:") {
-                crate::textdrop::studio(ctx, Some(held));
+                crate::textdrop::studio(&super::wake_of(ctx), Some(held));
                 continue;
             }
             if line == "o-" {
-                crate::textdrop::studio(ctx, None);
+                crate::textdrop::studio(&super::wake_of(ctx), None);
                 continue;
             }
             // `p:` and the rest of the line is pasted, as Ctrl+V arrives: one `Paste`, no key.

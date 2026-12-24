@@ -821,7 +821,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         && !state.whats_new_open
         && !popup_was_open
     {
-        crate::textdrop::list_ready(&ctx);
+        crate::textdrop::list_ready(true);
         if let Some(text) = crate::textdrop::take() {
             studio::create_from_paste(&ctx, state, &text);
         }

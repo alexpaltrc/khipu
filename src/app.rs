@@ -186,9 +186,17 @@ pub struct StartupContext {
     pub load_error: Option<String>,
 }
 
+/// Wakes the root window, always: `request_repaint` alone means whichever window is being drawn at
+/// that moment, which from another thread can be the launcher, and `logic` runs for the root only.
+fn wake_of(ctx: &egui::Context) -> Wake {
+    let ctx = ctx.clone();
+    Wake::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT))
+}
+
 impl KhipuApp {
     pub fn new(cc: &eframe::CreationContext<'_>, mut ctx: StartupContext) -> Self {
         refresh_contrast();
+        let wake = wake_of(&cc.egui_ctx);
         let is_light = contrast_is_light().unwrap_or(ctx.settings.theme_mode.is_light());
         let window = cc.winit_window().cloned();
         let hwnd = window.as_deref().and_then(hwnd_of);
@@ -231,7 +239,7 @@ impl KhipuApp {
         if let Some(hwnd) = hwnd {
             MICA_READY.store(stand_on_mica(hwnd), std::sync::atomic::Ordering::Relaxed);
             // Text carried in from another program and let go on the list makes an expansion.
-            crate::textdrop::install(hwnd, &cc.egui_ctx);
+            crate::textdrop::install(hwnd, &wake);
         }
         apply_theme(&cc.egui_ctx, window.as_deref(), hwnd, is_light);
         let devanagari_on = ctx.settings.lang == Lang::Hi;
@@ -239,12 +247,6 @@ impl KhipuApp {
 
         let warnings = std::mem::take(&mut ctx.startup_warnings);
         let startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
-        // The root window, always: `request_repaint` alone means whichever window is being drawn at that
-        // moment, which from another thread can be the launcher, and `logic` runs for the root only.
-        let wake = {
-            let ctx = cc.egui_ctx.clone();
-            Wake::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT))
-        };
         let hotkey = {
             let chosen = ctx.settings.launcher_shortcut.as_deref();
             crate::hotkey::start(&wake, chosen.and_then(crate::hotkey::Shortcut::from_config))
@@ -834,6 +836,7 @@ impl eframe::App for KhipuApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::textdrop::list_ready(false);
         if self.window.as_ref().and_then(|w| w.is_visible()).unwrap_or(true) {
             self.pacer.wait_for_compositor();
             ui::list_view::raise_new_button(ctx);
