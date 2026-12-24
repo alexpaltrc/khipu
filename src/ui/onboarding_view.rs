@@ -36,25 +36,11 @@
 //! pictures are replaced by still ones that say the same thing.
 
 use crate::app::{AppState, View};
+use crate::app::trial::PROBE_TRIGGER;
 use crate::ui::controls::{self, Tone};
 use crate::ui::island::ease_out;
 use crate::ui::tips_view::TRAY_SIZE;
 use egui::{pos2, vec2, Color32, Rect, Stroke};
-
-/// What the trial expansion produces. The trigger is the app's own name, so the first expansion
-/// anybody sees says whose it is; the text is a greeting in the language Khipu speaks, so the first
-/// thing it types for somebody is in their own words.
-pub const PROBE_TRIGGER: &str = ";khipu";
-
-pub fn probe_reply(lang: crate::i18n::Lang) -> &'static str {
-    use crate::i18n::Lang;
-    match lang {
-        Lang::Es => "¡Hola!",
-        Lang::En => "Hi there!",
-        Lang::Fil => "Kumusta!",
-        Lang::Hi => "नमस्ते!",
-    }
-}
 
 const STEPS: usize = 4;
 /// The column every step keeps to. Narrow on purpose: four short steps read as one calm page, not
@@ -771,7 +757,7 @@ fn try_it(ui: &mut egui::Ui, state: &mut AppState, enter: &Enter, focus_pending:
             }
         }
     });
-    let probe = state.welcome_trial.text();
+    let probe = state.welcome_trial.text.as_str();
 
     let stuck = typing_went_astray(ui.ctx(), probe, state.onboarding_expanded);
     ui.add_space(controls::GAP_SECTION);

@@ -42,6 +42,7 @@ mod palette;
 pub mod search;
 mod state;
 mod studio_input;
+pub mod trial;
 mod window;
 pub mod words;
 

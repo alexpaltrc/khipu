@@ -30,7 +30,6 @@ use crate::autostart;
 use crate::i18n::{fill, Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
 use crate::theme::ThemeMode;
-use crate::ui;
 use crate::yaml::io as yaml_io;
 use crate::yaml::model::{MatchEntry, MatchFile};
 use std::collections::BTreeSet;
@@ -406,7 +405,7 @@ pub struct AppState {
     /// What was said while Ajustes was open. It is shown inside the dialog, because the banner
     /// behind it is under the dimmed backdrop, and it is dropped when the dialog closes.
     pub settings_note: Option<Banner>,
-    pub typing_trial: ui::typing_trial::Trial,
+    pub typing_trial: super::trial::Trial,
     /// «Novedades», over the list after an update. See [crate::ui::whats_new_view].
     pub whats_new_open: bool,
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
@@ -456,7 +455,7 @@ pub struct AppState {
     /// and given the keyboard until then.
     pub khipu_spotlight: Option<Instant>,
     /// The first-run screen's trial box, and whether the expansion has fired in it yet.
-    pub welcome_trial: ui::typing_trial::Trial,
+    pub welcome_trial: super::trial::Trial,
     pub onboarding_expanded: bool,
     /// The shortcut that actually opens the search window. Whatever the tips screen promises has to
     /// be this.
