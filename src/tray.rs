@@ -29,8 +29,8 @@
 //!
 //! The timed pause is the only state here with a deadline, and `tick` is what ends it.
 use crate::i18n::Strings;
+use crate::wake::Wake;
 use std::time::{Duration, Instant};
-use eframe::egui;
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -79,9 +79,9 @@ fn finish_quit() {
 ///
 /// The same shape as the theme listener in `sysevents`: block where the event is, wake the frame
 /// loop, let it do the work.
-pub fn spawn_event_pumps(ctx: &egui::Context, quit: MenuId) -> TrayEvents {
+pub fn spawn_event_pumps(wake: &Wake, quit: MenuId) -> TrayEvents {
     let (tray_tx, tray) = std::sync::mpsc::channel();
-    let tray_ctx = ctx.clone();
+    let tray_wake = wake.clone();
     std::thread::spawn(move || {
         // `recv` ends only when the library's channel is dropped, which happens at shutdown; the
         // send failing means the app is gone, and there is nothing left to wake.
@@ -89,12 +89,12 @@ pub fn spawn_event_pumps(ctx: &egui::Context, quit: MenuId) -> TrayEvents {
             if tray_tx.send(event).is_err() {
                 break;
             }
-            tray_ctx.request_repaint();
+            tray_wake.wake();
         }
     });
 
     let (menu_tx, menu) = std::sync::mpsc::channel();
-    let menu_ctx = ctx.clone();
+    let menu_wake = wake.clone();
     std::thread::spawn(move || {
         while let Ok(event) = MenuEvent::receiver().recv() {
             let is_quit = event.id == quit;
@@ -103,7 +103,7 @@ pub fn spawn_event_pumps(ctx: &egui::Context, quit: MenuId) -> TrayEvents {
             if menu_tx.send(event).is_err() {
                 break;
             }
-            menu_ctx.request_repaint();
+            menu_wake.wake();
             if is_quit {
                 finish_quit();
             }

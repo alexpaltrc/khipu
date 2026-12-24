@@ -51,6 +51,7 @@ use crate::i18n::{Lang, Strings};
 use crate::settings::{Settings, SettingsStore};
 use crate::tray::{Tray, TrayEvents};
 use crate::ui;
+use crate::wake::Wake;
 use crate::yaml::model::MatchFile;
 use eframe::egui;
 use std::collections::BTreeSet;
@@ -221,14 +222,20 @@ impl KhipuApp {
 
         let warnings = std::mem::take(&mut ctx.startup_warnings);
         let startup_warning = (!warnings.is_empty()).then(|| warnings.join("\n\n"));
+        // The root window, always: `request_repaint` alone means whichever window is being drawn at that
+        // moment, which from another thread can be the launcher, and `logic` runs for the root only.
+        let wake = {
+            let ctx = cc.egui_ctx.clone();
+            Wake::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT))
+        };
         let hotkey = {
             let chosen = ctx.settings.launcher_shortcut.as_deref();
-            crate::hotkey::start(&cc.egui_ctx, chosen.and_then(crate::hotkey::Shortcut::from_config))
+            crate::hotkey::start(&wake, chosen.and_then(crate::hotkey::Shortcut::from_config))
         };
         // Built before the tray is handed over to the app: the pump has to recognise the Quit item
         // by its own id, so that it can end the program without waiting for a frame that, hidden in
         // the tray, may never come.
-        let tray_events = crate::tray::spawn_event_pumps(&cc.egui_ctx, ctx.tray.quit_id());
+        let tray_events = crate::tray::spawn_event_pumps(&wake, ctx.tray.quit_id());
 
         let mut state = AppState {
             match_file: ctx.match_file,
@@ -330,9 +337,9 @@ impl KhipuApp {
             tray_events,
             window,
             last_theme_check: Instant::now(),
-            theme_watch: crate::sysevents::ThemeWatch::start(cc.egui_ctx.clone()),
+            theme_watch: crate::sysevents::ThemeWatch::start(wake.clone()),
             search: Default::default(),
-            questions: crate::typing_watch::start(cc.egui_ctx.clone()),
+            questions: crate::typing_watch::start(wake),
             launcher_held: Vec::new(),
             theme_recheck_until: Instant::now(),
             is_light,

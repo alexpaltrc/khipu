@@ -178,6 +178,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
+| `wake.rs` | Cómo un hilo del motor avisa a la ventana de que hay algo para ella, sin saber quién la dibuja |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
 | `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
 | `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |

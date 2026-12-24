@@ -64,6 +64,7 @@ mod transfer;
 mod tray;
 mod typing_watch;
 mod ui;
+mod wake;
 mod yaml;
 
 use app::{KhipuApp, StartupContext};

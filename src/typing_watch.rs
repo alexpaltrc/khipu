@@ -40,6 +40,7 @@
 //! (`crates/typing`).
 
 use crate::native_insert::Target;
+use crate::wake::Wake;
 mod classic;
 mod field;
 mod keyboard;
@@ -127,7 +128,7 @@ pub fn launcher_revision(target: Option<Target>) -> Option<usize> {
 }
 
 struct Prompts {
-    ctx: egui::Context,
+    wake: Wake,
     send: Sender<Questions>,
 }
 
@@ -158,7 +159,7 @@ impl Prompts {
         // What is typed elsewhere while the questions wait is not for this field.
         keyboard::mute(true);
         self.send.send(Questions { target, spec, title, reply, revision }).ok()?;
-        self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+        self.wake.wake();
         // Closing the form drops its sender. No answers ever go to the ordinary paste path.
         let answered = receive.recv();
         keyboard::mute(false);
@@ -275,15 +276,15 @@ pub fn failed() -> bool {
     FAILED.load(Ordering::Acquire)
 }
 
-fn start_worker(name: &str, ctx: &egui::Context, run: impl FnOnce() + Send + 'static) {
-    let repaint = ctx.clone();
+fn start_worker(name: &str, wake: &Wake, run: impl FnOnce() + Send + 'static) {
+    let worker = wake.clone();
     if std::thread::Builder::new().name(name.into()).spawn(move || {
         run();
         FAILED.store(true, Ordering::Release);
-        repaint.request_repaint_of(egui::ViewportId::ROOT);
+        worker.wake();
     }).is_err() {
         FAILED.store(true, Ordering::Release);
-        ctx.request_repaint_of(egui::ViewportId::ROOT);
+        wake.wake();
     }
 }
 
@@ -297,15 +298,15 @@ pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusio
 }
 /// Starts the watch: one thread parked in `GetMessageW` for the keyboard, one parked on its
 /// channel for the fields. Both cost nothing while nobody types.
-pub fn start(ctx: egui::Context) -> Receiver<Questions> {
+pub fn start(wake: Wake) -> Receiver<Questions> {
     let (requests, inbox) = channel();
     let (send, receive) = sync_channel(64);
     if !keyboard::connect(send) {
         return inbox;
     }
-    start_worker("typing-hook", &ctx, keyboard::run);
-    let prompts = Prompts { ctx: ctx.clone(), send: requests };
-    start_worker("typing-watch", &ctx, move || watch(receive, prompts));
+    start_worker("typing-hook", &wake, keyboard::run);
+    let prompts = Prompts { wake: wake.clone(), send: requests };
+    start_worker("typing-watch", &wake, move || watch(receive, prompts));
     inbox
 }
 

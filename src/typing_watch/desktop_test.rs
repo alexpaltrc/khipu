@@ -182,7 +182,7 @@ fn fixture() {
                         "worker-exit" => {
                             // Isolate the process-lifetime failure flag in this child.
                             assert!(!failed());
-                            start_worker("test-exit", &egui::Context::default(), || {});
+                            start_worker("test-exit", &Wake::default(), || {});
                             let until = Instant::now() + Duration::from_secs(2);
                             while !failed() {
                                 assert!(Instant::now() < until);
@@ -449,7 +449,7 @@ fn desktop_round_trip() {
         }
         let (send, receive) = channel::<Questions>();
         let prompts = Prompts {
-            ctx: egui::Context::default(),
+            wake: Wake::default(),
             send,
         };
         std::thread::scope(|scope| {
@@ -647,7 +647,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
         }
         let (tx, rx) = channel::<Questions>();
         let prompts = Prompts {
-            ctx: egui::Context::default(),
+            wake: Wake::default(),
             send: tx,
         };
         if entry.as_form().is_none() {
