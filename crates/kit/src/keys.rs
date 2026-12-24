@@ -1,0 +1,130 @@
+//! The keyboard between controls: Tab, the ring that shows where it is, a dialog that keeps it, and
+//! how a shortcut is written.
+//!
+//! GPUI does not bind Tab. [`bind`] does, [`crate::WindowFrame`] answers it for the whole window,
+//! and an open dialog answers it first through its [`Trap`]. The shortcuts themselves are the app's:
+//! here is only how they are printed.
+
+use gpui::{Action, App, Div, FocusHandle, Global, KeyBinding, Pixels, SharedString, Window, actions, div, prelude::*, px};
+
+use crate::theme::Theme;
+
+actions!(kit, [NextControl, PreviousControl]);
+
+/// Tab and Shift + Tab. Called once, when the app starts.
+pub fn bind(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("tab", NextControl, None), KeyBinding::new("shift-tab", PreviousControl, None)]);
+}
+
+/// Whether the keyboard is on this control and is what is being used, which is when a ring shows.
+pub fn is_keyed(handle: &FocusHandle, window: &Window) -> bool {
+    window.last_input_was_keyboard() && handle.is_focused(window)
+}
+
+/// The ring round the control the keyboard is on: 2 px, with 1 px of air. It hangs outside the
+/// control, which must be `relative()`, so nothing in it moves when the ring comes.
+pub fn focus_ring(radius: Pixels, cx: &App) -> Div {
+    div().absolute().inset(px(-3.0)).rounded(radius + px(3.0)).border_2().border_color(Theme::of(cx).palette.text)
+}
+
+/// Keeps Tab inside a dialog while it is open, and gives the keyboard back when it closes.
+pub struct Trap {
+    handle: FocusHandle,
+    opener: Option<FocusHandle>,
+}
+
+impl Trap {
+    /// Takes the keyboard. The first Tab goes to the dialog's first control.
+    pub fn new(window: &mut Window, cx: &mut App) -> Self {
+        let (handle, opener) = (cx.focus_handle(), window.focused(cx));
+        window.focus(&handle, cx);
+        Self { handle, opener }
+    }
+
+    pub fn handle(&self) -> &FocusHandle {
+        &self.handle
+    }
+
+    /// Gives the keyboard back to whatever opened the dialog.
+    pub fn release(&self, window: &mut Window, cx: &mut App) {
+        if let Some(opener) = &self.opener {
+            window.focus(opener, cx);
+        }
+    }
+
+    /// Makes `dialog` the place Tab does not leave.
+    pub fn around(&self, dialog: Div) -> Div {
+        let (next, previous) = (self.handle.clone(), self.handle.clone());
+        dialog
+            .track_focus(&self.handle)
+            .on_action(move |_: &NextControl, window, cx| go(&next, Window::focus_next, window, cx))
+            .on_action(move |_: &PreviousControl, window, cx| go(&previous, Window::focus_prev, window, cx))
+    }
+}
+
+/// Goes on until it is inside `within` again, or has been everywhere.
+fn go(within: &FocusHandle, step: fn(&mut Window, &mut App), window: &mut Window, cx: &mut App) {
+    let mut first = None;
+    loop {
+        step(window, cx);
+        let on = window.focused(cx);
+        if on.as_ref().is_none_or(|on| on != within && within.contains(on, window)) {
+            return;
+        }
+        if first == on {
+            window.focus(within, cx);
+            return;
+        }
+        first = first.or(on);
+    }
+}
+
+/// The names printed on the keys, where they depend on the language. English unless the app says.
+#[derive(Clone)]
+pub struct KeyNames {
+    pub shift: SharedString,
+    pub delete: SharedString,
+    pub enter: SharedString,
+    pub space: SharedString,
+}
+
+impl Global for KeyNames {}
+
+impl Default for KeyNames {
+    fn default() -> Self {
+        Self { shift: "Shift".into(), delete: "Del".into(), enter: "Enter".into(), space: "Space".into() }
+    }
+}
+
+/// The keys that run `action`, written the way Windows writes them in menus: «Ctrl+N», «Supr».
+pub fn shortcut(action: &dyn Action, window: &Window, cx: &App) -> Option<SharedString> {
+    let names = cx.try_global::<KeyNames>().cloned().unwrap_or_default();
+    let binding = window.highest_precedence_binding_for_action(action)?;
+    let strokes: Vec<String> = binding
+        .keystrokes()
+        .iter()
+        .map(|stroke| {
+            let (held, key) = (stroke.modifiers(), stroke.key());
+            let mut out = String::new();
+            for (on, name) in [(held.platform, "Win"), (held.control, "Ctrl"), (held.shift, &names.shift), (held.alt, "Alt")] {
+                if on {
+                    out.push_str(name);
+                    out.push('+');
+                }
+            }
+            match key {
+                "delete" => out.push_str(&names.delete),
+                "enter" => out.push_str(&names.enter),
+                "space" => out.push_str(&names.space),
+                "escape" => out.push_str("Esc"),
+                "up" => out.push('↑'),
+                "down" => out.push('↓'),
+                "left" => out.push('←'),
+                "right" => out.push('→'),
+                key => out.push_str(&key.to_uppercase()),
+            }
+            out
+        })
+        .collect();
+    Some(strokes.join(" ").into())
+}

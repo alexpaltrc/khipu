@@ -1,0 +1,22 @@
+# The foundation of Khipu's interface, drawn with GPUI: colours, letters, motion and controls. It
+# knows nothing about expansions, so any screen can be built from it and its tests need no app.
+[package]
+name = "khipu-kit"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Pinned to a commit after 0.3.0, the published version: 0.3.0 redraws an idle window on every
+# refresh of the screen, and lacks what this crate builds on.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
+
+# The real renderer and Windows' own letters, without a window: `src/shots.rs`.
+[dev-dependencies]
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -1,0 +1,377 @@
+//! Every colour, by role, for each theme, and the one global that says which is on.
+//!
+//! A palette is made from what Windows says (the accent, or the colours of a contrast theme) as
+//! plain bytes: reading Windows is the app's business, not this crate's. In a contrast theme every
+//! role is one of the user's colours exactly as it is, never mixed, and a wash becomes an outline
+//! ([`Palette::ring`]).
+
+use gpui::{App, BoxShadow, Global, Hsla, Rgba, WindowAppearance, WindowBackgroundAppearance, black, px, white};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Palette {
+    pub light: bool,
+    pub contrast: bool,
+    /// Mica may show through the page. Off for the themes that are a colour of their own.
+    pub mica: bool,
+
+    pub window: Hsla,
+    /// Dialogs, menus, sections.
+    pub card: Hsla,
+    /// Set into a card.
+    pub sunken: Hsla,
+    /// Buttons, fields, the cards of Ajustes.
+    pub control: Hsla,
+    pub control_hover: Hsla,
+    pub control_pressed: Hsla,
+    /// Dividers and the edge of a card.
+    pub hairline: Hsla,
+    /// The edge of something that can be pressed or typed in.
+    pub line_strong: Hsla,
+
+    pub text: Hsla,
+    pub secondary: Hsla,
+    pub tertiary: Hsla,
+    pub disabled: Hsla,
+
+    /// Washes, laid over whatever is beneath: the grey of the design on the page, and the same step
+    /// on a card.
+    pub hover: Hsla,
+    pub selected: Hsla,
+    pub selected_hover: Hsla,
+
+    pub danger: Hsla,
+    pub caution: Hsla,
+    pub success: Hsla,
+
+    /// Words in the accent.
+    pub accent: Hsla,
+    /// A fill in the accent, and the ink on it.
+    pub accent_fill: Hsla,
+    pub on_accent: Hsla,
+    /// The ring that points at the hidden theme.
+    pub spotlight: Hsla,
+}
+
+/// The colours of the contrast theme the user chose, by Windows' own names.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Contrast {
+    pub window: [u8; 3],
+    pub text: [u8; 3],
+    pub highlight: [u8; 3],
+    pub highlight_text: [u8; 3],
+    pub hotlight: [u8; 3],
+    pub gray: [u8; 3],
+    pub button_face: [u8; 3],
+    pub button_text: [u8; 3],
+}
+
+fn hex(c: u32) -> Hsla {
+    gpui::rgb(c).into()
+}
+
+fn bytes([r, g, b]: [u8; 3]) -> Hsla {
+    hex(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
+}
+
+/// `a` with `amount` of `b` mixed in, channel by channel as it is written on the screen.
+pub fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    let m = |x: f32, y: f32| x + (y - x) * amount;
+    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
+}
+
+/// The ink that reads on `fill`: near black on a light one, white on a dark one.
+pub fn ink_on(fill: Hsla) -> Hsla {
+    let c = fill.to_rgb();
+    if 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 140.0 / 255.0 { hex(0x101014) } else { white() }
+}
+
+impl Palette {
+    pub fn light(accent: [u8; 3]) -> Self {
+        let accent = bytes(accent);
+        let wash = |alpha: f32| black().opacity(alpha / 255.0);
+        Self {
+            light: true,
+            contrast: false,
+            mica: true,
+            window: hex(0xF3F3F3),
+            card: hex(0xFBFBFB),
+            sunken: hex(0xF3F3F3),
+            control: hex(0xFFFFFF),
+            control_hover: hex(0xF6F6F6),
+            control_pressed: hex(0xF0F0F0),
+            hairline: hex(0xE0E0E0),
+            line_strong: hex(0xD4D4D4),
+            text: hex(0x1B1B1B),
+            secondary: hex(0x5F5F5F),
+            tertiary: hex(0x707070),
+            disabled: hex(0xA0A0A0),
+            hover: wash(6.0),
+            selected: wash(9.0),
+            selected_hover: wash(16.0),
+            danger: hex(0xC42B1C),
+            caution: hex(0x9D5D00),
+            success: hex(0x0F7B0F),
+            accent,
+            accent_fill: accent,
+            on_accent: ink_on(accent),
+            spotlight: hex(0x8A78D6),
+        }
+    }
+
+    pub fn dark(accent: [u8; 3]) -> Self {
+        let accent = bytes(accent);
+        let wash = |alpha: f32| white().opacity(alpha / 255.0);
+        Self {
+            light: false,
+            contrast: false,
+            mica: true,
+            window: hex(0x202020),
+            card: hex(0x2B2B2B),
+            sunken: hex(0x1C1C1C),
+            control: hex(0x2D2D2D),
+            control_hover: hex(0x323232),
+            control_pressed: hex(0x272727),
+            hairline: hex(0x333333),
+            line_strong: hex(0x454545),
+            text: white(),
+            secondary: hex(0xCFCFCF),
+            tertiary: hex(0x9E9E9E),
+            disabled: hex(0x787878),
+            hover: wash(10.0),
+            selected: wash(15.0),
+            selected_hover: wash(21.0),
+            danger: hex(0xFF99A4),
+            caution: hex(0xFCE100),
+            success: hex(0x6CCB5F),
+            accent,
+            accent_fill: accent,
+            on_accent: ink_on(accent),
+            spotlight: hex(0xA99BE7),
+        }
+    }
+
+    /// «Ultra oscuro»: a black window, which an OLED screen does not light at all, and every layer
+    /// over it the same step apart as in the dark theme, only smaller.
+    pub fn ultra_dark(accent: [u8; 3]) -> Self {
+        Self {
+            mica: false,
+            window: hex(0x000000),
+            card: hex(0x121212),
+            sunken: hex(0x000000),
+            control: hex(0x1C1C1C),
+            control_hover: hex(0x242424),
+            control_pressed: hex(0x171717),
+            hairline: hex(0x262626),
+            line_strong: hex(0x3A3A3A),
+            hover: white().opacity(20.0 / 255.0),
+            selected: white().opacity(28.0 / 255.0),
+            selected_hover: white().opacity(36.0 / 255.0),
+            ..Self::dark(accent)
+        }
+    }
+
+    /// The hidden theme, in the colours of Khipu's own identity. Its accent is its ink.
+    pub fn khipu() -> Self {
+        Self {
+            mica: false,
+            window: hex(0xA99BE7),
+            card: hex(0xDDD2F7),
+            sunken: hex(0xCBC0F2),
+            control: hex(0xE9E3FA),
+            control_hover: hex(0xE3DCF9),
+            control_pressed: hex(0xDCD3F6),
+            hairline: hex(0xBBADEC),
+            line_strong: hex(0x5B4878),
+            text: hex(0x211B37),
+            secondary: hex(0x392F52),
+            tertiary: hex(0x3E3358),
+            disabled: hex(0x7A6CA8),
+            hover: hex(0xB6A9EC),
+            selected: hex(0xC2B6F0),
+            selected_hover: hex(0xCABFF3),
+            danger: hex(0x700B1B),
+            caution: hex(0x533100),
+            success: hex(0x08430A),
+            spotlight: hex(0x5B4878),
+            ..Self::light([0x21, 0x1B, 0x37])
+        }
+    }
+
+    pub fn contrast(c: Contrast) -> Self {
+        let (window, text, gray) = (bytes(c.window), bytes(c.text), bytes(c.gray));
+        let face = bytes(c.button_face);
+        Self {
+            light: window.l > 0.5,
+            contrast: true,
+            mica: false,
+            window,
+            card: window,
+            sunken: window,
+            control: face,
+            control_hover: face,
+            control_pressed: face,
+            hairline: text,
+            line_strong: bytes(c.button_text),
+            text,
+            secondary: text,
+            tertiary: text,
+            disabled: gray,
+            hover: window,
+            selected: window,
+            selected_hover: window,
+            danger: text,
+            caution: text,
+            success: text,
+            accent: bytes(c.hotlight),
+            accent_fill: bytes(c.highlight),
+            on_accent: bytes(c.highlight_text),
+            spotlight: bytes(c.hotlight),
+        }
+    }
+
+    /// Behind a question or a date inside an expansion.
+    pub fn pill(&self) -> Hsla {
+        if self.contrast { self.window } else { self.accent.opacity(if self.light { 0.14 } else { 0.24 }) }
+    }
+
+    /// Behind selected text, and the ink of what is selected where it has to change.
+    pub fn selection(&self) -> (Hsla, Option<Hsla>) {
+        if self.contrast {
+            (self.accent_fill, Some(self.on_accent))
+        } else {
+            (self.accent.opacity(if self.light { 0.28 } else { 0.38 }), None)
+        }
+    }
+
+    /// The outline that takes the place of a wash in a contrast theme.
+    pub fn ring(&self) -> Option<Hsla> {
+        self.contrast.then_some(self.text)
+    }
+
+    /// The shadow of a tooltip, too short to reach the control it is about.
+    pub fn tip_shadow(&self) -> Vec<BoxShadow> {
+        self.shadow(4.0, 8.0)
+    }
+
+    /// The shadow of a menu or a card that floats.
+    pub fn popup_shadow(&self) -> Vec<BoxShadow> {
+        self.shadow(4.0, 16.0)
+    }
+
+    /// The shadow of a dialog.
+    pub fn dialog_shadow(&self) -> Vec<BoxShadow> {
+        self.shadow(12.0, 32.0)
+    }
+
+    fn shadow(&self, y: f32, blur: f32) -> Vec<BoxShadow> {
+        if self.contrast {
+            return Vec::new();
+        }
+        let ink = black().opacity(if self.light { 36.0 } else { 100.0 } / 255.0);
+        vec![BoxShadow::new(px(0.0), px(y), ink).blur_radius(px(blur))]
+    }
+}
+
+/// What is on right now. Everything drawn reads it; only [`Theme::install`] changes it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Theme {
+    pub palette: Palette,
+    /// 0.9 to 1: smaller letters where the screen is short.
+    pub text_scale: f32,
+    /// Whether this Windows can draw Mica. Without it the page is solid.
+    pub mica: bool,
+}
+
+impl Global for Theme {}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self { palette: Palette::light([0x00, 0x67, 0xC0]), text_scale: 1.0, mica: false }
+    }
+}
+
+impl Theme {
+    pub fn of(cx: &App) -> Self {
+        cx.try_global().copied().unwrap_or_default()
+    }
+
+    /// Puts it on: every window is drawn again in it, and Windows' own edges follow.
+    pub fn install(self, cx: &mut App) {
+        if cx.try_global() == Some(&self) {
+            return;
+        }
+        crate::label::choose_families(cx);
+        cx.set_window_appearance(Some(if self.palette.light { WindowAppearance::Light } else { WindowAppearance::Dark }));
+        cx.set_global(self);
+        cx.refresh_windows();
+    }
+
+    /// What a window with a title bar is made of. The launcher is always opaque.
+    pub fn backdrop(&self) -> WindowBackgroundAppearance {
+        if self.mica && self.palette.mica { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque }
+    }
+
+    /// The page: nine tenths of the window's colour over Mica, or all of it without.
+    pub fn page(&self) -> Hsla {
+        self.page_over(self.backdrop())
+    }
+
+    pub(crate) fn page_over(&self, backdrop: WindowBackgroundAppearance) -> Hsla {
+        self.palette.window.opacity(if backdrop == WindowBackgroundAppearance::Opaque { 1.0 } else { 0.9 })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A contrast theme is the user's eight colours and nothing in between, which is what makes it
+    /// legible to whoever chose it.
+    #[test]
+    fn a_contrast_theme_is_only_its_own_colours() {
+        let named = [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0], [5, 0, 0], [6, 0, 0], [7, 0, 0], [8, 0, 0]];
+        let [window, text, highlight, highlight_text, hotlight, gray, button_face, button_text] = named;
+        let p = Palette::contrast(Contrast { window, text, highlight, highlight_text, hotlight, gray, button_face, button_text });
+        let (selection, selected) = p.selection();
+        let used = [
+            p.window, p.card, p.sunken, p.control, p.control_hover, p.control_pressed, p.hairline, p.line_strong, p.text, p.secondary,
+            p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_fill, p.on_accent,
+            p.spotlight, p.pill(), selection,
+        ];
+        assert!(used.into_iter().chain(selected).all(|color| named.contains(&bytes_of(color))));
+        assert!(p.popup_shadow().is_empty() && p.ring() == Some(p.text));
+    }
+
+    fn bytes_of(color: Hsla) -> [u8; 3] {
+        let c = color.to_rgb();
+        assert_eq!(c.a, 1.0);
+        [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
+    }
+
+    /// Words keep the contrast the web asks for on everything they can stand on.
+    #[test]
+    fn words_can_be_read_on_every_surface() {
+        let light = |c: Hsla| {
+            let c = c.to_rgb();
+            let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        for p in [Palette::light([0; 3]), Palette::dark([0; 3]), Palette::ultra_dark([0; 3]), Palette::khipu()] {
+            for ink in [p.text, p.secondary, p.tertiary, p.danger, p.caution, p.success] {
+                for surface in [p.window, p.card, p.control] {
+                    let (a, b) = (light(ink), light(surface));
+                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                    assert!(ratio >= 4.4, "{:?} on {:?}: {ratio}", ink.to_rgb(), surface.to_rgb());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ink_follows_its_fill() {
+        assert_eq!(ink_on(hex(0x0067C0)), white());
+        assert_eq!(ink_on(hex(0x4CC2FF)), hex(0x101014));
+        assert_eq!(ink_on(Palette::khipu().accent_fill), white());
+    }
+}

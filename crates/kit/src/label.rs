@@ -1,0 +1,285 @@
+//! Letters: the type scale, and the one element that writes a line of it.
+//!
+//! GPUI centres a line by the ascent and descent its font declares. Segoe UI declares more room
+//! above its capitals than below its baseline, so words centred that way sit low beside an icon. A
+//! [`Label`] puts its capitals in the middle of its line instead, from the font's own measurements:
+//! no number is tuned by eye, and it holds at every size and scale.
+//!
+//! The difference is a margin of whole device pixels, inside the label's box. It is part of the
+//! layout, so labels of different faces still share a baseline in an `items_baseline()` row, and
+//! the box keeps the height of its line. No screen moves text by hand.
+//!
+//! Each size takes the cut of Segoe UI Variable drawn for it: Small, Text or Display.
+
+use std::ops::Range;
+
+use gpui::{
+    App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
+    StyledText, Window, div, prelude::*, px,
+};
+
+use crate::letters::{Letters, Spelled};
+use crate::theme::Theme;
+
+/// One size of the scale: a cut, its size and the height of its line.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Face {
+    cut: Cut,
+    size: f32,
+    line: f32,
+    weight: FontWeight,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Cut {
+    Small,
+    Text,
+    Display,
+    Code,
+}
+
+/// Which families this Windows lacks. Windows 10 has neither the variable Segoe UI nor the new icons.
+#[derive(Clone, Copy, Default)]
+struct Missing {
+    variable: bool,
+    code: bool,
+    icons: bool,
+}
+
+impl Global for Missing {}
+
+/// Looks once at which families there are.
+pub(crate) fn choose_families(cx: &mut App) {
+    if cx.has_global::<Missing>() {
+        return;
+    }
+    let names = cx.text_system().all_font_names();
+    let lacks = |family: &str| !names.iter().any(|name| name == family);
+    cx.set_global(Missing {
+        variable: lacks("Segoe UI Variable Text"),
+        code: lacks("Cascadia Mono"),
+        icons: lacks("Segoe Fluent Icons"),
+    });
+}
+
+pub(crate) fn icon_family(cx: &App) -> &'static str {
+    if lacking(cx).icons { "Segoe MDL2 Assets" } else { "Segoe Fluent Icons" }
+}
+
+pub(crate) fn lacks_fluent_icons(cx: &App) -> bool {
+    lacking(cx).icons
+}
+
+fn lacking(cx: &App) -> Missing {
+    cx.try_global().copied().unwrap_or_default()
+}
+
+impl Face {
+    pub const CAPTION: Self = Self::new(Cut::Small, 12.0, 16.0, FontWeight::NORMAL);
+    pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
+    pub const STRONG: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::SEMIBOLD);
+    pub const SUBTITLE: Self = Self::new(Cut::Display, 20.0, 28.0, FontWeight::SEMIBOLD);
+    pub const TITLE: Self = Self::new(Cut::Display, 24.0, 32.0, FontWeight::SEMIBOLD);
+    pub const CODE: Self = Self::new(Cut::Code, 13.0, 20.0, FontWeight::NORMAL);
+
+    const fn new(cut: Cut, size: f32, line: f32, weight: FontWeight) -> Self {
+        Self { cut, size, line, weight }
+    }
+
+    pub fn font(self, cx: &App) -> Font {
+        let missing = lacking(cx);
+        let family = match self.cut {
+            Cut::Code if missing.code => "Consolas",
+            Cut::Code => "Cascadia Mono",
+            _ if missing.variable => "Segoe UI",
+            Cut::Small => "Segoe UI Variable Small",
+            Cut::Text => "Segoe UI Variable Text",
+            Cut::Display => "Segoe UI Variable Display",
+        };
+        Font { weight: self.weight, ..gpui::font(family) }
+    }
+
+    pub fn size(self, cx: &App) -> Pixels {
+        px((self.size * Theme::of(cx).text_scale).round())
+    }
+
+    pub fn line_height(self, cx: &App) -> Pixels {
+        px((self.line * Theme::of(cx).text_scale).round())
+    }
+
+    /// How much higher than GPUI's own place a line has to be for its capitals to stand in its
+    /// middle, in whole device pixels. For text painted by hand, such as a field's.
+    pub fn lift(self, window: &Window, cx: &App) -> Pixels {
+        let (font, size, line) = (self.font(cx), self.size(cx), window.pixel_snap(self.line_height(cx)));
+        let text = window.text_system();
+        let id = text.resolve_font(&font);
+        let device = |length: Pixels| (f32::from(length) * window.scale_factor()).round();
+        // A half goes down: whatever centres the line rounds its own half up, and they cancel out.
+        let wanted = ((device(line) + device(text.cap_height(id, size))) / 2.0).round();
+        window.pixel_snap(text.baseline_offset(id, size, line)) - px(wanted / window.scale_factor())
+    }
+
+    /// Sets this face on an element, for whatever text it holds.
+    pub fn on<E: Styled>(self, element: E, cx: &App) -> E {
+        element.font(self.font(cx)).text_size(self.size(cx)).line_height(self.line_height(cx))
+    }
+}
+
+/// The colour of words, by what they say.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Ink {
+    Text,
+    Secondary,
+    Tertiary,
+    Disabled,
+    Accent,
+    /// On a fill in the accent.
+    OnAccent,
+    Danger,
+    Caution,
+    Success,
+}
+
+impl Ink {
+    pub fn color(self, cx: &App) -> Hsla {
+        let p = Theme::of(cx).palette;
+        match self {
+            Self::Text => p.text,
+            Self::Secondary => p.secondary,
+            Self::Tertiary => p.tertiary,
+            Self::Disabled => p.disabled,
+            Self::Accent => p.accent,
+            Self::OnAccent => p.on_accent,
+            Self::Danger => p.danger,
+            Self::Caution => p.caution,
+            Self::Success => p.success,
+        }
+    }
+}
+
+/// What a line does when it does not fit.
+#[derive(Clone, Copy, PartialEq)]
+enum Fit {
+    /// Keeps its width.
+    Whole,
+    /// Ends in «…» after this many lines.
+    Cut(usize),
+    Wrap,
+}
+
+/// Words. In the ink of whatever holds them, unless told otherwise.
+#[derive(IntoElement)]
+pub struct Label {
+    text: SharedString,
+    face: Face,
+    ink: Option<Ink>,
+    fit: Fit,
+    marks: Vec<Range<usize>>,
+    letters: Option<(ElementId, Letters)>,
+    spoken: Option<ElementId>,
+}
+
+impl Label {
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), letters: None, spoken: None }
+    }
+
+    pub fn caption(text: impl Into<SharedString>) -> Self {
+        Self::new(text).face(Face::CAPTION)
+    }
+
+    pub fn strong(text: impl Into<SharedString>) -> Self {
+        Self::new(text).face(Face::STRONG)
+    }
+
+    pub fn subtitle(text: impl Into<SharedString>) -> Self {
+        Self::new(text).face(Face::SUBTITLE)
+    }
+
+    pub fn title(text: impl Into<SharedString>) -> Self {
+        Self::new(text).face(Face::TITLE)
+    }
+
+    /// A trigger. Beside words, in an `items_baseline()` row.
+    pub fn code(text: impl Into<SharedString>) -> Self {
+        Self::new(text).face(Face::CODE)
+    }
+
+    pub fn face(mut self, face: Face) -> Self {
+        self.face = face;
+        self
+    }
+
+    pub fn ink(mut self, ink: Ink) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
+    /// One line that yields to its neighbours and ends in «…».
+    pub fn truncate(mut self) -> Self {
+        self.fit = Fit::Cut(1);
+        self
+    }
+
+    /// As many lines as it needs.
+    pub fn wrap(mut self) -> Self {
+        self.fit = Fit::Wrap;
+        self
+    }
+
+    /// Up to this many lines, and then «…».
+    pub fn lines(mut self, most: usize) -> Self {
+        self.fit = Fit::Cut(most.max(1));
+        self
+    }
+
+    /// Parts to show in the accent, such as what a search found. Byte ranges, in order.
+    pub fn marked(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        self.marks = ranges.into_iter().collect();
+        self
+    }
+
+    /// Arrives or leaves letter by letter. `id` remembers how far each letter has got; new words
+    /// under the same `id` arrive from the start.
+    pub fn letters(mut self, id: impl Into<ElementId>, letters: Letters) -> Self {
+        self.letters = Some((id.into(), letters));
+        self
+    }
+
+    /// Lets Narrator read it by itself. Words inside a control are already read with its name.
+    pub fn spoken(mut self, id: impl Into<ElementId>) -> Self {
+        self.spoken = Some(id.into());
+        self
+    }
+}
+
+impl RenderOnce for Label {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let lift = self.face.lift(window, cx);
+        let accent = Theme::of(cx).palette.accent;
+        let mark = HighlightStyle { color: Some(accent), ..Default::default() };
+        let words = StyledText::new(self.text.clone()).with_highlights(self.marks.iter().cloned().map(|range| (range, mark)));
+        let words = match self.letters {
+            Some((id, letters)) => Spelled::new(id, self.text.clone(), words, letters, (self.marks, accent)).into_any_element(),
+            None => words.into_any_element(),
+        };
+        // A flex box: in a block, the margin would pass through to whatever holds the label.
+        let line = div().min_w_0().flex_grow_1().mt(-lift).mb(lift).child(words);
+        let line: Div = match self.fit {
+            Fit::Whole => line.whitespace_nowrap(),
+            Fit::Cut(1) => line.overflow_x_hidden().whitespace_nowrap().text_ellipsis(),
+            Fit::Cut(lines) => line.line_clamp(lines).text_ellipsis(),
+            Fit::Wrap => line,
+        };
+        self.face
+            .on(div(), cx)
+            .flex()
+            .map(|el| if self.fit == Fit::Whole { el.flex_none() } else { el.min_w_0() })
+            .when_some(self.ink, |el, ink| el.text_color(ink.color(cx)))
+            .child(line)
+            .map(|el| match self.spoken {
+                Some(id) => el.id(id).role(Role::Label).aria_label(self.text).into_any_element(),
+                None => el.into_any_element(),
+            })
+    }
+}

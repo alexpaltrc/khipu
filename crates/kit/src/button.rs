@@ -1,0 +1,321 @@
+//! Everything that is pressed: one button with several looks.
+//!
+//! A button always has a name, which Narrator reads and an icon shows as its tooltip; the keys of
+//! its action follow in brackets. Its colours melt with springs, its icon sinks under the finger
+//! and springs back, and none of that moves anything around it: the box, its edge and the ring of
+//! the keyboard are laid over one another, not beside.
+//!
+//! In a group with a [`Glide`] the group's highlight is the button's, and it draws none of its own.
+
+use gpui::{
+    Action, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseUpEvent, RenderOnce, Role, SharedString,
+    Toggled, Window, div, prelude::*, px,
+};
+
+use crate::glide::Glide;
+use crate::icon::Icon;
+use crate::keys::{focus_ring, is_keyed, shortcut};
+use crate::label::{Face, Ink, Label};
+use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, WIDE};
+use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring};
+use crate::theme::{Palette, Theme, mix};
+use crate::tip::Tip;
+
+/// How much smaller an icon is drawn while it is held: 14 in place of 16.
+const SINK: f32 = 0.125;
+/// The push an icon gets when it is let go, and when it turns on.
+const PULSE: f32 = -30.0;
+const POP: f32 = -75.0;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Standard,
+    Accent,
+    Subtle,
+    Danger,
+    Link,
+    Icon(&'static str),
+}
+
+type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    name: SharedString,
+    kind: Kind,
+    leading: Option<Icon>,
+    trailing: Option<Icon>,
+    on: Option<bool>,
+    tip: Option<SharedString>,
+    action: Option<Box<dyn Action>>,
+    disabled: bool,
+    glide: Option<(Glide, usize)>,
+    focus: Option<FocusHandle>,
+    on_click: Option<OnClick>,
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            kind: Kind::Standard,
+            leading: None,
+            trailing: None,
+            on: None,
+            tip: None,
+            action: None,
+            disabled: false,
+            glide: None,
+            focus: None,
+            on_click: None,
+        }
+    }
+
+    /// Only an icon. Its name is its tooltip.
+    pub fn icon(id: impl Into<ElementId>, glyph: &'static str, name: impl Into<SharedString>) -> Self {
+        Self::new(id, name).kind(Kind::Icon(glyph))
+    }
+
+    fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// The one thing to do here. One to a page.
+    pub fn accent(self) -> Self {
+        self.kind(Kind::Accent)
+    }
+
+    /// No box until the pointer is on it.
+    pub fn subtle(self) -> Self {
+        self.kind(Kind::Subtle)
+    }
+
+    /// Erases something.
+    pub fn danger(self) -> Self {
+        self.kind(Kind::Danger)
+    }
+
+    /// Words in the accent, among other words.
+    pub fn link(self) -> Self {
+        self.kind(Kind::Link)
+    }
+
+    pub fn leading(mut self, icon: Icon) -> Self {
+        self.leading = Some(icon);
+        self
+    }
+
+    pub fn trailing(mut self, icon: Icon) -> Self {
+        self.trailing = Some(icon);
+        self
+    }
+
+    /// Makes it one that stays on. An icon takes the accent while it is, and pops as it turns on.
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.on = Some(on);
+        self
+    }
+
+    /// A tooltip for a button with words, or a longer one than the name of an icon.
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = Some(tip.into());
+        self
+    }
+
+    /// What it runs, unless [`Self::on_click`] says otherwise. Its keys show in the tooltip.
+    pub fn action(mut self, action: impl Action) -> Self {
+        self.action = Some(Box::new(action));
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Shares the highlight of its group, in which it is `key`.
+    pub fn glide(mut self, glide: &Glide, key: usize) -> Self {
+        self.glide = Some((glide.clone(), key));
+        self
+    }
+
+    /// The view's own handle, to send the keyboard here.
+    pub fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+}
+
+/// What a button remembers between frames.
+struct Control {
+    focus: FocusHandle,
+    over: bool,
+    on: Option<bool>,
+    hover: Spring,
+    /// 1 while held. Below 0 it is springing back.
+    press: Spring,
+    tip: Tip,
+}
+
+impl Control {
+    fn new(cx: &App) -> Self {
+        Self { focus: cx.focus_handle(), over: false, on: None, hover: Spring::phase(0.0), press: Spring::phase(0.0), tip: Tip::default() }
+    }
+}
+
+/// The colours of a button in one moment.
+struct Paint {
+    fill: Option<Hsla>,
+    edge: Option<Hsla>,
+    ink: Ink,
+}
+
+impl Kind {
+    fn paint(self, p: &Palette, hover: f32, press: f32, disabled: bool, on: bool) -> Paint {
+        let melt = |rest: Hsla, over: Hsla, held: Hsla| Some(mix(mix(rest, over, hover), held, press));
+        let ink = match self {
+            _ if disabled => Ink::Disabled,
+            Self::Accent => Ink::OnAccent,
+            Self::Danger => Ink::Danger,
+            Self::Link => Ink::Accent,
+            Self::Icon(_) if on => Ink::Accent,
+            Self::Standard | Self::Subtle | Self::Icon(_) => Ink::Text,
+        };
+        let (fill, edge) = match self {
+            Self::Accent if !disabled => {
+                (melt(p.accent_fill, mix(p.accent_fill, p.window, 0.1), mix(p.accent_fill, p.window, 0.2)), None)
+            }
+            Self::Standard | Self::Danger | Self::Accent if disabled => (Some(p.control_pressed), Some(if p.contrast { p.disabled } else { p.hairline })),
+            Self::Standard | Self::Danger | Self::Accent => (melt(p.control, p.control_hover, p.control_pressed), Some(p.line_strong)),
+            Self::Subtle | Self::Icon(_) if !disabled && !p.contrast => (melt(p.selected_hover.alpha(0.0), p.selected_hover, p.hover), None),
+            Self::Subtle | Self::Icon(_) | Self::Link => (None, None),
+        };
+        Paint { fill, edge, ink }
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = Theme::of(cx).palette;
+        let control = window.use_keyed_state(self.id.clone(), cx, |_, cx| Control::new(cx));
+        let is_icon = matches!(self.kind, Kind::Icon(_));
+        let keys = self.action.as_deref().and_then(|action| shortcut(action, window, cx));
+        let tip = self.tip.or_else(|| (is_icon || keys.is_some()).then(|| self.name.clone()));
+        let on = self.on.unwrap_or_default();
+        let enabled = !self.disabled;
+
+        let (focus, hover, press, layer) = control.update(cx, |control, cx| {
+            if let Some(handle) = &self.focus {
+                control.focus = handle.clone();
+            }
+            if control.on.replace(on).is_some_and(|was| !was) && on {
+                control.press.kick(POP, BOUNCE);
+            }
+            // Behind another window, a tooltip that nobody can send away would stay.
+            let keyed = is_keyed(&control.focus, window) && window.is_window_active();
+            control.hover.to(f32::from(control.over && enabled), if control.over { ARRIVE } else { LEAVE });
+            let (hover, press) = (control.hover.frame(window, cx), control.press.frame(window, cx));
+            control.tip.want(tip.is_some() && (control.over || keyed), |control: &mut Control| &mut control.tip, cx);
+            let layer = tip.map(|tip| control.tip.layer(&tip, keys.as_ref(), window, cx));
+            (control.focus.clone().tab_stop(enabled), hover, press, layer)
+        });
+        let keyed = is_keyed(&focus, window);
+        if let Some((glide, key)) = &self.glide {
+            // In a contrast theme the shape would be a second ring inside this one.
+            if keyed && !p.contrast { glide.set_keyed(Some(*key)) } else { glide.unkey(*key) }
+        }
+
+        let paint = self.kind.paint(&p, hover.clamp(0.0, 1.0), press.clamp(0.0, 1.0), self.disabled, on);
+        let own = self.glide.is_none() && self.kind != Kind::Link;
+        let surface = own.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(RADIUS)
+                .when_some(paint.fill, |el, fill| el.bg(fill))
+                .when_some(paint.edge, |el, edge| el.border_1().border_color(edge))
+        });
+        let outline = p.ring().filter(|_| own && hover > 0.0).map(|ring| {
+            div().absolute().inset_0().rounded(RADIUS).border_2().border_color(ring.opacity(hover.clamp(0.0, 1.0)))
+        });
+
+        let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
+        let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
+        let button = match self.kind {
+            Kind::Icon(glyph) => button.size(CONTROL).child(Icon::new(glyph).drawn(1.0 - SINK * press)),
+            Kind::Link => button.child(Label::new(self.name.clone())).when(hover > 0.5, |el| el.underline()),
+            kind => button
+                .h(CONTROL)
+                .px(if kind == Kind::Subtle { ROW_GAP } else { WIDE })
+                .children(self.leading)
+                .child(Label::new(self.name.clone()).face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY }))
+                .children(self.trailing),
+        };
+        let (run, action) = (self.on_click, self.action);
+        let radius = if self.kind == Kind::Link { px(2.0) } else { RADIUS };
+        button
+            .id(self.id)
+            .role(if self.kind == Kind::Link { Role::Link } else { Role::Button })
+            .aria_label(self.name)
+            .aria_disabled(self.disabled)
+            .when_some(self.on, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+            .when_some(keys, |el, keys| el.aria_keyshortcuts(keys))
+            .text_color(paint.ink.color(cx))
+            .children(outline)
+            .children(keyed.then(|| focus_ring(radius, cx)))
+            .children(layer)
+            .on_hover({
+                let control = control.clone();
+                move |over, _, cx| {
+                    control.update(cx, |control, cx| {
+                        control.over = *over;
+                        cx.notify();
+                    })
+                }
+            })
+            .when(enabled, |el| {
+                let (held, let_go, dropped) = (control.clone(), control.clone(), control.clone());
+                let release = |control: Entity<Control>| {
+                    move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+                        control.update(cx, |control, cx| {
+                            if control.press.target() != 0.0 {
+                                control.press.to(0.0, BOUNCE);
+                                cx.notify();
+                            }
+                        })
+                    }
+                };
+                el.track_focus(&focus)
+                    .cursor(CursorStyle::PointingHand)
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        held.update(cx, |control, cx| {
+                            control.press.to(1.0, LEAVE);
+                            control.tip.dismiss(cx);
+                            cx.notify();
+                        })
+                    })
+                    .on_mouse_up(MouseButton::Left, release(let_go))
+                    .on_mouse_up_out(MouseButton::Left, release(dropped))
+                    .on_click(move |event, window, cx| {
+                        control.update(cx, |control, cx| {
+                            control.press.kick(PULSE, BOUNCE);
+                            control.tip.dismiss(cx);
+                            cx.notify();
+                        });
+                        match (&run, &action) {
+                            (Some(run), _) => run(event, window, cx),
+                            (None, Some(action)) => window.dispatch_action(action.boxed_clone(), cx),
+                            (None, None) => {}
+                        }
+                    })
+            })
+    }
+}
