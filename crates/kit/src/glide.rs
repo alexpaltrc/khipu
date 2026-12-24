@@ -65,6 +65,8 @@ struct State {
     targets: Vec<Target>,
     /// What the keyboard is on.
     keyed: Option<usize>,
+    /// What is lit, for a group whose owner decides it.
+    told: Option<Option<usize>>,
     pressed: bool,
     /// The pointer has left the window, though GPUI still knows where it was.
     outside: bool,
@@ -79,6 +81,15 @@ struct State {
 impl State {
     fn under(&self, p: Point<Pixels>) -> Option<usize> {
         self.targets.iter().find(|target| target.at.contains(&p) && target.within.contains(&p)).map(|target| target.key)
+    }
+
+    /// Where the shape should be, with the pointer over the group at `over`.
+    fn goal(&self, over: Option<Point<Pixels>>, keyboard: bool) -> Option<usize> {
+        match self.told {
+            Some(told) => told,
+            None if keyboard => self.keyed,
+            None => over.and_then(|p| self.under(p)),
+        }
     }
 
     fn edges_of(&self, key: usize) -> Option<Edges> {
@@ -173,6 +184,12 @@ impl Glide {
         self.0.borrow_mut().keyed = key;
     }
 
+    /// Says what is lit, whatever the pointer and the keyboard are on: for a group in which what is
+    /// seen lit is what Enter does.
+    pub(crate) fn tell(&self, key: Option<usize>) {
+        self.0.borrow_mut().told = Some(key);
+    }
+
     /// The keyboard is no longer on `key`, if that is where it was.
     pub(crate) fn unkey(&self, key: usize) {
         let mut state = self.0.borrow_mut();
@@ -248,14 +265,8 @@ impl Element for Layer {
         // Nothing lights up under something being dragged: where it can be dropped does.
         let pointed = hitbox.is_hovered(window) && !cx.has_active_drag();
         let mut state = self.state.borrow_mut();
-        let pointed = pointed && !state.outside;
-        let goal = if window.last_input_was_keyboard() {
-            state.keyed
-        } else if pointed {
-            state.under(window.mouse_position())
-        } else {
-            None
-        };
+        let over = (pointed && !state.outside).then(|| window.mouse_position());
+        let goal = state.goal(over, window.last_input_was_keyboard());
         if state.step(goal, cx.background_executor().now(), !cx.reduce_motion()) {
             window.request_animation_frame();
         }
@@ -285,7 +296,8 @@ impl Layer {
                 if state.alpha > 0.0 {
                     let wash = if state.pressed { self.look.pressed } else { self.look.wash };
                     let quad = match self.look.ring {
-                        Some(color) => outline(shape, color.opacity(state.alpha), BorderStyle::Solid).border_widths(px(2.0)),
+                        // Never half there: it would be a colour the user did not choose.
+                        Some(color) => outline(shape, color.opacity(state.alpha.round()), BorderStyle::Solid).border_widths(px(2.0)),
                         None => fill(shape, wash.opacity(state.alpha)),
                     };
                     let on = state.on.and_then(|(on, _)| state.targets.iter().find(|target| target.key == on));
@@ -303,9 +315,9 @@ impl Layer {
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
             let mut state = state.borrow_mut();
             state.outside = false;
-            let over = hit.is_hovered(window).then(|| state.under(event.position)).flatten();
+            let next = if hit.is_hovered(window) { state.under(event.position) } else { state.told.flatten() };
             let on = if state.left.is_some() { None } else { state.on.map(|(key, _)| key) };
-            if phase.bubble() && over != on {
+            if phase.bubble() && next != on {
                 cx.notify(view);
             }
         });

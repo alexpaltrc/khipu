@@ -428,9 +428,10 @@ fn choices_go_by_keyboard() {
     assert_eq!((chosen(&cx).0, stage.focused_name(&mut cx).as_str()), (1, "Idioma"));
 
     stage.keys(&mut cx, "tab");
-    assert_eq!(stage.focused_name(&mut cx), "Prefijo");
+    assert_eq!(stage.focused_name(&mut cx), ";", "the chosen one is heard");
     stage.keys(&mut cx, "left");
     assert_eq!(chosen(&cx).1, Some(4), "it comes round");
+    assert_eq!(stage.focused_name(&mut cx), "Otro");
     stage.keys(&mut cx, "right right down");
     assert_eq!(chosen(&cx).1, Some(2));
     stage.keys(&mut cx, "end home");
@@ -634,9 +635,9 @@ fn the_bar_scrolls_and_goes_away() {
     stage.settle(&mut cx);
     save(&stage.shoot(&mut cx), "bar-taken");
     stage.press(&mut cx, 294.0, 10.0);
-    stage.point_at(&mut cx, 40.0, 500.0);
+    stage.drag(&mut cx, 40.0, 500.0);
     assert_eq!(top(&outer), 800.0);
-    stage.point_at(&mut cx, 294.0, 10.0);
+    stage.drag(&mut cx, 294.0, 10.0);
     assert_eq!(top(&outer), 0.0);
     stage.let_go(&mut cx, 294.0, 10.0);
     stage.press(&mut cx, 294.0, 190.0);
@@ -683,8 +684,7 @@ fn lists_scroll_like_areas() {
         stage.point_at(&mut cx, thumb, 30.0);
         stage.settle(&mut cx);
         stage.press(&mut cx, thumb, 30.0);
-        stage.point_at(&mut cx, thumb, 600.0);
-        stage.draw(&mut cx);
+        stage.drag(&mut cx, thumb, 600.0);
         assert_eq!(tops()[i], 1000.0, "list {i} did not follow its thumb");
         stage.let_go(&mut cx, thumb, 600.0);
         stage.settle(&mut cx);
@@ -860,13 +860,14 @@ fn what_the_keyboard_opens() {
     for (name, palette) in themes().into_iter().filter(|(name, _)| ["light", "dark", "contrast"].contains(name)) {
         cx.update(|cx| put_on(palette, cx));
         let stage = open(&mut cx, 1.5);
-        for control in ["Idioma", "Prefijo", "Ayuda"] {
+        // «;» is the chosen prefix.
+        for control in ["Idioma", ";", "Ayuda"] {
             stage.tab_to(&mut cx, control);
-            if control != "Prefijo" {
+            if control != ";" {
                 stage.keys(&mut cx, "enter");
             }
             stage.settle(&mut cx);
-            save(&stage.shoot(&mut cx), &format!("keyboard-{name}-{control}"));
+            save(&stage.shoot(&mut cx), &format!("keyboard-{name}-{}", if control == ";" { "Prefijo" } else { control }));
             stage.keys(&mut cx, "escape");
             stage.settle(&mut cx);
         }

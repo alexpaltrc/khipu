@@ -92,7 +92,7 @@ impl RenderOnce for Select {
                     }
                 })
             });
-            menu.items(items).scrolling(px(320.0)).start(chosen)
+            menu.choices().items(items).scrolling(px(320.0)).start(chosen)
         });
         div()
             .key_context("Select")
@@ -260,7 +260,7 @@ impl RenderOnce for Segmented {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(p.melt(p.secondary, ink_chosen, inks[i]))
+                .text_color(p.melt(p.on_control(p.secondary), ink_chosen, inks[i]))
                 .child(measure.absolute().inset_0())
                 .children((!here).then(|| glide.target(i)))
                 // Body letters with no width, and their height, so that something to type stands on
@@ -272,6 +272,8 @@ impl RenderOnce for Segmented {
                 .aria_toggled(if here { Toggled::True } else { Toggled::False })
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(count)
+                // The keyboard is on the whole, and Narrator on what is chosen.
+                .when(here, |el| el.aria_active_descendant())
                 .on_click(move |_, window, cx| {
                     if let Some(change) = change.as_ref().filter(|_| !here) {
                         change(&i, window, cx);
@@ -303,6 +305,6 @@ impl RenderOnce for Segmented {
             .border_color(p.line_strong)
             .relative()
             .children(is_keyed(&focus, window).then(|| div().absolute().inset(px(-1.0)).child(focus_ring(RADIUS, cx))))
-            .child(glide.under(Look { radius: CHOSEN_RADIUS, ..Look::controls(&p) }, row))
+            .child(glide.under(Look { radius: CHOSEN_RADIUS, ring: p.ring().map(|ring| p.on_control(ring)), ..Look::controls(&p) }, row))
     }
 }

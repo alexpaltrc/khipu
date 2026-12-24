@@ -32,8 +32,8 @@ use std::time::Duration;
 
 use gpui::accesskit::{Node, TreeUpdate};
 use gpui::{
-    AnyWindowHandle, App, Context, Div, Entity, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render,
-    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, black, point, prelude::*, px, size, white,
+    AnyWindowHandle, App, Context, Div, Entity, FocusHandle, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point,
+    Render, Role, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, black, point, prelude::*, px, size, white,
 };
 pub use image;
 use image::RgbaImage;
@@ -327,17 +327,32 @@ pub fn save(image: &RgbaImage, name: &str) {
 
 type Draw = dyn FnMut(&mut Window, &mut App) -> Div;
 
-/// A view that is only what a closure draws, in black on white.
-pub struct Page(Box<Draw>);
+/// A view that is only what a closure draws, in black on white. Tab goes round it.
+pub struct Page {
+    draw: Box<Draw>,
+    /// Where the keyboard starts.
+    focus: FocusHandle,
+}
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        Face::BODY.on((self.0)(window, cx).size_full().bg(white()).text_color(black()), cx)
+        let drawn = (self.draw)(window, cx).size_full().bg(white()).text_color(black());
+        Face::BODY
+            .on(drawn, cx)
+            .id("page")
+            .role(Role::Window)
+            .track_focus(&self.focus)
+            .on_action(|_: &keys::NextControl, window, cx| window.focus_next(cx))
+            .on_action(|_: &keys::PreviousControl, window, cx| window.focus_prev(cx))
     }
 }
 
 pub fn page(cx: &mut TestAppContext, size: (f32, f32), scale: f32, draw: impl FnMut(&mut Window, &mut App) -> Div + 'static) -> Stage<Page> {
-    Stage::open(cx, size, scale, |_, _| Page(Box::new(draw)))
+    Stage::open(cx, size, scale, |window, cx| {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Page { draw: Box::new(draw), focus }
+    })
 }
 
 /// Where in a part of a picture there is anything darker than `below`: its left, top, right and

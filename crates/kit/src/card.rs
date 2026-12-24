@@ -60,7 +60,7 @@ impl RenderOnce for Card {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = Theme::of(cx).palette;
         let rows = self.rows.into_iter().enumerate().map(|(i, row)| div().when(i > 0, |el| el.border_t_1().border_color(p.hairline)).child(row));
-        div().flex().flex_col().gap(GAP).children(self.title.map(heading)).child(frame(cx).bg(p.control).children(rows))
+        div().flex().flex_col().gap(GAP).children(self.title.map(heading)).child(frame(cx).bg(p.paper).children(rows))
     }
 }
 

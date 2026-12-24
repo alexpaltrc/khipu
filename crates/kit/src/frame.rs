@@ -80,7 +80,12 @@ impl RenderOnce for WindowFrame {
             if window.focused(cx).is_none() {
                 window.focus(&focus, cx);
             }
-            let lost = cx.on_focus_lost(window, |frame: &mut Frame, window, cx| window.focus(&frame.focus, cx));
+            // To the nearest thing round what is gone, so that a dialog keeps it when the button it was
+            // on is turned off.
+            let lost = cx.on_focus_lost(window, |frame: &mut Frame, window, cx| {
+                let to = window.focus_lost_restore_target(cx).unwrap_or_else(|| frame.focus.clone());
+                window.focus(&to, cx);
+            });
             Frame { focus, backdrop: None, _lost: lost }
         });
         let backdrop = theme.backdrop();

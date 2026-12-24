@@ -19,10 +19,14 @@ pub struct Palette {
     pub card: Hsla,
     /// Set into a card.
     pub sunken: Hsla,
-    /// Buttons, fields, the cards of Ajustes.
+    /// Fields and cards of rows, where words are read or written.
+    pub paper: Hsla,
+    /// Buttons and whatever else is pressed. What is drawn on one goes through
+    /// [`Palette::on_control`].
     pub control: Hsla,
     pub control_hover: Hsla,
     pub control_pressed: Hsla,
+    control_text: Hsla,
     /// Dividers and the edge of a card.
     pub hairline: Hsla,
     /// The edge of something that can be pressed or typed in.
@@ -97,9 +101,11 @@ impl Palette {
             window: hex(0xF3F3F3),
             card: hex(0xFBFBFB),
             sunken: hex(0xF3F3F3),
+            paper: hex(0xFFFFFF),
             control: hex(0xFFFFFF),
             control_hover: hex(0xF6F6F6),
             control_pressed: hex(0xF0F0F0),
+            control_text: hex(0x1B1B1B),
             hairline: hex(0xE0E0E0),
             line_strong: hex(0xD4D4D4),
             text: hex(0x1B1B1B),
@@ -129,9 +135,11 @@ impl Palette {
             window: hex(0x202020),
             card: hex(0x2B2B2B),
             sunken: hex(0x1C1C1C),
+            paper: hex(0x2D2D2D),
             control: hex(0x2D2D2D),
             control_hover: hex(0x323232),
             control_pressed: hex(0x272727),
+            control_text: white(),
             hairline: hex(0x333333),
             line_strong: hex(0x454545),
             text: white(),
@@ -159,6 +167,7 @@ impl Palette {
             window: hex(0x000000),
             card: hex(0x121212),
             sunken: hex(0x000000),
+            paper: hex(0x1C1C1C),
             control: hex(0x1C1C1C),
             control_hover: hex(0x242424),
             control_pressed: hex(0x171717),
@@ -178,9 +187,11 @@ impl Palette {
             window: hex(0xA99BE7),
             card: hex(0xDDD2F7),
             sunken: hex(0xCBC0F2),
+            paper: hex(0xE9E3FA),
             control: hex(0xE9E3FA),
             control_hover: hex(0xE3DCF9),
             control_pressed: hex(0xDCD3F6),
+            control_text: hex(0x211B37),
             hairline: hex(0xBBADEC),
             line_strong: hex(0x5B4878),
             text: hex(0x211B37),
@@ -208,9 +219,11 @@ impl Palette {
             window,
             card: window,
             sunken: window,
+            paper: window,
             control: face,
             control_hover: face,
             control_pressed: face,
+            control_text: bytes(c.button_text),
             hairline: text,
             line_strong: bytes(c.button_text),
             text,
@@ -228,6 +241,12 @@ impl Palette {
             on_accent: bytes(c.highlight_text),
             spotlight: bytes(c.hotlight),
         }
+    }
+
+    /// `ink` as it is on something that is pressed: in a contrast theme there is only one that can be
+    /// read there.
+    pub fn on_control(&self, ink: Hsla) -> Hsla {
+        if self.contrast { self.control_text } else { ink }
     }
 
     /// Behind a question or a date inside an expansion.
@@ -346,12 +365,15 @@ mod tests {
         let p = Palette::contrast(Contrast { window, text, highlight, highlight_text, hotlight, gray, button_face, button_text });
         let (selection, selected) = p.selection();
         let used = [
-            p.window, p.card, p.sunken, p.control, p.control_hover, p.control_pressed, p.hairline, p.line_strong, p.text, p.secondary,
-            p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_fill, p.on_accent,
-            p.spotlight, p.pill(), selection,
+            p.window, p.card, p.sunken, p.paper, p.control, p.control_hover, p.control_pressed, p.control_text, p.hairline, p.line_strong, p.text,
+            p.secondary, p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_fill,
+            p.on_accent, p.spotlight, p.pill(), selection,
         ];
         assert!(used.into_iter().chain(selected).all(|color| named.contains(&bytes_of(color))));
         assert!(p.popup_shadow().is_empty() && p.ring() == Some(p.text));
+        // Each ink stands on its own surface, however the user has paired them.
+        assert_eq!([p.window, p.card, p.paper].map(bytes_of), [window; 3]);
+        assert_eq!((bytes_of(p.control), bytes_of(p.on_control(p.danger))), (button_face, button_text));
     }
 
     fn bytes_of(color: Hsla) -> [u8; 3] {
@@ -368,9 +390,9 @@ mod tests {
             let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
             0.2126 * r + 0.7152 * g + 0.0722 * b
         };
-        for p in [Palette::light([0; 3]), Palette::dark([0; 3]), Palette::ultra_dark([0; 3]), Palette::khipu()] {
+        for (_, p) in crate::studio::themes() {
             for ink in [p.text, p.secondary, p.tertiary, p.danger, p.caution, p.success] {
-                for surface in [p.window, p.card, p.control] {
+                for (ink, surface) in [(ink, p.window), (ink, p.card), (ink, p.paper), (p.on_control(ink), p.control)] {
                     let (a, b) = (light(ink), light(surface));
                     let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
                     assert!(ratio >= 4.4, "{:?} on {:?}: {ratio}", ink.to_rgb(), surface.to_rgb());

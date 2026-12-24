@@ -9,8 +9,13 @@
 //! word, for a plain area and for its two kinds of list. The innermost area that moved keeps the
 //! wheel, and at its end the one around it goes on.
 //!
+//! When the keyboard comes to something out of sight, the page goes to it, with some of what is next.
+//! After that the page is whoever moves it.
+//!
 //! At rest there is no frame and no timer.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
@@ -31,6 +36,8 @@ const WIDE: f32 = 6.0;
 const SHORTEST: Pixels = px(30.0);
 /// What a page keeps of the one before.
 const KEPT: f32 = 40.0;
+/// What stays in sight past the control the keyboard has come to.
+const AROUND: f32 = 24.0;
 /// How long the bar stays once nothing moves.
 const LINGER: Duration = Duration::from_millis(1000);
 const WHEEL: SpringConfig = ARRIVE;
@@ -132,6 +139,25 @@ impl Bar {
         self.way.to(to.clamp(0.0, self.scroll.most()), WHEEL);
     }
 
+    /// Where it is going, or where it is.
+    fn heading(&self) -> f32 {
+        if self.way.at_rest() { self.scroll.top() } else { self.way.target() }
+    }
+
+    /// Goes just far enough for `at` to be seen in `area`, and says where it will be.
+    fn reveal(&mut self, at: Bounds<Pixels>, area: Bounds<Pixels>) -> Bounds<Pixels> {
+        let (from, page) = (self.heading(), f32::from(area.size.height));
+        let top = f32::from(at.top() - area.top()) + self.scroll.top();
+        let height = f32::from(at.size.height);
+        let around = AROUND.min((page - height) / 2.0).max(0.0);
+        let (first, last) = (top - around, top + height + around - page);
+        let to = if first < from { first } else { from.max(last.min(first)) }.clamp(0.0, self.scroll.most().max(0.0));
+        if to != from {
+            self.send(to);
+        }
+        Bounds::new(point(at.left(), area.top() + px(top - to)), at.size).intersect(&area)
+    }
+
     /// After GPUI has scrolled: whether it did, and if it was by lines, the way there from where it
     /// was. Another turn the same way adds up; the other way starts from what is seen.
     fn wheel(&mut self, event: &ScrollEvent, motion: bool) -> bool {
@@ -178,8 +204,9 @@ impl Bar {
     }
 
     fn drop_thumb(&mut self) {
-        self.held = None;
-        if let Scroll::List(list) = &self.scroll {
+        if self.held.take().is_some()
+            && let Scroll::List(list) = &self.scroll
+        {
             list.scrollbar_drag_ended();
         }
     }
@@ -258,11 +285,22 @@ impl RenderOnce for Scrolling {
             (Content::Children(children), _) => div().children(children).into_any_element(),
             (Content::List(list), _) => list,
         };
-        let wheel = bar.clone();
+        let (wheel, follower) = (bar.clone(), bar.clone());
+        // What something before this has asked to be shown is not for this to answer.
+        let before = Rc::new(Cell::new(None));
+        let others = before.clone();
         // First, so that in the way back up it is told last, after whatever scrolls inside.
-        let wheel = canvas(|_, _, _| (), move |_, _, window, _| listen_to_wheel(wheel, window)).absolute().size_0();
+        let wheel = canvas(move |_, window, _| before.set(window.take_autoscroll()), move |_, _, window, _| listen_to_wheel(wheel, window)).absolute().size_0();
         let thumb = canvas(
-            move |area, window, _| {
+            move |area, window, cx| {
+                let inside = window.take_autoscroll().map(|at| {
+                    window.request_animation_frame();
+                    follower.update(cx, |bar, _| bar.reveal(at, area))
+                });
+                // Whatever this is in may have to go to it too.
+                if let Some(at) = inside.or(others.take()) {
+                    window.request_autoscroll(at);
+                }
                 let place = Thumb::place(&self.scroll, area)?;
                 let kind = if shown > 0.0 { HitboxBehavior::BlockMouseExceptScroll } else { HitboxBehavior::Normal };
                 Some((place, window.insert_hitbox(area, HitboxBehavior::Normal), window.insert_hitbox(place.lane, kind)))
@@ -272,7 +310,10 @@ impl RenderOnce for Scrolling {
                     thumb.paint(shown, wide, window, cx);
                     thumb.listen(bar, area, lane, window, cx);
                 } else {
-                    bar.update(cx, |bar, _| bar.last_top = None);
+                    bar.update(cx, |bar, _| {
+                        bar.last_top = None;
+                        bar.drop_thumb();
+                    });
                 }
             },
         );
@@ -347,6 +388,10 @@ impl Thumb {
             }
             let (inside, over) = (area.is_hovered(window), near.is_hovered(window));
             let held = on.update(cx, |bar, cx| {
+                // Let go where nobody could say so.
+                if event.pressed_button != Some(MouseButton::Left) {
+                    bar.drop_thumb();
+                }
                 if let Some(grip) = bar.held {
                     let top = f32::from(event.position.y - grip - self.lane.top()) * self.ratio;
                     bar.way.jump(top);
@@ -386,8 +431,7 @@ impl Thumb {
                     }
                 } else {
                     let page = (bar.scroll.page() - KEPT).max(KEPT).copysign(on_thumb.into());
-                    let from = if bar.way.at_rest() { bar.scroll.top() } else { bar.way.target() };
-                    bar.send(from + page);
+                    bar.send(bar.heading() + page);
                 }
                 cx.notify();
             });

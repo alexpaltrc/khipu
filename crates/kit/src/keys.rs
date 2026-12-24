@@ -7,8 +7,12 @@
 //! is on top and nothing else. The shortcuts themselves are the app's: here is only how they are
 //! printed.
 
-use gpui::{Action, App, Div, FocusHandle, Global, KeyBinding, Pixels, SharedString, Window, actions, div, prelude::*, px};
+use std::cell::Cell;
+use std::rc::Rc;
 
+use gpui::{Action, App, Div, FocusHandle, Global, IntoElement, KeyBinding, Pixels, RenderOnce, SharedString, Window, actions, canvas, div, prelude::*, px};
+
+use crate::metrics::RADIUS;
 use crate::theme::Theme;
 
 actions!(kit, [NextControl, PreviousControl]);
@@ -40,9 +44,34 @@ pub fn is_keyed(handle: &FocusHandle, window: &Window) -> bool {
 }
 
 /// The ring round the control the keyboard is on: 2 px, with 1 px of air. It hangs outside the
-/// control, which must be `relative()`, so nothing in it moves when the ring comes.
-pub fn focus_ring(radius: Pixels, cx: &App) -> Div {
-    div().absolute().inset(px(-3.0)).rounded(radius + px(3.0)).border_2().border_color(Theme::of(cx).palette.text)
+/// control, which must be `relative()` and have an id, so nothing in it moves when the ring comes.
+/// What scrolls goes to where the ring is as it comes.
+pub fn focus_ring(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
+    Ring(ring(cx).inset(px(-3.0)).rounded(radius + px(3.0)))
+}
+
+/// The same inside the edge of a line, which has others against it.
+pub(crate) fn inner_ring(cx: &App) -> impl IntoElement + use<> {
+    Ring(ring(cx).inset_0().rounded(RADIUS))
+}
+
+fn ring(cx: &App) -> Div {
+    div().absolute().border_2().border_color(Theme::of(cx).palette.text)
+}
+
+#[derive(IntoElement)]
+struct Ring(Div);
+
+impl RenderOnce for Ring {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let come = window.use_keyed_state("ring", cx, |_, _| Rc::new(Cell::new(true))).read(cx).clone();
+        let ask = move |at, window: &mut Window, _: &mut App| {
+            if come.take() {
+                window.request_autoscroll(at);
+            }
+        };
+        self.0.child(canvas(ask, |_, _, _, _| {}).absolute().inset_0())
+    }
 }
 
 /// Keeps Tab inside a dialog while it is open, and gives the keyboard back when it closes.

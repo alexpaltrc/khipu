@@ -14,9 +14,9 @@ use gpui::{
 
 use crate::glide::Glide;
 use crate::icon::Icon;
-use crate::keys::is_keyed;
+use crate::keys::{inner_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{GAP, RADIUS, ROW_GAP, TIGHT};
+use crate::metrics::{GAP, ROW_GAP, TIGHT, WIDE};
 use crate::motion::{LEAVE, SETTLE, Spring, span};
 use crate::theme::Theme;
 
@@ -49,12 +49,13 @@ impl ParentElement for Unfold {
 
 impl RenderOnce for Unfold {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let height = window.use_keyed_state((self.id, "height"), cx, |_, _| Rc::new(Cell::new(px(0.0)))).read(cx).clone();
+        let height = window.use_keyed_state((self.id.clone(), "height"), cx, |_, _| Rc::new(Cell::new(px(0.0)))).read(cx).clone();
         let (at, say) = (height.get(), height);
         let content = div().relative().w_full().flex().flex_col().children(self.children);
         let measure = canvas(move |bounds, _, _| say.set(bounds.size.height), |_, _, _, _| {}).absolute().inset_0();
         let content = content.child(measure);
-        let whole = div().relative().flex_none().w_full();
+        // With its name, so that what is inside is its own.
+        let whole = div().id((self.id, "unfold")).relative().flex_none().w_full();
         if self.share == 1.0 {
             return whole.child(content);
         }
@@ -116,7 +117,6 @@ impl RenderOnce for Expander {
             (fold.focus.clone().tab_stop(true), fold.share.frame(window, cx))
         });
         let (glide, key) = self.glide;
-        let ring = is_keyed(&focus, window).then(|| div().absolute().inset_0().rounded(RADIUS).border_2().border_color(p.text));
         let line = (key > 0).then(|| div().absolute().top_0().left(INDENT).right(GAP).h(px(1.0)).bg(p.hairline));
         let header = div()
             .relative()
@@ -128,10 +128,10 @@ impl RenderOnce for Expander {
             .gap(ROW_GAP)
             .children(line)
             .child(glide.target(key))
-            .children(ring)
             .child(Icon::svg(CHEVRON).size(px(12.0)).turned(share * 0.25).ink(Ink::Secondary))
             .child(Label::new(self.title.clone()).face(Face::STRONG).truncate())
             .id(self.id.clone())
+            .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
             .key_context("Button")
             .role(Role::Button)
             .aria_label(self.title)
@@ -140,7 +140,8 @@ impl RenderOnce for Expander {
             .cursor(CursorStyle::PointingHand)
             .when_some(self.on_toggle, |el, toggle| el.on_click(move |_, window, cx| toggle(&!open, window, cx)));
         let body = (share > 0.0).then(|| {
-            let body = div().pl(INDENT).pt(GAP).pb(TIGHT).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
+            // The title has air of its own under it; the line of the next topic has none over it.
+            let body = div().pl(INDENT).pb(WIDE).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
             Unfold::new(self.id, share).child(body)
         });
         div().flex().flex_col().child(header).children(body)

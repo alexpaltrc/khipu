@@ -169,10 +169,15 @@ impl View for TextField {
         let spoken = window.is_a11y_active().then(|| field.draft.spoken());
 
         let shown = if self.quiet { hover.max(lit) } else { 1.0 };
-        let fill = if disabled { p.control_pressed } else { mix(p.control, p.control_hover, hover * (1.0 - lit)) };
+        let fill = match () {
+            () if p.contrast => p.paper,
+            () if disabled => p.control_pressed,
+            () => mix(p.paper, p.control_hover, hover * (1.0 - lit)),
+        };
         let edge = match () {
             () if disabled => if p.contrast { p.disabled } else { p.hairline },
             () if invalid => p.danger,
+            () if p.contrast => p.text,
             () => p.line_strong,
         };
         let line = if invalid { p.danger } else { p.accent_fill };
@@ -197,7 +202,7 @@ impl View for TextField {
                 behind: (!several && !p.contrast && resting.is_none()).then(|| fill.opacity(shown)),
             })
             .children(flying.map(|(words, chip, lift)| {
-                let wash = if p.contrast { p.window } else { mix(p.control, p.accent, p.pill().a) };
+                let wash = if p.contrast { p.paper } else { mix(p.paper, p.accent, p.pill().a) };
                 deferred(
                     div()
                         .absolute()

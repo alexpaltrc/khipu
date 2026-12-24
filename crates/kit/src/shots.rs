@@ -5,6 +5,7 @@
 //! and the entrances frame by frame. How it is done without a window is [`crate::studio`]'s.
 
 mod controls;
+mod corners;
 
 use std::sync::Arc;
 use std::time::Duration;

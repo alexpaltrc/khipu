@@ -399,7 +399,8 @@ impl Flyout {
     }
 
     pub fn menu(mut self, lines: impl FnOnce(Menu, &mut Window, &mut App) -> Menu + 'static) -> Self {
-        self.content = Some(Box::new(move |popup, place, window, cx| popup.menu(place, window, cx, lines)));
+        let name = self.button.name().clone();
+        self.content = Some(Box::new(move |popup, place, window, cx| popup.menu(place, window, cx, |menu, window, cx| lines(menu.named(name), window, cx))));
         self
     }
 

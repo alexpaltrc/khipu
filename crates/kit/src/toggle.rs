@@ -69,14 +69,13 @@ impl RenderOnce for Switch {
         let ring = is_keyed(&focus, window).then(|| focus_ring(px(HEIGHT / 2.0), cx));
         let hold = |to: f32| {
             let state = state.clone();
-            move |window: &mut Window, cx: &mut App| {
+            move |cx: &mut App| {
                 state.update(cx, |knob, cx| {
                     if knob.held.target() != to {
                         knob.held.to(to, if to > 0.0 { GLIDE } else { STRETCH });
                         cx.notify();
                     }
-                });
-                window.prevent_default();
+                })
             }
         };
         let (down, up, out) = (hold(1.0), hold(0.0), hold(0.0));
@@ -100,9 +99,9 @@ impl RenderOnce for Switch {
                     cx.notify();
                 })
             })
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| down(window, cx))
-            .on_mouse_up(MouseButton::Left, move |_, window, cx| up(window, cx))
-            .on_mouse_up_out(MouseButton::Left, move |_, window, cx| out(window, cx))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| down(cx))
+            .on_mouse_up(MouseButton::Left, move |_, _, cx| up(cx))
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| out(cx))
             .when_some(self.on_change, |el, change| el.on_click(move |_, window, cx| change(&!on, window, cx)))
     }
 }
@@ -122,7 +121,7 @@ fn paint_switch(p: &Palette, track: Bounds<Pixels>, on: bool, [share, grown, hel
         size(px(radius * 2.0 + back + ahead), px(radius * 2.0)),
     );
     // It turns from one to the other quickly: halfway it would be lost on a track that is halfway.
-    window.paint_quad(fill(knob, p.melt(p.secondary, p.on_accent, span(ink, 0.35, 0.65))).corner_radii(px(radius)));
+    window.paint_quad(fill(knob, p.melt(p.on_control(p.secondary), p.on_accent, span(ink, 0.35, 0.65))).corner_radii(px(radius)));
 }
 
 /// The box of a row that can be chosen. It answers nothing itself: the row does, and says it.
