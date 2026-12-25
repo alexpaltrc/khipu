@@ -38,6 +38,7 @@ use crate::yaml::form::FormSpec;
 /// The questions being answered.
 #[derive(Default)]
 pub struct Form {
+    #[expect(dead_code, reason = "for the launcher screen")]
     pub title: String,
     pub spec: FormSpec,
     pub answers: Vec<String>,
@@ -136,6 +137,7 @@ impl Session {
     }
 
     /// A different query is a different list: it starts from the top.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the launcher screen"))]
     pub fn set_query(&mut self, query: &str) {
         if self.query != query {
             self.query = query.to_owned();
@@ -145,6 +147,7 @@ impl Session {
 
     /// One row down or up. `true` when it went round from one end to the other, which is a jump and
     /// not a glide: sliding across the whole list would show a journey nobody made.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the launcher screen"))]
     pub fn go(&mut self, down: bool) -> bool {
         let count = self.hits().len();
         if count == 0 {
@@ -156,6 +159,7 @@ impl Session {
     }
 
     /// Enter, or the button that stands for it.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the launcher screen"))]
     pub fn accept(&self) -> Outcome {
         if self.notice.is_some() {
             Outcome::Dismiss

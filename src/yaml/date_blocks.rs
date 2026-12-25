@@ -53,6 +53,7 @@ pub enum Block {
 
 /// The value blocks, in the order they appear in the palette — roughly largest unit to smallest,
 /// which is how people say dates out loud.
+#[expect(dead_code, reason = "for the editor screen")]
 pub const FIELDS: [Block; 7] = [
     Block::Year,
     Block::MonthName,
@@ -65,6 +66,7 @@ pub const FIELDS: [Block; 7] = [
 
 /// The separators. Unlike the value blocks these are meant to be used over and over, so the palette
 /// never greys them out.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub const SEPARATORS: [Block; 6] = [
     Block::Separator('-'),
     Block::Separator('/'),
@@ -94,6 +96,7 @@ impl Block {
         }
     }
 
+    #[expect(dead_code, reason = "for the editor screen")]
     pub fn label(self, t: &'static Strings) -> String {
         match self {
             Block::Year => t.block_year.to_string(),
@@ -109,6 +112,7 @@ impl Block {
         }
     }
 
+    #[expect(dead_code, reason = "for the editor screen")]
     pub fn is_separator(self) -> bool {
         matches!(self, Block::Separator(_))
     }
@@ -122,6 +126,7 @@ pub fn to_format(blocks: &[Block]) -> String {
 /// Reads a format string as blocks, or returns `None` if it contains anything the builder cannot
 /// represent — in which case the caller shows the text field alone rather than a builder that would
 /// quietly discard part of the format.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn parse(format: &str, tz_is_utc: bool) -> Option<Vec<Block>> {
     let mut blocks = Vec::new();
     let mut chars = format.chars().peekable();
@@ -185,12 +190,14 @@ pub struct Drawn {
 /// halfway along line one then landed one slot too far for each of them. Lines are compared first:
 /// a chip that ends above the pointer is behind it whatever its x, and only the chips the pointer
 /// is level with are split into left and right.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn insert_index(chips: &[Drawn], x: f32, y: f32) -> usize {
     chips.iter().filter(|c| c.bottom <= y || (c.top <= y && c.middle < x)).count()
 }
 
 /// The row with the block at `from` carried to the slot `insert_at`, or `None` when there is no such
 /// block.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn reordered(blocks: &[Block], from: usize, insert_at: usize) -> Option<Vec<Block>> {
     if from >= blocks.len() {
         return None;

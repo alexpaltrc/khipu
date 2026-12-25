@@ -36,6 +36,7 @@ use std::time::Duration;
 /// thing it types for somebody is in their own words.
 pub const PROBE_TRIGGER: &str = ";khipu";
 
+#[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
 pub fn probe_reply(lang: Lang) -> &'static str {
     match lang {
         Lang::Es => "¡Hola!",
@@ -56,12 +57,14 @@ pub struct Trial {
 
 /// What a trial expands.
 #[derive(Clone, Copy)]
+#[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
 pub enum Source<'a> {
     Library(&'a MatchFile),
     Welcome(Lang),
 }
 
 /// What just happened to the box.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
 pub struct Edit<'a> {
     /// What was typed, if typing is all that happened, the box has the keyboard and Khipu is not
     /// paused; empty when nothing was. Typing is a letter from the keyboard or text an input method
@@ -79,6 +82,7 @@ pub struct Edit<'a> {
 
 /// Whether a key, named as GPUI names them, starts the trigger over in the box, as it does typing
 /// anywhere else: the ones that move the caret or erase, and anything held with Ctrl.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
 pub fn restarts(key: &str, ctrl: bool) -> bool {
     const KEYS: [&str; 12] =
         ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "backspace", "delete", "tab", "enter"];
@@ -91,6 +95,7 @@ pub fn restarts(key: &str, ctrl: bool) -> bool {
 /// A strict beginning of the trigger is somebody still typing, however long it sits. Anything else
 /// is another word, or the whole trigger left standing: it is replaced on its last letter, so one
 /// still in sight was not recognised.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
 pub fn went_astray(probe: &str, expanded: bool, unchanged: Duration) -> bool {
     let typed = probe.trim();
     let on_its_way = PROBE_TRIGGER.starts_with(typed) && typed != PROBE_TRIGGER;
@@ -107,6 +112,7 @@ impl Trial {
 
     /// Expands what `edit` completed, in [`Self::text`]. Returns where the caret goes, in chars, when
     /// it expanded anything.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the trial screen"))]
     pub fn read(&mut self, edit: Edit<'_>, source: Source<'_>) -> Option<usize> {
         let previous = std::mem::replace(&mut self.caret, edit.caret);
         let (Some(typed), Some(caret)) = (edit.typed, edit.caret) else {

@@ -157,7 +157,7 @@ pub fn run(start: Start) {
 /// However many times it is called before the loop comes round, the loop comes round once.
 fn waker() -> (Wake, async_channel::Receiver<()>) {
     let (wake, woken) = async_channel::bounded(1);
-    (Wake::new(move || drop(wake.try_send(()))), woken)
+    (Wake::new(move || _ = wake.try_send(())), woken)
 }
 
 impl Shell {

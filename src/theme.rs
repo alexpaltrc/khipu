@@ -57,10 +57,12 @@ pub enum ThemeMode {
 
 impl ThemeMode {
     /// The four anyone is offered. The hidden one is added by Ajustes once it has been found.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the library screen"))]
     pub const ALL: [ThemeMode; 4] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark, ThemeMode::UltraDark];
 
     /// The theme one click moves on to: sistema, claro, oscuro, ultra oscuro and, once `found` in
     /// Consejos, «I got chiiills», then round again.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the library screen"))]
     pub fn next(self, found: bool) -> ThemeMode {
         let mut modes = Self::ALL.to_vec();
         if found {

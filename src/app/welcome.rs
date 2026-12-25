@@ -26,12 +26,16 @@ use crate::i18n::Lang;
 
 pub struct Example {
     /// What is already on the page before the trigger is typed.
+    #[expect(dead_code, reason = "for the welcome screen")]
     pub before: &'static str,
+    #[expect(dead_code, reason = "for the welcome screen")]
     pub trigger: String,
+    #[expect(dead_code, reason = "for the welcome screen")]
     pub result: String,
 }
 
 /// Typed with the user's own prefix, so the demonstration shows what they will really type.
+#[expect(dead_code, reason = "for the welcome screen")]
 pub fn examples(lang: Lang, prefix: &str) -> [Example; 3] {
     let text = |es, en, fil, hi| in_lang(lang, es, en, fil, hi);
     let trigger = |es, en, fil, hi| format!("{}{}", prefix.trim(), text(es, en, fil, hi));

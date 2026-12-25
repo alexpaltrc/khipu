@@ -59,16 +59,19 @@ pub fn without_stop(sentence: &str) -> &str {
 }
 
 /// The button that writes the answers, in the launcher and in «Probar».
+#[expect(dead_code, reason = "for the screens to come")]
 pub fn insert_label(lang: Lang) -> &'static str {
     in_lang(lang, "Insertar", "Insert", "Ilagay", "डालें")
 }
 
 /// Over the text the answers make.
+#[expect(dead_code, reason = "for the screens to come")]
 pub fn preview_label(lang: Lang) -> &'static str {
     in_lang(lang, "Así quedará", "How it will read", "Ganito ang lalabas", "ऐसा दिखेगा")
 }
 
 /// «3 expansiones».
+#[expect(dead_code, reason = "for the screens to come")]
 pub fn count_label(state: &AppState, n: usize) -> String {
     let words = plural(
         n,

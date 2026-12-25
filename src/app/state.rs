@@ -42,6 +42,7 @@ use std::time::{Duration, Instant};
 /// Drag-and-drop payload: the triggers of the expansions being dragged (identifying entries by
 /// trigger, not index, so nothing gets confused if the list re-filters mid-drag). A single-item
 /// drag of something not currently selected, or the whole selection if you drag a selected row.
+#[expect(dead_code, reason = "for the screens to come")]
 pub type DragPayload = Vec<String>;
 
 /// Far more characters than any row can display, so the width-aware trim the label does afterwards
@@ -69,6 +70,7 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
 pub enum View {
     List,
     Edit(EditState),
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     Tips,
     Onboarding,
     /// Everything that can be done *to* a folder rather than inside it: rename, change the prefix
@@ -92,6 +94,7 @@ pub enum TransferDirection {
 pub struct TransferGroup {
     /// `None` is the group of expansions that were never put in a folder.
     pub folder: Option<String>,
+    #[expect(dead_code, reason = "for the screens to come")]
     pub count: usize,
     pub selected: bool,
 }
@@ -212,6 +215,7 @@ impl Status {
         }
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn word(self, lang: Lang) -> &'static str {
         match self {
             Self::Active => words::in_lang(lang, "Activo", "Active", "Aktibo", "सक्रिय"),
@@ -231,8 +235,11 @@ pub struct Note<'a> {
     /// Without its closing stop, which would sit oddly in front of «Deshacer».
     pub message: &'a str,
     pub kind: BannerKind,
+    #[expect(dead_code, reason = "for the screens to come")]
     pub undo: bool,
+    #[expect(dead_code, reason = "for the screens to come")]
     pub left: Option<f32>,
+    #[expect(dead_code, reason = "for the screens to come")]
     pub key: u64,
 }
 
@@ -290,17 +297,20 @@ impl Banner {
 pub struct ListRow {
     pub trigger: String,
     /// What the user calls it, if they named it: drawn ahead of the text, and searched like it.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub name: Option<String>,
     /// The replacement, already shortened. Hard-capped here rather than at the widget:
     /// `Label::truncate` does the final width-aware trim, but it has to lay the text out to know
     /// where to cut, so handing it a multi-kilobyte replacement would make the row pay for glyphs
     /// nobody can see.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub preview: String,
     /// Switched off: kept, drawn dimmer, and absent from typing and from the launcher.
     pub off: bool,
     /// Starred: a filled star on its row, and ahead of the rest in the list and the launcher.
     pub favorite: bool,
     /// A form: it asks for its blanks before it writes, so its card wears a quiet mark that says so.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub form: bool,
     /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
     pub live: bool,
@@ -322,11 +332,14 @@ pub struct ListCache {
     /// case can be lent out like the other two instead of being counted out afresh every frame.
     pub all: Vec<usize>,
     /// Folder name → indices into `rows`, in the A→Z order folders are shown in.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub grouped: Vec<(String, Vec<usize>)>,
     /// Indices into `rows` for the expansions that belong to no folder.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub ungrouped: Vec<usize>,
     /// Expansions in the file, including the ones this list never shows — so the screen can tell
     /// "you have none yet" apart from "your search matched none".
+    #[expect(dead_code, reason = "for the screens to come")]
     pub total_entries: usize,
     /// Whether any row is a date, whose text goes stale as the minutes pass; see [`clock_minute`].
     pub live: bool,
@@ -337,6 +350,7 @@ impl ListCache {
     /// an empty name the ones in none. Lent from the cache's own grouping, so a frame costs neither
     /// a scan of the expansions nor a copy of the indices; `favorites` narrows whatever the folder
     /// shows, and only then is a list of its own built.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn shown(&self, folder: Option<&str>, favorites: bool) -> Cow<'_, [usize]> {
         let shown: &[usize] = match folder {
             None => &self.all,
@@ -386,6 +400,7 @@ fn clock_minute() -> u64 {
 }
 
 /// How long until [`clock_minute`] turns.
+#[expect(dead_code, reason = "for the screens to come")]
 pub fn seconds_to_next_minute() -> std::time::Duration {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     std::time::Duration::from_secs(60) - std::time::Duration::from_millis((now.as_millis() % 60_000) as u64)
@@ -477,6 +492,7 @@ pub struct AppState {
     pub khipu_spotlight: Option<Instant>,
     /// The first-run screen's trial box, and whether the expansion has fired in it yet.
     pub welcome_trial: super::trial::Trial,
+    #[expect(dead_code, reason = "for the screens to come")]
     pub onboarding_expanded: bool,
     /// The shortcut that actually opens the search window. Whatever the tips screen promises has to
     /// be this.
@@ -578,6 +594,7 @@ impl AppState {
     }
 
     /// Pauses the expansions, or goes on.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn toggle_pause(&mut self) {
         self.ask(Ask::TogglePause);
     }
@@ -617,6 +634,7 @@ impl AppState {
         self.settings_open = true;
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn close_settings(&mut self) {
         self.typing_trial = Default::default();
         self.settings_open = false;
@@ -628,6 +646,7 @@ impl AppState {
 
     /// Starts listening for a new shortcut. Every key goes to the box until one is chosen, Esc is
     /// pressed, or [`cancel_shortcut_capture`](Self::cancel_shortcut_capture) is called.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn begin_shortcut_capture(&mut self) {
         if let Some(hotkey) = &self.hotkey {
             hotkey.begin_capture();
@@ -673,6 +692,7 @@ impl AppState {
     }
 
     /// Remembers that the first-run screen has been seen.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn finish_onboarding(&mut self) {
         self.welcome_trial = Default::default();
         self.settings.onboarding_done = true;
@@ -682,6 +702,7 @@ impl AppState {
     }
 
     /// Closes «Novedades» for good, until a release with new things.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn dismiss_whats_new(&mut self) {
         self.whats_new_open = false;
         self.settings.whats_new_seen = Some(RELEASE.to_string());
@@ -722,6 +743,7 @@ impl AppState {
 
     /// Stars or unstars one expansion, at once: a star is a mark on the list, not an edit, and
     /// asking for Guardar to keep one would be asking for a step nobody expects.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_favorite(&mut self, trigger: &str, on: bool) {
         if self.settings.is_favorite(trigger) == on {
             return;
@@ -743,6 +765,7 @@ impl AppState {
     }
 
     /// Stops expanding in `app`. See [`crate::exclusions`].
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn exclude_app(&mut self, app: crate::exclusions::ExcludedApp) {
         if self.settings.excluded_apps.iter().any(|a| a.exe.eq_ignore_ascii_case(&app.exe)) {
             return;
@@ -761,6 +784,7 @@ impl AppState {
     }
 
     /// Expands again in the program run by `exe`.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn include_app(&mut self, exe: &str) {
         let Some(at) = self.settings.excluded_apps.iter().position(|a| a.exe == exe) else {
             return;
@@ -793,6 +817,7 @@ impl AppState {
         self.set_info_banner(done);
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn status(&self) -> Status {
         Status::of(crate::typing_watch::failed(), self.paused, crate::typing_watch::yielded())
     }
@@ -941,6 +966,7 @@ impl AppState {
         }
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_prefix(&mut self, prefix: String) {
         if prefix.trim().is_empty() {
             return;
@@ -957,6 +983,7 @@ impl AppState {
         }
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn set_theme_mode(&mut self, mode: ThemeMode) {
         if self.settings.theme_mode == mode {
             return;
@@ -980,6 +1007,7 @@ impl AppState {
     /// is still the user's click.
     ///
     /// Found again, it is pointed out again; nothing else happens twice.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn find_khipu_theme(&mut self) {
         if !self.settings.khipu_theme_found {
             self.settings.khipu_theme_found = true;
@@ -989,6 +1017,7 @@ impl AppState {
         self.khipu_spotlight = Some(Instant::now());
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_language(&mut self, lang: Lang) {
         if self.settings.lang == lang {
             return;
@@ -1004,6 +1033,7 @@ impl AppState {
     /// Right after a new prefix is picked in Ajustes: if expansions still carry the one before,
     /// one question offers to change them too. Nothing to change, nothing asked — the new prefix
     /// was only ever for the expansions still to come.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn offer_prefix_rename(&mut self) {
         let new_prefix = self.settings.prefix.clone();
         let before = self.prefix_before.clone();
@@ -1050,6 +1080,7 @@ impl AppState {
     }
 
     /// The prefix question answered yes: exactly the renames it listed.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn accept_prefix_rename(&mut self) {
         let Some(renamed) = self.prefix_rename.take() else {
             return;
@@ -1146,6 +1177,7 @@ impl AppState {
     ///
     /// `visible_order` is the list exactly as drawn, so a Shift range covers what the user actually
     /// sees between the two rows rather than some hidden underlying order.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn click_select(
         &mut self,
         trigger: &str,
@@ -1192,6 +1224,7 @@ impl AppState {
 
     /// Shows a folder in the list, from its top and with nothing ticked: a selection made under one
     /// filter cannot be seen under the next.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn show_folder(&mut self, folder: Option<String>) {
         self.folder = folder;
         self.clear_selection();
@@ -1200,6 +1233,7 @@ impl AppState {
         self.view = View::List;
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn show_favorites(&mut self, only: bool) {
         self.favorites_only = only;
         self.clear_selection();
@@ -1212,6 +1246,7 @@ impl AppState {
 
     /// What a box dragged across the list picked. The anchor goes: a Shift-click after it starts a
     /// fresh range, there being no one row the box was started from.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_selection(&mut self, selected: BTreeSet<String>) {
         self.selected = selected;
         self.selection_anchor = None;
@@ -1219,6 +1254,7 @@ impl AppState {
 
     /// «Seleccionar todas»: every expansion in `shown`, which is what the folder, the star and the
     /// search leave, and nothing else. What is hidden cannot be acted on from there.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn select_all(&mut self, list: &ListCache, shown: &[usize]) {
         let triggers = list.triggers(shown);
         self.selection_anchor = triggers.first().cloned();
@@ -1226,6 +1262,7 @@ impl AppState {
     }
 
     /// The list's look: comfortable rows, compact rows, or, with `grid`, the grid of cards.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_list_view(&mut self, compact: bool, grid: bool) {
         if self.settings.compact_view == compact && self.settings.grid_view == grid {
             return;
@@ -1239,6 +1276,7 @@ impl AppState {
     }
 
     /// Deletes what is ticked, as [`AppState::delete`] does.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn delete_selected(&mut self) {
         // Only what is still in the file: the selection holds names no row answers to while a
         // rename is being followed.
@@ -1258,6 +1296,7 @@ impl AppState {
     }
 
     /// Deletes a folder and every expansion in it, as [`AppState::delete`] does.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn delete_folder(&mut self, folder: &str) {
         let triggers = self.triggers_where(|state, trigger| state.settings.folder_of(trigger) == Some(folder));
         let before = self.snapshot();
@@ -1293,6 +1332,7 @@ impl AppState {
     }
 
     /// Makes a folder that holds nothing yet. Returns whether the name was free.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn create_folder(&mut self, name: &str) -> bool {
         let before = self.snapshot();
         if !self.settings.create_folder(name) {
@@ -1312,6 +1352,7 @@ impl AppState {
     /// The prefix question answered «Cancelar», or put away with Esc or a click beside it: the new
     /// prefix was only being looked at, so the one the expansions carry comes back, and nothing
     /// is renamed.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn cancel_prefix_change(&mut self) {
         self.prefix_rename = None;
         if let Some(before) = self.prefix_before.take() {
@@ -1329,6 +1370,7 @@ impl AppState {
     ///
     /// Unlike [`AppState::delete_selected`] this leaves the selection alone: deleting one row is no
     /// reason to forget what was ticked in the list.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn delete(&mut self, index: usize) {
         let Some(trigger) = self.match_file.entries.get(index).map(MatchEntry::trigger_label) else {
             return;
@@ -1377,6 +1419,7 @@ impl AppState {
         self.touch_list();
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn start_rename_folder(&mut self, folder: &str) {
         self.renaming_folder = Some((folder.to_string(), folder.to_string()));
     }
@@ -1385,6 +1428,7 @@ impl AppState {
         self.renaming_folder = None;
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn commit_rename_folder(&mut self) {
         let Some((old, new)) = self.renaming_folder.take() else {
             return;
@@ -1454,6 +1498,7 @@ impl AppState {
 
     /// Moves a group of expansions into `folder`, or clears their folder if `None` — used by the
     /// "sin carpeta" drop zone as well as regular assignment from the edit form.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn assign_folder_to_triggers(&mut self, triggers: &[String], folder: Option<String>) {
         // Where each of these lived a moment ago, so the message can offer to put them back — and,
         // first, so anything already where it is being sent can be dropped from the operation.
@@ -1518,6 +1563,7 @@ impl AppState {
     /// typing does not read, and leaves the launcher. On, it goes back to `expansions.yml` and to both.
     /// Those already where they are asked to be are dropped first, so the message counts only what
     /// actually changed — and a gesture that changes nothing says nothing.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn set_off(&mut self, triggers: &[String], off: bool) {
         let changing: Vec<String> = triggers
             .iter()
@@ -1567,6 +1613,7 @@ impl AppState {
 
     /// Writes one folder's expansions out to a file, with nothing to choose between first: the
     /// folder was already named by the screen this came from.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn export_folder(&mut self, folder: &str) {
         let export = crate::transfer::build_export(&self.match_file.entries, |trigger| {
             self.settings.folder_of(trigger).map(str::to_owned)
@@ -1577,6 +1624,7 @@ impl AppState {
         }
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn apply_folder_prefix(&mut self, folder: &str, prefix: &str) {
         if let Some(error) = self.load_error.clone() { self.set_error_banner(error); return; }
         let changes = match crate::folders::plan(&self.match_file.entries, &self.settings, folder, prefix) {
@@ -1626,6 +1674,7 @@ impl AppState {
     /// colleague does not mean handing over the whole collection. With one folder or none there is
     /// nothing to choose between, and the question is skipped rather than asked with a single
     /// possible answer.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the screens to come"))]
     pub fn export_expansions(&mut self) {
         let export = crate::transfer::build_export(&self.match_file.entries, |trigger| {
             self.settings.folder_of(trigger).map(str::to_string)
@@ -1644,12 +1693,14 @@ impl AppState {
     }
 
     /// Asks where to write the logs file: see [`crate::support`].
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn save_logs(&mut self) {
         self.ask(Ask::File(FileFor::Logs));
     }
 
     /// Asks for a file to add the expansions of. Never replaces anything: see
     /// [`crate::transfer::merge`].
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn import_expansions(&mut self) {
         self.ask(Ask::File(FileFor::Import));
     }
@@ -1771,10 +1822,12 @@ impl AppState {
     }
 
     /// Closes a folder picker without exporting or importing anything.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn cancel_pending_transfer(&mut self) {
         self.pending_transfer = None;
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn close_library_review(&mut self) {
         self.review_open = false;
         if !self.settings.library_review_seen {
@@ -1786,6 +1839,7 @@ impl AppState {
     }
 
     /// Carries out the transfer the picker was standing in front of, with the chosen folders only.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn confirm_pending_transfer(&mut self) {
         let Some(pending) = self.pending_transfer.take() else {
             return;
@@ -1860,6 +1914,7 @@ impl AppState {
     }
 
     /// Whether Ctrl+Z has something to take back.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn can_undo(&self) -> bool {
         self.history.revision == self.list_revision && !self.history.done.is_empty()
     }
@@ -1872,6 +1927,7 @@ impl AppState {
     /// Takes back the last change. `quiet` when the island's own «Deshacer» asked: the list going
     /// back, and the island to «+», is the answer. From the keyboard or the menu the change may be
     /// nowhere in sight, so the island says what was taken back.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn undo(&mut self, quiet: bool) {
         if self.can_undo()
             && let Some(step) = self.history.done.pop()
@@ -1881,6 +1937,7 @@ impl AppState {
     }
 
     /// Does again the last change taken back.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn redo(&mut self) {
         if self.can_redo()
             && let Some(step) = self.history.undone.pop()
@@ -2012,6 +2069,7 @@ impl AppState {
         true
     }
 
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn save_edit(&mut self, edit: &EditState) {
         let t = self.t();
         let new_match = edit.build_match();
@@ -2066,6 +2124,7 @@ impl AppState {
     /// Gives one expansion a new trigger, the way the editor would, without opening it: its
     /// folder, star, off mark and place in a selection go with it, and the island offers it back.
     /// Returns whether it was written; a refusal raises its own banner.
+    #[expect(dead_code, reason = "for the screens to come")]
     pub fn rename_expansion(&mut self, old: &str, new: &str) -> bool {
         let t = self.t();
         let new = new.trim();

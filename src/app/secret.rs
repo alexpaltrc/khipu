@@ -47,6 +47,7 @@ impl Secret {
     /// third ↑ after ↑ ↑ leaves ↑ ↑, not nothing, so whoever is trying is never made to begin again
     /// for a key that was right after all. Anything that is not a plain arrow begins again from
     /// nothing.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the tips screen"))]
     pub fn press(&mut self, key: Option<Arrow>) -> bool {
         let mut typed = SEQUENCE[..self.0].to_vec();
         match key {
