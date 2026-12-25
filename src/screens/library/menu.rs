@@ -34,6 +34,8 @@ impl Library {
         if !self.is_busy() && !self.khipu.model.read(cx).picking {
             self.menu_of = Some(trigger.to_owned());
             self.menu.open_at(at, window, cx);
+            // Or the list would take the keyboard from it.
+            window.prevent_default();
         }
     }
 

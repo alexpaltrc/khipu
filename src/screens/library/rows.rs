@@ -31,7 +31,7 @@ use gpui::{
     UniformListDecoration, Window, div, linear_color_stop, linear_gradient, prelude::*, px, size, uniform_list,
 };
 use khipu_kit::keys::is_keyed;
-use khipu_kit::metrics::{RADIUS, WIDE};
+use khipu_kit::metrics::WIDE;
 use khipu_kit::motion::{ARRIVE, risen};
 use khipu_kit::{Ink, Label, Look as Highlight, Scrolling, Theme};
 
@@ -126,10 +126,12 @@ impl Library {
         let model = self.khipu.model.read(cx);
         let (picking, said) = (model.picking, face::spoken(model, &entry));
         let lead = self.lead(cx) == Some(place);
-        let ring = (lead && is_keyed(&self.list, window)).then(|| div().absolute().inset_0().rounded(RADIUS).border_2().border_color(Theme::of(cx).palette.text));
+        let dress = Dress { keyed: lead && is_keyed(&self.list, window), ..dress };
         let mark = match dress.plan.look {
             Look::Grid => None,
-            _ if dress.is_filled() && !away => Some(self.glide.filled(place).into_any_element()),
+            // Its line goes with it.
+            _ if self.travel.has(&trigger) => None,
+            _ if dress.is_filled() && !self.carry.as_ref().is_some_and(|carry| carry.is_held() && carry.has(&trigger)) => Some(self.glide.filled(place).into_any_element()),
             _ => Some(self.glide.target(place).into_any_element()),
         };
         let light = self.carry.as_mut().map_or(0.0, |carry| carry.light(&trigger, window, cx));
@@ -149,7 +151,6 @@ impl Library {
             .children(mark)
             .children(content)
             .children(light)
-            .children(ring)
             .id((SharedString::from(&trigger), copy))
             .role(if picking { Role::CheckBox } else { Role::ListBoxOption })
             .aria_label(said)
@@ -203,7 +204,7 @@ impl Library {
         let current = self.marks.level(trigger, current, window, cx);
         let raised = self.raised.level(trigger, raised, window, cx);
         let lit = self.lit(trigger, window, cx);
-        Dress { plan: self.plan, query, ticked, selected, current, lit, raised, form_tip }
+        Dress { plan: self.plan, query, ticked, selected, current, lit, raised, keyed: false, form_tip }
     }
 
     /// The row that something open is about. It is marked as the current one, which gives its mark up.
@@ -372,9 +373,11 @@ impl Library {
             window.request_autoscroll(Bounds::new(rows.origin + at.origin, size(at.size.width, height)));
         }
         let going = self.travel.frame(&self.plan, window, cx);
+        let hairline = Theme::of(cx).palette.hairline;
         let mut over = div().size_full().relative();
         for going in going {
             let dress = Dress { form_tip: None, ..self.dress(&going.row, window, cx) };
+            let lined = self.plan.look != Look::Grid && going.surface == 0.0 && !dress.is_filled() && self.shown.place_of(&going.row.trigger) != Some(0);
             let row = div()
                 .absolute()
                 .left(going.at.x)
@@ -383,6 +386,7 @@ impl Library {
                 .h(self.plan.size.height)
                 .opacity(going.here)
                 .children((going.surface > 0.0).then(|| face::surface(going.surface, cx)))
+                .children(lined.then(|| div().absolute().top_0().left_0().right_0().h(px(1.0)).bg(hairline)))
                 .child(face::face(&going.row, &dress, cx))
                 .id((SharedString::from(&going.row.trigger), 0usize));
             over = over.child(row);

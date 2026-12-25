@@ -38,7 +38,7 @@ use khipu_kit::{Face, Ink, Label, Theme};
 
 use super::face::{self, Dress};
 use super::plan::Plan;
-use super::{Entry, FOOT, Levels, Library, Shown};
+use super::{Entry, FOOT, Levels, Library};
 
 /// How far the pointer goes before it is a drag. Turning back does not undo it.
 const PULL: f64 = 18.0;
@@ -254,18 +254,19 @@ impl Library {
             let out = card.out.frame(window, cx);
             let depth = i.min(PEEK) as f32;
             let in_hand = held + point(px(STEP.0 * depth), px(STEP.1 * depth));
-            let (at, here) = match place_in(&self.shown, &card.row.trigger) {
+            let (at, here, surface) = match self.shown.place_of(&card.row.trigger) {
                 Some(place) => {
                     let mut place = self.plan.place(place).origin + scrolled;
                     // From just out of sight, however far it is.
                     place.y = place.y.clamp(-self.plan.pitch, area.view.size.height);
-                    (place + (in_hand - place) * out, 1.0)
+                    let at = place + (in_hand - place) * out;
+                    (at, 1.0, face::lifted(at, place))
                 }
                 // It went somewhere that is not in this list.
-                None => (in_hand, out.clamp(0.0, 1.0)),
+                None => (in_hand, out.clamp(0.0, 1.0), 1.0),
             };
             // Those that nobody would see under the pile are drawn only on their way.
-            if carry.held && i > PEEK && card.out.at_rest() {
+            if carry.held && i > PEEK && card.out.at_rest() && card.out.value() == 1.0 {
                 continue;
             }
             // Over a row that would take them, the row has to be seen.
@@ -281,7 +282,7 @@ impl Library {
                 .w(self.plan.size.width)
                 .h(self.plan.size.height)
                 .opacity(here * through)
-                .child(face::surface(span(out, 0.0, 0.35), cx))
+                .children((surface > 0.0).then(|| face::surface(surface, cx)))
                 .child(face::face(&row, &dress, cx))
                 .children(number)
                 .id(("card", i));
@@ -297,9 +298,6 @@ impl Library {
     }
 }
 
-fn place_in(shown: &Shown, trigger: &str) -> Option<usize> {
-    shown.place_of(trigger)
-}
 
 /// Where the card in the hand is, from the corner of what can be seen of the list: within its sides,
 /// and above what is at its foot.

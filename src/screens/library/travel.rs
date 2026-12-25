@@ -29,6 +29,7 @@ use std::ops::Range;
 use gpui::{App, Bounds, Pixels, Point, Window, point, px};
 use khipu_kit::motion::{ARRIVE, LEAVE, SETTLE, Spring};
 
+use super::face::lifted;
 use super::plan::{Area, Plan};
 use super::{Entry, Shown};
 
@@ -156,15 +157,20 @@ impl Travel {
         for trip in self.0.values_mut() {
             let [x, y] = trip.at.each_mut().map(|spring| px(spring.frame(window, cx)));
             let here = trip.here.frame(window, cx).clamp(0.0, 1.0);
-            let left = trip.at.iter().map(|spring| (spring.target() - spring.value()).abs()).fold(0.0, f32::max);
+            let place = trip.at.each_ref().map(|spring| px(spring.target()));
             let mut at = point(x, y);
             if let Some(middle) = trip.middle {
                 at += (middle - Bounds::new(at, plan.size).center()) * (DRAW_IN * (1.0 - here));
             }
-            let surface = if trip.above { (left / f32::from(plan.pitch)).min(1.0) } else { 0.0 };
+            let surface = if trip.above { lifted(at, point(place[0], place[1])) } else { 0.0 };
             going.push((trip.above, y, Going { row: trip.row.clone(), at, here, surface }));
         }
+        let count = self.0.len();
         self.0.retain(|_, trip| !(trip.here.at_rest() && (trip.is_leaving() || trip.at.iter().all(Spring::at_rest))));
+        if self.0.len() < count {
+            // From the next one on, they are drawn in their places.
+            window.request_animation_frame();
+        }
         going.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)));
         going.into_iter().map(|(.., going)| going).collect()
     }

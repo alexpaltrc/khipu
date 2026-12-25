@@ -22,7 +22,7 @@
 //! other. A name that a folder already has means that folder.
 
 use gpui::{AnyElement, Context, Entity, Focusable, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CARD_X, GAP};
+use khipu_kit::metrics::{CARD_X, WIDE};
 use khipu_kit::motion::{ARRIVE, LEAVE, Spring, span};
 use khipu_kit::{Editor, FieldEvent, Icon, Ink, Label, TextField, glyph};
 
@@ -113,7 +113,7 @@ impl Library {
             .px(CARD_X)
             .flex()
             .items_center()
-            .gap(GAP)
+            .gap(WIDE)
             .opacity(span(open, 0.5, 1.0))
             .child(Icon::new(glyph::FOLDER).size(px(16.0)).ink(Ink::Accent))
             .child(div().flex_1().min_w_0().child(field))

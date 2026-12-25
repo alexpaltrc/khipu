@@ -22,7 +22,7 @@
 //!
 //! **Not here:** what it answers to ([`super::rows`]) and where it is ([`super::plan`]).
 
-use gpui::{AnyElement, App, BoxShadow, Div, Hsla, black, div, prelude::*, px, relative};
+use gpui::{AnyElement, App, BoxShadow, Div, Hsla, Pixels, Point, black, div, prelude::*, px, relative};
 use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, TIGHT, WIDE};
 use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph};
 
@@ -33,6 +33,8 @@ use crate::app::{AppState, markers, search, words};
 /// The trigger of a compact row: a share of the row, within reason.
 const TRIGGER: (f32, f32, f32) = (0.28, 92.0, 210.0);
 const MARK: f32 = 14.0;
+/// How far from its place a row starts to lose the surface it travels on.
+const MELTS: f32 = 10.0;
 
 /// What there is to say of one besides what it says itself.
 #[derive(Clone, Default)]
@@ -47,6 +49,8 @@ pub struct Dress {
     pub current: f32,
     pub lit: f32,
     pub raised: f32,
+    /// The keyboard is on it, and is what is being used.
+    pub keyed: bool,
     /// What the mark of a question means, for its tooltip. None while nothing is to be read.
     pub form_tip: Option<&'static str>,
 }
@@ -143,6 +147,12 @@ pub fn surface(share: f32, cx: &App) -> Div {
     div().absolute().inset_0().rounded(RADIUS).bg(p.card.opacity(share)).border_1().border_color(p.hairline.opacity(share)).shadow(shadow)
 }
 
+/// How much surface there is under a row on its way to its place. It melts at the very end, when there
+/// is no other row left under its words.
+pub fn lifted(at: Point<Pixels>, place: Point<Pixels>) -> f32 {
+    ((at - place).magnitude() as f32 / MELTS).min(1.0)
+}
+
 /// Something in the accent over the whole of a row: it was just saved, or it takes what is let go on it.
 pub fn accent_wash(share: f32, edge: bool, p: &Palette) -> Div {
     let wash = div().absolute().inset_0().rounded(RADIUS);
@@ -176,7 +186,10 @@ fn washes(dress: &Dress, p: &Palette) -> Vec<Div> {
     if dress.lit > 0.0 {
         washes.push(accent_wash(dress.lit, false, p));
     }
-    if dress.current > 0.0 {
+    if dress.keyed {
+        // It says all that the mark says.
+        washes.push(layer().border_2().border_color(p.text));
+    } else if dress.current > 0.0 {
         washes.push(if grid {
             layer().inset(px(-1.0)).border_2().border_color(p.melt(p.accent.opacity(0.0), p.accent, dress.current))
         } else {

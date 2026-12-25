@@ -376,3 +376,97 @@ fn an_expansion_let_go_on_another_makes_a_folder() {
     stage.settle(&mut cx);
     assert!(khipu.model.read_with(&cx, |model, _| model.can_undo()));
 }
+
+/// What can be open over the list, in light and dark.
+#[test]
+fn everything_that_opens() {
+    let themes = themes();
+    for (theme, palette) in [themes[0], themes[1], themes[4]] {
+        let (mut cx, khipu, stage) = whole(library("lib-open"), 1.5);
+        cx.update(|cx| put_on(palette, cx));
+        let shoot = |cx: &mut TestAppContext, name: &str| {
+            stage.settle(cx);
+            save(&stage.shoot(cx), &format!("{name}-{theme}"));
+        };
+        stage.keys(&mut cx, "tab tab tab tab tab tab tab down down");
+        shoot(&mut cx, "current");
+        stage.keys(&mut cx, "shift-f10");
+        shoot(&mut cx, "menu");
+        // Mover, in the first line.
+        stage.keys(&mut cx, "right enter");
+        shoot(&mut cx, "move");
+        assert!(khipu.model.read_with(&cx, |model, _| model.moving.is_some()));
+        stage.write(&mut cx, "re");
+        shoot(&mut cx, "move-narrowed");
+        stage.keys(&mut cx, "down enter");
+        shoot(&mut cx, "moved");
+        assert_eq!(khipu.model.read_with(&cx, |model, _| model.settings.folder_of(";hoy").map(str::to_owned)), Some("re".into()), "it was made");
+
+        stage.keys(&mut cx, "shift-f10 down down enter");
+        stage.settle(&mut cx);
+        stage.write(&mut cx, "dir");
+        shoot(&mut cx, "trigger-taken");
+        stage.keys(&mut cx, "enter");
+        stage.write(&mut cx, "ección");
+        stage.keys(&mut cx, "enter");
+        stage.settle(&mut cx);
+        assert_eq!(current(&khipu, &cx), Some(";dirección".into()), "the mark goes on with it");
+
+        stage.press_with(&mut cx, MouseButton::Right, (400.0, 380.0), 1, Modifiers::none());
+        shoot(&mut cx, "menu-pointer");
+        stage.keys(&mut cx, "escape");
+        assert!(!stage.told(&mut cx).nodes.iter().any(|(_, node)| node.label() == Some("Apagar")) || cx.run_frame());
+        stage.settle(&mut cx);
+        stage.keys(&mut cx, "ctrl-a");
+        shoot(&mut cx, "picking");
+        stage.point_at(&mut cx, 760.0, 68.0);
+        stage.keys(&mut cx, "escape");
+        for (i, x) in [860.0, 600.0].into_iter().enumerate() {
+            stage.click(&mut cx, x, [68.0, 120.0][i]);
+            shoot(&mut cx, ["more", "folders"][i]);
+            if i == 0 {
+                stage.keys(&mut cx, "escape");
+            }
+        }
+        // «Nueva carpeta», the last that can be chosen.
+        stage.keys(&mut cx, "up enter");
+        stage.write(&mut cx, "Clientes");
+        shoot(&mut cx, "folder-taken");
+        stage.write(&mut cx, " nuevos");
+        stage.keys(&mut cx, "enter");
+        shoot(&mut cx, "folder-empty");
+        assert_eq!(khipu.model.read_with(&cx, |model, _| model.folder.clone()), Some("Clientes nuevos".into()));
+    }
+}
+
+/// Strips of what moves.
+#[test]
+fn what_moves() {
+    let part = [0.0, 150.0, 900.0, 450.0];
+    let (mut cx, _khipu, stage) = open(library("lib-first"), WINDOW, 1.0, MainWindow::new);
+    save(&stage.film(&mut cx, part, 12, 4), "film-entrance");
+
+    let (mut cx, khipu, stage) = whole(library("lib-star"), 1.0);
+    cx.update(|cx| khipu.change(cx, |model| model.set_favorite(";fuera", true)));
+    save(&stage.film(&mut cx, part, 12, 4), "film-star");
+    cx.update(|cx| khipu.change(cx, |model| {
+        model.set_selection([";hoy".to_owned(), ";pedido".to_owned()].into());
+        model.delete_selected();
+    }));
+    save(&stage.film(&mut cx, part, 12, 4), "film-delete");
+    cx.update(|cx| khipu.change(cx, |model| model.undo(true)));
+    save(&stage.film(&mut cx, part, 12, 4), "film-undo");
+
+    cx.update(|cx| khipu.change(cx, |model| {
+        model.start_picking();
+        model.set_selection([";hoy", ";pedido", ";gracias", ";fuera"].map(str::to_owned).into());
+    }));
+    stage.settle(&mut cx);
+    stage.press(&mut cx, 300.0, 254.0);
+    stage.drag(&mut cx, 320.0, 274.0);
+    stage.drag(&mut cx, 400.0, 420.0);
+    save(&stage.film(&mut cx, part, 16, 4), "film-grab");
+    stage.let_go(&mut cx, 300.0, 590.0);
+    save(&stage.film(&mut cx, part, 16, 4), "film-home");
+    stage.settle(&mut cx);
+}
