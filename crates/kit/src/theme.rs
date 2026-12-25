@@ -256,7 +256,7 @@ impl Palette {
 
     /// What a search found, in the middle of other words: in the accent, and where that is no colour
     /// of its own, underlined.
-    pub(crate) fn mark(&self) -> HighlightStyle {
+    pub fn mark(&self) -> HighlightStyle {
         // In a contrast theme the words may be on anything, and only their own ink is sure to be read.
         let color = (!self.contrast).then_some(self.accent);
         let line = if self.contrast { None } else { Some(self.accent.opacity(0.6)) };
