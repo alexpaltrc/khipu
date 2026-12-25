@@ -47,6 +47,8 @@ pub mod main_window;
 pub mod news;
 pub mod questions;
 pub mod settings;
+#[cfg(test)]
+pub mod shots;
 pub mod tips;
 pub mod transfer;
 pub mod welcome;
