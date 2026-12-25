@@ -23,9 +23,10 @@
 //! What can be said without drawing is elsewhere: which folders there are to go to and in what order
 //! ([`crate::folders::places`]), and what each answer does (`AppState`).
 
-use gpui::{Context, Entity, Pixels, ScrollHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CONTROL, GAP};
-use khipu_kit::{Button, Dialog, Editor, FieldEvent, Glide, Icon, Ink, Item, Label, Line, Lit, Look, Modal, Scrolling, TextField, Theme, glyph};
+use gpui::{Context, Entity, Pixels, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px};
+use khipu_kit::metrics::{CONTROL, GAP, TIGHT};
+use khipu_kit::motion::Presence;
+use khipu_kit::{Button, Dialog, Editor, Face, FieldEvent, Glide, Icon, Ink, Item, Label, Line, Lit, Look, Modal, Scrolling, TextField, Theme, Unfold, glyph};
 
 use super::Library;
 use crate::app::{draft, truncate, words};
@@ -64,6 +65,8 @@ pub struct Dialogs {
     scroll: ScrollHandle,
     naming: Modal<Naming>,
     name: Entity<Editor>,
+    /// Why the name that is written cannot be.
+    why: Presence<SharedString>,
     _told: [Subscription; 2],
 }
 
@@ -89,6 +92,7 @@ impl Dialogs {
             scroll: ScrollHandle::new(),
             naming: Modal::default(),
             name,
+            why: Presence::default(),
             _told: told,
         }
     }
@@ -240,6 +244,7 @@ impl Library {
             Naming::Trigger(trigger) => (trigger.clone(), draft::split_trigger(trigger).0.len()),
         };
         self.dialogs.naming.open(naming, window, cx);
+        self.dialogs.why = Presence::default();
         self.dialogs.name.update(cx, |name, cx| {
             name.set_text(&text, cx);
             name.focus(window, cx);
@@ -311,7 +316,14 @@ impl Library {
     pub(super) fn name_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let (naming, stage) = self.dialogs.naming.frame(window, cx)?;
         let naming = naming.clone();
-        let (error, ready) = self.judge_name(&naming, cx);
+        // Once it is given the name exists: on its way out there is nothing left to say about it.
+        let (error, ready) = if self.dialogs.naming.is_open() { self.judge_name(&naming, cx) } else { (None, true) };
+        let error = error.map(SharedString::from);
+        match &error {
+            Some(error) => self.dialogs.why.show(error.clone()),
+            None => self.dialogs.why.hide(),
+        }
+        let why = self.dialogs.why.frame(window, cx).map(|(why, share)| (why.clone(), share));
         let model = self.khipu.model.read(cx);
         let (t, text) = (model.t(), |es, en, fil, hi| words::text(model, es, en, fil, hi));
         let change = text("Cambiar", "Change", "Palitan", "बदलें");
@@ -332,8 +344,12 @@ impl Library {
             "Inaayos lang ng folder ang listahan mo. Walang binabago sa trigger o teksto.",
             "फ़ोल्डर केवल सूची व्यवस्थित करते हैं। ट्रिगर या टेक्स्ट नहीं बदलते।",
         );
-        let field = TextField::new(&self.dialogs.name, hint).placeholder(hint).error(error.map(Into::into));
+        let field = TextField::new(&self.dialogs.name, hint).placeholder(hint).error(error);
         let field = if matches!(naming, Naming::Trigger(_)) { field.code() } else { field };
+        let field = div().flex().flex_col().child(field).children(why.map(|(why, share)| {
+            let why = Label::new(why).face(Face::CAPTION).ink(Ink::Danger).wrap();
+            Unfold::new("why", share).child(div().pt(TIGHT).opacity(share).child(why))
+        }));
         let run = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| cx.listener(move |library, _: &(), window, cx| f(library, window, cx));
         let (enter, dismiss) = (run(Self::accept_name), run(Self::close_name));
         let (go, cancel) = (run(Self::accept_name), run(Self::close_name));

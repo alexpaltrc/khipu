@@ -113,7 +113,7 @@ impl Library {
         }
         if let Some(carry) = self.carry.as_mut().filter(|carry| carry.held) {
             carry.pointer = to;
-            self.look_under(cx);
+            self.look_under();
             cx.notify();
         }
     }
@@ -145,7 +145,7 @@ impl Library {
     }
 
     /// Which row is under the pointer and would take what is held.
-    fn look_under(&mut self, _: &mut Context<Self>) {
+    fn look_under(&mut self) {
         let (area, shown) = (self.area.get(), &self.shown);
         if let Some(carry) = &mut self.carry {
             let mut reach = area.view;
@@ -156,11 +156,12 @@ impl Library {
     }
 
     /// Let go of, wherever it is. The folders at the foot have had their turn already.
-    pub(super) fn drop_carried(&mut self, _: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(carry) = self.carry.as_ref().filter(|carry| carry.held) else {
+    pub(super) fn drop_carried(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.carry.as_ref().is_some_and(Carry::is_held) {
             return;
-        };
-        let over = carry.over.clone();
+        }
+        self.pull(event.position, cx);
+        let over = self.carry.as_ref().and_then(|carry| carry.over.clone());
         if let (Some(target), Some(triggers)) = (over, self.khipu.model.read(cx).dragging.clone()) {
             self.start_pairing(target, triggers, window, cx);
         }
@@ -211,7 +212,7 @@ impl Library {
             let mut area = self.area.get();
             area.origin.y += to - from.y;
             self.area.set(area);
-            self.look_under(cx);
+            self.look_under();
             self.stretch_marquee(pointer, cx);
         }
         if gone == 0.0 || to != from.y {

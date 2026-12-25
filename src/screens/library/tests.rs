@@ -19,12 +19,11 @@
 
 //! The library in the studio: what each gesture does, and pictures of it to look at.
 
-
 use std::time::Duration;
 
-use gpui::{Modifiers, MouseButton, MouseUpEvent, PlatformInput, Role, TestAppContext, Toggled, px};
-use khipu_kit::studio::{SCALES, Stage, at, put_on, save, themes};
+use gpui::{Modifiers, MouseButton, MouseUpEvent, PlatformInput, Role, ScrollDelta, TestAppContext, Toggled, point, px};
 use khipu_kit::Palette;
+use khipu_kit::studio::{SCALES, Stage, at, put_on, save, themes};
 
 use super::Library;
 use crate::app::{AppState, View, sample};
@@ -469,4 +468,109 @@ fn what_moves() {
     stage.let_go(&mut cx, 300.0, 590.0);
     save(&stage.film(&mut cx, part, 16, 4), "film-home");
     stage.settle(&mut cx);
+}
+
+/// With Windows' animations off, everything is where it goes in the next frame.
+#[test]
+fn without_animations_all_is_in_its_place() {
+    let (mut cx, khipu, stage) = whole(library("lib-still"), 1.0);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let still = |cx: &mut TestAppContext, why: &str| {
+        stage.draw(cx);
+        let first = stage.shoot(cx);
+        stage.play(cx, Duration::from_secs(1));
+        let last = stage.shoot(cx);
+        // All but the scrollbar, which goes by itself.
+        let apart: Vec<_> = first.enumerate_pixels().filter(|(x, y, pixel)| *x < 880 && *pixel != last.get_pixel(*x, *y)).map(|(x, y, _)| (x, y)).collect();
+        assert!(apart.is_empty(), "{why}: {} from {:?} to {:?}", apart.len(), apart.first(), apart.last());
+    };
+    cx.update(|cx| khipu.change(cx, |model| model.set_favorite(";fuera", true)));
+    still(&mut cx, "a star");
+    cx.update(|cx| khipu.change(cx, |model| model.start_picking()));
+    still(&mut cx, "the boxes");
+    stage.press(&mut cx, 300.0, 254.0);
+    stage.drag(&mut cx, 400.0, 420.0);
+    still(&mut cx, "in the hand");
+    stage.let_go(&mut cx, 300.0, 590.0);
+    still(&mut cx, "back in its place");
+}
+
+/// A row turns round wherever it is, and never jumps.
+#[test]
+fn a_trip_turns_round_midway() {
+    let (mut cx, khipu, stage) = alone(library("lib-turn"), 1.0);
+    let lowest = |cx: &mut TestAppContext| {
+        let image = stage.shoot(cx);
+        // The ink of the triggers and of nothing else: where the rows are.
+        (0..image.height()).filter(|y| (24..200).any(|x| image.get_pixel(x, *y).0[0] < 60)).map(|y| y as i32).collect::<Vec<_>>()
+    };
+    let start = lowest(&mut cx);
+    cx.update(|cx| khipu.change(cx, |model| model.set_favorite(";fuera", true)));
+    stage.play(&mut cx, Duration::from_millis(100));
+    let midway = lowest(&mut cx);
+    assert_ne!(midway, start);
+    cx.update(|cx| khipu.change(cx, |model| model.set_favorite(";fuera", false)));
+    stage.draw(&mut cx);
+    let top = |rows: &[i32]| rows.iter().copied().filter(|y| *y > 240).min().unwrap_or(0);
+    assert!((top(&lowest(&mut cx)) - top(&midway)).abs() < 12, "from where it was");
+    stage.settle(&mut cx);
+    assert_eq!(lowest(&mut cx), start);
+}
+
+/// Each folder keeps the place where it was left.
+#[test]
+fn a_folder_is_found_as_it_was_left() {
+    let names: Vec<String> = (0..60).map(|i| format!(";a{i:02}")).collect();
+    let mut state = sample("lib-place", &names.iter().map(String::as_str).collect::<Vec<_>>());
+    state.settings.grid_view = false;
+    state.settings.folder_by_trigger.insert(";a03".into(), "Clientes".into());
+    let (mut cx, khipu, stage) = alone(state, 1.0);
+    let top = |cx: &TestAppContext| stage.view.read_with(cx, |library, _| library.area.get().origin.y);
+    let start = top(&cx);
+    stage.wheel(&mut cx, 400.0, 300.0, ScrollDelta::Lines(point(0.0, -9.0)));
+    stage.settle(&mut cx);
+    let left = top(&cx);
+    assert!(left < start);
+    for folder in [Some("Clientes".to_owned()), None] {
+        cx.update(|cx| khipu.change(cx, |model| model.show_folder(folder.clone())));
+        stage.settle(&mut cx);
+        assert_eq!(top(&cx), if folder.is_some() { start } else { left });
+    }
+}
+
+/// What there is to see when there is nothing, and with text held over the window.
+#[test]
+fn with_nothing_to_show() {
+    let themes = themes();
+    for (theme, palette) in [themes[0], themes[1], themes[4]] {
+        let (mut cx, khipu, stage) = whole(sample("lib-none", &[]), 1.5);
+        cx.update(|cx| put_on(palette, cx));
+        let shoot = |cx: &mut TestAppContext, name: &str| {
+            stage.settle(cx);
+            save(&stage.shoot(cx), &format!("{name}-{theme}"));
+        };
+        shoot(&mut cx, "empty");
+        cx.update(|cx| khipu.change(cx, |model| model.text_over = true));
+        shoot(&mut cx, "empty-text-over");
+        let (mut cx, khipu, stage) = whole(library("lib-nothing"), 1.5);
+        cx.update(|cx| put_on(palette, cx));
+        let shoot = |cx: &mut TestAppContext, name: &str| {
+            stage.settle(cx);
+            save(&stage.shoot(cx), &format!("{name}-{theme}"));
+        };
+        cx.update(|cx| khipu.change(cx, |model| model.text_over = true));
+        shoot(&mut cx, "text-over");
+        cx.update(|cx| {
+            khipu.change(cx, |model| {
+                model.text_over = false;
+                model.paused = true;
+            })
+        });
+        shoot(&mut cx, "paused");
+        stage.tab_to(&mut cx, "Buscar expansiones");
+        stage.write(&mut cx, "gra");
+        shoot(&mut cx, "found");
+        stage.write(&mut cx, "zzz");
+        shoot(&mut cx, "found-none");
+    }
 }

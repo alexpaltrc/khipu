@@ -23,7 +23,7 @@
 //! What is shown is [`Khipu::list`], cut by `AppState::folder` and `AppState::favorites_only`, and
 //! kept as [`Shown`] until the model changes. The list is a `uniform_list`: only what is in sight is
 //! ever made, and [`plan`] says where everything else is. Whatever is not in its place for a moment
-//! has one owner: [`travel`] for rows on their way to another, [`carry`] for those in the hand.
+//! has one owner: [`travel`] for rows on their way to another, [`drag`] for those in the hand.
 //!
 //! The dialogs about a folder are drawn here, whoever asks for them: moving (`AppState::moving`, also
 //! from the island) and renaming (`AppState::renaming_folder`). While one is open, and so while its
@@ -33,8 +33,8 @@
 //! expansion can be dropped ([`super::island`]), and the question about a new prefix
 //! ([`super::settings`]).
 
-mod carry;
 mod dialogs;
+mod drag;
 mod face;
 mod header;
 mod marquee;
@@ -191,8 +191,8 @@ pub struct Library {
     entrance: Option<Cascade>,
     coming: Vec<f32>,
     travel: travel::Travel,
-    press: Option<carry::Press>,
-    carry: Option<carry::Carry>,
+    press: Option<drag::Press>,
+    carry: Option<drag::Carry>,
     /// When the list last went by itself, with the pointer at one of its ends.
     rolled: Option<Instant>,
     pairing: Option<pair::Pairing>,

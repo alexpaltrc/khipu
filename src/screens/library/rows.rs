@@ -37,7 +37,7 @@ use khipu_kit::{Ink, Label, Look as Highlight, Scrolling, Theme};
 
 use super::face::{self, Dress};
 use super::plan::{Area, Look};
-use super::{Entry, FOOT, Library, carry};
+use super::{Entry, FOOT, Library, drag};
 use crate::app::words;
 use crate::screens::keys;
 
@@ -79,7 +79,7 @@ impl Library {
             .min_h_0()
             .relative()
             .mx(-WIDE)
-            .children((text_over > 0.0).then(|| div().absolute().inset_0().px(WIDE).child(div().relative().size_full().child(face::accent_wash(text_over, true, &p)))))
+
             .child(
                 div()
                     .size_full()
@@ -93,6 +93,8 @@ impl Library {
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::pressed_beside)),
             )
             .children(fades.into_iter().flatten())
+            // Whole, over the rows that fade under it.
+            .children((text_over > 0.0).then(|| div().absolute().top_0().bottom(WIDE).left(WIDE).right(WIDE).child(face::accent_wash(text_over, true, &p))))
             .children((count == 0).then(|| self.nothing(shown, cx)))
             .child(self.in_hand(window, cx))
     }
@@ -280,7 +282,7 @@ impl Library {
 
     fn press_row(&mut self, entry: &Entry, place: usize, event: &MouseDownEvent) {
         let corner = self.area.get().origin + self.plan.place(place).origin;
-        self.press = Some(carry::Press { row: entry.clone(), place, at: event.position, hold: event.position - corner, clicks: event.click_count });
+        self.press = Some(drag::Press { row: entry.clone(), place, at: event.position, hold: event.position - corner, clicks: event.click_count });
     }
 
     /// The same press reaches the list from its rows: only one between them is its own.
@@ -292,7 +294,7 @@ impl Library {
         }
     }
 
-    pub(super) fn click(&mut self, press: carry::Press, event: &MouseUpEvent, cx: &mut Context<Self>) {
+    pub(super) fn click(&mut self, press: drag::Press, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let (ctrl, shift) = (event.modifiers.control, event.modifiers.shift);
         if self.shown.place_of(&press.row.trigger).is_none() {
             return;
