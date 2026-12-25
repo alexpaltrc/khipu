@@ -75,7 +75,6 @@ const UNDONE: Duration = Duration::from_millis(1500);
 /// The keys of what the island says by itself, which no message has.
 const OWN: u64 = 1 << 63;
 
-
 pub struct Island {
     khipu: Khipu,
     /// Inside Ajustes: only the message, and the one that is said there.
@@ -106,7 +105,6 @@ impl Island {
     }
 
     /// For a dialog that says its own message, over its foot.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Ajustes, when it is written"))]
     pub fn in_settings(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::build(khipu, true, window, cx)
     }

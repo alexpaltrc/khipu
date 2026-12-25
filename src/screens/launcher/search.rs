@@ -36,7 +36,6 @@ use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
 use crate::app::search::find_ignoring_case;
 use crate::screens::keys;
-use crate::screens::questions::width_of;
 
 const PAD: Pixels = px(8.0);
 const UNDER_FIELD: Pixels = px(6.0);
@@ -88,7 +87,7 @@ impl Search {
         // Of the whole library and not of what was found, so that it stays still while typing. In a
         // face whose letters are all as wide, the longest is the widest.
         let longest = session.read(cx).entries.iter().map(|hit| &hit.trigger).max_by_key(|trigger| trigger.chars().count()).cloned().unwrap_or_default();
-        let column = (width_of(&longest.into(), Face::CODE, window, cx) + WIDE).ceil().clamp(COLUMN.0, COLUMN.1);
+        let column = (Face::CODE.width(&longest, window, cx) + WIDE).clamp(COLUMN.0, COLUMN.1);
         let told = [
             cx.observe(&session, |_, _, cx| cx.notify()),
             cx.subscribe(&editor, |search: &mut Self, editor, event, cx| match event {

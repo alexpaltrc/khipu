@@ -32,7 +32,6 @@ use khipu_kit::motion::{ARRIVE, LEAVE, Presence, Spring};
 use khipu_kit::{Button, CardRow, Face, Ink, Label, Theme, Unfold, glyph};
 
 use crate::app::words;
-use super::width_of;
 use crate::hotkey;
 use crate::i18n::fill;
 use crate::screens::Khipu;
@@ -106,7 +105,7 @@ impl Render for ShortcutBox {
             "किसी भी प्रोग्राम से खोज खोलता है।",
         );
 
-        let widest = |text: &str| width_of(text, Face::BODY, window, cx);
+        let widest = |text: &str| Face::BODY.width(text, window, cx);
         let width = widest(&label).max(widest(ask)) + WIDE * 2.0;
         self.listening.to(f32::from(listens), if listens { ARRIVE } else { LEAVE });
         let lit = self.listening.frame(window, cx).clamp(0.0, 1.0);

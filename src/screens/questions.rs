@@ -31,7 +31,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, TextRun, Window, canvas, container_query, div, fill,
+    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, Window, canvas, container_query, div, fill,
     linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use khipu_kit::metrics::{CONTROL, GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE};
@@ -170,14 +170,8 @@ impl Fields {
 
 /// How wide [`Segmented`] is with all its words in sight.
 fn side_by_side(options: &[SharedString], window: &Window, cx: &App) -> Pixels {
-    let one = |option: &SharedString| (width_of(option, Face::BODY, window, cx) + WIDE * 2.0).max(px(28.0));
+    let one = |option: &SharedString| (Face::BODY.width(option, window, cx) + WIDE * 2.0).max(px(28.0));
     options.iter().map(one).fold(px(2.0) * (options.len() + 1), |sum, one| sum + one)
-}
-
-/// How wide some words are on one line.
-pub(super) fn width_of(words: &SharedString, face: Face, window: &Window, cx: &App) -> Pixels {
-    let run = TextRun { len: words.len(), font: face.font(cx), color: Default::default(), background_color: None, underline: None, strikethrough: None };
-    window.text_system().shape_line(words.clone(), face.size(cx), &[run], None).width()
 }
 
 impl Render for Fields {

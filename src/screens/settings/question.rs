@@ -64,7 +64,7 @@ pub fn renamed(old: &str, new: &str, column: Pixels) -> Div {
 pub fn column<'a>(olds: impl Iterator<Item = &'a str>, window: &Window, cx: &App) -> Pixels {
     let Some(longest) = olds.max_by_key(|old| old.chars().count()) else { return OLD };
     // A letter more: they are not all as wide as each other in every script.
-    super::width_of(&format!("{longest}0"), Face::CODE, window, cx).min(OLD)
+    Face::CODE.width(&format!("{longest}0"), window, cx).min(OLD)
 }
 
 /// The sunken block the triggers are in, with this much of them seen.

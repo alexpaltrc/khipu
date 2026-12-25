@@ -179,7 +179,6 @@ impl Content for Message {
             div().absolute().left(px(PILL / 2.0)).bottom(px(3.0)).h(px(2.0)).w(px(length * left)).rounded_full().bg(ink).opacity(timed)
         });
 
-
         let words = Label::new(self.said.words.clone()).silent().lines(LINES).letters(("words", ground.id), self.letters);
         let words = div().absolute().left(px(WORDS)).top(px((PILL - line) / 2.0)).w(px(self.width)).flex().child(words);
         let button = offer.map(|(offer, name)| {

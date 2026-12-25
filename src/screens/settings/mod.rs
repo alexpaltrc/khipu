@@ -24,7 +24,7 @@
 //! as it is made. What makes it up is made as it opens and goes when it closes, so nothing half
 //! written waits for the next time; only a question that is due keeps it open, once.
 //!
-//! What is said while it is open is said at its foot ([`said`]), and the question about a new prefix is
+//! What is said while it is open is said at its foot, by the island's own pill ([`Island::in_settings`]), and the question about a new prefix is
 //! asked over it ([`question`]).
 //!
 //! **Not here:** starting with Windows and the starred ones first, on purpose: Windows has its own
@@ -35,29 +35,22 @@ mod look;
 mod prefix;
 mod programs;
 pub mod question;
-mod said;
 mod shortcut;
 #[cfg(test)]
 mod tests;
 
-use gpui::{App, ClickEvent, Context, Empty, Entity, Pixels, SharedString, Subscription, TextRun, Window, div, prelude::*, px};
+use gpui::{App, ClickEvent, Context, Empty, Entity, Pixels, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, TIGHT};
-use khipu_kit::{Button, Card, CardRow, Dialog, Face, Ink, Label, Modal, glyph};
+use khipu_kit::{Button, Card, CardRow, Dialog, Ink, Label, Modal, glyph};
 
 use crate::app::{BannerKind, words};
 use crate::install;
-use crate::screens::{Khipu, keys, trial::Trial};
+use crate::screens::{Khipu, island::Island, keys, trial::Trial};
 
 /// The widest the dialog is: a row of prefixes and the box of the shortcut fit beside their words.
-pub const WIDTH: Pixels = px(528.0);
+const WIDTH: Pixels = px(528.0);
 /// Between one card and the name of the next.
 const APART: Pixels = px(20.0);
-
-/// How wide a line of `text` is.
-pub fn width_of(text: &str, face: Face, window: &Window, cx: &App) -> Pixels {
-    let run = TextRun { len: text.len(), font: face.font(cx), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-    window.text_system().layout_line(SharedString::from(text.to_owned()), face.size(cx), &[run], None).width.ceil()
-}
 
 /// What is in it while it is open.
 struct Parts {
@@ -66,7 +59,7 @@ struct Parts {
     programs: Entity<programs::Programs>,
     trial: Entity<Trial>,
     shortcut: Entity<shortcut::ShortcutBox>,
-    said: Entity<said::Said>,
+    said: Entity<Island>,
 }
 
 pub struct Settings {
@@ -99,7 +92,7 @@ impl Settings {
                 programs: cx.new(|cx| programs::Programs::new(khipu, cx)),
                 trial: cx.new(|cx| Trial::new(khipu, false, window, cx)),
                 shortcut: cx.new(|cx| shortcut::ShortcutBox::new(khipu, window, cx)),
-                said: cx.new(|cx| said::Said::new(khipu, cx)),
+                said: cx.new(|cx| Island::in_settings(khipu, window, cx)),
             };
             let look = parts.look.clone();
             self.dialog.open(parts, window, cx);

@@ -358,6 +358,7 @@ fn there_is_no_shortcut_where_it_cannot_be_heard() {
 fn what_is_said_is_said_at_the_foot() {
     let (mut cx, khipu, stage) = open(full("settings-said", Lang::Es), WINDOW, 1.0);
     cx.update(|cx| khipu.change(cx, |model| model.set_error_banner("No se pudo guardar.")));
+    save(&stage.film(&mut cx, [186.0, 440.0, 528.0, 160.0], 18, 3), "film-dicho");
     stage.settle(&mut cx);
     assert!(stage.heard(&mut cx, "No se pudo guardar").is_some());
     stage.tab_to(&mut cx, "Guardar");
