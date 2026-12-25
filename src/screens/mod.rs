@@ -47,6 +47,8 @@
 pub mod editor;
 pub mod folder;
 pub mod island;
+#[cfg(test)]
+mod journey;
 pub mod keys;
 pub mod launcher;
 pub mod library;
