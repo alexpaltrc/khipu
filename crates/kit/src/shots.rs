@@ -17,8 +17,9 @@ use image::RgbaImage;
 use crate::keys::{self, KeyNames};
 use crate::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, WIDE};
 use crate::motion::Presence;
+use crate::keys::Trap;
 use crate::studio::{self, FRAME, SCALES, Stage, at, extent, ink, middle, page, put_on, save, themes};
-use crate::{Button, CaptionWords, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, Trap, WindowFrame, glyph};
+use crate::{Button, CaptionWords, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, WindowFrame, glyph};
 
 const BIRD: &[u8] = include_bytes!("../../../assets/khipu/fuentes/khipu-aplicacion.svg");
 
@@ -71,7 +72,6 @@ impl Gallery {
     fn letters(&self) -> Div {
         column()
             .child(Label::title("Un título de la página"))
-            .child(Label::subtitle("Un subtítulo"))
             .child(Label::strong("Cuerpo destacado"))
             .child(Label::new("Cuerpo, con lo que tenía la búsqueda en color").marked(Some(29..38)))
             .child(Label::caption("Nota al pie, más pequeña").ink(Ink::Secondary))
@@ -101,8 +101,7 @@ impl Gallery {
                 row()
                     .child(Button::new("standard-off", "Cancelar").disabled(true))
                     .child(Button::new("accent-off", "Guardar").accent().disabled(true))
-                    .child(Button::new("subtle-off", "Carpetas").subtle().disabled(true))
-                    .child(Button::new("link", "Ver el aviso").link()),
+                    .child(Button::new("subtle-off", "Carpetas").subtle().disabled(true)),
             )
             .child(self.bar.under(
                 Look::controls(p),
@@ -206,7 +205,7 @@ fn the_gallery_draws_in_every_theme_at_every_scale() {
 
 // ---- What is measured ----
 
-const FACES: [Face; 6] = [Face::CAPTION, Face::BODY, Face::STRONG, Face::SUBTITLE, Face::TITLE, Face::CODE];
+const FACES: [Face; 5] = [Face::CAPTION, Face::BODY, Face::STRONG, Face::TITLE, Face::CODE];
 const HEIGHTS: [f32; 5] = [32.0, 34.0, 36.0, 40.0, 56.0];
 const CELL: f32 = 60.0;
 
@@ -252,7 +251,7 @@ fn every_face_shares_the_baseline() {
         });
         let image = stage.shoot(&mut cx);
         for (row, height) in HEIGHTS.iter().enumerate() {
-            let feet = [0, 1, 2, 3, 4, 5].map(|column| ink(&image, cell(column, row), scale)[3]);
+            let feet = [0, 1, 2, 3, 4].map(|column| ink(&image, cell(column, row), scale)[3]);
             assert!(feet.iter().all(|foot| *foot == feet[0]), "in {height} at {scale}: {feet:?}");
         }
     }

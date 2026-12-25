@@ -22,7 +22,6 @@ use crate::voice::{self, Words};
 pub enum Tone {
     #[default]
     Info,
-    Caution,
     Error,
 }
 
@@ -30,7 +29,6 @@ impl Tone {
     fn ink(self) -> Ink {
         match self {
             Self::Info => Ink::Accent,
-            Self::Caution => Ink::Caution,
             Self::Error => Ink::Danger,
         }
     }
@@ -38,7 +36,6 @@ impl Tone {
     fn color(self, p: &Palette) -> Hsla {
         match self {
             Self::Info => p.accent,
-            Self::Caution => p.caution,
             Self::Error => p.danger,
         }
     }
@@ -46,7 +43,7 @@ impl Tone {
     fn glyph(self) -> &'static str {
         match self {
             Self::Info => glyph::INFO,
-            Self::Caution | Self::Error => glyph::ERROR,
+            Self::Error => glyph::ERROR,
         }
     }
 }
@@ -62,19 +59,13 @@ pub struct InfoBar {
     tone: Tone,
     text: SharedString,
     phase: f32,
-    action: Option<Button>,
     close: Option<(SharedString, OnClose)>,
     on_hold: Option<OnHold>,
 }
 
 impl InfoBar {
     pub fn new(id: impl Into<ElementId>, tone: Tone, text: impl Into<SharedString>, phase: f32) -> Self {
-        Self { id: id.into(), tone, text: text.into(), phase, action: None, close: None, on_hold: None }
-    }
-
-    pub fn action(mut self, button: Button) -> Self {
-        self.action = Some(button);
-        self
+        Self { id: id.into(), tone, text: text.into(), phase, close: None, on_hold: None }
     }
 
     /// The × at the end, and what it is called.
@@ -105,7 +96,7 @@ impl RenderOnce for InfoBar {
             .py(GAP)
             .child(first().child(Icon::new(self.tone.glyph()).ink(self.tone.ink())))
             .child(div().flex_1().min_w_0().py(px(6.0)).child(Label::new(self.text.clone()).silent().wrap()))
-            .child(first().gap(TIGHT).children(self.action).children(close));
+            .child(first().children(close));
         let bar = div()
             .id(self.id.clone())
             .role(if self.tone == Tone::Info { Role::Status } else { Role::Alert })
@@ -130,15 +121,10 @@ pub struct Notice {
 }
 
 impl Notice {
-    /// Named by where it is written. Several from the same place each need an [`Self::id`].
+    /// Named by where it is written.
     #[track_caller]
     pub fn new(tone: Tone) -> Self {
         Self { id: ElementId::CodeLocation(*Location::caller()), tone, children: Vec::new() }
-    }
-
-    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
-        self.id = id.into();
-        self
     }
 }
 

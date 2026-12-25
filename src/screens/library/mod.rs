@@ -26,8 +26,8 @@
 //! has one owner: [`travel`] for rows on their way to another, [`drag`] for those in the hand.
 //!
 //! The dialogs about a folder are drawn here, whoever asks for them: moving (`AppState::moving`, also
-//! from the island) and renaming (`AppState::renaming_folder`). While one is open, and so while its
-//! `khipu_kit::Modal` is, no shortcut is answered.
+//! from the island) and naming a new one. While one is open, and so while its `khipu_kit::Modal` is, no
+//! shortcut is answered.
 //!
 //! **Not here:** the options of one folder ([`super::folder`]), the messages at the foot and where an
 //! expansion can be dropped ([`super::island`]), and the question about a new prefix

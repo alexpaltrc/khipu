@@ -208,10 +208,7 @@ impl Folder {
     fn keep_name(&mut self, cx: &mut Context<Self>) {
         let (folder, new) = (self.folder.clone(), self.name.read(cx).text().trim().to_owned());
         if !new.is_empty() && new != folder {
-            self.khipu.change(cx, |model| {
-                model.renaming_folder = Some((folder, new));
-                model.commit_rename_folder();
-            });
+            self.khipu.change(cx, |model| model.rename_folder(&folder, &new));
         }
         let now = folder_of(self.khipu.model.read(cx)).unwrap_or_else(|| self.folder.clone());
         self.name.update(cx, |name, cx| {

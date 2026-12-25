@@ -472,8 +472,6 @@ pub struct AppState {
     pub paused: bool,
     /// How the typing watch is doing: a copy too, and kept true the same way.
     pub watch: Health,
-    /// (original name, current edit buffer) while a folder's name is being edited inline.
-    pub renaming_folder: Option<(String, String)>,
     /// The triggers a new prefix would change, each with what it would become, while Khipu asks
     /// whether to: after a new prefix in Ajustes. See [`AppState::offer_prefix_rename`].
     pub prefix_rename: Option<Vec<(String, String)>>,
@@ -562,7 +560,6 @@ impl AppState {
             opened: None,
             paused: false,
             watch: Health::default(),
-            renaming_folder: None,
             prefix_rename: None,
             history: History::default(),
             pending_transfer: None,
@@ -612,7 +609,6 @@ impl AppState {
     /// Whether a dialog waits for an answer, which nothing done elsewhere may take away.
     pub(super) fn asking(&self) -> bool {
         self.review_open
-            || self.renaming_folder.is_some()
             || self.prefix_rename.is_some()
             || self.pending_transfer.is_some()
             || self.moving.is_some()
@@ -1237,7 +1233,6 @@ impl AppState {
         self.folder = folder;
         self.drop_selection();
         self.picking = false;
-        self.cancel_rename_folder();
         self.search.clear();
         self.view = View::List;
     }
@@ -1488,18 +1483,8 @@ impl AppState {
         self.touch_list();
     }
 
-    pub fn start_rename_folder(&mut self, folder: &str) {
-        self.renaming_folder = Some((folder.to_string(), folder.to_string()));
-    }
-
-    pub fn cancel_rename_folder(&mut self) {
-        self.renaming_folder = None;
-    }
-
-    pub fn commit_rename_folder(&mut self) {
-        let Some((old, new)) = self.renaming_folder.take() else {
-            return;
-        };
+    /// Gives a folder another name. The same one, or none, is no change.
+    pub fn rename_folder(&mut self, old: &str, new: &str) {
         let new = new.trim().to_string();
         if new.is_empty() || new == old {
             return;
@@ -1511,13 +1496,13 @@ impl AppState {
         }
         let before = self.snapshot();
         for folder in self.settings.folder_by_trigger.values_mut() {
-            if *folder == old {
+            if folder == old {
                 *folder = new.clone();
             }
         }
         // And the declaration, when there is one — otherwise renaming an empty folder would leave
         // the old name behind and create a second, equally empty one beside it.
-        if self.settings.folders.remove(&old) {
+        if self.settings.folders.remove(old) {
             self.settings.folders.insert(new.clone());
         }
         if !self.persist_assignments() {
@@ -1528,7 +1513,7 @@ impl AppState {
             folder.clone_from(&new);
         }
         self.touch_list();
-        if matches!(self.view, View::FolderOptions(ref f) if f == &old) {
+        if matches!(self.view, View::FolderOptions(ref f) if f == old) {
             self.view = View::FolderOptions(new.clone());
         }
         self.set_info_banner(fill(t.folder_renamed, &[("name", &new)]));
@@ -2450,8 +2435,7 @@ mod tests {
         let mut state = sample("renamed", &[";a"]);
         state.assign_folder_to_triggers(&[";a".into()], Some("Casa".into()));
         state.show_folder(Some("Casa".into()));
-        state.renaming_folder = Some(("Casa".into(), "Hogar".into()));
-        state.commit_rename_folder();
+        state.rename_folder("Casa", "Hogar");
         assert_eq!((state.folder.as_deref(), &state.recent_folders[..]), (Some("Hogar"), &["Hogar".to_owned()][..]));
     }
 

@@ -36,7 +36,6 @@
 //! start over, so they are carried in `Loaded` and put on screen together once there is
 //! somewhere to put them.
 
-#[allow(dead_code, reason = "until the last screen is written")]
 mod app;
 mod autostart;
 mod coexist;
@@ -44,11 +43,8 @@ mod crash;
 use khipu_datefmt as datefmt;
 mod disk;
 mod display;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod exclusions;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod folders;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
@@ -56,22 +52,18 @@ mod install;
 mod instance;
 mod legacy;
 mod native_insert;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod paste;
 mod screens;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod settings;
 mod shell;
 mod support;
 mod sysevents;
 mod textdrop;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod theme;
 mod transfer;
 mod tray;
 mod typing_watch;
 mod wake;
-#[allow(dead_code, reason = "until the last screen is written")]
 mod yaml;
 
 use settings::SettingsStore;

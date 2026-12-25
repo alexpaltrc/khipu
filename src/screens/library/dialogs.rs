@@ -17,8 +17,8 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The dialogs the list opens: where to move some expansions, and the three that ask for a name: of a
-//! new folder, of one that changes it, and the trigger of an expansion.
+//! The dialogs the list opens: where to move some expansions, and the two that ask for a name: of a
+//! new folder, and the trigger of an expansion.
 //!
 //! What can be said without drawing is elsewhere: which folders there are to go to and in what order
 //! ([`crate::folders::places`]), and what each answer does (`AppState`).
@@ -43,8 +43,6 @@ const TRIGGER: usize = 48;
 #[derive(Clone, PartialEq)]
 pub enum Naming {
     Folder,
-    /// A folder, which is called this now.
-    Rename(String),
     /// The trigger of an expansion, which is this one now.
     Trigger(String),
 }
@@ -108,10 +106,9 @@ impl Dialogs {
 }
 
 impl Library {
-    /// Opens and closes the two that the model asks for.
+    /// Opens and closes the one that the model asks for.
     pub(super) fn follow_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let model = self.khipu.model.read(cx);
-        let renaming = model.renaming_folder.as_ref().map(|(old, _)| old.clone());
         match model.moving.clone() {
             Some(triggers) if !self.dialogs.moving.is_open() => {
                 self.dialogs.query.update(cx, |query, cx| query.set_text("", cx));
@@ -122,12 +119,6 @@ impl Library {
                 self.light_place(0, 1, cx);
             }
             None => self.dialogs.moving.close(window, cx),
-            _ => {}
-        }
-        let asked = self.dialogs.naming.content().filter(|_| self.dialogs.naming.is_open()).cloned();
-        match renaming {
-            Some(folder) if asked != Some(Naming::Rename(folder.clone())) => self.ask_name(Naming::Rename(folder), window, cx),
-            None if matches!(asked, Some(Naming::Rename(_))) => self.dialogs.naming.close(window, cx),
             _ => {}
         }
     }
@@ -239,7 +230,6 @@ impl Library {
     pub(super) fn ask_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
         let (text, from) = match &naming {
             Naming::Folder => (String::new(), 0),
-            Naming::Rename(folder) => (folder.clone(), 0),
             // The word, and not what every trigger starts with.
             Naming::Trigger(trigger) => (trigger.clone(), draft::split_trigger(trigger).0.len()),
         };
@@ -255,9 +245,6 @@ impl Library {
 
     fn close_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogs.naming.close(window, cx);
-        if self.khipu.model.read(cx).renaming_folder.is_some() {
-            self.khipu.change(cx, |model| model.cancel_rename_folder());
-        }
         cx.notify();
     }
 
@@ -267,10 +254,7 @@ impl Library {
         let model = self.khipu.model.read(cx);
         let typed = self.dialogs.name.read(cx).text().trim();
         let (old, taken, why) = match naming {
-            Naming::Folder | Naming::Rename(_) => {
-                let old = if let Naming::Rename(old) = naming { old.as_str() } else { "" };
-                (old, model.settings.all_folder_names().iter().any(|folder| folder == typed), model.t().folder_name_taken)
-            }
+            Naming::Folder => ("", model.settings.all_folder_names().iter().any(|folder| folder == typed), model.t().folder_name_taken),
             Naming::Trigger(old) => (old.as_str(), model.trigger_taken(typed, model.entry_index(old)), model.t().trigger_duplicate),
         };
         let is_new = !typed.is_empty() && typed != old;
@@ -293,13 +277,6 @@ impl Library {
                 }
                 made
             }),
-            Naming::Rename(old) => {
-                self.khipu.change(cx, |model| {
-                    model.renaming_folder = Some((old.clone(), typed.clone()));
-                    model.commit_rename_folder();
-                });
-                true
-            }
             Naming::Trigger(old) => self.khipu.change(cx, |model| model.rename_expansion(old, &typed)),
         };
         if done {
@@ -326,16 +303,11 @@ impl Library {
         let why = self.dialogs.why.frame(window, cx).map(|(why, share)| (why.clone(), share));
         let model = self.khipu.model.read(cx);
         let (t, text) = (model.t(), |es, en, fil, hi| words::text(model, es, en, fil, hi));
-        let change = text("Cambiar", "Change", "Palitan", "बदलें");
-        let (title, hint, accept) = match &naming {
+                let (title, hint, accept) = match &naming {
             Naming::Folder => (text("Nueva carpeta", "New folder", "Bagong folder", "नया फ़ोल्डर"), t.new_folder, text("Crear", "Create", "Gumawa", "बनाएँ")),
-            Naming::Rename(_) => {
-                let hint = text("Nombre de la carpeta", "Folder name", "Pangalan ng folder", "फ़ोल्डर का नाम");
-                (text("Cambiar nombre", "Rename folder", "Palitan ang pangalan", "फ़ोल्डर का नाम बदलें"), hint, change)
-            }
             Naming::Trigger(_) => {
                 let title = text("Cambiar activador", "Change trigger", "Palitan ang trigger", "ट्रिगर बदलें");
-                (title, title, change)
+                (title, title, text("Cambiar", "Change", "Palitan", "बदलें"))
             }
         };
         let about = text(

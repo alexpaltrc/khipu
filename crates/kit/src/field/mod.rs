@@ -36,7 +36,6 @@ use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
 use crate::scroll::{Scroll, rail};
 use crate::theme::{Theme, faint, mix};
 use crate::voice;
-use editor::Look;
 use element::Letters;
 pub(crate) use element::paint_chip;
 pub(crate) use lines::CHIP_GAP;
@@ -49,7 +48,7 @@ pub struct TextField {
     name: SharedString,
     placeholder: SharedString,
     error: Option<SharedString>,
-    look: Look,
+    face: Face,
     quiet: bool,
     bare: bool,
     rows: (usize, usize),
@@ -67,7 +66,7 @@ impl TextField {
             name: name.into(),
             placeholder: SharedString::default(),
             error: None,
-            look: Look { face: Face::BODY, disabled: false, read_only: false },
+            face: Face::BODY,
             quiet: false,
             bare: false,
             rows: (1, usize::MAX),
@@ -85,7 +84,7 @@ impl TextField {
     }
 
     pub fn face(mut self, face: Face) -> Self {
-        self.look.face = face;
+        self.face = face;
         self
     }
 
@@ -98,17 +97,6 @@ impl TextField {
     /// is up to the owner.
     pub fn error(mut self, error: Option<SharedString>) -> Self {
         self.error = error;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.look.disabled = disabled;
-        self
-    }
-
-    /// Can be selected and copied, not changed.
-    pub fn read_only(mut self, read_only: bool) -> Self {
-        self.look.read_only = read_only;
         self
     }
 
@@ -163,30 +151,23 @@ impl View for TextField {
 
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = Theme::of(cx).palette;
-        let Look { face, disabled, read_only } = self.look;
+        let face = self.face;
         let editor = self.editor;
         let (hover, lit, flying, told) = editor.update(cx, |field, cx| {
-            field.wear(self.look, self.page);
+            field.wear(face, self.page);
             let (hover, lit) = field.melt(window, cx);
             (hover, lit, field.flying(window, cx), self.lit.filter(|line| field.leads(line)))
         });
         let field = editor.read(cx);
-        let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(!disabled), field.reel.clone());
+        let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(true), field.reel.clone());
         let context = format!("Field{}{}", if several { " lines" } else { "" }, if field.is_carrying() { " carrying" } else { "" });
-        let cursor = if disabled {
-            CursorStyle::Arrow
-        } else if field.over.is_shown() {
-            CursorStyle::PointingHand
-        } else {
-            CursorStyle::IBeam
-        };
+        let cursor = if field.over.is_shown() { CursorStyle::PointingHand } else { CursorStyle::IBeam };
         let invalid = self.error.is_some();
         // A line nobody is writing in says that it goes on.
         let resting = (!several && !field.is_held(window) && field.pills().is_empty()).then(|| SharedString::from(field.text()));
-        let ink = if disabled { Ink::Disabled } else { Ink::Text };
         let words = match resting.clone().filter(|text| !text.is_empty()) {
-            Some(text) => Some(Label::new(text).silent().ink(ink)),
-            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).silent().ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
+            Some(text) => Some(Label::new(text).silent().ink(Ink::Text)),
+            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).silent().ink(Ink::Tertiary)),
             None => None,
         };
         // Put together only while something is there to read it.
@@ -197,13 +178,8 @@ impl View for TextField {
             () if self.quiet => hover.max(lit),
             () => 1.0,
         };
-        let fill = match () {
-            () if p.contrast => p.paper,
-            () if disabled => p.control_pressed,
-            () => mix(p.paper, p.control_hover, hover * (1.0 - lit)),
-        };
+        let fill = if p.contrast { p.paper } else { mix(p.paper, p.control_hover, hover * (1.0 - lit)) };
         let edge = match () {
-            () if disabled => if p.contrast { p.disabled } else { p.hairline },
             () if invalid => p.danger,
             () if p.contrast => p.text,
             () => p.line_strong,
@@ -215,7 +191,7 @@ impl View for TextField {
         let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
         let (wheel, bar) = bar.unzip();
         // In a contrast theme hover and focus are the whole edge.
-        let outline = p.ring().filter(|_| !self.bare && !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
+        let outline = p.ring().filter(|_| !self.bare && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
             let share = if invalid { 1.0 } else { hover.max(lit) };
             layer().border_2().border_color(mix(ring, p.accent_fill, lit).opacity(share))
         });
@@ -265,8 +241,8 @@ impl View for TextField {
             .pr(if self.bare || self.trailing.is_some() { px(0.0) } else { WIDE })
             .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
             .children(wheel)
-            .child(surface.when(!disabled, |el| el.on_scroll(window.listener_for(&editor, Editor::scroll_by))))
-            .children(self.leading.map(|icon| icon.ink(if disabled { Ink::Disabled } else { Ink::Secondary })))
+            .child(surface.on_scroll(window.listener_for(&editor, Editor::scroll_by)))
+            .children(self.leading.map(|icon| icon.ink(Ink::Secondary)))
             .child(room)
             .children(self.trailing)
             .children(outline)
@@ -277,45 +253,39 @@ impl View for TextField {
             .role(if several { Role::MultilineTextInput } else { Role::TextInput })
             .aria_label(self.name)
             .when_some(spoken, |el, spoken| el.aria_value(spoken))
-            .aria_disabled(disabled)
             .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
             .when_some(self.error.or(voice::explained(cx)), |el, about| el.aria_description(about))
             .a11y_synthetic_children(move |node| {
                 let node = node.parent_node();
-                if read_only {
-                    node.set_read_only();
-                }
                 if invalid {
                     node.set_invalid(gpui::accesskit::Invalid::True);
                 }
             })
-            .when(!disabled, |el| {
-                el.track_focus(&focus)
-                    .key_context(context.as_str())
-                    .on_hover(window.listener_for(&editor, |field, over: &bool, _, cx| field.point_at(*over, cx)))
-                    .on_mouse_down(MouseButton::Left, window.listener_for(&editor, Editor::press))
-                    .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
-                    .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
-                    .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
-                    .on_action(window.listener_for(&editor, Editor::go))
-                    .on_action(window.listener_for(&editor, Editor::erase))
-                    .on_action(window.listener_for(&editor, Editor::enter))
-                    .on_action(window.listener_for(&editor, |field, _: &Cut, window, cx| field.cut(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &Copy, _, cx| field.copy(cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &Paste, window, cx| field.paste(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &Undo, window, cx| field.undo(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &Redo, window, cx| field.redo(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &SelectAll, window, cx| field.select_all(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &editor::OpenMenu, window, cx| field.open_menu(window, cx)))
-                    .on_action(window.listener_for(&editor, |field, _: &editor::PutBack, _, cx| field.put_back(cx)))
-                    .on_a11y_action(AccessibleAction::SetValue, {
-                        let editor = editor.clone();
-                        move |data, window, cx| {
-                            if let Some(gpui::accesskit::ActionData::Value(text)) = data {
-                                editor.update(cx, |field, cx| field.dictate(text, window, cx));
-                            }
+            .track_focus(&focus)
+                .key_context(context.as_str())
+                .on_hover(window.listener_for(&editor, |field, over: &bool, _, cx| field.point_at(*over, cx)))
+                .on_mouse_down(MouseButton::Left, window.listener_for(&editor, Editor::press))
+                .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
+                .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
+                .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
+                .on_action(window.listener_for(&editor, Editor::go))
+                .on_action(window.listener_for(&editor, Editor::erase))
+                .on_action(window.listener_for(&editor, Editor::enter))
+                .on_action(window.listener_for(&editor, |field, _: &Cut, window, cx| field.cut(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &Copy, _, cx| field.copy(cx)))
+                .on_action(window.listener_for(&editor, |field, _: &Paste, window, cx| field.paste(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &Undo, window, cx| field.undo(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &Redo, window, cx| field.redo(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &SelectAll, window, cx| field.select_all(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &editor::OpenMenu, window, cx| field.open_menu(window, cx)))
+                .on_action(window.listener_for(&editor, |field, _: &editor::PutBack, _, cx| field.put_back(cx)))
+                .on_a11y_action(AccessibleAction::SetValue, {
+                    let editor = editor.clone();
+                    move |data, window, cx| {
+                        if let Some(gpui::accesskit::ActionData::Value(text)) = data {
+                            editor.update(cx, |field, cx| field.dictate(text, window, cx));
                         }
-                    })
-            })
+                    }
+                })
     }
 }

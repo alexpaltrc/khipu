@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    ListAlignment, ListState, Modifiers, MouseButton, Point, Role, ScrollDelta, ScrollHandle, Toggled, UniformListScrollHandle, actions, point, uniform_list,
+    Modifiers, MouseButton, Point, Role, ScrollDelta, ScrollHandle, Toggled, UniformListScrollHandle, actions, point, uniform_list,
 };
 
 use super::*;
@@ -32,6 +32,7 @@ struct Controls {
     open: [bool; 3],
     topics: Glide,
     news: Presence<(Tone, &'static str)>,
+    help: Popup,
     context: Popup,
     question: Modal<&'static str>,
     long: bool,
@@ -49,6 +50,7 @@ impl Controls {
             open: [true, false, false],
             topics: Glide::default(),
             news: Presence::default(),
+            help: Popup::new(cx),
             context: Popup::new(cx),
             question: Modal::default(),
             long: false,
@@ -76,7 +78,7 @@ impl Controls {
             .child(
                 CardRow::new("Idioma")
                     .about("El de la aplicación, no el de lo que escribes.")
-                    .control(Select::new("language", "Idioma", LANGUAGES, Some(self.language)).width(px(160.0)).on_change(language)),
+                    .control(div().w(px(160.0)).child(Select::new("language", "Idioma", LANGUAGES, Some(self.language)).on_change(language))),
             )
             .child(
                 CardRow::new("Prefijo").about("Lo que se escribe delante de cada activador.").below(
@@ -91,7 +93,6 @@ impl Controls {
             .items_center()
             .gap(WIDE)
             .child(ticks)
-            .children([3, 27, 140].map(Badge::count))
             .child(Badge::dot(Ink::Success))
             .child(Badge::dot(Ink::Tertiary).hollow())
             .child(Tipped::new("path", "Dónde está").child(tag(cx).gap(px(6.0)).child(Icon::new(glyph::SETTINGS).size(px(14.0))).child(Label::new("Ajustes"))));
@@ -112,13 +113,14 @@ impl Controls {
         div().child(self.topics.under(Look::controls(p), div().flex().flex_col().children(topics)))
     }
 
-    fn bar(&self) -> Div {
+    fn bar(&self, window: &mut Window, cx: &mut App) -> Div {
         let done = self.done.clone();
         let more = Flyout::new(Button::icon("more", glyph::MORE, "Más")).place(Place::below().end().width(px(240.0))).menu(move |menu, _, _| lines(menu, &done));
-        let card = Flyout::new(Button::new("card", "Ayuda").subtle().trailing(Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)).ink(Ink::Secondary)))
-            .place(Place::below().width(px(260.0)))
-            .card(|_, _, _| Label::new("Una burbuja con lo que haga falta dentro, que da la vuelta.").wrap());
-        div().flex().justify_between().child(card).child(more)
+        let help = self.help.clone();
+        let button = Button::new("card", "Ayuda").subtle().trailing(Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)).ink(Ink::Secondary)).on_click(move |_, window, cx| help.open(window, cx));
+        let card = self.help.card(Place::below().width(px(260.0)), window, cx, |_, _| Label::new("Una burbuja con lo que haga falta dentro, que da la vuelta.").wrap());
+        let help = div().relative().child(self.help.anchor(cx)).child(button).children(card);
+        div().flex().justify_between().child(help).child(more)
     }
 
     fn list(&self, cx: &App) -> impl IntoElement + use<> {
@@ -191,7 +193,7 @@ impl Render for Controls {
                 .p(px(24.0))
                 .on_mouse_down(MouseButton::Right, move |event, window, cx| open.open_at(event.position, window, cx))
                 .child(half().child(self.settings(cx)))
-                .child(half().child(self.bar()).child(self.topics(&p, cx)).child(self.list(cx)).child(inset(cx).child(Label::code(";hola").ink(Ink::Accent)))),
+                .child(half().child(self.bar(window, cx)).child(self.topics(&p, cx)).child(self.list(cx)).child(inset(cx).child(Label::code(";hola").ink(Ink::Accent)))),
         )
         .children(context)
         .children(question)
@@ -260,7 +262,7 @@ fn a_popup_finds_its_place() {
         ([50.0, 40.0, 80.0, 32.0], Place::above(), (50.0, 76.0)),
         ([350.0, 40.0, 40.0, 32.0], Place::below(), (268.0, 76.0)),
         ([200.0, 100.0, 80.0, 32.0], Place::below().end(), (156.0, 136.0)),
-        ([200.0, 100.0, 80.0, 32.0], Place::above().center(), (178.0, 12.0)),
+        ([200.0, 100.0, 80.0, 32.0], Place::above(), (200.0, 12.0)),
     ];
     for ([x, y, w, h], place, wanted) in cases {
         let popup: Rc<RefCell<Option<Popup>>> = Rc::default();
@@ -653,43 +655,31 @@ fn the_bar_scrolls_and_goes_away() {
     assert!(!cx.run_frame(), "a frame at rest");
 }
 
-/// The two kinds of list glide with the wheel and follow their thumb like any area.
+/// A list glides with the wheel and follows its thumb like any area.
 #[test]
-fn lists_scroll_like_areas() {
+fn a_list_scrolls_like_an_area() {
     let mut cx = studio();
-    let (rows, state) = (UniformListScrollHandle::new(), ListState::new(60, ListAlignment::Top, px(2000.0)));
-    let (kept, held) = (rows.clone(), state.clone());
-    let stage = page(&mut cx, (400.0, 200.0), 1.0, move |_, _| {
-        let line = || div().h(px(20.0)).w_full();
-        let even = uniform_list("even", 60, move |range, _, _| range.map(|_| line()).collect::<Vec<_>>());
-        let uneven = gpui::list(state.clone(), move |_, _, _| line().into_any_element());
-        let side = || div().w(px(200.0)).h_full().flex().flex_col();
-        div()
-            .flex()
-            .child(side().child(Scrolling::rows("rows", &rows, even).flex_1()))
-            .child(side().child(Scrolling::list("list", &state, uneven).flex_1()))
+    let rows = UniformListScrollHandle::new();
+    let kept = rows.clone();
+    let stage = page(&mut cx, (200.0, 200.0), 1.0, move |_, _| {
+        let lines = uniform_list("lines", 60, move |range, _, _| range.map(|_| div().h(px(20.0)).w_full()).collect::<Vec<_>>());
+        div().h_full().flex().flex_col().child(Scrolling::rows("rows", &rows, lines).flex_1())
     });
-    let tops = || {
-        let even = kept.0.borrow().base_handle.offset().y;
-        [even, held.scroll_px_offset_for_scrollbar().y].map(|y| -f32::from(y))
-    };
-    for (i, x) in [100.0, 300.0].into_iter().enumerate() {
-        stage.wheel(&mut cx, x, 100.0, TURN);
-        assert_eq!(tops()[i], 0.0, "list {i} jumped");
-        stage.play(&mut cx, FRAME * 4);
-        let halfway = tops()[i];
-        stage.settle(&mut cx);
-        assert!(0.0 < halfway && halfway < tops()[i], "list {i}: {halfway} of {}", tops()[i]);
-        let thumb = x + 94.0;
-        stage.point_at(&mut cx, thumb, 30.0);
-        stage.settle(&mut cx);
-        stage.press(&mut cx, thumb, 30.0);
-        stage.drag(&mut cx, thumb, 600.0);
-        assert_eq!(tops()[i], 1000.0, "list {i} did not follow its thumb");
-        stage.let_go(&mut cx, thumb, 600.0);
-        stage.settle(&mut cx);
-        assert_eq!(tops()[i], 1000.0, "list {i} went back");
-    }
+    let top = || -f32::from(kept.0.borrow().base_handle.offset().y);
+    stage.wheel(&mut cx, 100.0, 100.0, TURN);
+    assert_eq!(top(), 0.0, "it jumped");
+    stage.play(&mut cx, FRAME * 4);
+    let halfway = top();
+    stage.settle(&mut cx);
+    assert!(0.0 < halfway && halfway < top(), "{halfway} of {}", top());
+    stage.point_at(&mut cx, 194.0, 30.0);
+    stage.settle(&mut cx);
+    stage.press(&mut cx, 194.0, 30.0);
+    stage.drag(&mut cx, 194.0, 600.0);
+    assert_eq!(top(), 1000.0, "it did not follow its thumb");
+    stage.let_go(&mut cx, 194.0, 600.0);
+    stage.settle(&mut cx);
+    assert_eq!(top(), 1000.0, "it went back");
 }
 
 // ---- What a page is laid out with ----
@@ -906,9 +896,7 @@ impl Render for Long {
         });
         let list = self.1.under(Look::controls(&p), div().flex().flex_col().children(lines));
         let narrow = Segmented::new("narrow", "Forma", ["Una palabra", "Unas cuantas palabras", "Otra"], Some(1));
-        let page = column().absolute().top(px(16.0)).left(px(290.0)).w(px(240.0)).gap(SECTION_GAP).child(list).child(narrow).child(
-            Select::new("off", "Idioma", LANGUAGES, Some(1)).disabled(true),
-        );
+        let page = column().absolute().top(px(16.0)).left(px(290.0)).w(px(240.0)).gap(SECTION_GAP).child(list).child(narrow);
         Face::BODY.on(div().size_full().relative().bg(p.window).text_color(p.text).child(page).children(menu), cx)
     }
 }

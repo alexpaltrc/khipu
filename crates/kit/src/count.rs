@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use gpui::{App, ElementId, IntoElement, RenderOnce, Window, div, prelude::*, px};
 
-use crate::label::{Face, Ink, Label};
+use crate::label::{Face, Label};
 use crate::motion::{SETTLE, Spring, span};
 
 /// Between a number and the next on the strip: no less, or they are written one over the other.
@@ -20,21 +20,15 @@ pub struct Count {
     id: ElementId,
     number: usize,
     face: Face,
-    ink: Option<Ink>,
 }
 
 impl Count {
     pub fn new(id: impl Into<ElementId>, number: usize) -> Self {
-        Self { id: id.into(), number, face: Face::BODY, ink: None }
+        Self { id: id.into(), number, face: Face::BODY }
     }
 
     pub fn face(mut self, face: Face) -> Self {
         self.face = face;
-        self
-    }
-
-    pub fn ink(mut self, ink: Ink) -> Self {
-        self.ink = Some(ink);
         self
     }
 }
@@ -73,10 +67,7 @@ impl RenderOnce for Count {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let strip = window.use_keyed_state(self.id, cx, |_, _| Strip::new(self.number));
         let seen = strip.update(cx, |strip, cx| strip.frame(self.number, window, cx));
-        let label = |number: usize| {
-            let label = Label::new(number.to_string()).face(self.face).silent();
-            if let Some(ink) = self.ink { label.ink(ink) } else { label }
-        };
+        let label = |number: usize| Label::new(number.to_string()).face(self.face).silent();
         let at_rest = seen.len() == 1 && seen[0].1 == 0.0;
         // It has the room of the number it is going to, all the way.
         let room = div().child(label(self.number)).when(!at_rest, |el| el.invisible());

@@ -38,12 +38,6 @@ pub fn ease_out(p: f32) -> f32 {
     1.0 - (1.0 - p).powi(3)
 }
 
-/// Goes past its mark by an amount that grows with `s`, and settles.
-pub fn ease_out_back(p: f32, s: f32) -> f32 {
-    let q = p - 1.0;
-    1.0 + (s + 1.0) * q.powi(3) + s * q * q
-}
-
 /// The part of `p` between two moments, as its own 0 to 1: what a choreography is made of.
 pub fn span(p: f32, from: f32, to: f32) -> f32 {
     ((p - from) / (to - from)).clamp(0.0, 1.0)

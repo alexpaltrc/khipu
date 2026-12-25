@@ -83,7 +83,6 @@ impl Face {
     pub const CAPTION: Self = Self::new(Cut::Small, 12.0, 16.0, FontWeight::NORMAL);
     pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
     pub const STRONG: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::SEMIBOLD);
-    pub const SUBTITLE: Self = Self::new(Cut::Display, 20.0, 28.0, FontWeight::SEMIBOLD);
     /// The app's own name, on the screen it says hello from.
     pub const HELLO: Self = Self::new(Cut::Display, 30.0, 40.0, FontWeight::SEMIBOLD);
     pub const TITLE: Self = Self::new(Cut::Display, 24.0, 32.0, FontWeight::SEMIBOLD);
@@ -233,10 +232,6 @@ impl Label {
 
     pub fn strong(text: impl Into<SharedString>) -> Self {
         Self::new(text).face(Face::STRONG)
-    }
-
-    pub fn subtitle(text: impl Into<SharedString>) -> Self {
-        Self::new(text).face(Face::SUBTITLE)
     }
 
     pub fn title(text: impl Into<SharedString>) -> Self {

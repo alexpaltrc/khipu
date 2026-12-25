@@ -40,7 +40,6 @@ enum Kind {
     Accent,
     Subtle,
     Danger,
-    Link,
     Icon(&'static str),
 }
 
@@ -121,11 +120,6 @@ impl Button {
     /// Erases something.
     pub fn danger(self) -> Self {
         self.kind(Kind::Danger)
-    }
-
-    /// Words in the accent, among other words.
-    pub fn link(self) -> Self {
-        self.kind(Kind::Link)
     }
 
     /// With round ends, inside something that has them.
@@ -288,7 +282,6 @@ impl Kind {
             _ if disabled => Ink::Disabled,
             Self::Accent => Ink::OnAccent,
             Self::Danger => Ink::Danger,
-            Self::Link => Ink::Accent,
             Self::Icon(_) if on => Ink::Accent,
             Self::Standard | Self::Subtle | Self::Icon(_) => Ink::Text,
         };
@@ -300,7 +293,7 @@ impl Kind {
             Self::Standard | Self::Danger | Self::Accent if disabled => (Some(p.control_pressed), Some(if p.contrast { p.disabled } else { p.hairline })),
             Self::Standard | Self::Danger | Self::Accent => (melt(p.control, p.control_hover, p.control_pressed), Some(p.line_strong)),
             Self::Subtle | Self::Icon(_) if !disabled && !p.contrast => (melt(p.selected_hover.alpha(0.0), p.selected_hover, p.hover), None),
-            Self::Subtle | Self::Icon(_) | Self::Link => (None, None),
+            Self::Subtle | Self::Icon(_) => (None, None),
         };
         Paint { fill, edge, ink }
     }
@@ -347,7 +340,7 @@ impl RenderOnce for Button {
         }
 
         let paint = self.kind.paint(&p, hover.clamp(0.0, 1.0), press.clamp(0.0, 1.0), self.disabled, on);
-        let own = self.glide.is_none() && self.kind != Kind::Link;
+        let own = self.glide.is_none();
         let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
         let ink = paint.ink.color(cx);
         let ink = match () {
@@ -355,11 +348,7 @@ impl RenderOnce for Button {
             () if self.offers && enabled => p.accent,
             () => ink,
         };
-        let radius = match self.kind {
-            _ if self.round => CONTROL / 2.0,
-            Kind::Link => px(2.0),
-            _ => RADIUS,
-        };
+        let radius = if self.round { CONTROL / 2.0 } else { RADIUS };
         let ink = if boxed { p.on_control(ink) } else { ink };
         // In a contrast theme, what is in the box is in the only ink that can be read there.
         let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
@@ -381,7 +370,6 @@ impl RenderOnce for Button {
                 let icon = Icon::new(glyph).drawn(large * (1.0 - SINK * press));
                 div().absolute().inset_0().flex().items_center().justify_center().opacity(there).child(icon)
             })),
-            Kind::Link => button.child(Label::new(self.name.clone()).silent()).when(hover > 0.5, |el| el.underline()),
             kind => {
                 let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));
                 // As an icon alone, it has the margin of one.
@@ -409,11 +397,7 @@ impl RenderOnce for Button {
             }
         };
         let (run, action) = (self.on_click, self.action);
-        let role = match self.kind {
-            Kind::Link => Role::Link,
-            _ if self.value.is_some() => Role::ComboBox,
-            _ => Role::Button,
-        };
+        let role = if self.value.is_some() { Role::ComboBox } else { Role::Button };
         button
             .id(self.id)
             .key_context("Button")

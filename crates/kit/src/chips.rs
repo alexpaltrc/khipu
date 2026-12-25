@@ -76,5 +76,5 @@ pub(crate) fn paint(layout: &TextLayout, text: &str, pills: &[Range<usize>], lif
 /// of it is `there`, from 0 to 1.
 pub fn paint_pill(at: Bounds<Pixels>, lit: f32, there: f32, window: &mut Window, cx: &App) {
     let chip = Bounds::new(at.origin + point(px(0.0), CHIP_GAP), at.size - size(px(0.0), CHIP_GAP * 2.0));
-    paint_chip(window.pixel_snap_bounds(chip), lit, there, false, window, cx);
+    paint_chip(window.pixel_snap_bounds(chip), lit, there, window, cx);
 }

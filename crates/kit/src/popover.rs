@@ -35,7 +35,6 @@ const FOLDED: f32 = 0.6;
 #[derive(Clone, Copy, PartialEq)]
 enum Along {
     Start,
-    Center,
     End,
 }
 
@@ -69,12 +68,6 @@ impl Place {
 
     pub fn above() -> Self {
         Self { above: true, ..Self::below() }
-    }
-
-    /// Centred on it.
-    pub fn center(mut self) -> Self {
-        self.along = Along::Center;
-        self
     }
 
     /// Ending where it ends.
@@ -287,7 +280,6 @@ impl Floating {
 
         let x = match self.place.along {
             Along::Start => at.left(),
-            Along::Center => at.center().x - wanted.width / 2.0,
             Along::End => at.right() - wanted.width,
         };
         let x = x.min(view.width - GAP - wanted.width).max(GAP);
@@ -414,15 +406,6 @@ impl Flyout {
     pub fn menu(mut self, lines: impl FnOnce(Menu, &mut Window, &mut App) -> Menu + 'static) -> Self {
         let name = self.button.name().clone();
         self.content = Some(Box::new(move |popup, place, window, cx| popup.menu(place, window, cx, |menu, window, cx| lines(menu.named(name), window, cx))));
-        self
-    }
-
-    /// Anything else, on a card. The [`Popup`] is there to close it.
-    pub fn card<E: IntoElement>(mut self, content: impl FnOnce(&Popup, &mut Window, &mut App) -> E + 'static) -> Self {
-        self.content = Some(Box::new(move |popup, place, window, cx| {
-            let own = popup.clone();
-            popup.card(place, window, cx, move |window, cx| content(&own, window, cx))
-        }));
         self
     }
 }

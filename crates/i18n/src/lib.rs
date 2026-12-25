@@ -73,25 +73,6 @@ impl Lang {
         }
     }
 
-    /// A plain-Latin name for the language, used wherever its own script cannot be drawn yet.
-    pub fn latin_name(self) -> &'static str {
-        match self {
-            Lang::En => "English",
-            Lang::Es => "Español",
-            Lang::Fil => "Filipino",
-            Lang::Hi => "Hindi",
-        }
-    }
-
-    /// A representative character of the language's own script, for checking whether the currently
-    /// loaded fonts can actually draw its name.
-    pub fn script_sample(self) -> char {
-        match self {
-            Lang::Hi => 'ह',
-            _ => 'A',
-        }
-    }
-
     pub fn strings(self) -> &'static Strings {
         match self {
             Lang::En => &EN,
@@ -435,7 +416,6 @@ pub struct Strings {
     /// Expansion files beside the library that this version does not read: `{files}` and the
     /// `{folder}` they are in.
     pub unread_libraries: &'static str,
-    pub hindi_font_missing: &'static str,
 }
 
 pub static EN: Strings = Strings {
@@ -635,7 +615,6 @@ pub static EN: Strings = Strings {
     panic_body: "Khipu had to close because of an unexpected internal error.\n\nYour saved expansions are not affected.\n\nTechnical detail ({location}):\n{message}",
     native_tray_error: "Khipu couldn’t show its icon next to the clock ({err}). Expansions are off. Try opening Khipu again.",
     unread_libraries: "Some of your expansions are in other files that Khipu does not read: {files}.\n\nThey are kept exactly as they were. To use them, choose “Import” in Settings and open each one from this folder:\n{folder}",
-    hindi_font_missing: "Hindi was selected, but no font supporting Devanagari was found on this computer, so the text may not display correctly. Choose another language if you see empty boxes.",
 };
 
 pub static ES: Strings = Strings {
@@ -835,7 +814,6 @@ pub static ES: Strings = Strings {
     panic_body: "Khipu tuvo que cerrarse por un error interno inesperado.\n\nTus expansiones guardadas no se ven afectadas.\n\nDetalle técnico ({location}):\n{message}",
     native_tray_error: "Khipu no pudo mostrar su icono junto al reloj ({err}). Las expansiones están apagadas. Vuelve a abrir Khipu.",
     unread_libraries: "Algunas de tus expansiones están en otros archivos que Khipu no lee: {files}.\n\nSiguen guardadas tal como estaban. Para usarlas, elige «Importar» en Ajustes y abre cada uno desde esta carpeta:\n{folder}",
-    hindi_font_missing: "Se seleccionó hindi, pero no se encontró en esta computadora ninguna fuente compatible con devanagari, así que el texto podría no verse bien. Elige otro idioma si ves cuadros vacíos.",
 };
 
 pub static FIL: Strings = Strings {
@@ -1035,7 +1013,6 @@ pub static FIL: Strings = Strings {
     panic_body: "Kinailangang isara ang Khipu dahil sa hindi inaasahang internal na error.\n\nHindi apektado ang iyong mga na-save na expansion.\n\nTeknikal na detalye ({location}):\n{message}",
     native_tray_error: "Hindi maipakita ng Khipu ang icon nito sa tabi ng orasan ({err}). Naka-off ang mga expansion. Buksan muli ang Khipu.",
     unread_libraries: "Nasa ibang mga file ang ilan sa mga expansion mo na hindi binabasa ng Khipu: {files}.\n\nNakatago pa rin ang mga ito gaya ng dati. Para gamitin ang mga ito, piliin ang “I-import” sa Mga setting at buksan ang bawat isa mula sa folder na ito:\n{folder}",
-    hindi_font_missing: "Napili ang Hindi, ngunit walang natagpuang font na sumusuporta sa Devanagari sa computer na ito, kaya maaaring hindi maipakita nang tama ang teksto. Pumili ng ibang wika kung may nakikita kang mga blangkong kahon.",
 };
 
 pub static HI: Strings = Strings {
@@ -1235,7 +1212,6 @@ pub static HI: Strings = Strings {
     panic_body: "एक अप्रत्याशित आंतरिक त्रुटि के कारण Khipu को बंद करना पड़ा।\n\nआपके सहेजे गए विस्तार प्रभावित नहीं हुए हैं।\n\nतकनीकी विवरण ({location}):\n{message}",
     native_tray_error: "Khipu घड़ी के पास अपना आइकन नहीं दिखा सका ({err})। विस्तार बंद हैं। Khipu फिर से खोलें।",
     unread_libraries: "आपके कुछ विस्तार ऐसी दूसरी फ़ाइलों में हैं जिन्हें Khipu नहीं पढ़ता: {files}।\n\nवे जैसी थीं वैसी ही सुरक्षित हैं। उन्हें इस्तेमाल करने के लिए सेटिंग्स में “आयात” चुनें और हर फ़ाइल इस फ़ोल्डर से खोलें:\n{folder}",
-    hindi_font_missing: "हिन्दी चुनी गई, लेकिन इस कंप्यूटर पर देवनागरी का समर्थन करने वाला कोई फ़ॉन्ट नहीं मिला, इसलिए टेक्स्ट सही ढंग से नहीं दिख सकता। यदि आपको खाली बॉक्स दिखें तो कोई दूसरी भाषा चुनें।",
 };
 
 impl Strings {

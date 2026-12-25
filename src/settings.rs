@@ -392,16 +392,6 @@ impl SettingsStore {
     }
 }
 
-/// The list view one click moves on to, as `compact_view` and `grid_view`: Cómoda, Compacta, Cuadrícula,
-/// then round again.
-pub fn next_layout(compact: bool, grid: bool) -> (bool, bool) {
-    match (compact, grid) {
-        (_, true) => (false, false),
-        (false, false) => (true, false),
-        (true, false) => (true, true),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -659,16 +649,5 @@ mod tests {
         // the real file without touching what was put aside.
         store.save(&settings).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), damaged);
-    }
-
-    #[test]
-    fn cycling_views_returns_to_comfortable_from_either_saved_grid_density() {
-        let comfortable = (false, false);
-        let compact = next_layout(false, false);
-        assert_eq!(compact, (true, false));
-        let grid = next_layout(compact.0, compact.1);
-        assert_eq!(grid, (true, true));
-        assert_eq!(next_layout(grid.0, grid.1), comfortable);
-        assert_eq!(next_layout(false, true), comfortable);
     }
 }

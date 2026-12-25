@@ -122,27 +122,19 @@ impl RenderOnce for CardRow {
     }
 }
 
-const PILL: Pixels = px(16.0);
 const DOT: Pixels = px(8.0);
 
-/// A number in a pill, or a dot.
+/// A dot.
 #[derive(IntoElement)]
 pub struct Badge {
-    count: Option<SharedString>,
     ink: Ink,
     hollow: bool,
 }
 
 impl Badge {
-    /// How many. From a hundred on, «99+».
-    pub fn count(count: usize) -> Self {
-        let count = if count > 99 { "99+".into() } else { count.to_string().into() };
-        Self { count: Some(count), ink: Ink::Accent, hollow: false }
-    }
-
     /// Something is there, or is on.
     pub fn dot(ink: Ink) -> Self {
-        Self { count: None, ink, hollow: false }
+        Self { ink, hollow: false }
     }
 
     /// Only its ring: it is off.
@@ -154,17 +146,8 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = Theme::of(cx).palette;
-        match self.count {
-            Some(count) => {
-                let pill = div().flex_none().h(PILL).min_w(PILL).px(px(5.0)).rounded_full().bg(p.accent_fill).flex().items_center().justify_center();
-                pill.child(Label::caption(count).silent().ink(Ink::OnAccent))
-            }
-            None => {
-                let dot = div().flex_none().size(DOT).rounded_full();
-                let color = self.ink.color(cx);
-                if self.hollow { dot.border_1().border_color(color) } else { dot.bg(color) }
-            }
-        }
+        let dot = div().flex_none().size(DOT).rounded_full();
+        let color = self.ink.color(cx);
+        if self.hollow { dot.border_1().border_color(color) } else { dot.bg(color) }
     }
 }

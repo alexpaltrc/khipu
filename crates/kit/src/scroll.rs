@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox, HitboxBehavior, Instant, IntoElement, List, ListState,
+    AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox, HitboxBehavior, Instant, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, SpringConfig, StyleRefinement,
     Styled, Task, UniformList, UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, size,
 };
@@ -51,7 +51,6 @@ pub(crate) enum Scroll {
     Area(ScrollHandle),
     /// And how high a row is, if the wheel has to stop at one.
     Rows(UniformListScrollHandle, Option<Pixels>),
-    List(ListState),
     Text(Reel),
 }
 
@@ -61,7 +60,6 @@ impl Scroll {
         match self {
             Self::Area(handle) => -f32::from(handle.offset().y),
             Self::Rows(handle, _) => -f32::from(handle.0.borrow().base_handle.offset().y),
-            Self::List(state) => -f32::from(state.scroll_px_offset_for_scrollbar().y),
             Self::Text(reel) => reel.top().into(),
         }
     }
@@ -71,7 +69,6 @@ impl Scroll {
         let most = match self {
             Self::Area(handle) => handle.max_offset().y,
             Self::Rows(handle, _) => handle.0.borrow().base_handle.max_offset().y,
-            Self::List(state) => state.max_offset_for_scrollbar().y,
             Self::Text(reel) => reel.most(),
         };
         most.into()
@@ -81,7 +78,6 @@ impl Scroll {
         let page = match self {
             Self::Area(handle) => handle.bounds().size.height,
             Self::Rows(handle, _) => handle.0.borrow().base_handle.bounds().size.height,
-            Self::List(state) => state.viewport_bounds().size.height,
             Self::Text(reel) => reel.0.get().page,
         };
         page.into()
@@ -93,7 +89,6 @@ impl Scroll {
         match self {
             Self::Area(handle) => area(handle),
             Self::Rows(handle, _) => area(&handle.0.borrow().base_handle),
-            Self::List(state) => state.set_offset_from_scrollbar(point(px(0.0), -top)),
             Self::Text(reel) => reel.go(top),
         }
     }
@@ -274,13 +269,6 @@ impl Bar {
         None
     }
 
-    fn drop_thumb(&mut self) {
-        if self.held.take().is_some()
-            && let Scroll::List(list) = &self.scroll
-        {
-            list.scrollbar_drag_ended();
-        }
-    }
 }
 
 enum Content {
@@ -310,11 +298,6 @@ impl Scrolling {
     pub fn rows(id: impl Into<ElementId>, handle: &UniformListScrollHandle, list: UniformList) -> Self {
         let list = list.track_scroll(handle).flex_grow_1().min_h_0().into_any_element();
         Self::of(id.into(), Scroll::Rows(handle.clone(), None), Content::List(list))
-    }
-
-    /// The list whose state this is.
-    pub fn list(id: impl Into<ElementId>, state: &ListState, list: List) -> Self {
-        Self::of(id.into(), Scroll::List(state.clone()), Content::List(list.flex_grow_1().min_h_0().into_any_element()))
     }
 
     fn of(id: ElementId, scroll: Scroll, content: Content) -> Self {
@@ -441,7 +424,7 @@ pub(crate) fn rail(
             } else {
                 bar.update(cx, |bar, _| {
                     bar.last_top = None;
-                    bar.drop_thumb();
+                    bar.held = None;
                 });
             }
         },
@@ -518,7 +501,7 @@ impl Thumb {
             let held = on.update(cx, |bar, cx| {
                 // Let go where nobody could say so.
                 if event.pressed_button != Some(MouseButton::Left) {
-                    bar.drop_thumb();
+                    bar.held = None;
                 }
                 if let Some(grip) = bar.held {
                     let top = f32::from(event.position.y - grip - self.lane.top()) * self.ratio;
@@ -554,9 +537,6 @@ impl Thumb {
                 let on_thumb = event.position.y - self.top;
                 if on_thumb >= px(0.0) && on_thumb < self.height {
                     bar.held = Some(on_thumb);
-                    if let Scroll::List(list) = &bar.scroll {
-                        list.scrollbar_drag_started();
-                    }
                 } else {
                     let page = (bar.scroll.page() - KEPT).max(KEPT).copysign(on_thumb.into());
                     bar.send(bar.heading() + page);
@@ -572,7 +552,7 @@ impl Thumb {
             if phase.capture() && bar.read(cx).held.is_some() {
                 let over = self.lane.contains(&window.mouse_position());
                 bar.update(cx, |bar, cx| {
-                    bar.drop_thumb();
+                    bar.held = None;
                     bar.over = over;
                     bar.wide.to(f32::from(over), ARRIVE);
                     bar.stir(cx);

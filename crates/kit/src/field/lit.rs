@@ -9,7 +9,6 @@ use gpui::{App, IntoElement, RenderOnce, Role, SharedString, Window, div, prelud
 #[derive(Clone, PartialEq, IntoElement)]
 pub struct Lit {
     name: SharedString,
-    about: Option<SharedString>,
     place: usize,
     count: usize,
 }
@@ -17,13 +16,7 @@ pub struct Lit {
 impl Lit {
     /// `place` is counted from 0.
     pub fn new(name: impl Into<SharedString>, place: usize, count: usize) -> Self {
-        Self { name: name.into(), about: None, place, count }
-    }
-
-    /// What else the line says: its trigger, its folder.
-    pub fn about(mut self, about: impl Into<SharedString>) -> Self {
-        self.about = Some(about.into());
-        self
+        Self { name: name.into(), place, count }
     }
 }
 
@@ -36,7 +29,6 @@ impl RenderOnce for Lit {
             .id((self.name.clone(), self.place))
             .role(Role::ListBoxOption)
             .aria_label(self.name)
-            .when_some(self.about, |el, about| el.aria_description(about))
             .aria_position_in_set(self.place + 1)
             .aria_size_of_set(self.count)
             .aria_selected(true)

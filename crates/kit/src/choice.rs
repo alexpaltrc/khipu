@@ -27,15 +27,13 @@ use crate::voice;
 
 type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
-/// A box that says what is chosen, and opens the rest as wide as itself.
+/// A box, as wide as what it is in, that says what is chosen, and opens the rest as wide as itself.
 #[derive(IntoElement)]
 pub struct Select {
     id: ElementId,
     name: SharedString,
     options: Vec<SharedString>,
     chosen: Option<usize>,
-    width: Option<Pixels>,
-    disabled: bool,
     on_change: Option<OnChange>,
 }
 
@@ -43,18 +41,7 @@ impl Select {
     /// `name` is what Narrator calls it; a label beside it says it to everyone else.
     pub fn new<T: Into<SharedString>>(id: impl Into<ElementId>, name: impl Into<SharedString>, options: impl IntoIterator<Item = T>, chosen: Option<usize>) -> Self {
         let options = options.into_iter().map(Into::into).collect();
-        Self { id: id.into(), name: name.into(), options, chosen, width: None, disabled: false, on_change: None }
-    }
-
-    /// Without one, it fills what it is in.
-    pub fn width(mut self, width: Pixels) -> Self {
-        self.width = Some(width);
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
+        Self { id: id.into(), name: name.into(), options, chosen, on_change: None }
     }
 
     pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -67,9 +54,9 @@ impl RenderOnce for Select {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let (chosen, count) = (self.chosen, self.options.len());
         let value = chosen.and_then(|chosen| self.options.get(chosen)).cloned().unwrap_or_default();
-        let chevron = Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)).ink(if self.disabled { Ink::Disabled } else { Ink::Secondary });
-        let face = Button::new(self.id, self.name).value(value).trailing(chevron).disabled(self.disabled);
-        let change = self.on_change.filter(|_| !self.disabled);
+        let chevron = Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)).ink(Ink::Secondary);
+        let face = Button::new(self.id, self.name).value(value).trailing(chevron);
+        let change = self.on_change;
 
         // The arrows on the closed box, as Windows does it.
         let step = |by: isize| {
@@ -97,10 +84,7 @@ impl RenderOnce for Select {
         });
         div()
             .key_context("Select")
-            .map(|el| match self.width {
-                Some(width) => el.flex_none().w(width),
-                None => el.w_full(),
-            })
+            .w_full()
             .on_action(move |_: &Up, window, cx| up(window, cx))
             .on_action(move |_: &Down, window, cx| down(window, cx))
             .child(list)

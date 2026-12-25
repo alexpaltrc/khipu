@@ -211,7 +211,7 @@ impl Letters {
                 let chip = lines.chip(i, piece) + origin;
                 let chip = scaled(chip, SMALL + (1.0 - SMALL) * grown);
                 let there = if away { LEFT } else { grown.clamp(0.0, 1.0) };
-                paint_chip(chip, lit, there, field.look.disabled, window, cx);
+                paint_chip(chip, lit, there, window, cx);
                 if !away {
                     let ink = lines.ink.pill;
                     let line = if there < 1.0 { lines.ink.shape(piece.line.text.clone(), ink.opacity(there), window) } else { piece.line.clone() };
@@ -227,11 +227,10 @@ fn scaled(area: Bounds<Pixels>, share: f32) -> Bounds<Pixels> {
 }
 
 /// The chip of a pill. A contrast theme draws its edge, thicker the more it is lit.
-pub(crate) fn paint_chip(chip: Bounds<Pixels>, lit: f32, there: f32, disabled: bool, window: &mut Window, cx: &App) {
+pub(crate) fn paint_chip(chip: Bounds<Pixels>, lit: f32, there: f32, window: &mut Window, cx: &App) {
     let p = Theme::of(cx).palette;
-    let ink = if disabled { p.disabled } else { p.accent };
-    let wash = if disabled && !p.contrast { p.hover } else { p.pill() };
+    let wash = p.pill();
     let wash = if p.contrast { wash } else { wash.alpha(wash.a * (1.0 + 0.6 * lit) * there) };
     let edge = if p.contrast { px(1.0 + lit.round()) } else { px(0.0) };
-    window.paint_quad(quad(chip, chip.size.height / 2.0, wash, edge, ink, BorderStyle::default()));
+    window.paint_quad(quad(chip, chip.size.height / 2.0, wash, edge, p.accent, BorderStyle::default()));
 }

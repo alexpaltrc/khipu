@@ -194,14 +194,6 @@ const CARET: Pixels = px(2.0);
 /// In a line that goes on past an edge, how near to it the caret gets.
 pub(super) const FADE: Pixels = px(20.0);
 
-/// How the component that draws it wants it. Set anew with every drawing.
-#[derive(Clone, PartialEq)]
-pub(super) struct Look {
-    pub face: Face,
-    pub disabled: bool,
-    pub read_only: bool,
-}
-
 /// What the lines were shaped for.
 #[derive(Clone, PartialEq)]
 struct Shaped {
@@ -214,7 +206,7 @@ struct Shaped {
 pub struct Editor {
     pub(super) focus: FocusHandle,
     pub(super) draft: Draft,
-    pub(super) look: Look,
+    pub(super) face: Face,
     /// Several lines.
     pub(super) several: bool,
     pub(super) enter_breaks: bool,
@@ -326,7 +318,7 @@ impl Editor {
         Self {
             focus,
             draft: Draft::default(),
-            look: Look { face: Face::BODY, disabled: false, read_only: false },
+            face: Face::BODY,
             several,
             enter_breaks: several,
             page: None,
@@ -396,11 +388,6 @@ impl Editor {
         self.select(0..self.text().len(), window, cx);
     }
 
-    /// Puts `text` where the caret is, in the place of what is selected.
-    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace(self.selection(), text, window, cx);
-    }
-
     /// Puts `text` in the place of a range, with the caret after it. One step to undo.
     pub fn replace(&mut self, range: Range<usize>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let changed = self.draft.replace(range, &self.clean(text), Kind::Whole);
@@ -451,20 +438,16 @@ impl Editor {
         cx.notify();
     }
 
-    pub fn is_writable(&self) -> bool {
-        !self.look.disabled && !self.look.read_only
-    }
-
     pub fn can_undo(&self) -> bool {
-        self.is_writable() && self.draft.can_undo()
+        self.draft.can_undo()
     }
 
     pub fn can_redo(&self) -> bool {
-        self.is_writable() && self.draft.can_redo()
+        self.draft.can_redo()
     }
 
     pub fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_writable() && !self.selection().is_empty() {
+        if !self.selection().is_empty() {
             self.copy(cx);
             self.put(self.selection(), "", Kind::Whole, window, cx);
         }
@@ -506,7 +489,7 @@ impl Editor {
             return;
         }
         self.menu = false;
-        if !window.is_window_active() || !self.is_writable() || !self.draft.selection().is_empty() {
+        if !window.is_window_active() || !self.draft.selection().is_empty() {
             return;
         }
         let Some((pace, turns)) = caret::blinks() else { return };
@@ -559,7 +542,7 @@ impl Editor {
 
     /// A change by whoever is at the keyboard, which a field that is only read does not take.
     fn put(&mut self, range: Range<usize>, text: &str, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
-        let changed = self.is_writable() && self.draft.replace(range, text, kind);
+        let changed = self.draft.replace(range, text, kind);
         self.changed(changed, window, cx);
     }
 
@@ -688,15 +671,14 @@ impl Editor {
 /// Where things are.
 impl Editor {
     fn ink(&self, window: &Window, cx: &App) -> Ink {
-        let (p, face) = (Theme::of(cx).palette, self.look.face);
-        let tell = |color| if self.look.disabled { p.disabled } else { color };
+        let (p, face) = (Theme::of(cx).palette, self.face);
         Ink {
             font: face.font(cx),
             size: face.size(cx),
             row: window.pixel_snap(face.line_height(cx)),
             lift: face.lift(window, cx),
-            text: tell(p.text),
-            pill: tell(p.accent),
+            text: p.text,
+            pill: p.accent,
         }
     }
 
@@ -865,7 +847,7 @@ impl Editor {
 
     /// The pointer goes over the text without doing anything to it.
     pub(super) fn pass_over(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let chip = self.chip_under(event.position, window, cx).filter(|_| self.hand == Hand::Empty && !self.look.disabled);
+        let chip = self.chip_under(event.position, window, cx).filter(|_| self.hand == Hand::Empty);
         if chip != self.over.content().copied().filter(|_| self.over.is_shown()) {
             match chip {
                 Some(chip) => self.over.show(chip),
@@ -893,7 +875,6 @@ impl Editor {
         self.pointer = event.position;
         if let Hand::Pressing { pill, from } = self.hand
             && (event.position - from).magnitude() > f64::from(PULL)
-            && self.is_writable()
             && let Some(chip) = self.pill_bounds(pill, window, cx)
         {
             self.over.hide();
@@ -1018,7 +999,7 @@ impl Editor {
     }
 
     pub(super) fn shows_caret(&self, window: &Window) -> bool {
-        let here = self.focus.is_focused(window) && window.is_window_active() && self.is_writable();
+        let here = self.focus.is_focused(window) && window.is_window_active();
         here && self.caret_on && self.selection().is_empty() && !self.is_carrying()
     }
 
@@ -1068,8 +1049,8 @@ impl Editor {
     }
 
     /// How the box wants it, and the page it is on.
-    pub(super) fn wear(&mut self, look: Look, page: Option<ScrollHandle>) {
-        (self.look, self.page) = (look, page);
+    pub(super) fn wear(&mut self, face: Face, page: Option<ScrollHandle>) {
+        (self.face, self.page) = (face, page);
     }
 
     /// Whether it is this line that Narrator is told of by now.
@@ -1098,7 +1079,7 @@ impl Editor {
 
     /// How much of the box's hover and of its focus there is in this frame.
     pub(super) fn melt(&mut self, window: &Window, cx: &App) -> (f32, f32) {
-        let lit = self.is_held(window) && (window.is_window_active() || self.menu) && !self.look.disabled;
+        let lit = self.is_held(window) && (window.is_window_active() || self.menu);
         self.lit.to(f32::from(lit), if lit { ARRIVE } else { LEAVE });
         (self.hover.frame(window, cx).clamp(0.0, 1.0), self.lit.frame(window, cx).clamp(0.0, 1.0))
     }
@@ -1157,7 +1138,7 @@ impl EntityInputHandler for Editor {
         cx: &mut Context<Self>,
     ) {
         let marked = self.draft.marked().cloned();
-        if !self.is_writable() || says_nothing(text, &range, &marked) {
+        if says_nothing(text, &range, &marked) {
             return;
         }
         let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(marked).unwrap_or(self.selection());
@@ -1184,9 +1165,5 @@ impl EntityInputHandler for Editor {
 
     fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
         Some(self.text().encode_utf16().count())
-    }
-
-    fn accepts_text_input(&self, _: &mut Window, _: &mut Context<Self>) -> bool {
-        self.is_writable()
     }
 }

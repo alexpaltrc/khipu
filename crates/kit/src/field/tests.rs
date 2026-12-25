@@ -34,8 +34,6 @@ struct Form {
     name: Entity<Editor>,
     text: Entity<Editor>,
     rows: (usize, usize),
-    disabled: bool,
-    read_only: bool,
     home: FocusHandle,
     page: ScrollHandle,
     /// What each has told, and how often either has asked to be drawn again.
@@ -53,7 +51,6 @@ const X: f32 = LEFT + 12.0;
 
 impl Render for Form {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (disabled, read_only) = (self.disabled, self.read_only);
         div()
             .id("page")
             .track_focus(&self.home)
@@ -67,7 +64,7 @@ impl Render for Form {
             .on_action(|_: &NextControl, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))
             .bg(Theme::of(cx).palette.window)
-            .child(div().flex_none().child(TextField::new(&self.name, "Nombre").placeholder("Nombre").disabled(disabled).read_only(read_only)))
+            .child(div().flex_none().child(TextField::new(&self.name, "Nombre").placeholder("Nombre")))
             .child(div().flex_none().child(TextField::new(&self.text, "Texto").rows(self.rows.0, self.rows.1).on_page(&self.page)))
     }
 }
@@ -83,7 +80,7 @@ fn form_in(cx: &mut TestAppContext, width: f32, name: &'static str, text: &'stat
             cx.subscribe(field, move |form, _, event, _| form.told.push((of, event.clone()))).detach();
             cx.observe(field, |form, _, _| form.drawn += 1).detach();
         }
-        Form { name, text, rows, disabled: false, read_only: false, home: cx.focus_handle(), page: ScrollHandle::new(), told: Vec::new(), drawn: 0 }
+        Form { name, text, rows, home: cx.focus_handle(), page: ScrollHandle::new(), told: Vec::new(), drawn: 0 }
     })
 }
 
@@ -291,12 +288,12 @@ fn only_a_change_is_told() {
     stage.events(cx);
     stage.with(cx, |window, cx| {
         name.update(cx, |field, cx| {
-            field.insert("", window, cx);
+            field.replace(field.selection(), "", window, cx);
             field.follow(&[], window, cx);
         })
     });
     assert_eq!(stage.events(cx), []);
-    stage.with(cx, |window, cx| name.update(cx, |field, cx| field.insert("a", window, cx)));
+    stage.with(cx, |window, cx| name.update(cx, |field, cx| field.replace(field.selection(), "a", window, cx)));
     assert_eq!(stage.events(cx), [("name", FieldEvent::Changed)]);
 }
 
@@ -324,28 +321,6 @@ fn the_clipboard_takes_and_brings_plain_text() {
     assert_eq!((state(cx, &text).as_str(), text.read_with(cx, |field, _| field.pills().len())), ("Hola <[[nombre]]>", 1));
     stage.keys(cx, "ctrl-insert end ctrl-v");
     assert_eq!(state(cx, &text), "Hola [[nombre]][[nombre]]|");
-}
-
-#[test]
-fn a_field_that_is_only_read_is_copied_and_not_changed() {
-    let cx = &mut studio();
-    let stage = form(cx, "uno dos", "", (3, 6));
-    let name = stage.name(cx);
-    put_on_clipboard(cx, "x");
-    stage.view.update(cx, |form, _| form.read_only = true);
-    stage.draw(cx);
-    stage.clicks(cx, X + 3.0, LINE, 2);
-    stage.keys(cx, "a backspace ctrl-v ctrl-x delete");
-    assert_eq!((state(cx, &name).as_str(), clipboard(cx).as_deref()), ("<uno >dos".replace(" >", "> ").as_str(), Some("x")));
-    stage.keys(cx, "ctrl-c");
-    assert_eq!(clipboard(cx).as_deref(), Some("uno"));
-
-    stage.view.update(cx, |form, _| (form.disabled, form.read_only) = (true, false));
-    let home = stage.view.read_with(cx, |form, _| form.home.clone());
-    stage.with(cx, |window, cx| window.focus(&home, cx));
-    stage.draw(cx);
-    stage.keys(cx, "tab a");
-    assert_eq!((state(cx, &name).as_str(), state(cx, &stage.text(cx)).as_str()), ("<uno> dos", "a|"), "Tab goes past it");
 }
 
 // ---- The IME ----
@@ -440,7 +415,7 @@ fn narrator_follows_the_line_that_is_lit() {
         let editor = made.borrow_mut().get_or_insert_with(|| cx.new(|cx| Editor::line(window, cx))).clone();
         let written = editor.read(cx).text().to_owned();
         let found: Vec<&str> = ["Firma", "Factura", "Saludo"].into_iter().filter(|name| name.contains(&written)).collect();
-        let line = found.get(key.get()).map(|name| Lit::new(*name, key.get(), found.len()).about(";f"));
+        let line = found.get(key.get()).map(|name| Lit::new(*name, key.get(), found.len()));
         div().child(TextField::new(&editor, "Buscar").lit(line))
     });
     stage.keys(cx, "tab");
@@ -941,7 +916,7 @@ fn a_new_pill_pops_and_a_renamed_one_does_not() {
     stage.focus(cx, &text);
     stage.settle(cx);
     let moving = |cx: &TestAppContext| text.read_with(cx, |field, _| !field.pop.at_rest());
-    stage.with(cx, |window, cx| text.update(cx, |field, cx| field.insert("[[a]]", window, cx)));
+    stage.with(cx, |window, cx| text.update(cx, |field, cx| field.replace(field.selection(), "[[a]]", window, cx)));
     assert!(moving(cx));
     stage.settle(cx);
     assert!(!moving(cx));
@@ -957,7 +932,6 @@ fn it_says_what_it_is_and_what_is_wrong() {
     let cx = &mut studio();
     let stage = form(cx, "", GREETING, (3, 6));
     gpui::VisualTestContext::from_window(stage.window, cx).simulate_accessibility_activation();
-    stage.view.update(cx, |form, _| form.read_only = true);
     stage.draw(cx);
     let tree = stage.with(cx, |window, _| window.debug_a11y_tree_json()).unwrap_or_default();
     for said in ["Nombre", "Texto", "Hola nombre, te llamo el día.", "ultilineTextInput"] {
@@ -1008,12 +982,9 @@ impl Album {
             line("", |field| field.placeholder("Buscar").leading(Icon::new(glyph::SEARCH).size(px(14.0)))),
             line("firma", |field| field.leading(Icon::new(glyph::SEARCH).size(px(14.0))).trailing(Button::icon("clear", glyph::CLOSE, "Borrar"))),
             line(";ya existe", |field| field.code().error(Some("Ya existe".into()))),
-            line("Apagado", |field| field.disabled(true)),
-            line("Solo se lee", |field| field.read_only(true)),
             line("Sin caja", TextField::quiet),
         ];
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(6, 12)));
-        all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text("Para [[nombre]]")), |field| field.rows(2, 4).disabled(true)));
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(2, 3)));
         Self(all)
     }
@@ -1030,7 +1001,7 @@ impl Render for Album {
             .flex()
             .gap(px(LEFT))
             .bg(p.card)
-            .child(column().children(fields.by_ref().take(10)))
+            .child(column().children(fields.by_ref().take(8)))
             .child(column().children(fields))
     }
 }
@@ -1071,12 +1042,12 @@ fn album(theme: &str, palette: Palette, scale: f32) {
     shoot(cx, "long-focused");
     on(cx, 6, 0..4);
     shoot(cx, "error-focused");
-    on(cx, 9, 0..0);
+    on(cx, 7, 0..0);
     shoot(cx, "quiet-focused");
-    on(cx, 10, 2..70);
+    on(cx, 8, 2..70);
     shoot(cx, "selected");
-    on(cx, 10, 0..0);
-    let area = field(cx, 10);
+    on(cx, 8, 0..0);
+    let area = field(cx, 8);
     area.update(cx, |field, cx| field.set_open_pill(Some(5), cx));
     shoot(cx, "open-pill");
     let start = area.read_with(cx, |field, _| field.pills()[1].range.start);
@@ -1099,7 +1070,7 @@ fn album(theme: &str, palette: Palette, scale: f32) {
         save(&stage.shoot(cx), &name(&format!("pop-{i}")));
         stage.play(cx, FRAME * 3);
     }
-    stage.point_at(cx, 100.0, 470.0);
+    stage.point_at(cx, 100.0, 374.0);
     shoot(cx, "hover-quiet");
 }
 

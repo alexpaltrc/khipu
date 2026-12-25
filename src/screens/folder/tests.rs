@@ -102,7 +102,6 @@ fn the_name_is_kept_on_leaving_it() {
     stage.keys(&mut cx, "enter");
     stage.settle(&mut cx);
     assert_eq!(open(&khipu, &cx).as_deref(), Some("Oficina"), "it is another's");
-    assert!(khipu.model.read_with(&cx, |model, _| model.renaming_folder.is_none()));
 
     rename(&mut cx, "Taller");
     let back = stage.heard(&mut cx, "Volver").is_some();
@@ -160,8 +159,7 @@ fn long_names_and_many_triggers_keep_to_their_room() {
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     let (mut cx, khipu, stage) = page("folder-long", &many, Lang::Es, SMALLEST, 1.0);
     cx.update(|cx| khipu.change(cx, |model| {
-        model.renaming_folder = Some(("Trabajo".to_owned(), "Una carpeta con un nombre que no cabe de ninguna manera en lo alto".to_owned()));
-        model.commit_rename_folder();
+        model.rename_folder("Trabajo", "Una carpeta con un nombre que no cabe de ninguna manera en lo alto");
     }));
     stage.tab_to(&mut cx, "Prefijo");
     stage.keys(&mut cx, "ctrl-a");

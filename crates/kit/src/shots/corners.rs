@@ -274,7 +274,7 @@ impl Render for Halves {
             .p(GAP)
             .child(row().child(Button::new("no", "Cancelar")))
             .child(row().child(Button::new("erase", "Borrar").danger()))
-            .child(row().child(Select::new("language", "Idioma", ["Español"], Some(0)).width(px(140.0))))
+            .child(row().w(px(140.0)).child(Select::new("language", "Idioma", ["Español"], Some(0))))
             .child(row().child(Segmented::new("size", "Tamaño", ["Uno", "Dos"], Some(0))))
             .child(row().items_start().child(Switch::new("on", "Avisar", false)))
             .child(row().child(TextField::new(&self.0, "Nombre")))
