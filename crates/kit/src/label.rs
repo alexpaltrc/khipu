@@ -132,12 +132,12 @@ impl Face {
         let lines = window.text_system().shape_text(text, self.size(cx), &[run], Some(most), None).unwrap_or_default();
         let width = lines.iter().map(|line| line.content_width()).fold(px(0.0), Pixels::max);
         let rows: usize = lines.iter().map(|line| line.row_count()).sum();
-        size(width.ceil(), self.line_height(cx) * rows.max(1) as f32)
+        size(room(width, window), self.line_height(cx) * rows.max(1) as f32)
     }
 
     /// How wide a line is, for the columns of a table.
     pub fn width(self, line: &str, window: &Window, cx: &App) -> Pixels {
-        window.text_system().layout_line(line, self.size(cx), &[self.run(line, cx)], None).width.ceil()
+        room(window.text_system().layout_line(line, self.size(cx), &[self.run(line, cx)], None).width, window)
     }
 
     /// The narrowest `text` can be with no more lines than it takes in `most`: a centred paragraph
@@ -150,7 +150,7 @@ impl Face {
             let half = ((narrow + wide) / 2.0).ceil();
             if tall(half) > whole { narrow = half } else { wide = half }
         }
-        wide
+        room(wide, window)
     }
 
     fn run(self, text: &str, cx: &App) -> TextRun {
@@ -161,6 +161,12 @@ impl Face {
     pub fn on<E: Styled>(self, element: E, cx: &App) -> E {
         element.font(self.font(cx)).text_size(self.size(cx)).line_height(self.line_height(cx))
     }
+}
+
+/// How wide an element is for `words` to stay on their line in it. Its edges go to whole pixels of the
+/// screen, which can take one from it.
+fn room(words: Pixels, window: &Window) -> Pixels {
+    (words + px(1.0 / window.scale_factor())).ceil()
 }
 
 /// The colour of words, by what they say.

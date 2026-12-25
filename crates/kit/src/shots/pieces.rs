@@ -92,6 +92,28 @@ fn a_balanced_paragraph_leaves_no_word_alone() {
     });
 }
 
+/// What is given the width of its words has them on one line, wherever it is on the screen.
+#[test]
+fn words_fit_in_their_own_width() {
+    let mut cx = studio();
+    for scale in SCALES {
+        let words = ["Expansión guardada", "Deshacer", "Se movió a «Clientes».", "विस्तार सहेजा गया"];
+        let stage = page(&mut cx, (400.0, 400.0), scale, move |window, cx| {
+            let line = |(i, words): (usize, &'static str)| {
+                let place = div().ml(px(i as f32 / 7.0)).h(px(40.0)).flex().items_start();
+                place.child(div().w(Face::BODY.width(words, window, cx)).child(Label::new(words).wrap()))
+            };
+            div().children((0..8).map(|i| line((i, words[i % words.len()]))))
+        });
+        let shot = stage.shoot(&mut cx);
+        for i in 0..8 {
+            let top = 40.0 * i as f32 + 24.0;
+            let under = [0.0, top, 400.0, top + 14.0].map(|edge| (edge * scale) as u32);
+            assert!((under[1]..under[3]).all(|y| (0..under[2]).all(|x| shot.get_pixel(x, y).0[0] > 250)), "line {i} at {scale}");
+        }
+    }
+}
+
 /// What does not fit melts at the edge it goes on beyond, and only there.
 #[test]
 fn a_fading_dialog_melts_where_there_is_more() {
