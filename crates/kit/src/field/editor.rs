@@ -313,7 +313,8 @@ impl Editor {
                 field.revision += 1;
                 ime::forget(window, cx);
             }
-            cx.notify();
+            // This is said in the middle of a frame, when nobody would be told of a change.
+            cx.defer_in(window, |_, _, cx| cx.notify());
         });
         Self {
             focus,

@@ -58,7 +58,7 @@ impl Library {
                 }
             }),
             // A click anywhere else.
-            cx.on_focus_out(&name.focus_handle(cx), window, |library, _, window, cx| library.stop_pairing(window, cx)),
+            cx.on_focus_out(&name.focus_handle(cx), window, |_, _, window, cx| cx.defer_in(window, Self::stop_pairing)),
         ];
         let mut open = Spring::phase(0.0);
         open.to(1.0, ARRIVE);

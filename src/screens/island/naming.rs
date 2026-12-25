@@ -68,10 +68,10 @@ impl Naming {
                 FieldEvent::Enter { .. } => island.name_folder(true, window, cx),
                 _ => cx.notify(),
             }),
-            cx.on_blur(&name.focus_handle(cx), window, |island, window, cx| {
+            cx.on_blur(&name.focus_handle(cx), window, |_, window, cx| {
                 // Behind another window it waits.
                 if window.is_window_active() {
-                    island.name_folder(false, window, cx);
+                    cx.defer_in(window, |island, window, cx| island.name_folder(false, window, cx));
                 }
             }),
         ];

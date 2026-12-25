@@ -53,7 +53,7 @@ impl Trial {
         let watching = [
             cx.observe(&khipu.model, Self::follow),
             cx.subscribe_in(&editor, window, Self::hear),
-            cx.on_focus(&editor.focus_handle(cx), window, |trial, _, cx| trial.start_over(cx)),
+            cx.on_focus(&editor.focus_handle(cx), window, |_, window, cx| cx.defer_in(window, |trial, _, cx| trial.start_over(cx))),
             cx.observe_keystrokes(Self::pressed),
         ];
         Self { khipu: khipu.clone(), welcome, editor, _watching: watching }

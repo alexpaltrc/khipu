@@ -113,8 +113,8 @@ impl Island {
         let offer = cx.focus_handle();
         let watching = [
             cx.observe_in(&khipu.model, window, |this, _, window, cx| this.follow(window, cx)),
-            cx.on_focus(&offer, window, |this, window, cx| this.hold(window, cx)),
-            cx.on_blur(&offer, window, |this, window, cx| this.hold(window, cx)),
+            cx.on_focus(&offer, window, |_, window, cx| cx.defer_in(window, Self::hold)),
+            cx.on_blur(&offer, window, |_, window, cx| cx.defer_in(window, Self::hold)),
         ];
         let mut island = Self {
             khipu: khipu.clone(),

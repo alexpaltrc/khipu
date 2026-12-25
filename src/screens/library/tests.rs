@@ -376,6 +376,27 @@ fn an_expansion_let_go_on_another_makes_a_folder() {
     assert!(khipu.model.read_with(&cx, |model, _| model.can_undo()));
 }
 
+/// The box is told of it in the middle of a frame: with animations off, nobody asks for
+/// another but the box itself.
+#[test]
+fn a_name_that_is_left_closes_its_box_by_itself() {
+    let (mut cx, _, stage) = whole(library("lib-pair-left"), 1.0);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (x, y) = (300.0, 176.0);
+    stage.press(&mut cx, x, y);
+    stage.drag(&mut cx, x + 20.0, y + 30.0);
+    stage.drag(&mut cx, x + 10.0, y + 136.0);
+    stage.play(&mut cx, Duration::from_millis(400));
+    stage.let_go(&mut cx, x + 10.0, y + 136.0);
+    stage.settle(&mut cx);
+    cx.simulate_keystrokes(stage.window, "tab");
+    stage.settle(&mut cx);
+    let left = stage.shoot(&mut cx);
+    stage.draw(&mut cx);
+    stage.settle(&mut cx);
+    assert!(stage.shoot(&mut cx) == left, "it was waiting for somebody to move");
+}
+
 /// What can be open over the list, in light and dark.
 #[test]
 fn everything_that_opens() {

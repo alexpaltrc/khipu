@@ -80,12 +80,7 @@ impl Question {
                 FieldEvent::Enter { .. } => popup.close(window, cx),
                 _ => {}
             }),
-            cx.on_blur(&focus, window, |question, _, cx| {
-                if question.named.read(cx).text() != question.name {
-                    let name = question.name.clone();
-                    question.named.update(cx, |field, cx| field.set_text(&name, cx));
-                }
-            }),
+            cx.on_blur(&focus, window, |_, window, cx| cx.defer_in(window, |question, _, cx| question.keep_name(cx))),
             cx.subscribe(&start, |question, field, event, cx| {
                 if *event == FieldEvent::Changed {
                     let text = field.read(cx).text().to_owned();
@@ -105,6 +100,14 @@ impl Question {
             named.focus(window, cx);
             named.select_all(window, cx);
         });
+    }
+
+    /// What it cannot be called is not left in the box.
+    fn keep_name(&mut self, cx: &mut Context<Self>) {
+        if self.named.read(cx).text() != self.name {
+            let name = self.name.clone();
+            self.named.update(cx, |field, cx| field.set_text(&name, cx));
+        }
     }
 
     fn set(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut FormField)) {
