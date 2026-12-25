@@ -177,6 +177,7 @@ pub struct Label {
     ink: Option<Ink>,
     fit: Fit,
     marks: Vec<Range<usize>>,
+    faint: Vec<Range<usize>>,
     pills: Vec<Range<usize>>,
     letters: Option<(ElementId, Letters)>,
     spoken: Option<ElementId>,
@@ -185,7 +186,7 @@ pub struct Label {
 
 impl Label {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), pills: Vec::new(), letters: None, spoken: None, silent: false }
+        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), faint: Vec::new(), pills: Vec::new(), letters: None, spoken: None, silent: false }
     }
 
     pub fn caption(text: impl Into<SharedString>) -> Self {
@@ -243,6 +244,12 @@ impl Label {
         self
     }
 
+    /// Parts that only stand for what is still to come. Byte ranges, in order, none of them marked.
+    pub fn faint(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        self.faint = ranges.into_iter().collect();
+        self
+    }
+
     /// Parts to show as pills, as a [`crate::TextField`] does. Byte ranges, in order, each with the
     /// two letters at either end that hold it in the text, `[[name]]`: those are not seen, and what
     /// was marked inside a pill is not told apart. Not for a label that comes letter by letter.
@@ -280,6 +287,8 @@ impl RenderOnce for Label {
         let mark = p.mark();
         let in_pill = |mark: &&Range<usize>| self.pills.iter().any(|pill| mark.start < pill.end && pill.start < mark.end);
         let mut parts: Vec<_> = self.marks.iter().filter(|mark| !in_pill(mark)).map(|range| (range.clone(), mark)).collect();
+        let faint = HighlightStyle { color: Some(p.secondary), ..Default::default() };
+        parts.extend(self.faint.iter().map(|range| (range.clone(), faint)));
         parts.extend(self.pills.iter().flat_map(|pill| {
             let inside = chips::inside(pill);
             let unseen = HighlightStyle { fade_out: Some(1.0), ..Default::default() };
