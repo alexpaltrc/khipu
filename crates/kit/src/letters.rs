@@ -29,8 +29,21 @@ const NEAR: f32 = 0.01;
 pub enum Letters {
     /// From the first, once this long has gone by.
     Arrive(Duration),
-    /// From the last.
+    /// From the last, as what holds them closes in.
     Leave,
+    /// From the first, for others that come in their place.
+    MakeWay,
+}
+
+impl Letters {
+    /// How long after they begin the last of `count` sets off, when they arrive.
+    pub fn arriving(count: usize) -> Duration {
+        Duration::from_secs_f32((count as f32 * ARRIVING.0).min(ARRIVING.1))
+    }
+
+    fn is_leaving(self) -> bool {
+        matches!(self, Self::Leave | Self::MakeWay)
+    }
 }
 
 struct Progress {
@@ -48,7 +61,7 @@ impl Progress {
 
     /// Moves every letter whose turn has come on to `now`. True while there is more to come.
     fn step(&mut self, count: usize, now: Instant, motion: bool) -> bool {
-        let leaving = self.mode == Letters::Leave;
+        let leaving = self.mode.is_leaving();
         let goal = |at: f32| match (leaving, at < 1.0) {
             (false, _) => 1.0,
             (true, true) => 0.0,
@@ -64,12 +77,12 @@ impl Progress {
         let (dt, waited) = (elapsed(self.last, now), now.duration_since(self.since).as_secs_f32());
         let ((step, most), delay, spring) = match self.mode {
             Letters::Arrive(delay) => (ARRIVING, delay.as_secs_f32(), ARRIVE),
-            Letters::Leave => (LEAVING, 0.0, LEAVE),
+            Letters::Leave | Letters::MakeWay => (LEAVING, 0.0, LEAVE),
         };
         let step = step.min(most / count.max(1) as f32);
         let mut moving = false;
         for (i, letter) in self.letters.iter_mut().enumerate() {
-            let turn = if leaving { count - 1 - i } else { i };
+            let turn = if self.mode == Letters::Leave { count - 1 - i } else { i };
             let goal = goal(letter.position);
             if *letter == still(goal) {
                 continue;
@@ -230,7 +243,7 @@ impl Element for Spelled {
         }
         match letters {
             Some(letters) => window.paint_layer(|window| self.paint_letters(&letters, window)),
-            None if self.mode == Letters::Leave => {}
+            None if self.mode.is_leaving() => {}
             None => self.text.paint(id, inspector, bounds, layout, prepaint, window, cx),
         }
     }

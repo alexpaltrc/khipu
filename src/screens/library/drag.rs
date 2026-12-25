@@ -25,6 +25,9 @@
 //! in the hand, so it turns round wherever it is. The places they leave stay empty until they are back.
 //! Only what is in sight flies: the number says how many go.
 //!
+//! Those that somebody took go in where they were let go, smaller and smaller, and then are seen again
+//! in their places in the list, if they still have one.
+//!
 //! **Not here:** the folders to let go on ([`crate::screens::island`]), and what letting go on another
 //! row does ([`super::pair`]).
 
@@ -51,6 +54,8 @@ const STEP: (f32, f32) = (5.0, 6.0);
 /// When the number comes.
 const COUNTED: Duration = Duration::from_millis(200);
 const COUNT: Pixels = px(22.0);
+/// How large a card is when it has gone into something.
+const GONE: f32 = 26.0;
 /// What is left of the card over a row that would take it.
 const THIN: f32 = 0.1;
 /// The band at each end of the list that moves it, and what of it goes at full speed.
@@ -87,6 +92,11 @@ pub struct Carry {
     lights: Levels,
     thin: Spring,
     count: Spring,
+    /// Where they went in, if somebody took them, and how far in they are.
+    into: Option<Point<Pixels>>,
+    inside: Spring,
+    /// How much of them is seen again in the list.
+    back: Spring,
 }
 
 impl Carry {
@@ -141,6 +151,9 @@ impl Library {
             lights: Levels::default(),
             thin: Spring::phase(1.0),
             count: Spring::phase(0.0),
+            into: None,
+            inside: Spring::phase(0.0),
+            back: Spring::phase(0.0),
         });
     }
 
@@ -161,6 +174,14 @@ impl Library {
             return;
         }
         self.pull(event.position, cx);
+        if self.khipu.model.read(cx).dragging.is_none()
+            && let Some(carry) = &mut self.carry
+        {
+            (carry.held, carry.into) = (false, Some(event.position));
+            carry.inside.to(1.0, ARRIVE);
+            carry.count.to(0.0, LEAVE);
+            return cx.notify();
+        }
         let over = self.carry.as_ref().and_then(|carry| carry.over.clone());
         if let (Some(target), Some(triggers)) = (over, self.khipu.model.read(cx).dragging.clone()) {
             self.start_pairing(target, triggers, window, cx);
@@ -191,7 +212,8 @@ impl Library {
 
     /// Moves the list on while the pointer is at one of its ends with something in it.
     pub(super) fn roll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let held = self.carry.as_ref().filter(|carry| carry.held).map(|carry| carry.pointer);
+        let by_folders = self.khipu.model.read(cx).by_folders;
+        let held = self.carry.as_ref().filter(|carry| carry.held && !by_folders).map(|carry| carry.pointer);
         let Some(pointer) = held.or_else(|| self.marquee.pointer()) else {
             self.rolled = None;
             return;
@@ -228,6 +250,12 @@ impl Library {
         };
         let area = self.area.get();
         let scrolled = area.origin - area.view.origin;
+        let inside = carry.inside.frame(window, cx).clamp(0.0, 1.0);
+        if inside > 0.6 {
+            carry.back.to(1.0, ARRIVE);
+        }
+        let back = carry.back.frame(window, cx).clamp(0.0, 1.0);
+        let into = carry.into.map(|into| into - area.view.origin);
         let piled = carry.cards.len().saturating_sub(1).min(PEEK) as f32;
         let held = hand_at(&carry, &self.plan, area.view, piled);
         let since = *carry.since.get_or_insert(cx.background_executor().now());
@@ -270,6 +298,12 @@ impl Library {
             if carry.held && i > PEEK && card.out.at_rest() && card.out.value() == 1.0 {
                 continue;
             }
+            if let Some(into) = into {
+                let there = self.shown.place_of(&card.row.trigger).map(|place| self.plan.place(place).origin + scrolled);
+                hand = hand.children(self.gone_in(i, &card.row, at, into, inside, window, cx));
+                hand = hand.children(there.filter(|_| back > 0.0).map(|place| self.seen_again(i, &card.row, place, back, window, cx)));
+                continue;
+            }
             // Over a row that would take them, the row has to be seen.
             let through = if i == 0 { thin } else { span(thin, THIN, 1.0) };
             let row = card.row.clone();
@@ -289,7 +323,8 @@ impl Library {
                 .id(("card", i));
             hand = hand.child(el);
         }
-        if carry.held || carry.cards.iter().any(|card| !card.out.at_rest()) {
+        let going = if into.is_some() { back < 1.0 } else { carry.cards.iter().any(|card| !card.out.at_rest()) };
+        if carry.held || going {
             self.carry = Some(carry);
         } else {
             // The rows are drawn in their places from the next frame on.
@@ -297,8 +332,34 @@ impl Library {
         }
         hand
     }
-}
 
+    /// A card that was at `at` on its way into `into`: what it says goes first, and then it closes on
+    /// the point it was let go on.
+    fn gone_in(&mut self, i: usize, row: &Entry, at: Point<Pixels>, into: Point<Pixels>, inside: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if inside >= 1.0 || i > PEEK {
+            return None;
+        }
+        let size = self.plan.size;
+        let small = |length: Pixels| length + (px(GONE).min(length) - length) * inside;
+        let (width, height) = (small(size.width), small(size.height));
+        let from = at + point(size.width / 2.0, size.height / 2.0);
+        let middle = from + (into - from) * inside;
+        let dress = Dress { form_tip: None, selected: false, ..self.dress(row, window, cx) };
+        let words = span(inside, 0.5, 0.0);
+        let face = (words > 0.0).then(|| {
+            let left = (width - size.width) / 2.0;
+            div().absolute().left(left).top((height - size.height) / 2.0).w(size.width).h(size.height).opacity(words).child(face::face(row, &dress, cx))
+        });
+        let card = div().absolute().left(middle.x - width / 2.0).top(middle.y - height / 2.0).w(width).h(height).opacity(span(inside, 1.0, 0.7));
+        Some(card.child(face::surface(1.0, cx)).child(div().absolute().inset_0().overflow_hidden().children(face)).id(("gone", i)))
+    }
+
+    fn seen_again(&mut self, i: usize, row: &Entry, place: Point<Pixels>, back: f32, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let dress = Dress { form_tip: None, ..self.dress(row, window, cx) };
+        let size = self.plan.size;
+        div().absolute().left(place.x).top(place.y).w(size.width).h(size.height).opacity(back).child(face::face(row, &dress, cx)).id(("back", i))
+    }
+}
 
 /// Where the card in the hand is, from the corner of what can be seen of the list: within its sides,
 /// and above what is at its foot.
