@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString, Size,
-    StyledText, TextRun, Window, canvas, div, prelude::*, px, size,
+    StyledText, TextRun, Window, black, canvas, div, prelude::*, px, size,
 };
 
 use crate::chips;
@@ -84,6 +84,8 @@ impl Face {
     pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
     pub const STRONG: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::SEMIBOLD);
     pub const SUBTITLE: Self = Self::new(Cut::Display, 20.0, 28.0, FontWeight::SEMIBOLD);
+    /// The app's own name, on the screen it says hello from.
+    pub const HELLO: Self = Self::new(Cut::Display, 30.0, 40.0, FontWeight::SEMIBOLD);
     pub const TITLE: Self = Self::new(Cut::Display, 24.0, 32.0, FontWeight::SEMIBOLD);
     pub const CODE: Self = Self::new(Cut::Code, 13.0, 20.0, FontWeight::NORMAL);
 
@@ -127,11 +129,33 @@ impl Face {
     /// How much room `text` takes, in lines no wider than `most`.
     pub fn measure(self, text: impl Into<SharedString>, most: Pixels, window: &Window, cx: &App) -> Size<Pixels> {
         let text = text.into();
-        let run = TextRun { len: text.len(), font: self.font(cx), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let run = self.run(&text, cx);
         let lines = window.text_system().shape_text(text, self.size(cx), &[run], Some(most), None).unwrap_or_default();
         let width = lines.iter().map(|line| line.content_width()).fold(px(0.0), Pixels::max);
         let rows: usize = lines.iter().map(|line| line.row_count()).sum();
         size(width.ceil(), self.line_height(cx) * rows.max(1) as f32)
+    }
+
+    /// How wide a line is, for the columns of a table.
+    pub fn width(self, line: &str, window: &Window, cx: &App) -> Pixels {
+        window.text_system().layout_line(line, self.size(cx), &[self.run(line, cx)], None).width.ceil()
+    }
+
+    /// The narrowest `text` can be with no more lines than it takes in `most`: a centred paragraph
+    /// of this width does not leave its last word alone.
+    pub fn balanced(self, text: impl Into<SharedString>, most: Pixels, window: &Window, cx: &App) -> Pixels {
+        let text = text.into();
+        let tall = |width: Pixels| self.measure(text.clone(), width, window, cx).height;
+        let (whole, mut narrow, mut wide) = (tall(most), px(0.0), most);
+        while wide - narrow > px(1.0) {
+            let half = ((narrow + wide) / 2.0).ceil();
+            if tall(half) > whole { narrow = half } else { wide = half }
+        }
+        wide
+    }
+
+    fn run(self, text: &str, cx: &App) -> TextRun {
+        TextRun { len: text.len(), font: self.font(cx), color: black(), background_color: None, underline: None, strikethrough: None }
     }
 
     /// Sets this face on an element, for whatever text it holds.

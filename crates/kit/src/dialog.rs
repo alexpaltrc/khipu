@@ -10,8 +10,8 @@
 //! the window can always be moved, put away and closed.
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, MouseButton, ParentElement, Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString, Window, anchored,
-    black, deferred, div, prelude::*, px,
+    AnyElement, App, Bounds, Div, ElementId, Hsla, IntoElement, MouseButton, ParentElement, Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString, Window,
+    anchored, black, canvas, deferred, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 
 use crate::button::Button;
@@ -29,6 +29,8 @@ const LAYER: usize = 20;
 const PAD: Pixels = px(24.0);
 /// Between the card and the edge of the window.
 const CLEAR: Pixels = px(36.0);
+/// How far in from its edge the body of a dialog melts.
+const FADE: Pixels = px(48.0);
 const DIM: f32 = 100.0 / 255.0;
 const RISE: Pixels = px(14.0);
 
@@ -104,6 +106,7 @@ pub struct Dialog {
     header: Vec<AnyElement>,
     width: Pixels,
     rise: Pixels,
+    fading: bool,
     body: Vec<AnyElement>,
     actions: Vec<AnyElement>,
     over: Vec<AnyElement>,
@@ -122,6 +125,7 @@ impl Dialog {
             header: Vec::new(),
             width: px(400.0),
             rise: RISE,
+            fading: false,
             body: Vec::new(),
             actions: Vec::new(),
             over: Vec::new(),
@@ -157,6 +161,12 @@ impl Dialog {
     /// How far below its place it starts.
     pub fn rise(mut self, from: Pixels) -> Self {
         self.rise = from;
+        self
+    }
+
+    /// What there is to scroll to melts into the card at that edge, instead of being cut.
+    pub fn fading(mut self) -> Self {
+        self.fading = true;
         self
     }
 
@@ -214,9 +224,11 @@ impl RenderOnce for Dialog {
         let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
         let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().flex().gap(TIGHT).children(self.header)));
         // The bar goes in the margin of the card, not over what it scrolls.
+        let edges = (self.fading && !p.contrast).then(|| edges(&scroll, p.card));
         let body = (!self.body.is_empty()).then(|| {
             let page = div().px(PAD).flex().flex_col().children(self.body);
-            div().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(Scrolling::new("body", &scroll).child(voice::read(&said, page)))
+            let page = Scrolling::new("body", &scroll).child(voice::read(&said, page));
+            div().relative().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(page).children(edges)
         });
         let actions = (!self.actions.is_empty())
             .then(|| div().flex_none().pt(px(8.0)).flex().justify_end().gap(GAP).opacity(part(0.5, 1.0)).children(self.actions));
@@ -290,6 +302,22 @@ impl RenderOnce for Dialog {
             .child(card);
         deferred(anchored().position(Point::default()).child(whole)).priority(LAYER)
     }
+}
+
+/// The card over each edge that has something beyond it, melting in as the first of it goes out of
+/// sight.
+fn edges(scroll: &ScrollHandle, card: Hsla) -> impl IntoElement + use<> {
+    let scroll = scroll.clone();
+    let paint = move |area: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        let above = -scroll.offset().y;
+        let below = scroll.max_offset().y - above;
+        let size = size(area.size.width, FADE.min(area.size.height / 2.0));
+        for (beyond, at, angle) in [(above, area.origin, 180.0), (below, point(area.left(), area.bottom() - size.height), 0.0)] {
+            let there = linear_color_stop(card.opacity((beyond / (FADE / 4.0)).clamp(0.0, 1.0)), 0.0);
+            window.paint_quad(fill(Bounds::new(at, size), linear_gradient(angle, there, linear_color_stop(card.opacity(0.0), 1.0))));
+        }
+    };
+    canvas(|_, _, _| {}, paint).absolute().top_0().bottom_0().left(PAD).right(PAD)
 }
 
 fn cover() -> Div {

@@ -1,12 +1,15 @@
 //! What the kit lends to a screen that draws something of its own: words that come out of an icon, a
-//! popup that lets the press through, and something that is there from the start.
+//! popup that lets the press through, something that is there from the start, a paragraph with no word
+//! alone, and a dialog that melts where it goes on.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui::{ScrollDelta, point, white};
+
 use super::*;
 use crate::motion::Presence;
-use crate::{Place, Popup, glyph};
+use crate::{Dialog, Modal, Place, Popup, glyph};
 
 /// At 0 it is as wide as an icon alone, at 1 as any other button, and words that do not fit in what
 /// they are given are no reason to be wider.
@@ -72,4 +75,48 @@ fn what_is_there_from_the_start_does_not_come() {
     let presence = Presence::of("a");
     assert!(presence.is_shown());
     assert_eq!(presence.content(), Some(&"a"));
+}
+
+/// A centred paragraph takes the lines it took and no more, and its last one is no crumb.
+#[test]
+fn a_balanced_paragraph_leaves_no_word_alone() {
+    let text = "Khipu se abre con Windows. Para apagarlo, ve a Configuración de Windows › Aplicaciones › Inicio.";
+    let mut cx = studio();
+    page(&mut cx, (300.0, 60.0), 1.0, |_, _| div()).with(&mut cx, |window, cx| {
+        let (most, line) = (px(500.0), Face::CAPTION.width(text, window, cx));
+        let narrow = Face::CAPTION.balanced(text, most, window, cx);
+        assert!(line > most && narrow < most && narrow * 2.0 >= line, "{line} in two lines of {narrow}");
+        assert!(narrow * 2.0 < line * 1.3, "{line} in two lines of {narrow}");
+        // One line is as wide as it is.
+        assert!((Face::CAPTION.balanced(text, px(900.0), window, cx) - line).abs() <= px(1.0));
+    });
+}
+
+/// What does not fit melts at the edge it goes on beyond, and only there.
+#[test]
+fn a_fading_dialog_melts_where_there_is_more() {
+    struct Long(Modal<()>);
+    impl Render for Long {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let dialog = self.0.frame(window, cx).map(|(_, stage)| {
+                Dialog::new("long", "Largo", stage).fading().children((0..30).map(|_| div().flex_none().h(px(20.0)).bg(black())))
+            });
+            div().size_full().bg(white()).children(dialog)
+        }
+    }
+    let mut cx = studio();
+    let stage = Stage::open(&mut cx, (500.0, 400.0), 1.0, |_, _| Long(Modal::default()));
+    stage.change(&mut cx, |view, window, cx| view.0.open((), window, cx));
+    stage.settle(&mut cx);
+    let shades = |cx: &mut TestAppContext| {
+        let shot = stage.shoot(cx);
+        // The title is 20 high and its gap 16, under a margin of 24.
+        [36 + 24 + 36 + 4, 400 - 36 - 24 - 4].map(|y| shot.get_pixel(250, y).0[0])
+    };
+    let [top, bottom] = shades(&mut cx);
+    assert!(top < 10 && bottom > 200, "{top} {bottom}");
+    stage.wheel(&mut cx, 250.0, 200.0, ScrollDelta::Pixels(point(px(0.0), px(-2000.0))));
+    stage.settle(&mut cx);
+    let [top, bottom] = shades(&mut cx);
+    assert!(top > 200 && bottom < 10, "{top} {bottom}");
 }

@@ -153,9 +153,19 @@ pub fn shortcut(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let names = cx.try_global::<KeyNames>().cloned().unwrap_or_default();
     let bound = cx.key_bindings();
     let bound = bound.borrow();
-    let strokes: Vec<String> = bound
-        .bindings_for_action(action)
-        .next_back()?
+    bound.bindings_for_action(action).next_back().map(|binding| written(binding, &names))
+}
+
+/// Every way to run `action`, the one [`shortcut`] prints first: for a table of them all.
+pub fn shortcuts(action: &dyn Action, cx: &App) -> Vec<SharedString> {
+    let names = cx.try_global::<KeyNames>().cloned().unwrap_or_default();
+    let bound = cx.key_bindings();
+    let bound = bound.borrow();
+    bound.bindings_for_action(action).rev().map(|binding| written(binding, &names)).collect()
+}
+
+fn written(binding: &KeyBinding, names: &KeyNames) -> SharedString {
+    let strokes: Vec<String> = binding
         .keystrokes()
         .iter()
         .map(|stroke| {
@@ -181,5 +191,5 @@ pub fn shortcut(action: &dyn Action, cx: &App) -> Option<SharedString> {
             out
         })
         .collect();
-    Some(strokes.join(" ").into())
+    strokes.join(" ").into()
 }

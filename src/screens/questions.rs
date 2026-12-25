@@ -31,11 +31,11 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, Subscription, TextRun, Window, canvas, container_query, div, fill,
+    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, TextRun, Window, canvas, container_query, div, fill,
     linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use khipu_kit::metrics::{CONTROL, GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE};
-use khipu_kit::motion::{Cascade, GLIDE, Spring, risen};
+use khipu_kit::motion::{Cascade, Spring, risen};
 use khipu_kit::{Button, Editor, Face, FieldEvent, Ink, Label, Scrolling, Segmented, Select, TextField, Theme, inset};
 
 use super::keys;
@@ -51,9 +51,11 @@ const LINES: f32 = 7.0;
 /// How much of what goes on past an edge is on its way to not being seen.
 const MELTED: Pixels = px(16.0);
 /// Between the fields, the text and the buttons, as they come.
-const STEP: Duration = Duration::from_millis(35);
-/// What the title takes to leave the place of the fields.
-const PASSING: Duration = Duration::from_millis(40);
+const STEP: Duration = Duration::from_millis(15);
+/// The title crosses the window before the eye has to follow it.
+const CROSS: SpringConfig = SpringConfig::new(3600.0, 120.0, 1.0);
+/// This close to its place, the title has left that of the fields.
+const PASSED: Pixels = px(12.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FieldsEvent {
@@ -279,20 +281,26 @@ pub struct Questions {
 }
 
 impl Questions {
-    /// It takes the keyboard. `from` is where the words of the title were in the window, if they were.
+    /// It takes the keyboard. `from` is where the words of the title were in the window, if they were:
+    /// there they stay, and nothing else comes, until [`Self::set_off`].
     pub fn new(session: Entity<Session>, from: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let fields = cx.new(|cx| match &session.read(cx).form {
             Some(form) => Fields::new(&form.spec.clone(), window, cx),
             None => Fields::new(&FormSpec::default(), window, cx),
         });
         fields.update(cx, |fields, cx| fields.focus(window, cx));
-        let mut travel = Spring::phase(0.0);
-        travel.to(1.0, GLIDE);
         let mut come = Cascade::new(STEP);
-        // Nothing comes under the title while it is on its way.
-        come.show(if from.is_some() { PASSING } else { Duration::ZERO });
+        if from.is_none() {
+            come.show(Duration::ZERO);
+        }
         let told = [cx.observe(&session, |_, _, cx| cx.notify()), cx.subscribe(&fields, Self::hear)];
-        Self { session, fields, scroll: ScrollHandle::new(), text: ScrollHandle::new(), from, travel, come, _told: told }
+        Self { session, fields, scroll: ScrollHandle::new(), text: ScrollHandle::new(), from, travel: Spring::phase(0.0), come, _told: told }
+    }
+
+    /// Nothing is left of what was here: the title goes to its place, and the rest comes once it has
+    /// passed.
+    pub fn set_off(&mut self) {
+        self.travel.to(1.0, CROSS);
     }
 
     fn hear(&mut self, fields: Entity<Fields>, event: &FieldsEvent, cx: &mut Context<Self>) {
@@ -318,6 +326,11 @@ impl Questions {
 impl Render for Questions {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let travel = self.travel.frame(window, cx);
+        let away = self.from.map_or(Point::default(), |from| (from - point(SECTION_PAD, SECTION_PAD)) * (1.0 - travel));
+        // Nothing comes under the title while it is on its way.
+        if self.travel.target() == 1.0 && away.y <= PASSED {
+            self.come.show(Duration::ZERO);
+        }
         let come = self.come.frame(3, window, cx);
         // Only what does not fit follows the caret: until the window has grown, nothing moves.
         let more = self.session.read(cx).tall.is_some_and(|tall| px(tall) > window.viewport_size().height);
@@ -326,7 +339,6 @@ impl Render for Questions {
         let session = self.session.read(cx);
         let Some(form) = &session.form else { return div() };
         let (lang, around) = (session.lang, around(cx));
-        let away = self.from.map_or(Point::default(), |from| (from - point(SECTION_PAD, SECTION_PAD)) * (1.0 - travel));
         let title = Label::strong(form.title.clone()).truncate().spoken("title");
         let text = Scrolling::new("text", &self.text).max_h(Face::BODY.line_height(cx) * LINES).child(result(&form.spec, &form.answers));
         let content = div()

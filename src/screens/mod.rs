@@ -63,8 +63,9 @@ pub mod trial;
 pub mod welcome;
 
 use std::rc::Rc;
+use std::sync::Arc;
 
-use gpui::{App, Context, Entity, Subscription, prelude::*};
+use gpui::{App, Context, Entity, RenderImage, Subscription, prelude::*};
 
 use crate::app::{AppState, ListCache};
 
@@ -115,4 +116,13 @@ impl Khipu {
     pub fn watch<V: 'static>(&self, cx: &mut Context<V>) -> Subscription {
         cx.observe(&self.model, |_, _, cx| cx.notify())
     }
+}
+
+/// One of Khipu's own icons (`crate::icons`), for `gpui::img`: drawn at the size in pixels it will
+/// have on this screen, it is as sharp as the letters round it.
+pub fn picture(mut drawn: crate::icons::Image) -> Arc<RenderImage> {
+    // The renderer keeps blue first.
+    drawn.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
+    let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.rgba).unwrap_or_default();
+    Arc::new(RenderImage::new([image::Frame::new(buffer)]))
 }
