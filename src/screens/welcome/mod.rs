@@ -41,7 +41,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Context, Div, Entity, FocusHandle, Focusable, Pixels, RenderImage, Role, ScrollHandle, Subscription, Task, Window, black,
     div, img, prelude::*, px,
 };
-use khipu_kit::metrics::{CONTROL, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{CONTROL, ROW_GAP, SECTION_GAP, TIGHT, WIDE, page_margin};
 use khipu_kit::motion::{ARRIVE, Cascade, LEAVE, SETTLE, Spring};
 use khipu_kit::{Button, Face, Ink, Label, Scrolling, Theme};
 
@@ -301,9 +301,9 @@ impl Welcome {
         let moment = if cx.reduce_motion() { Moment::STILL } else { gesture::moment(self.reel.frame(gesture::rest, window, cx)) };
         let quit = fill(t.onboarding_quit_body, &[("quit", t.tray_quit)]);
         page.child(self.piece(share[0], title(t.onboarding_close_title, Face::TITLE)))
-            .child(self.piece(share[1], paragraph("where", t.onboarding_where_body, self.width(window), window, cx)).pt(APART))
+            .child(self.piece(share[1], paragraph("where", t.onboarding_where_body, self.width(window), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[1], paragraph("quit", &quit, self.width(window), window, cx)).pt(ROW_GAP))
-            .child(self.piece(share[2], Tray::new(moment).scale(enlarged(window))).pt(STACK_GAP))
+            .child(self.piece(share[2], Tray::new(moment).scale(enlarged(window))).pt(APART))
     }
 
     fn tip(&self, share: f32, window: &Window, cx: &App) -> Div {
@@ -425,7 +425,7 @@ impl Render for Welcome {
             .items_center()
             .px(margin)
             .pb(margin)
-            .child(Scrolling::new(("step", self.shown), &self.scroll).flex_1().self_stretch().mx(-WIDE).child(step))
+            .child(Scrolling::new(("step", self.shown), &self.scroll).melting(Theme::of(cx).palette.window).flex_1().self_stretch().mx(-WIDE).child(step))
             .child(tip.flex_none().pt(SECTION_GAP).pb(px(22.0)))
             .child(self.foot(window, cx).flex_none())
     }
