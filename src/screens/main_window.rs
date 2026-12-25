@@ -180,8 +180,9 @@ impl Render for MainWindow {
                 .child(div().absolute().inset_0().child(self.island.clone()))
                 .children(self.over.clone()),
         );
-        // Round the frame too, which has the keyboard when nothing else does.
-        let mut window = div().size_full().flex().flex_col().child(frame).when(in_list, |el| el.key_context("Library"));
+        // Round the frame too, which has the keyboard when nothing else does. It always has a context:
+        // without any, a shortcut that asks not to be in a dialog is in none.
+        let mut window = div().size_full().flex().flex_col().child(frame).key_context(if in_list { "Library" } else { "Page" });
         let taken = Rc::new(Cell::new(false));
         for action in keys::actions() {
             let (khipu, page, taken) = (self.khipu.clone(), self.page.root.clone(), taken.clone());
