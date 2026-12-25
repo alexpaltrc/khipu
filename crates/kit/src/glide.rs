@@ -298,7 +298,9 @@ impl Layer {
             window.paint_layer(|window| {
                 if let Some(color) = self.look.hairline {
                     let line = window.pixel_snap(px(1.0)).max(px(1.0) / window.scale_factor());
-                    for row in state.targets.iter().filter(|target| target.key > 0).map(|target| target.at) {
+                    // Nor over the first of those in sight.
+                    let parts = |target: &&Target| target.key > 0 && target.at.top() > target.within.top();
+                    for row in state.targets.iter().filter(parts).map(|target| target.at) {
                         let near = row.top() >= shape.top() - line && row.top() <= shape.bottom() + line;
                         let left = if near { 1.0 - state.alpha } else { 1.0 };
                         window.paint_quad(fill(Bounds::new(row.origin, size(row.size.width, line)), color.opacity(left)));
