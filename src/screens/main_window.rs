@@ -38,7 +38,7 @@ use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable, RenderImage, S
 use khipu_kit::motion::Presence;
 use khipu_kit::{CaptionWords, InfoBar, Tone, WindowFrame};
 
-use super::{Khipu, editor, folder, island, keys, library, news, settings, tips, transfer, welcome};
+use super::{Khipu, editor, folder, island, keys, library, news, picture, settings, tips, transfer, welcome};
 use crate::app::{AppState, BannerKind, View, words};
 use crate::install;
 
@@ -130,11 +130,7 @@ impl MainWindow {
         if let Some((_, icon)) = self.icon.as_ref().filter(|(drawn, _)| *drawn == scale) {
             return icon.clone();
         }
-        let mut drawn = crate::icons::window((ICON * scale).round() as u32);
-        // The renderer keeps blue first.
-        drawn.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
-        let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.rgba).unwrap_or_default();
-        let icon = Arc::new(RenderImage::new([image::Frame::new(buffer)]));
+        let icon = picture(crate::icons::window((ICON * scale).round() as u32));
         self.icon = Some((scale, icon.clone()));
         icon
     }
