@@ -55,11 +55,11 @@ use khipu_kit::metrics::page_margin;
 use khipu_kit::motion::{MORPH, SETTLE, Spring};
 
 use crate::app::{AppState, BannerKind, View};
-use crate::screens::Khipu;
+use crate::screens::{Khipu, editor};
 use folders::{Folders, Target};
 use message::{Message, Offer, Saying};
 use naming::Naming;
-use pill::{PILL, PLUS};
+use pill::{FOOT, PILL, PLUS};
 use plus::Plus;
 use selection::Selection;
 use slot::{Content, Role, Slot};
@@ -293,7 +293,12 @@ impl Render for Island {
             self.bud.to(1.0, MORPH);
         }
         let out = self.bud.frame(window, cx);
-        let under = if self.settings { -IN_DIALOG } else { 0.0 };
+        let under = match khipu.model.read(cx).view {
+            _ if self.settings => -IN_DIALOG,
+            // Over what the form keeps at its foot, never on it.
+            View::Edit(_) => f32::from(editor::foot_height(width)) + APART - FOOT,
+            _ => 0.0,
+        };
         foot.pill.stand(under, -(PILL + APART) / 2.0 * self.bud.target());
         above.pill.stand(under + APART + if foot.role == Role::Plus { PLUS } else { PILL }, 0.0);
         for slot in [&mut foot, &mut above] {

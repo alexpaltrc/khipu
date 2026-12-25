@@ -28,43 +28,8 @@ use khipu_kit::studio::{SCALES, Stage, at, put_on, save, themes};
 use super::Library;
 use crate::app::{AppState, View, sample};
 use crate::i18n::Lang;
-use crate::screens::shots::{WINDOW, open};
+use crate::screens::shots::{WINDOW, library, open};
 use crate::screens::{Khipu, main_window::MainWindow};
-use crate::yaml::model::MatchFile;
-
-/// Invented expansions of every kind: with a name, a date, questions, starred, off and filed.
-fn library(name: &str) -> AppState {
-    let mut state = sample(name, &[]);
-    let texts = r#"matches:
-- {trigger: ";firma", label: Firma de correo, replace: "Saludos, Equipo de Atención · Norte"}
-- {trigger: ";hoy", replace: "{{d}}", vars: [{name: d, type: date, params: {format: "%Y-%m-%d"}}]}
-- trigger: ";pedido"
-  replace: "{{khipu}}"
-  vars:
-    - name: khipu
-      type: khipu.questions
-      params:
-        template: "Hola, [[nombre]]: tu pedido sale el [[día]]."
-        fields: {nombre: {type: text}, día: {type: text}}
-- {trigger: ";gracias", replace: "Muchas gracias por responder tan rápido 😊"}
-- {trigger: ";seguimiento", label: Segundo aviso, replace: "Te escribo de nuevo por el mensaje de la semana pasada. ¿Necesitas algo más de mi parte para seguir adelante con la propuesta que te envié?"}
-- {trigger: ";fuera", replace: "Estoy fuera de la oficina hasta el lunes y respondo en cuanto vuelva."}
-- {trigger: ";dir", replace: "Calle del Puerto 42, oficina 7"}
-- {trigger: ";sala", label: Sala de reuniones, replace: "Este es el enlace de la llamada: https://example.com/sala"}
-- {trigger: ";horario", replace: "De lunes a viernes, de 9 a 18 h"}
-- {trigger: ";una-abreviatura-larguisima-de-las-que-no-caben-enteras", label: Condiciones generales del servicio de mantenimiento, replace: "Aplican las condiciones del contrato vigente."}
-- {trigger: ";banco", label: Datos de pago, replace: "Los datos están en la factura."}
-- {trigger: ";vieja", label: Tarifa anterior, replace: "La tarifa del año pasado."}
-"#;
-    state.match_file = MatchFile::from_str(texts).unwrap_or_default();
-    state.settings.grid_view = false;
-    state.match_file.off.insert(";vieja".into());
-    state.settings.favorites.extend([";firma".to_owned(), ";hoy".to_owned()]);
-    for (trigger, folder) in [(";pedido", "Clientes"), (";gracias", "Clientes"), (";seguimiento", "Clientes"), (";sala", "Reuniones")] {
-        state.settings.folder_by_trigger.insert(trigger.into(), folder.into());
-    }
-    state
-}
 
 /// The list alone, or with the frame of the window around it.
 fn alone(state: AppState, scale: f32) -> (TestAppContext, Khipu, Stage<Library>) {

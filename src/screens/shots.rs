@@ -27,8 +27,10 @@ use gpui::{Context, Render, TestAppContext, Window};
 use khipu_kit::studio::{self, FRAME, SCALES, Stage, put_on, save, themes};
 
 use super::{Khipu, keys, main_window::MainWindow};
-use crate::app::{AppState, View, sample};
+use crate::app::{AppState, PendingTransfer, TransferDirection, TransferGroup, View, sample};
 use crate::i18n::Lang;
+use crate::transfer::{Export, ImportIssue};
+use crate::yaml::model::MatchFile;
 
 pub const WINDOW: (f32, f32) = (900.0, 600.0);
 
@@ -49,6 +51,40 @@ pub fn open<V: Render>(
     let own = khipu.clone();
     let stage = Stage::open(&mut cx, size, scale, move |window, cx| build(&own, window, cx));
     (cx, khipu, stage)
+}
+
+/// Invented expansions of every kind: with a name, a date, questions, starred, off and filed.
+pub fn library(name: &str) -> AppState {
+    let mut state = sample(name, &[]);
+    let texts = r#"matches:
+- {trigger: ";firma", label: Firma de correo, replace: "Saludos, Equipo de Atención · Norte"}
+- {trigger: ";hoy", replace: "{{d}}", vars: [{name: d, type: date, params: {format: "%Y-%m-%d"}}]}
+- trigger: ";pedido"
+  replace: "{{khipu}}"
+  vars:
+    - name: khipu
+      type: khipu.questions
+      params:
+        template: "Hola, [[nombre]]: tu pedido sale el [[día]]."
+        fields: {nombre: {type: text}, día: {type: text}}
+- {trigger: ";gracias", replace: "Muchas gracias por responder tan rápido 😊"}
+- {trigger: ";seguimiento", label: Segundo aviso, replace: "Te escribo de nuevo por el mensaje de la semana pasada. ¿Necesitas algo más de mi parte para seguir adelante con la propuesta que te envié?"}
+- {trigger: ";fuera", replace: "Estoy fuera de la oficina hasta el lunes y respondo en cuanto vuelva."}
+- {trigger: ";dir", replace: "Calle del Puerto 42, oficina 7"}
+- {trigger: ";sala", label: Sala de reuniones, replace: "Este es el enlace de la llamada: https://example.com/sala"}
+- {trigger: ";horario", replace: "De lunes a viernes, de 9 a 18 h"}
+- {trigger: ";una-abreviatura-larguisima-de-las-que-no-caben-enteras", label: Condiciones generales del servicio de mantenimiento, replace: "Aplican las condiciones del contrato vigente."}
+- {trigger: ";banco", label: Datos de pago, replace: "Los datos están en la factura."}
+- {trigger: ";vieja", label: Tarifa anterior, replace: "La tarifa del año pasado."}
+"#;
+    state.match_file = MatchFile::from_str(texts).unwrap_or_default();
+    state.settings.grid_view = false;
+    state.match_file.off.insert(";vieja".into());
+    state.settings.favorites.extend([";firma".to_owned(), ";hoy".to_owned()]);
+    for (trigger, folder) in [(";pedido", "Clientes"), (";gracias", "Clientes"), (";seguimiento", "Clientes"), (";sala", "Reuniones")] {
+        state.settings.folder_by_trigger.insert(trigger.into(), folder.into());
+    }
+    state
 }
 
 /// A message on any screen but the list comes down at the top and pushes the page; on the list it
@@ -167,5 +203,96 @@ fn no_page_hears_a_shortcut_while_something_covers_it() {
         assert_eq!(before, after);
         cx.update(|cx| khipu.change(cx, |model| model.close_settings()));
         stage.settle(&mut cx);
+    }
+}
+
+/// Every page as it is met, one after another in the same window, in light and dark.
+#[test]
+fn a_tour_of_every_page() {
+    type Change = fn(&mut AppState);
+    let groups = |names: [Option<&str>; 3]| names.map(|name| TransferGroup { folder: name.map(str::to_owned), count: 4, selected: true }).into();
+    let pages: [(&str, Change); 19] = [
+        ("list", |_| ()),
+        ("grid", |model| model.settings.grid_view = true),
+        ("picking", |model| {
+            model.settings.grid_view = false;
+            model.start_picking();
+            model.set_selection([";firma", ";hoy"].map(str::to_owned).into());
+        }),
+        ("move", |model| model.start_moving(vec![";firma".into(), ";hoy".into()])),
+        ("message", |model| {
+            model.moving = None;
+            model.stop_picking();
+            model.delete(3);
+        }),
+        ("folder", |model| model.show_folder(Some("Clientes".into()))),
+        ("folder-options", |model| model.view = View::FolderOptions("Clientes".into())),
+        ("editor-new", |model| model.start_creating(None)),
+        ("editor-questions", |model| model.start_editing(";pedido")),
+        ("editor-date", |model| model.start_editing(";hoy")),
+        ("tips", |model| model.view = View::Tips),
+        ("settings", |model| {
+            model.view = View::List;
+            model.show_folder(None);
+            model.open_settings();
+        }),
+        ("prefix", |model| {
+            model.set_prefix(":".into());
+            model.offer_prefix_rename();
+        }),
+        ("import", |_| ()),
+        ("review", |model| {
+            model.pending_transfer = None;
+            model.library_issues = vec![(3, ";aviso".into(), ImportIssue::Duplicate), (8, ";clave".into(), ImportIssue::Command)];
+            model.review_open = true;
+        }),
+        ("news", |model| {
+            model.review_open = false;
+            model.whats_new_open = true;
+        }),
+        ("paused", |model| {
+            model.dismiss_whats_new();
+            model.paused = true;
+        }),
+        ("empty-search", |model| {
+            model.paused = false;
+            model.show_favorites(true);
+            model.show_folder(Some("Reuniones".into()));
+        }),
+        ("empty", |model| {
+            model.show_favorites(false);
+            model.show_folder(None);
+            (0..model.match_file.entries.len()).for_each(|_| model.delete(0));
+        }),
+    ];
+    for (theme, palette) in themes().into_iter().take(2) {
+        let (mut cx, khipu, stage) = open(library(&format!("tour-{theme}")), WINDOW, 1.5, MainWindow::new);
+        cx.update(|cx| put_on(palette, cx));
+        for (name, page) in pages {
+            // Every draft is opened from the list.
+            if name.starts_with("editor") {
+                cx.update(|cx| khipu.change(cx, |model| model.view = View::List));
+            }
+            cx.update(|cx| {
+                khipu.change(cx, |model| {
+                    page(model);
+                    if name == "import" {
+                        model.decline_prefix_rename();
+                        model.close_settings();
+                        let export = Export { khipu_export: 1, expansions: vec![] };
+                        let groups = groups([None, Some("Clientes"), Some("Reuniones")]);
+                        model.pending_transfer = Some(PendingTransfer { direction: TransferDirection::Import, export, groups, issues: vec![], left_out: 0 });
+                    }
+                });
+            });
+            // Consejos plays for as long as it is looked at.
+            stage.play(&mut cx, Duration::from_millis(1200));
+            save(&stage.shoot(&mut cx), &format!("tour-{theme}-{name}"));
+            // The message of the one that was deleted is still there, over the foot of the form.
+            if name.starts_with("editor") {
+                let [undo, cancel] = ["Deshacer", "Cancelar"].map(|name| stage.heard(&mut cx, name).and_then(|node| node.bounds()));
+                assert!(undo.zip(cancel).is_some_and(|(undo, cancel)| undo.y1 < cancel.y0), "{name}");
+            }
+        }
     }
 }
