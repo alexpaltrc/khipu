@@ -524,3 +524,29 @@ fn what_rolls_and_what_comes_in_turn_end_as_they_are() {
         assert!(stage.settle(&mut cx).is_zero());
     }
 }
+
+/// An icon that gives way to another ends as the other alone, also when it is changed again halfway.
+#[test]
+fn an_icon_turns_into_the_next() {
+    let mut cx = studio();
+    let on = Rc::new(Cell::new(glyph::SUN));
+    let now = on.clone();
+    let stage = page(&mut cx, (64.0, 64.0), 2.0, move |_, _| div().p(px(16.0)).child(Button::icon("theme", now.get(), "Tema").turning()));
+    let sun = stage.shoot(&mut cx);
+    let turn = |cx: &mut TestAppContext, to| {
+        on.set(to);
+        stage.draw(cx);
+    };
+    turn(&mut cx, glyph::MOON);
+    let film = stage.film(&mut cx, [16.0, 16.0, 32.0, 32.0], 24, 12);
+    save(&film, "icon-turning");
+    turn(&mut cx, glyph::SUN);
+    stage.play(&mut cx, FRAME * 4);
+    turn(&mut cx, glyph::MOON);
+    stage.settle(&mut cx);
+    let moon = stage.shoot(&mut cx);
+    assert!(moon != sun);
+    turn(&mut cx, glyph::SUN);
+    stage.settle(&mut cx);
+    assert!(stage.shoot(&mut cx) == sun, "nothing is left of the other");
+}
