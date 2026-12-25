@@ -102,17 +102,17 @@ impl Tips {
     }
 
     /// Whoever comes back later starts at the top.
-    fn from_the_top(&self, cx: &mut Context<Self>) {
+    fn back_to_top(&self, cx: &mut Context<Self>) {
         self.khipu.memory.tips.update(cx, |memory, _| memory.scroll = ScrollHandle::new());
     }
 
     fn back(&mut self, _: &keys::Back, _: &mut Window, cx: &mut Context<Self>) {
-        self.from_the_top(cx);
+        self.back_to_top(cx);
         self.khipu.change(cx, |model| model.view = View::List);
     }
 
     fn create(&mut self, _: &keys::New, _: &mut Window, cx: &mut Context<Self>) {
-        self.from_the_top(cx);
+        self.back_to_top(cx);
         self.khipu.change(cx, |model| model.start_creating(model.folder.clone()));
     }
 

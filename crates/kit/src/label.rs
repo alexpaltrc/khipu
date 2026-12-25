@@ -128,7 +128,7 @@ impl Face {
 
     /// How wide a line is, for the columns of a table.
     pub fn width(self, line: &str, window: &Window, cx: &App) -> Pixels {
-        window.text_system().layout_line(line.to_owned(), self.size(cx), &[self.run(line, cx)], None).width.ceil()
+        window.text_system().layout_line(line, self.size(cx), &[self.run(line, cx)], None).width.ceil()
     }
 
     /// The narrowest `text` can be with no more lines than it takes in `most`: a centred paragraph

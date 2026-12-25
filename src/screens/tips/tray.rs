@@ -142,7 +142,7 @@ impl RenderOnce for Tray {
         // Everything on the right hangs from how wide the clock is.
         let (time, date) = crate::datefmt::taskbar_clock();
         let small = Face::CAPTION.font(cx);
-        let widest = [&time, &date].map(|line| f32::from(Face::CAPTION.width(line, window, cx) / Face::CAPTION.size(cx)) * CLOCK).into_iter().fold(0.0, f32::max);
+        let widest = [&time, &date].map(|line| (Face::CAPTION.width(line, window, cx) / Face::CAPTION.size(cx)) * CLOCK).into_iter().fold(0.0, f32::max);
         let middle = SIZE.1 - BAR / 2.0;
         let volume = point(SIZE.0 - 10.0 - widest - 14.0, middle);
         let wifi = point(volume.x - 19.0, middle);
