@@ -76,7 +76,6 @@ impl Open {
         self.khipu.model.read_with(&self.cx, |model, _| matches!(model.view, View::Edit(_)))
     }
 
-
     fn keys(&mut self, keys: &str) {
         self.stage.keys(&mut self.cx, keys);
         self.stage.settle(&mut self.cx);

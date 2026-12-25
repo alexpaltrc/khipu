@@ -120,7 +120,6 @@ impl Transfer {
         }
     }
 
-
     fn review(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Dialog> {
         let (issues, stage) = self.review.frame(window, cx)?;
         let (issues, t) = (issues.clone(), self.khipu.model.read(cx).t());

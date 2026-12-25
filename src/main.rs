@@ -197,7 +197,7 @@ fn main() {
     // replace every expansion the user has with nothing.
     // The dialog says the file could not be read; it must not then be the thing that destroys it.
     let mut load_error: Option<String> = None;
-    let match_file = match yaml::io::load(&match_file_path) {
+    let mut match_file = match yaml::io::load(&match_file_path) {
         Ok(mf) => mf,
         Err(e) => {
             let message = e.friendly_message(t);
@@ -235,7 +235,6 @@ fn main() {
     // Questions written the 0.0.11 way become data the first time this version opens them, with a
     // backup like any save. Should the save fail, both shapes read the same: nothing is lost, and
     // the next start tries again.
-    let mut match_file = match_file;
     if load_error.is_none() && yaml::form::upgrade_questions(&mut match_file) > 0 {
         let _ = yaml::io::save(&match_file_path, &match_file, &backups_dir);
     }

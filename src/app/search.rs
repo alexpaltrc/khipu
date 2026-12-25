@@ -32,7 +32,7 @@ const MAX_RESULTS: usize = 200;
 
 /// One expansion as the launcher shows it.
 pub struct Hit {
-    /// The expansion itself; None only for the row that offers to create one.
+    /// The expansion itself. Only the tests of the search have none.
     pub entry: Option<SimpleMatch>,
     pub trigger: String,
     /// The name the user gave it, if any: drawn ahead of the text and searched like the trigger.

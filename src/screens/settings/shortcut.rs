@@ -79,7 +79,6 @@ impl ShortcutBox {
     }
 }
 
-
 impl Render for ShortcutBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let model = self.khipu.model.read(cx);

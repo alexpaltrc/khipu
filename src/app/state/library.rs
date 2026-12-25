@@ -200,7 +200,7 @@ impl AppState {
 
     /// Reconciles the folder map with the file, once, at startup.
     ///
-    /// See [`Settings::drop_folders_not_in`] for what an orphan assignment costs. Every entry is
+    /// See [`crate::settings::Settings::drop_folders_not_in`] for what an orphan assignment costs. Every entry is
     /// checked, not just the ones the list shows: an advanced match is invisible here but is very
     /// much still in the file, and its folder is not stale just because this app declines to draw
     /// a row for it.

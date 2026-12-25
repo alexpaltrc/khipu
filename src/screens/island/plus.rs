@@ -56,7 +56,6 @@ impl Plus {
         Touch { hover: self.hover.frame(window, cx), press, grown: GROWS * self.wide.frame(window, cx) - GIVES * press }
     }
 
-
     fn release(&mut self) {
         if self.press.target() != 0.0 {
             self.press.to(0.0, BOUNCE);

@@ -41,7 +41,7 @@ impl Shell {
             FileFor::Import => dialog.set_title(t.import_button).add_filter(t.transfer_file_kind, &["yml", "yaml"]),
             FileFor::Logs => {
                 let word = words::text(model, "registros", "logs", "mga log", "लॉग");
-                dialog.set_file_name(support::suggested_filename(word)).add_filter("Text", &["txt"])
+                dialog.set_file_name(support::suggested_filename(word)).add_filter(words::text(model, "Texto", "Text", "Teksto", "टेक्स्ट"), &["txt"])
             }
         };
         let owned = self.main.handle().and_then(|main| main.update(cx, |_, window, _| dialog.clone().set_parent(window)).ok());
@@ -55,5 +55,4 @@ impl Shell {
         })
         .detach();
     }
-
 }
