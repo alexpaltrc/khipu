@@ -21,6 +21,7 @@
 //! engine, and a clock that is moved by hand.
 
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
@@ -37,6 +38,10 @@ use crate::typing_watch::Hold;
 thread_local! {
     /// What was asked of the graphics device: `true` to take it, `false` to let it go.
     static ASKED: std::cell::RefCell<Vec<bool>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn signals(tray: Receiver<TrayIconEvent>, menu: Receiver<tray_icon::menu::MenuEvent>, questions: Receiver<Questions>) -> Signals {
+    Signals { tray: TrayEvents { tray, menu }, questions, theme: None, asked: Asked::default(), landing: Landing::new(Wake::default()) }
 }
 
 struct Bench {
@@ -57,20 +62,15 @@ impl Bench {
         let (tray, tray_events) = channel();
         let (menu, menu_events) = channel();
         let (ask, questions) = channel();
-        let signals = Signals {
-            tray: TrayEvents { tray: tray_events, menu: menu_events },
-            questions,
-            theme: None,
-            asked: Asked::default(),
-            landing: Landing::new(Wake::default()),
-        };
+        let signals = signals(tray_events, menu_events, questions);
         let gave_up = Rc::new(Cell::new(false));
         let end = gave_up.clone();
+        let outside = Outside { start_again: Box::new(move || end.set(true)), say: Box::new(|_| ()) };
         let lease = graphics::Lease::new(|_, request| {
             ASKED.with_borrow_mut(|asked| asked.push(matches!(request, WindowingRequest::Windowed(_))));
             Task::ready(Ok(()))
         });
-        let shell = cx.update(|cx| cx.new(|cx| Shell::new(sample(name, &[";a", ";b"]), signals, None, lease, folder, Rc::new(move || end.set(true)), cx)));
+        let shell = cx.update(|cx| cx.new(|cx| Shell::new(sample(name, &[";a", ";b"]), signals, None, lease, folder, outside, cx)));
         Self { cx, shell, gave_up, _senders: (tray, menu, ask) }
     }
 
@@ -266,7 +266,11 @@ fn a_window_that_never_draws_ends_in_a_new_start() {
         bench.cx.advance_clock(Duration::from_secs(1));
         bench.cx.run_until_parked();
     }
+    bench.wait(Duration::from_secs(1));
     assert!(bench.gave_up.get());
+    // And if Khipu is still there, it is without a window and without that device.
+    assert_eq!(bench.windows(), 0);
+    assert!(!bench.shell(|shell, _| shell.graphics.is_held()));
 }
 
 /// How each screen reaches the model, and how it is made anew with the window.
@@ -280,4 +284,56 @@ fn the_page_follows_the_model() {
         let shown = bench.shell(|shell, cx| shell.main.handle().and_then(|main| main.read_with(cx, |main, _| main.kind()).ok()));
         assert_eq!(shown, Some(kind));
     }
+}
+
+/// The same on the real Windows, with a window that is never shown: the device is taken and let go,
+/// and the window has everything it is given by its `HWND`.
+#[test]
+#[ignore = "takes the graphics device; run alone"]
+fn on_the_real_windows_the_window_is_ready_before_it_is_seen() {
+    let passed = Rc::new(Cell::new(false));
+    let pass = passed.clone();
+    gpui_platform::application().with_windowing(WindowingRequest::Headless).with_quit_mode(QuitMode::Explicit).run(move |cx| {
+        let state = sample("real", &[";a"]);
+        let folder = state.backups_dir.clone();
+        let outside = Outside { start_again: Box::new(|| panic!("no frames")), say: Box::new(|text| panic!("{text}")) };
+        let signals = signals(channel().1, channel().1, channel().1);
+        let shell = cx.new(|cx| Shell::new(state, signals, None, graphics::Lease::new(App::request_windowing), folder, outside, cx));
+        cx.spawn(async move |cx| {
+            for _ in 0..2 {
+                open_and_close(&shell, cx).await.unwrap_or_else(|e| panic!("{e}"));
+            }
+            pass.set(true);
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    });
+    assert!(passed.get());
+}
+
+async fn open_and_close(shell: &gpui::Entity<Shell>, cx: &mut gpui::AsyncApp) -> gpui::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, IsWindow, IsWindowVisible, WS_EX_TOPMOST};
+    let taken = shell.update(cx, |shell, cx| shell.take_graphics(cx));
+    taken.await?;
+    let opening = shell.update(cx, |shell, cx| {
+        let (khipu, options) = (shell.khipu.clone(), shell.main_window_options(cx));
+        cx.open_window(options, move |window, cx| cx.new(|cx| crate::screens::main_window::MainWindow::new(&khipu, window, cx)))
+    });
+    let handle = opening.await?;
+    let hwnd = handle.update(cx, |_, window, cx| {
+        shell.update(cx, |shell, cx| shell.main_window_opened(handle, window, cx));
+        hwnd_of(window)
+    })?;
+    let hwnd = hwnd.unwrap_or_else(|| panic!("no HWND"));
+    assert!(!unsafe { IsWindowVisible(hwnd) }.as_bool());
+    assert!(shell.update(cx, |shell, _| shell.main.wears_icons()));
+    assert_eq!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & WS_EX_TOPMOST.0 as isize, 0);
+    handle.update(cx, |_, window, _| window.remove_window())?;
+    cx.background_executor().timer(Duration::from_millis(200)).await;
+    assert!(!unsafe { IsWindow(Some(hwnd)) }.as_bool());
+    assert!(!shell.update(cx, |shell, _| shell.main.is_open()));
+    let gone = cx.update(|cx| cx.request_windowing(WindowingRequest::Headless));
+    gone.await?;
+    shell.update(cx, |shell, _| shell.graphics = graphics::Lease::new(App::request_windowing));
+    Ok(())
 }

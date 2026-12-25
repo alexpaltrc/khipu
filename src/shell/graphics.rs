@@ -52,12 +52,14 @@ pub(super) type Switch = fn(&App, WindowingRequest) -> Task<gpui::Result<()>>;
 pub(super) struct Lease {
     switch: Switch,
     held: bool,
+    /// It is worth nothing any more: the next window takes another.
+    dead: bool,
     cooling: Option<Task<()>>,
 }
 
 impl Lease {
     pub fn new(switch: Switch) -> Self {
-        Self { switch, held: false, cooling: None }
+        Self { switch, held: false, dead: false, cooling: None }
     }
 
     #[cfg(test)]
@@ -74,6 +76,7 @@ impl Shell {
             return Task::ready(Ok(()));
         }
         self.graphics.held = true;
+        self.graphics.dead = false;
         let taken = (self.graphics.switch)(cx, WindowingRequest::Windowed(GraphicalEnvironment::detect()));
         cx.spawn(async move |shell, cx| {
             let taken = taken.await;
@@ -89,8 +92,9 @@ impl Shell {
         if !self.graphics.held || !cx.windows().is_empty() {
             return;
         }
+        let warm = if self.graphics.dead { Duration::ZERO } else { WARM };
         self.graphics.cooling = Some(cx.spawn(async move |shell, cx| {
-            cx.background_executor().timer(WARM).await;
+            cx.background_executor().timer(warm).await;
             let _ = shell.update(cx, |shell, cx| {
                 if cx.windows().is_empty() {
                     (shell.graphics.switch)(cx, WindowingRequest::Headless).detach();
@@ -119,7 +123,7 @@ impl Shell {
                     return;
                 }
             }
-            let _ = shell.update(cx, |shell, _| (shell.give_up)());
+            let _ = shell.update(cx, |shell, cx| shell.give_up(cx));
         }));
     }
 
@@ -130,8 +134,24 @@ impl Shell {
             if draws(window, cx).await || draws(window, cx).await {
                 return;
             }
-            let _ = shell.update(cx, |shell, _| (shell.give_up)());
+            let _ = shell.update(cx, |shell, cx| shell.give_up(cx));
         }));
+    }
+
+    /// It does not draw. Khipu starts again; and if that has been no use, it goes on expanding
+    /// without a window, and says so.
+    fn give_up(&mut self, cx: &mut Context<Self>) {
+        (self.outside.start_again)();
+        self.graphics.dead = true;
+        for window in cx.windows() {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        }
+        self.say_no_window(cx);
+    }
+
+    /// No window at all, as on a machine whose graphics driver is broken: said, not swallowed.
+    pub(super) fn say_no_window(&self, cx: &App) {
+        (self.outside.say)(self.khipu.model.read(cx).t().window_failed);
     }
 }
 

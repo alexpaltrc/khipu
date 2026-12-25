@@ -17,8 +17,7 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Windows' own dialogs: choosing a file, which belongs to the main window, and the one message that
-//! has to be said without any.
+//! Windows' own dialogs: choosing a file, which belongs to the main window.
 //!
 //! **Not here:** what is read or written once there is a file (`AppState::picked`).
 
@@ -26,7 +25,7 @@ use gpui::Context;
 
 use super::Shell;
 use crate::app::{FileFor, words};
-use crate::{install, support};
+use crate::support;
 
 impl Shell {
     /// Asks for a file and gives it to the model. Khipu goes on while the dialog is open.
@@ -57,13 +56,4 @@ impl Shell {
         .detach();
     }
 
-    /// No window at all, as on a machine whose graphics driver is broken: said, not swallowed.
-    pub(super) fn say_no_window(&self, cx: &mut Context<Self>) {
-        let said = rfd::AsyncMessageDialog::new()
-            .set_title(install::app_name())
-            .set_description(self.khipu.model.read(cx).t().window_failed)
-            .set_level(rfd::MessageLevel::Error)
-            .show();
-        cx.spawn(async move |_, _| drop(said.await)).detach();
-    }
 }

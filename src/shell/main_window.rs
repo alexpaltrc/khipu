@@ -67,6 +67,11 @@ impl Main {
     }
 
     #[cfg(test)]
+    pub fn wears_icons(&self) -> bool {
+        matches!(self.window, State::Open { icons: Some(_), .. })
+    }
+
+    #[cfg(test)]
     pub fn folder(&self) -> &std::path::Path {
         &self.folder
     }
@@ -135,7 +140,7 @@ impl Shell {
         }));
     }
 
-    fn main_window_options(&mut self, cx: &mut Context<Self>) -> WindowOptions {
+    pub(super) fn main_window_options(&mut self, cx: &mut Context<Self>) -> WindowOptions {
         // Only now is it known how tall the screen is.
         self.dress(cx);
         let (bounds, screen) = place::open_at(self.main.place.as_ref(), cx).unzip();
@@ -151,7 +156,7 @@ impl Shell {
         }
     }
 
-    fn main_window_opened(&mut self, handle: WindowHandle<MainWindow>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn main_window_opened(&mut self, handle: WindowHandle<MainWindow>, window: &mut Window, cx: &mut Context<Self>) {
         let hwnd = hwnd_of(window);
         if let Some(hwnd) = hwnd {
             // Text carried in from another program and let go on the list makes an expansion.

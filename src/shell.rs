@@ -46,7 +46,6 @@ mod place;
 mod tests;
 
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
@@ -88,6 +87,15 @@ struct Signals {
     landing: Landing,
 }
 
+/// The two things that reach past this process, which the tests do not do.
+struct Outside {
+    /// Ends a Khipu that cannot draw, for another to come back in the tray. Returns only when that has
+    /// happened too many times already.
+    start_again: Box<dyn Fn()>,
+    /// Says something without a window of Khipu's own.
+    say: Box<dyn Fn(&'static str)>,
+}
+
 pub struct Shell {
     khipu: Khipu,
     signals: Signals,
@@ -98,8 +106,7 @@ pub struct Shell {
     failures: u64,
     doubting: Option<Task<()>>,
     expecting: Option<Task<()>>,
-    /// What ends a Khipu that cannot draw.
-    give_up: Rc<dyn Fn()>,
+    outside: Outside,
     appearance: appearance::Appearance,
     main: main_window::Main,
     launcher: Option<launcher::Launch>,
@@ -140,7 +147,11 @@ pub fn run(start: Start) {
             landing: Landing::new(wake),
         };
         let lease = graphics::Lease::new(App::request_windowing);
-        let shell = cx.new(|cx| Shell::new(state, signals, Some(tray), lease, folder, Rc::new(crash::end_and_return), cx));
+        let outside = Outside {
+            start_again: Box::new(crash::end_and_return),
+            say: Box::new(|text| drop(std::thread::spawn(move || crate::say(rfd::MessageLevel::Error, text)))),
+        };
+        let shell = cx.new(|cx| Shell::new(state, signals, Some(tray), lease, folder, outside, cx));
         if !hidden {
             shell.update(cx, |shell, cx| shell.show(cx));
         }
@@ -167,7 +178,7 @@ impl Shell {
         tray: Option<Tray>,
         graphics: graphics::Lease,
         folder: PathBuf,
-        give_up: Rc<dyn Fn()>,
+        outside: Outside,
         cx: &mut Context<Self>,
     ) -> Self {
         keys::bind(cx);
@@ -199,7 +210,7 @@ impl Shell {
             failures: 0,
             doubting: None,
             expecting: None,
-            give_up,
+            outside,
             appearance: Default::default(),
             main: main_window::Main::new(folder),
             launcher: None,
