@@ -29,8 +29,8 @@
 //!   menu that was open), one entity of [`Memory`] that the screen defines and nobody else reads.
 //! - **Keys.** Each is an action of [`keys`], the only place where one is spelled and where it counts.
 //!   A page answers them on its root, with `on_action`, and nowhere else has to: from anywhere else in
-//!   the window they are brought to it. A page that opens a dialog of its own answers none while its
-//!   `khipu_kit::Modal` is open.
+//!   the window they are brought to it. None is while a dialog of the model covers it, and a
+//!   page that opens one of its own answers none while its `khipu_kit::Modal` is open.
 //! - **Over the page.** [`main_window`] draws, from the bottom up: the page, the island, and one slot
 //!   for each dialog. A dialog is a view that watches the model and draws nothing while the model does
 //!   not want it: it keeps a `khipu_kit::Modal`, which it opens and closes from what it observes. One

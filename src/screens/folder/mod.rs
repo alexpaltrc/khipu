@@ -239,9 +239,6 @@ impl Folder {
     }
 
     fn back(&mut self, _: &keys::Back, window: &mut Window, cx: &mut Context<Self>) {
-        if self.khipu.model.read(cx).covered() {
-            return;
-        }
         let name = self.name.read(cx);
         if name.focus_handle(cx).is_focused(window) && name.text() != self.folder {
             self.name.update(cx, |name, cx| name.set_text(&self.folder, cx));

@@ -98,6 +98,12 @@ impl MainWindow {
         self.kind
     }
 
+    /// Puts the keyboard on the page, over it or not.
+    #[cfg(test)]
+    pub fn enter_page(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.page.root, cx);
+    }
+
     fn page(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Page {
         match khipu.model.read(cx).view {
             View::List => Page::of(cx.new(|cx| library::Library::new(khipu, window, cx)), cx),
@@ -149,7 +155,12 @@ impl Render for MainWindow {
             close: model.t().banner_close_tip.into(),
         };
         let close = model.t().banner_close_tip;
-        let in_list = matches!(model.view, View::List);
+        // Under a dialog no key is the page's, even if the keyboard falls back to it.
+        let place = match model.view {
+            _ if model.covered() => "Dialog",
+            View::List => "Library",
+            _ => "Page",
+        };
         match model.note(false).filter(|_| model.note_in_bar()) {
             Some(note) => {
                 let tone = if note.kind == BannerKind::Error { Tone::Error } else { Tone::Info };
@@ -178,13 +189,13 @@ impl Render for MainWindow {
         );
         // Round the frame too, which has the keyboard when nothing else does. It always has a context:
         // without any, a shortcut that asks not to be in a dialog is in none.
-        let mut window = div().size_full().flex().flex_col().child(frame).key_context(if in_list { "Library" } else { "Page" });
+        let mut window = div().size_full().flex().flex_col().child(frame).key_context(place);
         let taken = Rc::new(Cell::new(false));
         for action in keys::actions() {
-            let (khipu, page, taken) = (self.khipu.clone(), self.page.root.clone(), taken.clone());
+            let (page, taken) = (self.page.root.clone(), taken.clone());
             window = window.on_boxed_action(&*action, move |action, window, cx| {
                 // The page had it already, from inside or from here, and wanted nothing with it.
-                if taken.get() || page.contains_focused(window, cx) || khipu.model.read(cx).covered() {
+                if taken.get() || page.contains_focused(window, cx) {
                     cx.propagate();
                     return;
                 }

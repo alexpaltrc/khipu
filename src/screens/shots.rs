@@ -141,3 +141,31 @@ fn a_shortcut_is_the_pages_from_anywhere_in_the_window() {
     stage.keys(&mut cx, "ctrl-n");
     assert_ne!(in_front(&cx), list, "with the keyboard on the page");
 }
+
+/// Even with the keyboard on it: whatever covers it is what is being used.
+#[test]
+fn no_page_hears_a_shortcut_while_something_covers_it() {
+    let (mut cx, khipu, stage) = open(sample("covered", &[";a", ";b"]), WINDOW, 1.0, MainWindow::new);
+    let pages: [fn(&mut AppState); 4] = [
+        |model| model.show_folder(None),
+        |model| model.start_creating(None),
+        |model| model.view = View::Tips,
+        |model| {
+            model.settings.folder_by_trigger.insert(";b".into(), "Clientes".into());
+            model.view = View::FolderOptions("Clientes".into());
+        },
+    ];
+    for page in pages {
+        cx.update(|cx| khipu.change(cx, page));
+        stage.settle(&mut cx);
+        let before = khipu.model.read_with(&cx, |model, _| (std::mem::discriminant(&model.view), model.match_file.entries.len()));
+        cx.update(|cx| khipu.change(cx, |model| model.open_settings()));
+        stage.settle(&mut cx);
+        stage.change(&mut cx, |main, window, cx| main.enter_page(window, cx));
+        stage.keys(&mut cx, "ctrl-n ctrl-a delete ctrl-s escape");
+        let after = khipu.model.read_with(&cx, |model, _| (std::mem::discriminant(&model.view), model.match_file.entries.len()));
+        assert_eq!(before, after);
+        cx.update(|cx| khipu.change(cx, |model| model.close_settings()));
+        stage.settle(&mut cx);
+    }
+}
