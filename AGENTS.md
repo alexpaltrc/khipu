@@ -1,6 +1,6 @@
 # Khipu
 
-Expansor de texto para Windows (Rust + egui), con motor propio desde la 0.0.12: el paquete es un solo
+Expansor de texto para Windows (Rust + GPUI), con motor propio desde la 0.0.12: el paquete es un solo
 programa, `Khipu.exe`. Hasta la 0.0.11 era una ventana para espanso; de eso solo quedan los
 nombres heredados que se listan en «Nombres heredados».
 El repo es `github.com/alexpaltrc/khipu`.
@@ -17,21 +17,22 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
   por dentro. El detalle técnico va solo en `CHANGELOG.md`.
 - Limpio desde el principio: sin archivos sobrantes, carpetas vacías ni código muerto.
 - **Workspace de crates.** El `Cargo.toml` de la raíz es el workspace y la app es su primer
-  miembro, en la misma raíz; `vendor/` queda fuera. Los demás crates viven en `crates/` (entran
-  solos en `members`). Va a un crate lo que es Rust puro, para que sus pruebas corran también en
+  miembro, en la misma raíz. Los demás crates viven en `crates/` (entran solos en
+  `members`). Va a un crate lo que es Rust puro, para que sus pruebas corran también en
   Linux; lo que toca Windows se marca `#[cfg(windows)]`. Hoy: `khipu-i18n` (las cadenas),
   `khipu-datefmt` (las fechas: lo que escribe una expansión y su vista previa) y `khipu-typing`
-  (reconocer un disparador al escribir). Los siguientes candidatos (`yaml/`, `folders.rs`)
-  ya no dependen de pantallas, pero sí de módulos de la app (`native_insert.rs`, `settings.rs`).
+  (reconocer un disparador al escribir). Y `khipu-kit`, la base de la interfaz en GPUI (colores,
+  letra, movimiento y controles), que no sabe nada de expansiones. Los siguientes candidatos
+  (`yaml/`, `folders.rs`) ya no dependen de pantallas, pero sí de módulos de la app (`native_insert.rs`, `settings.rs`).
 
 ## Decisiones de producto
 
 - Sin panel de detalle: un clic en la fila abre el editor. Sin «Copiar texto». Soltar en carpeta
-  con la isla que sale del «+» (`ui/drop_island.rs`).
+  con la isla que sale del «+» (`screens/island/`).
 - Expansiones sin formato (negritas, listas): se probó y se descartó; el porqué, en
   `docs/roadmap.md` («Decidido: expansiones sin formato»).
 - Sin fusionar carpetas arrastrando una sobre otra.
-- Mica en la ventana principal (`app::page_fill`); el tema oculto, «Ultra oscuro» y contraste alto
+- Mica en la ventana principal (`Theme::backdrop`, en `crates/kit`); el tema oculto, «Ultra oscuro» y contraste alto
   siguen opacos.
 - **Pendiente**: cómo se elige la forma de la fecha y la hora dentro de una expansión (un solo
   sistema de «elementos»). Maquetas en `docs/disenos/elementos.html`, contexto en
@@ -109,10 +110,8 @@ Linux, `rustup target add x86_64-pc-windows-msvc`. Con eso:
 ```
 Khipu\                   este repo (solo código y documentos)
 ├─ src/                  la app (mapa abajo)
-├─ crates/               lo que es Rust puro: i18n (las cadenas), datefmt (fechas) y typing (disparadores)
+├─ crates/               Rust puro: i18n (las cadenas), datefmt (fechas) y typing (disparadores); y kit, la base de la interfaz
 ├─ assets/khipu/         el paquete de identidad, tal cual se entregó
-├─ vendor/               eframe con un cambio y epaint con dos (vendor/README.md)
-├─ prototypes/gpui/      la ventana principal en GPUI, para comparar (docs/gpui.md); solo va en Khipu Dev
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
 ├─ docs/                 capturas del README, roadmap, maquetas pendientes (docs/disenos/) y Store (docs/store/)
 └─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`
@@ -127,8 +126,7 @@ Khipu\                   este repo (solo código y documentos)
 - **MSIX**: `packaging/build-msix.ps1` (`-Channel Store` por defecto, `-Channel Dev` para Khipu
   Dev). Sale en `target\msix\out\`. Las dos llevan solo `Khipu.exe`, `LICENSE.txt` y
   `THIRD-PARTY-NOTICES.txt` (`packaging/third-party-notices.ps1`, rehacerlo si cambia `Cargo.lock`); el
-  script se niega a empaquetar otro programa (en Dev, además, el prototipo `KhipuGPUI.exe` mientras
-  exista). El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
+  script se niega a empaquetar otro programa. El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
   (la firma la Store); no instalarla en un equipo que la vaya a recibir de la Store. Canales:
   Store, winget (solo fuente msstore) y el ZIP.
 - **Icono**: el paquete de identidad vive tal cual en `assets/khipu/` (su `README.md` e
@@ -168,26 +166,28 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 
 | Archivo | Qué manda |
 |---|---|
-| `main.rs` | El orden del arranque: idioma → vuelta tras un fallo → mutex de instancia única → ventana |
+| `main.rs` | El orden del arranque: idioma → vuelta tras un fallo → mutex de instancia única → biblioteca → icono de la bandeja → `shell::run` |
 | `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` y la mudanza de la biblioteca desde la 0.0.11, y los archivos de expansiones que no se mudan |
 | `crash.rs` | Volver a la bandeja tras un fallo, tres veces como mucho. No escribe nada |
 | `instance.rs` | Una sola copia a la vez, y la segunda le pide a la primera que se muestre |
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
 | `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
-| `app.rs` | El `App` de eframe: qué corre en cada fotograma, y en cada despertar sin ventana |
+| `shell.rs` | La vida del proceso en GPUI: arranca sin ventana ni tarjeta gráfica, un solo bucle recoge lo que dejan los hilos y hace lo que el modelo pide |
+| `shell/main_window.rs` · `place.rs` · `icons.rs` | Abrir, traer al frente y cerrar la ventana principal; dónde estaba (`.khipu/window.json`); los iconos que lleva |
+| `shell/launcher.rs` | La ventana del launcher y de las preguntas: que abra rápido, que no se pierda una letra y que el teclado vuelva |
+| `shell/graphics.rs` | La tarjeta gráfica: se toma para las ventanas, se suelta a los diez minutos, y si deja de dibujar se vuelve a empezar |
+| `shell/appearance.rs` · `files.rs` | Qué tema se lleva puesto, leyendo Windows; los diálogos de archivos de Windows |
+| `shell/tests.rs` | La vida del proceso probada sin ventanas ni motor, con un reloj que se mueve a mano |
 | `app/state.rs` | `AppState`: toda mutación y todo guardado |
 | `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
 | `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos, qué impide guardarla y las formas de abrir el editor; qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
 | `app/launcher.rs` · `app/search.rs` | Una apertura del launcher de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
 | `app/trial.rs` · `app/welcome.rs` · `app/news.rs` · `app/secret.rs` | Probar un activador dentro de Khipu; los ejemplos de la bienvenida; lo que dice «Novedades» y de qué versión es (`RELEASE`); las flechas del tema oculto |
-| `app/palette.rs` · `app/window.rs` | La paleta de Windows 11 (claro, oscuro, contraste); la ventana como la ve Windows, por su HWND: tamaño y sitio, Mica, barra de título e iconos |
-| `app/studio_input.rs` | Solo en la compilación `preview`: clics y teclas de un archivo, para capturas sin tocar el ratón |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
-| `wake.rs` | Cómo un hilo del motor avisa a la ventana de que hay algo para ella, sin saber quién la dibuja |
-| `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó |
-| `pacing.rs` | Dónde espera cada fotograma: en el compositor (`DwmFlush`), no dentro del driver (vsync apagado) |
-| `fonts.rs` · `crates/i18n` | Las caras del sistema (Segoe UI Variable, Cascadia Mono, iconos); las cadenas en cuatro idiomas |
+| `wake.rs` | Cómo un hilo del motor avisa de que hay algo que recoger, sin saber quién lo recoge |
+| `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó; cuánto encoge la letra en una pantalla baja |
+| `crates/i18n` | Las cadenas en cuatro idiomas |
 | `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes |
 
 **Expandir**
@@ -204,7 +204,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |
 | `paste.rs` | Pegar un texto en la ventana de enfrente como Win+V: portapapeles, Ctrl+V y devolverlo como estaba |
-| `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda para el siguiente fotograma de la lista |
+| `textdrop.rs` | Texto soltado desde otro programa: el destino OLE de la ventana, que lo guarda hasta que `shell.rs` lo recoge |
 
 **Los datos del usuario**
 
@@ -219,36 +219,40 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `folders.rs` | Carpetas, a dónde se puede mover y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
 | `transfer.rs` | Exportar e importar entre máquinas |
 
-**Pantallas** (`ui/`, ninguna toca el disco: todas llaman a `AppState`)
+**Pantallas** (`screens/`, ninguna toca el disco ni abre ventanas: todas llaman a `AppState`)
+
+Cómo llega una pantalla al modelo, qué sobrevive al cierre de la ventana, y cómo van las teclas, los
+diálogos y el foco está en la cabecera de `screens/mod.rs`.
 
 | Archivo | Qué manda |
 |---|---|
-| `list_view.rs` | La pantalla principal: virtualización, resaltado a un fotograma, teclado, barra de arriba |
-| `list_view/` | `row.rs` una fila o tarjeta y su menú; `drag.rs` arrastrar; `dock.rs` el «+»; `motion.rs` las filas que viajan; `modals.rs` sus ventanas |
-| `edit_form.rs` | Crear y editar una expansión: el formulario dibujado, guardar y descartar |
-| `edit_form/` | `blanks.rs` el texto con sus preguntas; `dates.rs` la burbuja de fecha; `preview.rs` la vista previa; `extras.rs` favorita, carpeta y nombre |
-| `date_blocks.rs` | Armar un formato de fecha por bloques |
-| `typing_trial.rs` | El campo para probar un activador en Ajustes y en la bienvenida |
-| `settings_view.rs` · `tips_view.rs` · `onboarding_view.rs` | Ajustes, consejos, primera vez |
-| `folder_view.rs` | Las opciones de una carpeta: renombrar, borrar |
-| `search_view.rs` · `controls.rs` | El launcher de expansiones; los controles compartidos |
-| `form_view.rs` | Los campos de unas preguntas y el texto resultante, compartidos por el launcher y «Probar» |
-| `island.rs` | La píldora del pie: cada mensaje de Khipu, con Deshacer o con ✕; sale del «+» (que se queda al lado) o sube desde el borde de Ajustes |
-| `selection_island.rs` | La píldora de elegir varias: casilla con el número, y las acciones sobre lo elegido |
-| `drop_island.rs` | La píldora de soltar: al levantar una expansión sale del «+» con las carpetas como destinos |
-| `whats_new_view.rs` | «Novedades»: la tarjeta que sale una vez tras actualizar; no es el changelog |
-| `studio.rs` · `glide.rs` | Piezas compartidas (iconos dibujados, filtro de carpetas); el resaltado que se desliza entre controles |
-| `keys.rs` · `glyphs.rs` | Todos los atajos de teclado en una tabla; los iconos Segoe Fluent |
+| `main_window.rs` | El marco, el icono y el nombre, la página que toca, los mensajes de arriba y lo que va encima |
+| `keys.rs` | Todos los atajos de teclado en una tabla |
+| `library/` | La pantalla principal: `header.rs` la barra, `rows.rs` y `face.rs` las filas y tarjetas, `plan.rs` dónde va cada una, `travel.rs` cómo viajan, `drag.rs` arrastrar, `pair.rs` juntar dos, `marquee.rs` elegir varias, `menu.rs` y `dialogs.rs` |
+| `editor/` | Crear y editar una expansión: `writing.rs` el texto con sus píldoras, `question.rs` y `date.rs` sus burbujas, `blocks.rs` la fecha por bloques, `preview.rs` la vista previa, `foot.rs` lo de abajo |
+| `island/` | La isla del pie: el «+», los mensajes con Deshacer o con ✕, las acciones sobre lo elegido y las carpetas donde soltar. Un solo cuerpo cuyo contenido cambia |
+| `folder/` | Las opciones de una carpeta: renombrar, borrar |
+| `settings/` · `tips/` · `welcome/` · `news.rs` | Ajustes, Consejos, la primera vez y «Novedades» (no es el changelog) |
+| `trial.rs` | El campo para probar un activador, en Ajustes y en la bienvenida |
+| `transfer.rs` | Elegir qué se exporta o se importa, y revisar lo que no se puede usar |
+| `launcher.rs` · `questions.rs` | El launcher y las preguntas de una expansión |
+| `shots.rs` · `journey.rs` | Las capturas y películas de las pruebas (`SHOTS=<carpeta>` las guarda), y Khipu recorrido de principio a fin en una prueba |
+
+**La base de la interfaz** (`crates/kit`): los colores y la letra (`theme.rs`, `label.rs`), las medidas
+(`metrics.rs`), el movimiento (`motion.rs`, `glide.rs`, `letters.rs`, `unfold.rs`) y cada control. `shots.rs` los
+dibuja con el renderizador de verdad y sin ventana.
 
 ## Reglas técnicas
 
-- **Alineación al píxel.** Toda la letra se dibuja `fonts::TEXT_LIFT` más arriba de donde egui la
-  coloca, para que quede al centro de su caja: lo que se centre en las letras (no en la caja) le
-  resta esa elevación. Dos tipos de letra en una línea (Cascadia Mono junto a Segoe UI) van sobre
-  la misma línea base con `controls::baseline_drop`, nunca centrados. Las pruebas
-  `capitals_stand_in_the_middle_of_their_line` y `code_beside_words_shares_their_baseline` lo
-  vigilan; no se apagan. En las capturas se mide con palabras de solo mayúsculas (la tinta de una
-  «H»), no a ojo.
+- **Alineación al píxel.** Todo texto se dibuja con `Label` (`crates/kit`), que pone las mayúsculas en el
+  centro de su línea con las medidas de la propia fuente. Dos tipos de letra en una línea (Cascadia
+  Mono junto a Segoe UI) van en una fila `items_baseline()`, nunca centrados. Lo vigilan las pruebas de
+  `crates/kit/src/shots.rs`, a varias escalas y sin ventana; no se apagan. En las capturas se mide con
+  palabras de solo mayúsculas (la tinta de una «H»), no a ojo.
+- **GPUI va fijado a un commit** (`rev`, el mismo en `Cargo.toml` y en `crates/kit`). Se sube a propósito, con las
+  pruebas, y sus firmas se miran en `%USERPROFILE%\.cargo\git\checkouts\gpui-*\`, no de memoria.
+- **Nada quieto gasta.** Sin ventana no hay tarjeta gráfica tomada ni temporizador; con ella, un fotograma se
+  pide solo mientras algo se mueve.
 - **Ninguna versión sale sin su tarjeta de «Novedades» renovada.** El commit que publica pone
   `RELEASE` (`app/news.rs`) en la versión nueva y cambia ahí los elementos de la tarjeta por lo
   nuevo que vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
