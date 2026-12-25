@@ -23,24 +23,42 @@
 //! The page is made anew when the kind of screen changes, and the ones that are not in front do not
 //! exist. A message is said once, here in the bar at the top or by the island, never by both.
 //!
+//! The shortcuts are the page's wherever the keyboard is: on the page itself, on the island, on the
+//! message at the top or on nothing at all. What reaches the window unanswered from outside the page
+//! is taken to it from here. Under a dialog nothing is.
+//!
 //! **Not here:** opening, placing and closing the window (`crate::shell`), and what any page draws.
 
+use std::cell::Cell;
 use std::mem::Discriminant;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AnyView, Context, FocusHandle, RenderImage, Subscription, Window, div, img, prelude::*, px};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable, RenderImage, Subscription, Window, div, img, prelude::*, px};
 use khipu_kit::motion::Presence;
 use khipu_kit::{CaptionWords, InfoBar, Tone, WindowFrame};
 
-use super::{Khipu, editor, folder, island, library, news, settings, tips, transfer, welcome};
-use crate::app::{BannerKind, View, words};
+use super::{Khipu, editor, folder, island, keys, library, news, settings, tips, transfer, welcome};
+use crate::app::{AppState, BannerKind, View, words};
 use crate::install;
 
 const ICON: f32 = 16.0;
 
+/// The screen in front, and the root it draws, where its shortcuts are answered.
+struct Page {
+    view: AnyView,
+    root: FocusHandle,
+}
+
+impl Page {
+    fn of<V: Render + Focusable>(view: Entity<V>, cx: &App) -> Self {
+        Self { root: view.focus_handle(cx), view: view.into() }
+    }
+}
+
 pub struct MainWindow {
     khipu: Khipu,
-    page: AnyView,
+    page: Page,
     /// Which screen the page is.
     kind: Discriminant<View>,
     island: AnyView,
@@ -80,23 +98,28 @@ impl MainWindow {
         self.kind
     }
 
-    fn page(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
+    fn page(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Page {
         match khipu.model.read(cx).view {
-            View::List => cx.new(|cx| library::Library::new(khipu, window, cx)).into(),
-            View::Edit(_) => cx.new(|cx| editor::Editor::new(khipu, window, cx)).into(),
-            View::Tips => cx.new(|cx| tips::Tips::new(khipu, window, cx)).into(),
-            View::Onboarding => cx.new(|cx| welcome::Welcome::new(khipu, window, cx)).into(),
-            View::FolderOptions(_) => cx.new(|cx| folder::Folder::new(khipu, window, cx)).into(),
+            View::List => Page::of(cx.new(|cx| library::Library::new(khipu, window, cx)), cx),
+            View::Edit(_) => Page::of(cx.new(|cx| editor::Editor::new(khipu, window, cx)), cx),
+            View::Tips => Page::of(cx.new(|cx| tips::Tips::new(khipu, window, cx)), cx),
+            View::Onboarding => Page::of(cx.new(|cx| welcome::Welcome::new(khipu, window, cx)), cx),
+            View::FolderOptions(_) => Page::of(cx.new(|cx| folder::Folder::new(khipu, window, cx)), cx),
         }
     }
 
-    fn follow(&mut self, model: gpui::Entity<crate::app::AppState>, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, model: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) {
         let kind = std::mem::discriminant(&model.read(cx).view);
         if self.kind != kind {
             self.kind = kind;
+            let dialog = model.read(cx).covered().then(|| window.focused(cx)).flatten();
             // The keyboard is where the new page puts it, or here: never on something of the old one.
             window.focus(&self.focus, cx);
             self.page = Self::page(&self.khipu, window, cx);
+            // Nor taken from a dialog the page came under.
+            if let Some(dialog) = dialog {
+                window.focus(&dialog, cx);
+            }
         }
         cx.notify();
     }
@@ -130,6 +153,7 @@ impl Render for MainWindow {
             close: model.t().banner_close_tip.into(),
         };
         let close = model.t().banner_close_tip;
+        let in_list = matches!(model.view, View::List);
         match model.note(false).filter(|_| model.note_in_bar()) {
             Some(note) => {
                 let tone = if note.kind == BannerKind::Error { Tone::Error } else { Tone::Info };
@@ -143,7 +167,7 @@ impl Render for MainWindow {
                 .on_hold(move |over, _, cx| hold.change(cx, |model| model.hold_note(false, *over)))
                 .on_close(close, move |_, _, cx| shut.change(cx, |model| model.close_note(false)))
         });
-        WindowFrame::new(install::app_name(), caption).icon(img(icon).size(px(ICON))).child(
+        let frame = WindowFrame::new(install::app_name(), caption).icon(img(icon).size(px(ICON))).child(
             div()
                 .flex()
                 .flex_col()
@@ -152,9 +176,26 @@ impl Render for MainWindow {
                 .relative()
                 .track_focus(&self.focus)
                 .children(bar)
-                .child(div().flex_1().min_h_0().child(self.page.clone()))
-                .child(self.island.clone())
+                .child(div().flex_1().min_h_0().child(self.page.view.clone()))
+                .child(div().absolute().inset_0().child(self.island.clone()))
                 .children(self.over.clone()),
-        )
+        );
+        // Round the frame too, which has the keyboard when nothing else does.
+        let mut window = div().size_full().flex().flex_col().child(frame).when(in_list, |el| el.key_context("Library"));
+        let taken = Rc::new(Cell::new(false));
+        for action in keys::actions() {
+            let (khipu, page, taken) = (self.khipu.clone(), self.page.root.clone(), taken.clone());
+            window = window.on_boxed_action(&*action, move |action, window, cx| {
+                // The page had it already, from inside or from here, and wanted nothing with it.
+                if taken.get() || page.contains_focused(window, cx) || khipu.model.read(cx).covered() {
+                    cx.propagate();
+                    return;
+                }
+                taken.set(true);
+                page.dispatch_action(action, window, cx);
+                taken.set(false);
+            });
+        }
+        window
     }
 }

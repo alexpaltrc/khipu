@@ -17,7 +17,9 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! «Novedades», the card over the list after an update: open while `AppState::whats_new_open`.
+//! «Novedades», the card over the list after an update: open while `AppState::news_in_front`.
+//!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/whats_new_view.rs`.
 //!
 //! **Not here:** what it says, and of which release (`crate::app::news`).
 

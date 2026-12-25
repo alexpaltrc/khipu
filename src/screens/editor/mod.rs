@@ -20,11 +20,14 @@
 //! Creating and editing an expansion: its text with the questions and the date as pills, the
 //! trigger, the extras and the preview of what it will write.
 //!
-//! The draft is the model's (`View::Edit`), so closing the window never loses it.
+//! The draft is the model's (`View::Edit`), so closing the window never loses it. Whether leaving has
+//! to ask is `AppState::draft_changed`.
+//!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/edit_form.rs`, `edit_form/` and `date_blocks.rs`.
 //!
 //! **Not here:** what may be saved and what is proposed (`crate::app::draft`).
 
-use gpui::{Context, Empty, Subscription, Window, prelude::*};
+use gpui::{App, Context, FocusHandle, Focusable, Subscription, Window, div, prelude::*};
 
 use crate::screens::Khipu;
 
@@ -33,17 +36,27 @@ use crate::screens::Khipu;
 pub struct Memory {}
 
 pub struct Editor {
+    root: FocusHandle,
     _watching: [Subscription; 2],
 }
 
 impl Editor {
     pub fn new(khipu: &Khipu, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self { _watching: [khipu.watch(cx), cx.observe(&khipu.memory.editor, |_, _, cx| cx.notify())] }
+        Self {
+            root: cx.focus_handle(),
+            _watching: [khipu.watch(cx), cx.observe(&khipu.memory.editor, |_, _, cx| cx.notify())],
+        }
+    }
+}
+
+impl Focusable for Editor {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.root.clone()
     }
 }
 
 impl Render for Editor {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
+        div().track_focus(&self.root).size_full()
     }
 }

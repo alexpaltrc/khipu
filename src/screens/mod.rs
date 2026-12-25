@@ -20,19 +20,27 @@
 //! What is drawn: one file or folder for each surface, made with `khipu-kit`.
 //!
 //! - **The model.** Every screen is given a [`Khipu`]. It reads `khipu.model`, observes it (with
-//!   [`Khipu::watch`]) and changes it with [`Khipu::change`]. It never touches the disk, the engine
-//!   or `crate::shell`: what only the shell can do, the model asks it for (`AppState::take_asks`).
+//!   [`Khipu::watch`]) and changes it with [`Khipu::change`]. The list is asked for with
+//!   [`Khipu::list`], while drawing too. It never touches the disk, the engine or `crate::shell`:
+//!   what only the shell can do, the model asks it for (`AppState::take_asks`).
 //! - **What outlives the window.** X closes the window, and the views go with it. What must be there
 //!   when it opens again is in the model if a rule needs it (the screen, the draft, the search, the
 //!   folder, what is ticked, the messages), and otherwise in the screen's own `Memory` (scroll, a
 //!   menu that was open), one entity of [`Memory`] that the screen defines and nobody else reads.
-//! - **Keys.** Each is an action of [`keys`], the only place where one is spelled. A screen names its
-//!   context (`key_context`), and the bare keys count in it only while no text field has the keyboard.
+//! - **Keys.** Each is an action of [`keys`], the only place where one is spelled and where it counts.
+//!   A page answers them on its root, with `on_action`, and nowhere else has to: from anywhere else in
+//!   the window they are brought to it. A page that opens a dialog of its own answers none while its
+//!   `khipu_kit::Modal` is open.
 //! - **Over the page.** [`main_window`] draws, from the bottom up: the page, the island, and one slot
 //!   for each dialog. A dialog is a view that watches the model and draws nothing while the model does
-//!   not want it: it keeps a `khipu_kit::Modal`, which it opens and closes from what it observes.
-//! - **Focus.** A page focuses what it wants when it is made. `Modal` gives the keyboard back to
-//!   whatever opened it; if that is gone, the frame of the window takes it, and shortcuts go on working.
+//!   not want it: it keeps a `khipu_kit::Modal`, which it opens and closes from what it observes. One
+//!   the model knows of is in `AppState::covered`.
+//! - **Focus.** A page is `Focusable`: its handle is that of its root, which it tracks. When it is made
+//!   it may focus something in it, and need not. `Modal` gives the keyboard back to whatever opened it;
+//!   if that is gone, the frame of the window takes it.
+//! - **Shared.** [`trial`] is of Ajustes and the welcome; the fields of [`questions`] and the text they
+//!   make, of the editor's preview too; the picture of the tray in [`tips`], of the welcome too. A text
+//!   with its questions as pills is `khipu_kit::Label::pills`, with `crate::app::markers::pill_spans`.
 //!
 //! **Not here:** opening and closing windows (`crate::shell`), and any rule that can be said without
 //! drawing (`crate::app`).
@@ -51,13 +59,14 @@ pub mod settings;
 pub mod shots;
 pub mod tips;
 pub mod transfer;
+pub mod trial;
 pub mod welcome;
 
 use std::rc::Rc;
 
 use gpui::{App, Context, Entity, Subscription, prelude::*};
 
-use crate::app::AppState;
+use crate::app::{AppState, ListCache};
 
 /// The model and what the screens remember. A handle: clones are the same Khipu.
 #[derive(Clone)]
@@ -71,6 +80,8 @@ pub struct Memory {
     pub library: Entity<library::Memory>,
     pub editor: Entity<editor::Memory>,
     pub settings: Entity<settings::Memory>,
+    pub folder: Entity<folder::Memory>,
+    pub tips: Entity<tips::Memory>,
     pub welcome: Entity<welcome::Memory>,
     pub island: Entity<island::Memory>,
 }
@@ -83,6 +94,8 @@ impl Khipu {
                 library: cx.new(|_| Default::default()),
                 editor: cx.new(|_| Default::default()),
                 settings: cx.new(|_| Default::default()),
+                folder: cx.new(|_| Default::default()),
+                tips: cx.new(|_| Default::default()),
                 welcome: cx.new(|_| Default::default()),
                 island: cx.new(|_| Default::default()),
             }),
@@ -95,6 +108,12 @@ impl Khipu {
             cx.notify();
             change(model)
         })
+    }
+
+    /// The expansions as they are drawn. Nobody is told: what is asked for is only kept.
+    #[allow(dead_code, reason = "until the library is drawn")]
+    pub fn list(&self, cx: &mut App) -> Rc<ListCache> {
+        self.model.update(cx, |model, _| model.list())
     }
 
     /// Draws `V` again after every change to the model.

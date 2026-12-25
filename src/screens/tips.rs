@@ -20,26 +20,46 @@
 //! Consejos: how each thing is done, with the shortcuts as [`super::keys`] has them. The arrows
 //! pressed here can lead to the hidden theme.
 //!
-//! It names the context `Guide`, so that the shortcuts of the list can be written in it.
+//! The picture of the tray is drawn here, and the welcome draws it too.
+//!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/tips_view.rs`.
 //!
 //! **Not here:** which arrows (`crate::app::secret`).
 
-use gpui::{Context, Empty, Subscription, Window, prelude::*};
+use gpui::{App, Context, FocusHandle, Focusable, Subscription, Window, div, prelude::*};
 
-use crate::screens::Khipu;
+use crate::app::View;
+use crate::screens::{Khipu, keys};
+
+/// What is kept while the window is closed.
+#[derive(Default)]
+pub struct Memory {}
 
 pub struct Tips {
-    _watching: Subscription,
+    khipu: Khipu,
+    root: FocusHandle,
+    _watching: [Subscription; 2],
 }
 
 impl Tips {
     pub fn new(khipu: &Khipu, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self { _watching: khipu.watch(cx) }
+        Self {
+            khipu: khipu.clone(),
+            root: cx.focus_handle(),
+            _watching: [khipu.watch(cx), cx.observe(&khipu.memory.tips, |_, _, cx| cx.notify())],
+        }
+    }
+}
+
+impl Focusable for Tips {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.root.clone()
     }
 }
 
 impl Render for Tips {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
+        let khipu = self.khipu.clone();
+        div().track_focus(&self.root).size_full().on_action(move |_: &keys::Back, _, cx| khipu.change(cx, |model| model.view = View::List))
     }
 }

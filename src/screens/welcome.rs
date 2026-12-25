@@ -19,29 +19,43 @@
 
 //! The first time: what Khipu does, shown typing by itself, and a box to try it in.
 //!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/onboarding_view.rs`.
+//!
 //! **Not here:** what the demonstration types (`crate::app::welcome`), and what the box does with
 //! what is typed in it (`crate::app::trial`).
 
-use gpui::{Context, Empty, Subscription, Window, prelude::*};
+use gpui::{App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div, prelude::*};
 
-use crate::screens::Khipu;
+use crate::screens::{Khipu, trial::Trial};
 
 /// What is kept while the window is closed.
 #[derive(Default)]
 pub struct Memory {}
 
 pub struct Welcome {
+    root: FocusHandle,
+    trial: Entity<Trial>,
     _watching: [Subscription; 2],
 }
 
 impl Welcome {
-    pub fn new(khipu: &Khipu, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self { _watching: [khipu.watch(cx), cx.observe(&khipu.memory.welcome, |_, _, cx| cx.notify())] }
+    pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            root: cx.focus_handle(),
+            trial: cx.new(|cx| Trial::new(khipu, true, window, cx)),
+            _watching: [khipu.watch(cx), cx.observe(&khipu.memory.welcome, |_, _, cx| cx.notify())],
+        }
+    }
+}
+
+impl Focusable for Welcome {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.root.clone()
     }
 }
 
 impl Render for Welcome {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
+        div().track_focus(&self.root).size_full().child(self.trial.clone())
     }
 }

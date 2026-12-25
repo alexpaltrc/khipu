@@ -21,28 +21,34 @@
 //! while it is open is said inside it (`AppState::note(true)`), and the question about a new prefix
 //! (`AppState::prefix_rename`) is asked over it.
 //!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/settings_view.rs`.
+//!
 //! **Not here:** the review of a transfer or of the library ([`super::transfer`]).
 
-use gpui::{Context, Empty, Subscription, Window, prelude::*};
+use gpui::{Context, Entity, Subscription, Window, div, prelude::*};
 
-use crate::screens::Khipu;
+use crate::screens::{Khipu, trial::Trial};
 
 /// What is kept while the window is closed.
 #[derive(Default)]
 pub struct Memory {}
 
 pub struct Settings {
+    trial: Entity<Trial>,
     _watching: [Subscription; 2],
 }
 
 impl Settings {
-    pub fn new(khipu: &Khipu, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self { _watching: [khipu.watch(cx), cx.observe(&khipu.memory.settings, |_, _, cx| cx.notify())] }
+    pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            trial: cx.new(|cx| Trial::new(khipu, false, window, cx)),
+            _watching: [khipu.watch(cx), cx.observe(&khipu.memory.settings, |_, _, cx| cx.notify())],
+        }
     }
 }
 
 impl Render for Settings {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
+        div().child(self.trial.clone())
     }
 }

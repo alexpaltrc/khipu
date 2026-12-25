@@ -19,25 +19,41 @@
 
 //! What can be done to a folder: its name, the prefix of its triggers, exporting it and deleting it.
 //!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/folder_view.rs`.
+//!
 //! **Not here:** what is in it ([`super::library`]), and what a new prefix does to a trigger
 //! (`crate::folders`).
 
-use gpui::{Context, Empty, Subscription, Window, prelude::*};
+use gpui::{App, Context, FocusHandle, Focusable, Subscription, Window, div, prelude::*};
 
 use crate::screens::Khipu;
 
+/// What is kept while the window is closed.
+#[derive(Default)]
+pub struct Memory {}
+
 pub struct Folder {
-    _watching: Subscription,
+    root: FocusHandle,
+    _watching: [Subscription; 2],
 }
 
 impl Folder {
     pub fn new(khipu: &Khipu, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self { _watching: khipu.watch(cx) }
+        Self {
+            root: cx.focus_handle(),
+            _watching: [khipu.watch(cx), cx.observe(&khipu.memory.folder, |_, _, cx| cx.notify())],
+        }
+    }
+}
+
+impl Focusable for Folder {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.root.clone()
     }
 }
 
 impl Render for Folder {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
+        div().track_focus(&self.root).size_full()
     }
 }

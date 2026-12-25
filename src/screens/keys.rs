@@ -19,7 +19,8 @@
 
 //! Every shortcut of the window, in one table: what it does, its keys and where it counts.
 //!
-//! A screen answers the action and never spells a key; menus, tips and Consejos print it from the
+//! A screen answers the action and never spells a key, and gets it wherever in the window the keyboard
+//! is ([`super::main_window`]). Menus, tips and Consejos print it from the
 //! table with [`khipu_kit::keys::shortcut`], in the names [`speak`] gave the keys. So a tip, a menu
 //! and the guide cannot disagree about which keys do what.
 //!
@@ -30,7 +31,7 @@
 //! **Not here:** the keys of the kit's own controls, and the shortcut that opens the launcher from
 //! any program (`crate::hotkey`).
 
-use gpui::{App, KeyBinding, actions};
+use gpui::{Action, App, KeyBinding, actions};
 use khipu_kit::keys::KeyNames;
 
 use crate::i18n::Lang;
@@ -63,30 +64,44 @@ actions!(
     ]
 );
 
-/// The list, with the keyboard anywhere but in a text field.
-/// `Guide` is a page that only prints them: a key is written as it is bound where it is asked for.
-const LIST: Option<&str> = Some("(Library || Guide) && !Field");
+/// On any page. A dialog or anything else that opens has the keyboard for itself.
+const PAGE: Option<&str> = Some("!Dialog && !Popup");
+/// Over the list, with the keyboard anywhere but in a text field.
+const LIST: Option<&str> = Some("Library && !Field && !Dialog && !Popup");
+/// The same, and where Enter is not already the button's.
+const LIST_ENTER: Option<&str> = Some("Library && !Field && !Dialog && !Popup && !Button && !Select && !Choices");
 
 pub fn bind(cx: &mut App) {
     khipu_kit::keys::bind(cx);
     cx.bind_keys(table());
 }
 
-/// The first binding of an action is the one that is printed. Ctrl+L as in every address bar of
+/// Every action of the table, once.
+pub fn actions() -> Vec<Box<dyn Action>> {
+    let mut actions: Vec<Box<dyn Action>> = Vec::new();
+    for binding in table() {
+        if !actions.iter().any(|action| action.partial_eq(binding.action())) {
+            actions.push(binding.action().boxed_clone());
+        }
+    }
+    actions
+}
+
+/// The last binding of an action is the one that is printed. Ctrl+L as in every address bar of
 /// Windows; Ctrl+F because it is the one people try first.
 fn table() -> Vec<KeyBinding> {
     vec![
-        KeyBinding::new("ctrl-n", New, None),
-        KeyBinding::new("ctrl-f", Find, None),
-        KeyBinding::new("ctrl-l", Find, None),
-        KeyBinding::new("ctrl-s", Save, None),
-        KeyBinding::new("escape", Back, None),
+        KeyBinding::new("ctrl-n", New, PAGE),
+        KeyBinding::new("ctrl-f", Find, PAGE),
+        KeyBinding::new("ctrl-l", Find, PAGE),
+        KeyBinding::new("ctrl-s", Save, PAGE),
+        KeyBinding::new("escape", Back, PAGE),
         KeyBinding::new("ctrl-z", Undo, LIST),
         KeyBinding::new("ctrl-y", Redo, LIST),
         KeyBinding::new("ctrl-v", Paste, LIST),
         KeyBinding::new("f2", Rename, LIST),
         KeyBinding::new("delete", Delete, LIST),
-        KeyBinding::new("enter", Open, LIST),
+        KeyBinding::new("enter", Open, LIST_ENTER),
         KeyBinding::new("up", Up, LIST),
         KeyBinding::new("down", Down, LIST),
         KeyBinding::new("left", Left, LIST),
@@ -105,32 +120,17 @@ pub fn speak(lang: Lang, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Action, Context, FocusHandle, TestAppContext, Window, div, prelude::*};
-
-    struct Page(FocusHandle);
-
-    impl Render for Page {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().key_context("Guide").track_focus(&self.0)
-        }
-    }
+    use gpui::TestAppContext;
 
     #[test]
     fn keys_are_written_the_windows_way() {
-        let mut cx = TestAppContext::single();
+        let cx = TestAppContext::single();
         cx.update(bind);
-        let window = cx.add_window(|window, cx| {
-            let focus = cx.focus_handle();
-            window.focus(&focus, cx);
-            Page(focus)
-        });
-        let mut written = |lang, action: &dyn Action| {
-            window
-                .update(&mut cx, |_, window, cx| {
-                    speak(lang, cx);
-                    khipu_kit::keys::shortcut(action, window, cx).unwrap_or_default().to_string()
-                })
-                .unwrap_or_default()
+        let written = |lang, action: &dyn Action| {
+            cx.update(|cx| {
+                speak(lang, cx);
+                khipu_kit::keys::shortcut(action, cx).unwrap_or_default().to_string()
+            })
         };
         assert_eq!(written(Lang::Es, &New), "Ctrl+N");
         assert_eq!(written(Lang::Es, &Find), "Ctrl+L");

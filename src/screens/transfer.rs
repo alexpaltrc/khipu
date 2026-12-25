@@ -20,6 +20,8 @@
 //! The two dialogs about what goes in and out: which folders travel (`AppState::pending_transfer`),
 //! and what in the library cannot be used (`AppState::review_open`).
 //!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/settings_view.rs`.
+//!
 //! **Not here:** reading, writing and merging (`crate::transfer`).
 
 use gpui::{Context, Empty, Subscription, Window, prelude::*};

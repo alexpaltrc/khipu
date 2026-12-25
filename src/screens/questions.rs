@@ -20,7 +20,10 @@
 //! The questions of an expansion, in place of the search in the launcher's window: a field or a
 //! choice for each, what the text will say, «Insertar» and «Cancelar».
 //!
-//! The answers are the session's (`Session::form`), and go with it.
+//! The answers are the session's (`Session::form`), and go with it. The fields, and the text with the
+//! answers in it, are drawn here for the preview of the editor too.
+//!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/form_view.rs`.
 //!
 //! **Not here:** what a question is and where its answer goes (`crate::yaml::form`).
 

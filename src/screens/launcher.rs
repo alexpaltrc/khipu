@@ -27,6 +27,8 @@
 //! The keyboard has to be in the field from the first frame, focused here in `new`: what was typed
 //! while the window opened arrives the moment it is active.
 //!
+//! Its words, until it is written: `git show 2ed8ddd:src/ui/search_view.rs`.
+//!
 //! **Not here:** what a search finds and what a choice leads to (`crate::app::launcher`), and where
 //! the window stands and when it goes (`crate::shell`).
 
