@@ -53,8 +53,8 @@ use crate::app::launcher::{Outcome, Session};
 const WIDTH: Pixels = px(480.0);
 /// Taller than this, questions scroll.
 const MOST: Pixels = px(520.0);
-/// The part of the change in which what leaves is gone.
-const LEFT_BY: f32 = 0.4;
+/// The part of the change in which what leaves is gone: until then nothing passes over it.
+const LEFT_BY: f32 = 0.2;
 
 impl EventEmitter<Outcome> for Session {}
 
@@ -181,8 +181,8 @@ impl Render for Launcher {
         let palette = Theme::of(cx).palette;
         let come = self.come.frame(window, cx).clamp(0.0, 1.0);
         let turn = self.turn.frame(window, cx).clamp(0.0, 1.0);
-        if turn >= LEFT_BY {
-            self.before = None;
+        if turn >= LEFT_BY && self.before.take().is_some() && let Front::Questions(questions) = &self.front {
+            questions.update(cx, |questions, _| questions.set_off());
         }
         let layer = || div().absolute().inset_0();
         let before = self.before.as_ref().map(|before| layer().opacity(1.0 - span(turn, 0.0, LEFT_BY)).child(self.draw(before, cx)));
