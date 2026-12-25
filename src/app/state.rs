@@ -811,9 +811,9 @@ impl AppState {
         crate::exclusions::open_apps().into_iter().filter(|app| !excluded(&app.exe)).collect()
     }
 
-    /// Saves the list and hands it to the typing watch at once.
+    /// Saves the list. The typing watch gets it with the expansions, saved or not.
     fn write_exclusions(&mut self, done: String) {
-        crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
+        self.touch_list();
         if let Err(e) = self.settings_store.save(&self.settings) {
             let msg = fill(words::text(
                 self,
@@ -850,8 +850,8 @@ impl AppState {
         }
     }
 
-    /// Hands the typing watch the expansions, once per change to them. The shell calls it after
-    /// every change to anything here.
+    /// Hands the typing watch the expansions and «No expandir en», once per change to them. The shell
+    /// calls it after every change to anything here.
     pub fn publish_typing(&mut self) {
         if self.typing_published != self.list_revision {
             self.typing_published = self.list_revision;
