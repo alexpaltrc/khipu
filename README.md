@@ -8,7 +8,7 @@
 
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-1.100-CE422B?logo=rust&logoColor=white)
-![egui](https://img.shields.io/badge/egui-0.36-7B68EE)
+![GPUI](https://img.shields.io/badge/GPUI-0.3-7B68EE)
 ![Version](https://img.shields.io/badge/version-0.0.12-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-or%20portable-0078D4)

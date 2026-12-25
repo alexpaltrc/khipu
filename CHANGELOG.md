@@ -11,28 +11,33 @@ was published.
   starts `Khipu.exe --tray --after-crash=<n>`, which waits for the old one's mutex and expands again
   without a window. At most three in a row, each within ten minutes; after that the panic dialog, as
   before. Nothing is written to disk. The tray icon the dead copy left is taken away first.
-- **A GPUI prototype of the main window** (`prototypes/gpui/`, a workspace of its own), to compare with
-  the egui one: `docs/gpui.md` has the measurements and the decision. Khipu Dev carries it as a
-  second app, «Khipu Dev GPUI», with made-up expansions and no engine; the Store package never does.
-  Nothing in Khipu itself uses it.
 
 ### Changed
 
-- **Only the interface uses egui.** The engine, the data and `AppState` no longer call egui, eframe
-  or winit, ahead of the move to GPUI. Threads wake the window through `Wake` (`wake.rs`), the icons
-  are an image of our own, and `app/window.rs` works on the window's handle. The rules that lived in
-  the screens moved out with their tests: `app/draft.rs`, `guess.rs`, `markers.rs`, `search.rs`,
-  `trial.rs`, `secret.rs`, `words.rs`, `launcher.rs` (a whole opening of the launcher: what each
-  choice leads to, when it closes and in what order), `welcome.rs`, `news.rs` and
-  `yaml/date_blocks.rs`. Nothing behaves differently.
+- **The interface is GPUI, and egui is gone** (`shell.rs`, `screens/`, `crates/kit`). Out with it: `eframe`,
+  `epaint`, `winit`, their patched copies in `vendor/`, the `preview` feature and the prototype in
+  `prototypes/gpui/`, whose measurements stay in `docs/gpui.md`.
+- **Khipu starts with no window and no graphics device.** The engine comes up first, and one loop
+  (`shell.rs`) collects what its threads leave: theme, tray, shortcut, questions, dropped text and
+  another copy asking this one to show itself. X closes the window for good and the model stays. The
+  device is let go ten minutes after the last window closes and taken again for the next.
+- **The launcher opens without losing a letter** (`shell/launcher.rs`): binding to the field and taking
+  the device go side by side, and what is typed meanwhile is held by the keyboard hook until the
+  window is active with its field focused.
+- **A dead graphics device ends in a new start** (`shell/graphics.rs`). GPUI panics when it cannot make
+  another, but only logs a frame that fails: those are counted, retried, and after three failures, or
+  a window that draws nothing for ten seconds, Khipu ends and comes back in the tray.
+- The place of the window is in `.khipu/window.json`; the one kept in `ui_state.ron` is not read.
+- Opening Khipu while it is open shows the open one instead of a message.
+- The rules that lived in the screens moved out with their tests: `app/draft.rs`, `guess.rs`,
+  `markers.rs`, `search.rs`, `trial.rs`, `secret.rs`, `words.rs`, `launcher.rs`, `welcome.rs`, `news.rs` and
+  `yaml/date_blocks.rs`. Deleting no longer asks: it is done at once and Ctrl+Z takes it back.
 
 ### Fixed
 
 - **A question nobody could show left Khipu deaf.** If the interface had gone, the typing watch
   returned with the keyboard muted, and if it never answered, the watch waited for ever. The mute now
   ends with the wait, and the wait ends after 5 s without the questions coming up, or on a pause.
-- `letters_are_cut_from_the_line_as_it_was_shaped` failed in debug builds before checking anything: it
-  dropped egui's texture updates without clearing them.
 
 ## 0.0.12 — 2026-12-23
 

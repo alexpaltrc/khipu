@@ -12,30 +12,35 @@
     in the binary, so their licences are not conveyed with it. Most of these licences (MIT, BSD,
     Zlib, ISC, BSL, Apache) ask for exactly one thing in a binary: that their notice travels with it.
   - Each crate's licence files as published, verbatim, de-duplicated by content: the hundred Apache
-    copies are one text with a list of crates above it. Crates published without any (egui's
-    family, for one) get their authors from Cargo.toml and point at the standard text, which is
-    then printed once at the end.
+    copies are one text with a list of crates above it. Crates published without any get their
+    authors from Cargo.toml and point at the standard text, which is then printed once at the end.
   - The C runtime is linked in statically (.cargo\config.toml): Microsoft's licence for the
     Visual Studio runtime libraries covers it, and it asks for no notice.
 #>
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
-$registry = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src" -Directory | Select-Object -First 1
 $out = Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt"
 
 Push-Location $repo
 try {
     $tree = cargo tree -p khipu -e normal,no-proc-macro --target x86_64-pc-windows-msvc --prefix none -f "{p}|{l}"
     if ($LASTEXITCODE -ne 0) { throw "cargo tree failed" }
+    $metadata = cargo metadata --format-version 1 --locked
+    if ($LASTEXITCODE -ne 0) { throw "cargo metadata failed" }
 } finally { Pop-Location }
+
+# Where each crate is, from the registry or from git.
+$dirs = @{}
+foreach ($package in ($metadata | ConvertFrom-Json).packages) {
+    $dirs["$($package.name) $($package.version)"] = Split-Path -Parent $package.manifest_path
+}
 
 $crates = $tree | ForEach-Object { $_ -replace ' \(\*\)$', '' } | Sort-Object -Unique | ForEach-Object {
     $p, $license = $_ -split '\|', 2
     $parts = $p -split ' '
     $name = $parts[0]; $version = $parts[1].TrimStart('v')
-    $dir = if ($p -match '\((.+)\)$') { $Matches[1] } else { Join-Path $registry.FullName "$name-$version" }
-    [pscustomobject]@{ Name = $name; Version = $version; License = $license; Dir = $dir }
-} | Where-Object { $_.Name -ne "khipu" }
+    [pscustomobject]@{ Name = $name; Version = $version; License = $license; Dir = $dirs["$name $version"] }
+} | Where-Object { $_.Name -notmatch '^khipu(-|$)' }
 
 function LicenseFiles($dir) {
     # The crate's root, plus one level down for crates that keep them in a folder (the default
@@ -48,6 +53,14 @@ function LicenseFiles($dir) {
         $_.Extension -match '(?i)^(|\.txt|\.md|\.mit|\.apache|\.apache2|\.bsl|\.zlib)$' -or
         ($_.Name -match '(?i)^licen[sc]e-' )
     } | Sort-Object Name
+}
+
+# A licence kept once for a whole repository is a link in each crate, and git writes a link on
+# Windows as a file with the path in it.
+function LicenseText($file) {
+    $body = ((Get-Content -Raw -Encoding UTF8 $file.FullName) -replace "`r`n", "`n").Trim()
+    if ($body -match '^\.\./\S+$') { return LicenseText (Get-Item (Join-Path $file.DirectoryName $body)) }
+    $body
 }
 
 function Authors($dir) {
@@ -65,7 +78,7 @@ foreach ($c in $crates) {
     $files = @(LicenseFiles $c.Dir)
     if ($files.Count -eq 0) { $noFile += $c; continue }
     foreach ($f in $files) {
-        $body = ((Get-Content -Raw -Encoding UTF8 $f.FullName) -replace "`r`n", "`n").Trim()
+        $body = LicenseText $f
         if (-not $texts.Contains($body)) { $texts[$body] = New-Object System.Collections.Generic.List[string] }
         $label = "$($c.Name) $($c.Version)"
         if ($f.DirectoryName -ne $c.Dir.TrimEnd('\')) { $label += " ($($f.Directory.Name)/$($f.Name))" }
@@ -91,9 +104,6 @@ L $rule
 L "Rust libraries linked into Khipu.exe ($($crates.Count))"
 L $rule
 foreach ($c in $crates) { L ("  {0} {1}  -  {2}" -f $c.Name, $c.Version, $c.License) }
-L
-L "eframe and epaint are included with small changes made for Khipu; each change, and why it"
-L "was made, is described in vendor/README.md in Khipu's source code."
 L
 foreach ($body in $texts.Keys) {
     L $rule

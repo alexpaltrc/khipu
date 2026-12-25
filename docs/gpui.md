@@ -1,16 +1,10 @@
 # La interfaz de Khipu en GPUI
 
 **Decidido el 24 de diciembre de 2026: la interfaz pasa entera a GPUI**, escrita desde cero y no traducida
-de la de egui. El motor no cambia. Este documento guarda la etapa 1: el prototipo con el que se
-comparó y lo que se midió.
-
-- **Dónde está.** `prototypes/gpui/`, un workspace aparte. No toca `src/`. Está fijado a un commit de la
-  rama principal de GPUI (`cdd4e3f`), porque la 0.3.0 publicada no descansa nunca en reposo.
-- **Cómo se abre.** Khipu Dev lo instala como una segunda app, «Khipu Dev GPUI». El paquete de la Store
-  nunca lo lleva.
-- **Qué tiene.** Ventana, barra, búsqueda, lista, fechas y preguntas, carpetas, menús, «+», resaltado,
-  Mica, todos los temas y un editor con campos de texto. Datos inventados y sin motor: no expande.
-- **Cómo se quita.** Borrar `prototypes/`; `packaging/build-msix.ps1` lo detecta solo.
+de la de egui. El motor no cambia. Ya no queda egui en Khipu: la app es `src/shell.rs`, las pantallas de
+`src/screens/` y los controles de `crates/kit`. Este documento guarda la comparación que lo decidió, hecha
+con un prototipo que ya se borró (está en el historial de Git). GPUI está fijado a un commit de su rama
+principal (`cdd4e3f`), porque la 0.3.0 publicada no descansa nunca en reposo.
 
 ## Lo medido
 
@@ -43,7 +37,7 @@ el compositor de Windows.
   letras, desigual. La primera lectura de esta comparación contaba solo píxeles de color pleno, premiaba
   ese ajuste y daba a GPUI por menos nítido; era un error de la medida.
 - **Alineación en GPUI**: mayúsculas centradas a un píxel o menos y una sola línea base entre nombre y
-  activador, a 100, 125, 150 y 200 %, en `prototypes/gpui/src/shots.rs`.
+  activador, a 100, 125, 150 y 200 %.
 
 ## Lo observado en capturas
 
@@ -60,15 +54,15 @@ Narrador, contraste alto real de Windows (solo se simuló), escalas distintas de
 verdad (solo capturas sin ventana), otras tarjetas gráficas, Escritorio remoto, Windows 10, consumo de
 energía y días seguidos abierta.
 
-## Lo que la migración tiene que resolver
+## Lo que la migración tenía que resolver
 
 - GPUI no ha llegado a la 1.0: queda fijado a un commit y se sube de versión a propósito, con las pruebas.
-- Si la tarjeta gráfica se pierde y no vuelve, GPUI cierra el programa. Las expansiones tienen que seguir.
-- Los menús no pueden salir de la ventana, no hay campo de texto propio, no se oculta una ventana sin
-  cerrarla y soltar texto desde otro programa hay que hacerlo aparte.
+- Si la tarjeta gráfica se pierde y no vuelve, GPUI cierra el programa, o se queda quieto sin decirlo.
+  Khipu lo nota (`src/shell/graphics.rs`) y vuelve a la bandeja, donde sigue expandiendo (`src/crash.rs`).
+- Una ventana no se oculta: se cierra. Lo que tiene que seguir ahí vive fuera de ella (`src/screens/mod.rs`).
+- El campo de texto es propio (`crates/kit`) y soltar texto desde otro programa también (`src/textdrop.rs`).
 
 ## A favor
 
-- Sobran las copias de `eframe` y `epaint` en `vendor/`.
 - El texto lo compone el motor de Windows, en cualquier idioma y con emojis en color.
 - Trae capturas automáticas a cualquier escala sin abrir una ventana.
