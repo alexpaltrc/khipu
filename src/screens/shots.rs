@@ -62,7 +62,11 @@ fn a_message_is_said_at_the_top_only_away_from_the_list() {
         let quiet = stage.shoot(&mut cx);
         cx.update(|cx| khipu.change(cx, |model| model.set_info_banner("Se copió la carpeta.")));
         stage.settle(&mut cx);
-        assert!(stage.shoot(&mut cx) == quiet, "the island says it, once it is drawn");
+        let said = stage.shoot(&mut cx);
+        // All but its foot, where the island is.
+        let page = |shot: &image::RgbaImage| image::imageops::crop_imm(shot, 0, 0, shot.width(), shot.height() * 3 / 4).to_image();
+        assert!(said != quiet, "the island says it");
+        assert!(page(&said) == page(&quiet), "and nothing else does");
         cx.update(|cx| khipu.change(cx, |model| model.view = View::Tips));
         assert!(stage.settle(&mut cx) > FRAME, "it comes down");
         let said = stage.shoot(&mut cx);

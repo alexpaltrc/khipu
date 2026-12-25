@@ -83,7 +83,6 @@ pub struct Memory {
     pub folder: Entity<folder::Memory>,
     pub tips: Entity<tips::Memory>,
     pub welcome: Entity<welcome::Memory>,
-    pub island: Entity<island::Memory>,
 }
 
 impl Khipu {
@@ -97,7 +96,6 @@ impl Khipu {
                 folder: cx.new(|_| Default::default()),
                 tips: cx.new(|_| Default::default()),
                 welcome: cx.new(|_| Default::default()),
-                island: cx.new(|_| Default::default()),
             }),
         }
     }
