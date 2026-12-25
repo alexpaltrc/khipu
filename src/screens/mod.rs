@@ -38,8 +38,7 @@
 //! - **Focus.** A page is `Focusable`: its handle is that of its root, which it tracks. When it is made
 //!   it may focus something in it, and need not. `Modal` gives the keyboard back to whatever opened it;
 //!   if that is gone, the frame of the window takes it.
-//! - **Shared.** [`trial`] is of Ajustes and the welcome; the fields of [`questions`] and the text they
-//!   make, of the editor's preview too; the picture of the tray in [`tips`], of the welcome too. A text
+//! - **Shared.** [`trial`] is of Ajustes and the welcome; the picture of the tray in [`tips`], of the welcome too. A text
 //!   with its questions as pills is `khipu_kit::Label::pills`, with `crate::app::markers::pill_spans`.
 //!
 //! **Not here:** opening and closing windows (`crate::shell`), and any rule that can be said without

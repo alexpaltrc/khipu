@@ -20,14 +20,11 @@
 //! The questions of an expansion, in place of the search in the launcher's window: a field or a
 //! choice for each, what the text will say, «Insertar» and «Cancelar».
 //!
-//! [`Fields`] holds what is being answered and [`result`] is the text it makes. Both are the
-//! preview's of the editor too, so what one promises is what the other does. In the launcher every
-//! answer goes at once to the session (`Session::form`), and with it when it closes: nothing that was
-//! answered outlives the window.
+//! [`Fields`] holds what is being answered. Every answer goes at once to the session (`Session::form`),
+//! and with it when it closes: nothing that was answered outlives the window.
 //!
-//! **Not here:** what a question is and where its answer goes (`crate::yaml::form`).
+//! **Not here:** what a question is and the text its answer makes (`crate::yaml::form`).
 
-use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
@@ -42,7 +39,7 @@ use super::keys;
 use super::launcher::measured;
 use crate::app::launcher::{Outcome, Session};
 use crate::app::words::{insert_label, preview_label};
-use crate::yaml::form::{FieldKind, FormField, FormSpec, Piece, label};
+use crate::yaml::form::{FieldKind, FormField, FormSpec, Part, label};
 
 /// How many options may stand side by side.
 const SIDE_BY_SIDE: usize = 4;
@@ -58,7 +55,7 @@ const CROSS: SpringConfig = SpringConfig::new(3600.0, 120.0, 1.0);
 const PASSED: Pixels = px(12.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum FieldsEvent {
+enum FieldsEvent {
     Changed,
     /// Whoever answers is done: Enter on the last one, or Ctrl+Enter.
     Submit,
@@ -70,7 +67,7 @@ enum Answer {
 }
 
 /// A field or a choice for each question, in the order of the text.
-pub struct Fields {
+struct Fields {
     questions: Vec<FormField>,
     answers: Vec<Answer>,
     /// What they scroll in, for it to follow what is written.
@@ -83,7 +80,7 @@ impl EventEmitter<FieldsEvent> for Fields {}
 impl Fields {
     /// Every answer starts as [`FormField::initial`] says. The keyboard is only taken by
     /// [`Fields::focus`].
-    pub fn new(spec: &FormSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(spec: &FormSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut told = Vec::new();
         let mut answers = Vec::with_capacity(spec.fields.len());
         for (i, question) in spec.fields.iter().enumerate() {
@@ -104,7 +101,7 @@ impl Fields {
     }
 
     /// What is answered now, one for each field of the text.
-    pub fn answers(&self, cx: &App) -> Vec<String> {
+    fn answers(&self, cx: &App) -> Vec<String> {
         let read = |answer: &Answer| match answer {
             Answer::Written(editor) => editor.read(cx).text().to_owned(),
             Answer::Chosen(option) => option.clone(),
@@ -113,7 +110,7 @@ impl Fields {
     }
 
     /// Puts the keyboard on the first one that is written, or on the first there is.
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+    fn focus(&self, window: &mut Window, cx: &mut App) {
         match self.written_from(0) {
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             // A choice is somewhere to go once it has been drawn.
@@ -192,42 +189,13 @@ impl Render for Fields {
     }
 }
 
-/// The text the answers make; in it, where each one is; and where a question that has none left its
-/// name.
-fn written(spec: &FormSpec, answers: &[String]) -> (String, Vec<Range<usize>>, Vec<Range<usize>>) {
-    let (mut text, mut answered, mut missing) = (String::new(), Vec::new(), Vec::new());
-    for piece in spec.pieces() {
-        let from = text.len();
-        let found = match piece {
-            Piece::Text(fixed) => {
-                text.push_str(fixed);
-                continue;
-            }
-            Piece::Date(_) => {
-                text.push_str(&spec.date_text());
-                &mut answered
-            }
-            Piece::Blank(name, _) => match spec.answer_to(answers, name) {
-                "" => {
-                    text.push_str(&label(name));
-                    &mut missing
-                }
-                answer => {
-                    text.push_str(answer);
-                    &mut answered
-                }
-            },
-        };
-        found.push(from..text.len());
-    }
-    (text, answered, missing)
-}
-
 /// The text as it will be written: the answers and today's date told from the rest, and the name of
 /// a question, faintly, while it has no answer.
-pub fn result(spec: &FormSpec, answers: &[String]) -> impl IntoElement + use<> {
-    let (text, answered, missing) = written(spec, answers);
-    Label::new(text).wrap().marked(answered).faint(missing).spoken("result")
+fn result(spec: &FormSpec, answers: &[String]) -> impl IntoElement + use<> {
+    let (text, parts) = spec.shown(answers);
+    let (answered, missing): (Vec<_>, Vec<_>) = parts.into_iter().partition(|part| part.answered);
+    let places = |parts: Vec<Part>| parts.into_iter().map(|part| part.at).collect::<Vec<_>>();
+    Label::new(text).wrap().marked(places(answered)).faint(places(missing)).spoken("result")
 }
 
 /// How tall the window is for them before it has been drawn: with every answer and the text in one line.
@@ -374,20 +342,5 @@ impl Render for Questions {
                 div().relative().flex_1().min_h_0().flex().flex_col().child(Scrolling::new("questions", &self.scroll).flex_1().child(content)).child(melted(&self.scroll, cx)),
             )
             .child(buttons)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_text_says_which_answers_are_there_and_which_are_not() {
-        let named = |name: &str| FormField { name: name.into(), ..Default::default() };
-        let spec = FormSpec { template: "¡[[ñu]] y [[b]], [[ñu]]!".into(), fields: vec![named("ñu"), named("b")], date: None };
-        let (text, answered, missing) = written(&spec, &["".into(), "té".into()]);
-        assert_eq!(text, "¡Ñu y té, Ñu!");
-        let said = |ranges: &[Range<usize>]| ranges.iter().map(|range| text[range.clone()].to_owned()).collect::<Vec<_>>();
-        assert_eq!((said(&answered), said(&missing)), (vec!["té".to_owned()], vec!["Ñu".to_owned(), "Ñu".to_owned()]));
     }
 }

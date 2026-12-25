@@ -241,6 +241,14 @@ fn key(name: &str) -> Value {
     Value::String(name.to_string())
 }
 
+/// A part of the text a form writes that is not always the same.
+pub struct Part {
+    pub at: std::ops::Range<usize>,
+    /// Which question it answers; the date, none.
+    pub question: Option<usize>,
+    pub answered: bool,
+}
+
 impl FormSpec {
     /// The variable this form is saved as, for the expansion answering to `trigger`.
     pub fn to_var(&self, trigger: &str) -> VarEntry {
@@ -418,6 +426,32 @@ impl FormSpec {
         self.filled(|name| self.answer_to(answers, name).to_string())
     }
 
+    /// The same to be looked at, and what in it is not always the same: a question with no answer yet
+    /// is there by its name.
+    pub fn shown(&self, answers: &[String]) -> (String, Vec<Part>) {
+        let (mut text, mut parts) = (String::new(), Vec::new());
+        for piece in self.pieces() {
+            let from = text.len();
+            let (question, answered) = match piece {
+                Piece::Text(fixed) => {
+                    text.push_str(fixed);
+                    continue;
+                }
+                Piece::Date(_) => {
+                    text.push_str(&self.date_text());
+                    (None, true)
+                }
+                Piece::Blank(name, _) => {
+                    let answer = self.answer_to(answers, name);
+                    text.push_str(&if answer.is_empty() { label(name) } else { answer.to_owned() });
+                    (self.fields.iter().position(|field| field.name == name), !answer.is_empty())
+                }
+            };
+            parts.push(Part { at: from..text.len(), question, answered });
+        }
+        (text, parts)
+    }
+
     /// What was answered to the question called `name`.
     pub fn answer_to<'a>(&self, answers: &'a [String], name: &str) -> &'a str {
         self.fields
@@ -536,6 +570,16 @@ mod tests {
         assert_eq!(spec.answered(&answers), "Hola Ana, Formal. Adiós, Ana.");
         assert_eq!(label("cliente"), "Cliente");
         assert_eq!(label("ñandú"), "Ñandú");
+    }
+
+    #[test]
+    fn the_text_says_which_answers_are_there_and_which_are_not() {
+        let named = |name: &str| FormField { name: name.into(), ..Default::default() };
+        let spec = FormSpec { template: "¡[[ñu]] y [[b]], [[ñu]]!".into(), fields: vec![named("ñu"), named("b")], date: None };
+        let (text, parts) = spec.shown(&["".into(), "té".into()]);
+        assert_eq!(text, "¡Ñu y té, Ñu!");
+        let parts: Vec<_> = parts.into_iter().map(|part| (&text[part.at], part.question, part.answered)).collect();
+        assert_eq!(parts, [("Ñu", Some(0), false), ("té", Some(1), true), ("Ñu", Some(0), false)]);
     }
 
     #[test]

@@ -41,7 +41,7 @@ use super::date::Date;
 use super::question::{Question, Renamed};
 use super::{draft, edit};
 use crate::app::draft::EditState;
-use crate::app::markers::{self, Marker};
+use crate::app::markers::{Marker, pills};
 use crate::app::words;
 use crate::i18n::Lang;
 use crate::screens::Khipu;
@@ -82,12 +82,6 @@ pub struct Writing {
     /// The questions that have changed names, each with its first and its last.
     renamed: Vec<(String, String)>,
     _watching: [Subscription; 3],
-}
-
-/// The pills of a text, in bytes, and what each stands for.
-fn pills(text: &str, date: &str) -> Vec<(Range<usize>, Marker)> {
-    let byte = |at| markers::byte_at(text, at);
-    markers::pills(text, date).into_iter().map(|pill| (byte(pill.chars.start)..byte(pill.chars.end), pill.what)).collect()
 }
 
 impl Writing {

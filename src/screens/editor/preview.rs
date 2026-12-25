@@ -28,7 +28,6 @@
 //! **Not here:** what the text is (`crate::yaml::form`), and which answer follows the question's own
 //! (`crate::app::draft::Tried`).
 
-use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
@@ -84,42 +83,6 @@ pub struct Preview {
     typing: Option<Typing>,
     scroll: ScrollHandle,
     _watching: Subscription,
-}
-
-/// The text with its answers, and what each part of it that is not fixed stands for.
-struct Written {
-    text: String,
-    /// The parts that are not always the same, and whether there is something in them yet.
-    parts: Vec<(Range<usize>, bool)>,
-    /// Each answer, and which question it is to.
-    answers: Vec<(Range<usize>, usize)>,
-}
-
-fn written(spec: &FormSpec, answers: &[String]) -> Written {
-    let mut made = Written { text: String::new(), parts: Vec::new(), answers: Vec::new() };
-    for piece in spec.pieces() {
-        let from = made.text.len();
-        let answered = match piece {
-            Piece::Text(text) => {
-                made.text.push_str(text);
-                continue;
-            }
-            Piece::Date(_) => {
-                made.text.push_str(&spec.date_text());
-                true
-            }
-            Piece::Blank(name, _) => {
-                let answer = spec.answer_to(answers, name);
-                made.text.push_str(&if answer.is_empty() { form::label(name) } else { answer.to_owned() });
-                if let Some(question) = spec.fields.iter().position(|field| field.name == name) {
-                    made.answers.push((from..made.text.len(), question));
-                }
-                !answer.is_empty()
-            }
-        };
-        made.parts.push((from..made.text.len(), answered));
-    }
-    made
 }
 
 impl Preview {
@@ -232,7 +195,7 @@ impl Preview {
             Label::new(none).ink(Ink::Tertiary).wrap().into_any_element()
         } else {
             let answers = self.answers(&spec, cx);
-            self.result(&spec, written(&spec, &answers), window, cx).into_any_element()
+            self.result(&spec, &answers, window, cx).into_any_element()
         };
         let line = Face::BODY.line_height(cx);
         let lines = ((tallest - ROW_GAP * 2.0) / line).floor().max(LEAST_LINES);
@@ -277,15 +240,17 @@ impl Preview {
     }
 
     /// The text, the pills behind the answers and the buttons over them.
-    fn result(&mut self, spec: &FormSpec, made: Written, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        while self.spots.len() < made.answers.len() {
+    fn result(&mut self, spec: &FormSpec, answers: &[String], window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let (text, parts) = spec.shown(answers);
+        let answers: Vec<_> = parts.iter().filter_map(|part| Some((part.at.clone(), part.question?))).collect();
+        while self.spots.len() < answers.len() {
             self.spots.push(Spot { focus: cx.focus_handle().tab_stop(true), lit: Spring::phase(0.0) });
         }
         let open = self.popup.is_open(cx);
         let typed = self.typing.as_ref().filter(|_| open).map(|typing| typing.question);
-        let over = self.over.and_then(|over| made.answers.get(over)).map(|(_, question)| *question);
-        let mut lit = Vec::with_capacity(made.answers.len());
-        for (spot, (_, question)) in self.spots.iter_mut().zip(&made.answers) {
+        let over = self.over.and_then(|over| answers.get(over)).map(|(_, question)| *question);
+        let mut lit = Vec::with_capacity(answers.len());
+        for (spot, (_, question)) in self.spots.iter_mut().zip(&answers) {
             let wanted = typed == Some(*question) || over == Some(*question) || is_keyed(&spot.focus, window);
             spot.lit.to(f32::from(wanted), MELT);
             lit.push(spot.lit.frame(window, cx).clamp(0.0, 1.0));
@@ -295,10 +260,10 @@ impl Preview {
         // Told from the words round them in every theme, as what a search finds is.
         let mark = Theme::of(cx).palette.mark();
         let missing = HighlightStyle { color: Some(Ink::Secondary.color(cx)), ..Default::default() };
-        let parts = made.parts.iter().map(|(range, answered)| (range.clone(), if *answered { mark } else { missing }));
-        let words = StyledText::new(made.text.clone()).with_highlights(parts);
+        let marks = parts.iter().map(|part| (part.at.clone(), if part.answered { mark } else { missing }));
+        let words = StyledText::new(text.clone()).with_highlights(marks);
         let layout = words.layout().clone();
-        let at = Rc::new(made.answers);
+        let at = Rc::new(answers);
 
         let behind = {
             let (layout, at) = (layout.clone(), at.clone());
@@ -315,7 +280,7 @@ impl Preview {
         };
         let (this, popup, open_at) = (cx.entity(), self.popup.clone(), self.at);
         let spots: Vec<_> = self.spots.iter().map(|spot| spot.focus.clone()).collect();
-        let said: Vec<_> = at.iter().map(|(range, question)| (spec.fields[*question].name.clone(), made.text[range.clone()].to_owned())).collect();
+        let said: Vec<_> = at.iter().map(|(range, question)| (spec.fields[*question].name.clone(), text[range.clone()].to_owned())).collect();
         let over = canvas(
             move |_, window, cx| {
                 let mut buttons = Vec::new();
@@ -340,7 +305,7 @@ impl Preview {
                 }
             },
         );
-        let text = div().id("text").role(Role::Label).aria_label(made.text).mt(-lift).mb(lift).child(words);
+        let text = div().id("text").role(Role::Label).aria_label(text).mt(-lift).mb(lift).child(words);
         Face::BODY
             .on(div(), cx)
             .relative()
