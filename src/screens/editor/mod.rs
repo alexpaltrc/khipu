@@ -43,7 +43,7 @@ mod tests;
 use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Pixels, Role, ScrollHandle, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
 use khipu_kit::motion::{MELT, Presence, Spring, span};
-use khipu_kit::{Button, Dialog, Editor as Field, Face, FieldEvent, Ink, Label, Modal, Notice, Scrolling, TextField, Theme, Tone, Unfold};
+use khipu_kit::{Button, Dialog, Editor as Field, FieldEvent, Ink, Label, Modal, Notice, Scrolling, TextField, Theme, Tone, Unfold};
 
 use crate::app::draft::{EditState, Problem, Tried, problem_text, problem_with, shadowing_pair};
 use crate::app::{AppState, View, words};

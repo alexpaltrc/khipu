@@ -76,11 +76,6 @@ impl Open {
         self.khipu.model.read_with(&self.cx, |model, _| matches!(model.view, View::Edit(_)))
     }
 
-    fn change(&mut self, change: impl FnOnce(&mut AppState)) {
-        let khipu = self.khipu.clone();
-        self.cx.update(|cx| khipu.change(cx, change));
-        self.stage.settle(&mut self.cx);
-    }
 
     fn keys(&mut self, keys: &str) {
         self.stage.keys(&mut self.cx, keys);
@@ -249,14 +244,9 @@ fn what_is_typed_is_what_is_saved() {
 
 #[test]
 fn the_keyboard_goes_to_what_is_missing() {
-    let starts: [(fn(&mut AppState), &str); 3] = [
-        (|state| state.start_creating(None), "Activador"),
-        (|state| state.start_from_trigger(None, ";nueva"), "Texto"),
-        (|state| state.start_from_text(None, "Un saludo muy cordial."), "Activador"),
-    ];
-    for (start, name) in starts {
-        assert_eq!(open(DEFAULT, 1.0, start).focused(), name);
-    }
+    assert_eq!(open(DEFAULT, 1.0, |state| state.start_creating(None)).focused(), "Activador");
+    assert_eq!(open(DEFAULT, 1.0, |state| state.start_from_trigger(None, ";nueva")).focused(), "Texto");
+    assert_eq!(open(DEFAULT, 1.0, |state| state.start_from_text(None, "Un saludo muy cordial.")).focused(), "Activador");
     let mut page = open(DEFAULT, 1.0, |state| state.start_editing(";hola"));
     assert_ne!(page.focused(), "Activador");
     page.keys("escape");

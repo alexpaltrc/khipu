@@ -202,6 +202,12 @@ impl Writing {
         }
     }
 
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.held) {
+            cx.notify();
+        }
+    }
+
     /// What is selected, if there is something and none of it is a pill.
     fn picked(&self, cx: &Context<Self>) -> Option<Range<usize>> {
         let text = self.text.read(cx);
@@ -383,10 +389,3 @@ impl Render for Writing {
     }
 }
 
-impl Writing {
-    fn let_go(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.held) {
-            cx.notify();
-        }
-    }
-}

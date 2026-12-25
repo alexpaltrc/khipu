@@ -114,6 +114,7 @@ impl Foot {
     fn folders(&mut self, draft: &EditState, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let model = self.khipu.model.read(cx);
         let t = model.t();
+        let called = words::text(model, "Carpeta", "Folder", "Folder", "फ़ोल्डर");
         let mut names = model.settings.all_folder_names();
         // One that is not saved yet.
         names.extend(draft.folder.clone().filter(|folder| !names.contains(folder)));
@@ -136,7 +137,7 @@ impl Foot {
         });
         let new = Item::new(t.new_folder).icon(glyph::ADD).stays().on_pick(cx.listener(|foot, _, window, cx| foot.name_folder(window, cx)));
         self.menu.menu(Place::above().width(px(260.0)), window, cx, |menu: Menu, _, _| {
-            let menu = menu.named(t.new_folder).items(items).scrolling(px(240.0)).separator();
+            let menu = menu.named(called).items(items).scrolling(px(240.0)).separator();
             match naming {
                 Some(field) => menu.child(field),
                 None => menu.item(new),
