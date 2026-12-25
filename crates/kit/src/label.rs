@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
-    StyledText, Window, canvas, div, prelude::*, px,
+    StyledText, TextRun, Window, black, canvas, div, prelude::*, px,
 };
 
 use crate::chips;
@@ -122,6 +122,31 @@ impl Face {
         // A half goes down: whatever centres the line rounds its own half up, and they cancel out.
         let wanted = ((device(line) + device(text.cap_height(id, size))) / 2.0).round();
         window.pixel_snap(text.baseline_offset(id, size, line)) - px(wanted / window.scale_factor())
+    }
+
+    /// How wide a line is, for the columns of a table.
+    pub fn width(self, line: &str, window: &Window, cx: &App) -> Pixels {
+        window.text_system().layout_line(line.to_owned(), self.size(cx), &[self.run(line, cx)], None).width.ceil()
+    }
+
+    /// The narrowest `text` can be with no more lines than it takes in `most`: a centred paragraph
+    /// of this width does not leave its last word alone.
+    pub fn balanced(self, text: &str, most: Pixels, window: &Window, cx: &App) -> Pixels {
+        let run = [self.run(text, cx)];
+        let rows = |width: Pixels| {
+            let shaped = window.text_system().shape_text(text.to_owned().into(), self.size(cx), &run, Some(width), None);
+            shaped.map_or(0, |lines| lines.iter().map(|line| line.row_count()).sum::<usize>())
+        };
+        let (whole, mut narrow, mut wide) = (rows(most), px(0.0), most);
+        while wide - narrow > px(1.0) {
+            let half = ((narrow + wide) / 2.0).ceil();
+            if rows(half) > whole { narrow = half } else { wide = half }
+        }
+        wide
+    }
+
+    fn run(self, text: &str, cx: &App) -> TextRun {
+        TextRun { len: text.len(), font: self.font(cx), color: black(), background_color: None, underline: None, strikethrough: None }
     }
 
     /// Sets this face on an element, for whatever text it holds.
