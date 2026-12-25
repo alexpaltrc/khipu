@@ -526,6 +526,13 @@ fn keys_are_written_as_windows_writes_them() {
         [&New as &dyn gpui::Action, &Erase, &Close].map(|action| keys::shortcut(action, cx).unwrap_or_default().to_string())
     });
     assert_eq!(written, ["Ctrl+N", "Mayús+Supr", "Esc"]);
+    // The last one bound is the one in a menu, and the first of all of them.
+    let all = stage.with(&mut cx, |_, cx| {
+        cx.bind_keys([gpui::KeyBinding::new("ctrl-t", New, None)]);
+        assert_eq!(keys::shortcut(&New, cx).as_deref(), Some("Ctrl+T"));
+        keys::shortcuts(&New, cx)
+    });
+    assert_eq!(all, ["Ctrl+T", "Ctrl+N"]);
 }
 
 /// Everything in motion, a frame at a time and one under another: letters arriving, turned back
