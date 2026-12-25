@@ -42,7 +42,7 @@ const END: f32 = 20.0;
 const SHORTEST: f32 = 140.0;
 /// For the caret after the last letter.
 const CARET: f32 = 2.0;
-const OPENS: Duration = Duration::from_millis(100);
+const OPENS: Duration = Duration::from_millis(150);
 
 /// What waits for a name.
 pub struct Naming {

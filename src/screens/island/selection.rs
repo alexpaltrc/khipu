@@ -161,7 +161,7 @@ impl Content for Selection {
             .absolute()
             .left(px(NUMBER))
             .top(px((PILL - line) / 2.0))
-            .opacity(parts[0])
+            .opacity(parts[0] * if ground.leaving { ground.open } else { 1.0 })
             .child(Count::new(id("count"), count).face(Face::STRONG));
         let part = |i: usize, el: AnyElement| div().opacity(parts[i] * ground.open).child(el);
         let rule = |i: usize| part(i, div().w(px(1.0)).h(px(18.0)).bg(p.text.opacity(if p.contrast { 1.0 } else { 0.2 })).into_any_element());

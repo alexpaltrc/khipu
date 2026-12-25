@@ -86,6 +86,11 @@ pub struct Island {
     plus: Plus,
     /// How much of the «+» is out of the pill that took its place.
     bud: Spring,
+    /// Where it was drawn last, and how far it still is from its place, which is another at once when
+    /// the pill it is beside goes up and there is a new one.
+    bud_at: f32,
+    is_left: bool,
+    slip: Spring,
     /// What was taken back a moment ago, until it has been said.
     undone: Option<(Saying, Task<()>)>,
     naming: Option<Naming>,
@@ -117,10 +122,13 @@ impl Island {
             khipu: khipu.clone(),
             settings,
             area: Rc::default(),
-            foot: Slot::default(),
-            above: Slot::default(),
+            foot: Slot::new(0),
+            above: Slot::new(1),
             plus: Plus::new(cx),
             bud: Spring::phase(0.0),
+            bud_at: 0.0,
+            is_left: false,
+            slip: Spring::length(0.0),
             undone: None,
             naming: None,
             offer,
@@ -176,6 +184,7 @@ impl Island {
             && !self.above.pill.is_seen()
         {
             std::mem::swap(&mut self.foot, &mut self.above);
+            self.is_left = true;
         }
         let free = if list { Role::Plus } else { Role::Nothing };
         let (below, above) = match &said {
@@ -288,7 +297,7 @@ impl Render for Island {
         let out = self.bud.frame(window, cx);
         let under = if self.settings { -IN_DIALOG } else { 0.0 };
         foot.pill.stand(under, -(PILL + APART) / 2.0 * self.bud.target());
-        above.pill.stand(under + PILL + APART, 0.0);
+        above.pill.stand(under + APART + if foot.role == Role::Plus { PLUS } else { PILL }, 0.0);
         for slot in [&mut foot, &mut above] {
             let says = matches!(slot.role, Role::Say(_));
             slot.pill.raise(says && self.over);
@@ -296,20 +305,27 @@ impl Render for Island {
 
         let mut anchor = div().absolute().bottom_0().left(relative(0.5)).size_0();
         if let Some(body) = foot.frame(f32::from(most), touch, window, cx) {
-            if foot.role == Role::Plus {
+            // The button is whichever of the two is more of a «+».
+            let is_out = out > 0.6;
+            if out > 0.0 {
+                let mut bud = body.bud(out, touch, window);
+                if std::mem::take(&mut self.is_left) {
+                    self.slip.jump(self.bud_at - bud.aside);
+                    self.slip.to(0.0, SETTLE);
+                }
+                bud.aside += self.slip.frame(window, cx);
+                self.bud_at = bud.aside;
+                anchor = anchor.child(if is_out { self.plus.button(&khipu, &bud, window, cx) } else { bud.shape(cx) });
+            }
+            if foot.role == Role::Plus && !is_out {
                 let button = self.plus.button(&khipu, &body, window, cx);
                 anchor = anchor.child(button.child(foot.fill(&body, false, window, cx)));
             } else {
-                if out > 0.0 {
-                    let bud = body.bud(out, touch, window);
-                    let bud = if out > 0.6 { self.plus.button(&khipu, &bud, window, cx) } else { bud.shape(cx) };
-                    anchor = anchor.child(bud);
-                }
-                anchor = anchor.child(self.place("foot", &mut foot, body, held, window, cx));
+                anchor = anchor.child(self.place(&mut foot, body, held, window, cx));
             }
         }
         if let Some(body) = above.frame(f32::from(most), touch, window, cx) {
-            anchor = anchor.child(self.place("above", &mut above, body, held, window, cx));
+            anchor = anchor.child(self.place(&mut above, body, held, window, cx));
         }
         (self.foot, self.above) = (foot, above);
 
@@ -328,13 +344,13 @@ impl Render for Island {
 
 impl Island {
     /// One pill with what it holds.
-    fn place(&mut self, id: &'static str, slot: &mut Slot, body: pill::Body, held: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn place(&mut self, slot: &mut Slot, body: pill::Body, held: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let says = matches!(slot.role, Role::Say(_));
         let khipu = self.khipu.clone();
         let near = (slot.role == Role::Drop).then(|| {
             div().id("near").absolute().inset(px(-NEAR)).on_hover(move |near, _, cx| khipu.change(cx, |model| model.by_folders = *near))
         });
-        body.shape(cx).id(id).block_mouse_except_scroll().children(near).child(slot.fill(&body, held, window, cx)).when(says, |el| {
+        body.shape(cx).id(slot.id()).block_mouse_except_scroll().children(near).child(slot.fill(&body, held, window, cx)).when(says, |el| {
             el.on_hover(cx.listener(|this, over, window, cx| {
                 this.over = *over;
                 this.hold(window, cx);

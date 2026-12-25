@@ -25,7 +25,7 @@
 
 use std::time::Duration;
 
-use gpui::{AnyElement, App, Context, Div, Instant, Stateful, Window, div, prelude::*};
+use gpui::{AnyElement, App, Context, Div, ElementId, Instant, Stateful, Window, div, prelude::*};
 use khipu_kit::motion::span;
 
 use super::Island;
@@ -98,6 +98,8 @@ struct Layer {
 
 #[derive(Default)]
 pub struct Slot {
+    /// Which of the two it is, wherever it stands: what it holds is known by it.
+    id: usize,
     pub role: Role,
     pub pill: Pill,
     layers: Vec<Layer>,
@@ -105,6 +107,14 @@ pub struct Slot {
 }
 
 impl Slot {
+    pub fn new(id: usize) -> Self {
+        Self { id, ..Self::default() }
+    }
+
+    pub fn id(&self) -> ElementId {
+        ("slot", self.id).into()
+    }
+
     /// It is for `role` from now on, with what it `held` for it.
     pub fn turn_into(&mut self, role: Role, held: Option<Box<dyn Content>>, cx: &App) {
         let now = cx.background_executor().now();
@@ -119,7 +129,7 @@ impl Slot {
 
     /// The page it was over is gone, and it with it.
     pub fn vanish(&mut self) {
-        *self = Self { count: self.count, ..Self::default() };
+        *self = Self { id: self.id, count: self.count, ..Self::default() };
     }
 
     /// What it is in this frame, no wider than `most`: the shape, with nothing of what it holds yet.
@@ -138,10 +148,9 @@ impl Slot {
         for (layer, waits) in self.layers.iter_mut().zip(waits) {
             let room = layer.held.room(most, window, cx);
             layer.width = room.width;
+            swell += room.swell;
             if layer.left.is_some() {
                 window.request_animation_frame();
-            } else {
-                swell = room.swell;
             }
             if waits {
                 let before = goal.filter(|goal| goal.sign != Sign::Plus);
@@ -173,7 +182,7 @@ impl Slot {
             let ground = Ground {
                 id: layer.id,
                 width: body.width,
-                open: if layer.open { 1.0 } else { span(body.width, layer.width - 40.0, layer.width - 2.0) },
+                open: if layer.open && layer.left.is_none() { 1.0 } else { span(body.width, layer.width - 40.0, layer.width - 2.0) },
                 leaving: layer.left.is_some(),
                 held,
             };

@@ -251,7 +251,7 @@ impl Library {
         let area = self.area.get();
         let scrolled = area.origin - area.view.origin;
         let inside = carry.inside.frame(window, cx).clamp(0.0, 1.0);
-        if inside == 1.0 {
+        if inside > 0.6 {
             carry.back.to(1.0, ARRIVE);
         }
         let back = carry.back.frame(window, cx).clamp(0.0, 1.0);

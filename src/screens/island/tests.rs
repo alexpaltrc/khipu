@@ -165,8 +165,9 @@ fn a_row_let_go_on_a_folder_goes_in_it_and_can_be_taken_back() {
     assert_eq!(desk.folder_of(";hola"), None);
     assert_eq!(desk.says(), undone);
     assert_eq!(desk.stage.focused_name(&mut desk.cx), desk.ask(|model| model.t().new_expansion), "the keyboard goes to the «+»");
-    desk.play(1600);
+    desk.play(800);
     desk.film("closes");
+    desk.play(500);
     assert_eq!(desk.says(), "");
     assert!(desk.alone() == quiet, "and all is as it was");
 }
