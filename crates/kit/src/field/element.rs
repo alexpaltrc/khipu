@@ -53,7 +53,7 @@ impl Element for Letters {
         style.size.width = relative(1.0).into();
         let layout = window.request_measured_layout(style, move |known, available, window, cx| {
             let width = known.width.or(if let AvailableSpace::Definite(width) = available.width { Some(width) } else { None }).unwrap_or_default();
-            let lines = editor.update(cx, |field, cx| field.lines_within(width, window, cx));
+            let lines = editor.update(cx, |field, cx| field.measure(width, window, cx));
             size(width, lines.ink.row * lines.rows.len().clamp(least, most))
         });
         (layout, ())

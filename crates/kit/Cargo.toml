@@ -26,9 +26,10 @@ unicode-segmentation = "1.10"
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
-# How fast the caret blinks, which Windows knows.
+# How fast the caret blinks, which Windows knows, and what its IME has to be told.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging"] }
+raw-window-handle = "0.6.2"
+windows = { version = "0.62.2", features = ["Win32_Globalization", "Win32_UI_Input_Ime", "Win32_UI_WindowsAndMessaging"] }
 
 # What the feature `studio` brings, always there for the kit's own tests.
 [dev-dependencies]

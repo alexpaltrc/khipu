@@ -13,6 +13,7 @@ mod caret;
 mod draft;
 mod editor;
 mod element;
+mod ime;
 mod lines;
 
 #[cfg(test)]

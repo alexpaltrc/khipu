@@ -15,7 +15,7 @@ use gpui::SharedString;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 /// A stretch of the text shown as a chip, and the words on it.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Pill {
     pub range: Range<usize>,
     pub face: SharedString,
@@ -171,7 +171,9 @@ impl Draft {
         self.settle();
     }
 
+    /// One that the text no longer has is cut to what it has, between letters.
     pub fn select(&mut self, Selection { anchor, caret }: Selection) {
+        let [anchor, caret] = [anchor, caret].map(|at| self.letter(at));
         // Never half a pill: the caret goes on to the far side of the one it was heading into.
         let forward = caret >= self.selection.caret;
         let to = self.pill_round(caret).map_or(caret, |pill| if forward { pill.end } else { pill.start });
@@ -194,47 +196,55 @@ impl Draft {
 
     // ---- Changes ----
 
-    /// Puts `with` in the place of `range`, and of any pill it touches, with the caret after it.
-    pub fn replace(&mut self, range: Range<usize>, with: &str, kind: Kind) {
+    /// Puts `with` in the place of `range`, and of any pill it touches, with the caret after it. Like
+    /// every change, it says whether there was any.
+    pub fn replace(&mut self, range: Range<usize>, with: &str, kind: Kind) -> bool {
         let range = self.whole(range);
         if range.is_empty() && with.is_empty() {
-            return;
+            return false;
         }
         let before = self.selection;
         self.marked = None;
         let edit = self.splice(range.clone(), with);
         self.selection = Selection::at(range.start + with.len());
         self.record(kind, vec![edit], before);
+        true
     }
 
     /// The same while an IME composes: `with` is marked, and `selected` is where in it the caret is.
-    pub fn compose(&mut self, range: Range<usize>, with: &str, selected: Option<Range<usize>>) {
+    pub fn compose(&mut self, range: Range<usize>, with: &str, selected: Option<Range<usize>>) -> bool {
+        let range = self.whole(range);
+        if range.is_empty() && with.is_empty() {
+            return false;
+        }
         let before = self.selection;
         self.going &= self.marked.is_some();
-        let range = self.whole(range);
         let edit = self.splice(range.clone(), with);
         self.marked = (!with.is_empty()).then(|| range.start..range.start + with.len());
         let within = selected.unwrap_or(with.len()..with.len());
         self.selection = Selection { anchor: range.start + within.start, caret: range.start + within.end };
         self.record(Kind::Composing, vec![edit], before);
         self.going = self.marked.is_some();
+        true
     }
 
     /// Several changes at once, first to last and apart, with the caret staying beside the words it was
     /// beside.
-    pub fn rewrite(&mut self, changes: &[(Range<usize>, String)], kind: Kind) {
+    pub fn rewrite(&mut self, changes: &[(Range<usize>, String)], kind: Kind) -> bool {
+        if changes.is_empty() {
+            return false;
+        }
         let before = self.selection;
         self.marked = None;
-        let edits: Vec<_> = changes.iter().rev().map(|(range, with)| self.splice(self.whole(range.clone()), with)).collect();
-        if !edits.is_empty() {
-            self.record(kind, edits, before);
-        }
+        let edits = changes.iter().rev().map(|(range, with)| self.splice(self.whole(range.clone()), with)).collect();
+        self.record(kind, edits, before);
+        true
     }
 
     /// Takes a pill somewhere else, with the caret after it.
-    pub fn carry(&mut self, pill: Range<usize>, to: usize) {
+    pub fn carry(&mut self, pill: Range<usize>, to: usize) -> bool {
         if (pill.start..=pill.end).contains(&to) {
-            return;
+            return false;
         }
         let (before, marker) = (self.selection, self.text[pill.clone()].to_owned());
         let open = self.open == Some(pill.start);
@@ -246,6 +256,7 @@ impl Draft {
         if open {
             self.set_open(Some(to));
         }
+        true
     }
 
     pub fn undo(&mut self) -> bool {
@@ -377,18 +388,27 @@ impl Draft {
         })
     }
 
+    /// Where the pill before `at` ends, for letters to be counted from: what follows one is never a
+    /// part of it, not even an accent.
+    fn after_pill(&self, at: usize) -> usize {
+        self.pills.iter().map(|pill| pill.range.end).take_while(|end| *end <= at).last().unwrap_or(0)
+    }
+
     /// `at`, or the start of the letter it is inside of.
     pub fn letter(&self, at: usize) -> usize {
         let at = self.text.floor_char_boundary(at);
-        let mut cursor = GraphemeCursor::new(at, self.text.len(), true);
-        match cursor.is_boundary(&self.text, 0) {
-            Ok(false) => cursor.prev_boundary(&self.text, 0).ok().flatten().unwrap_or(0),
+        let from = self.after_pill(at);
+        let text = &self.text[from..];
+        let mut cursor = GraphemeCursor::new(at - from, text.len(), true);
+        match cursor.is_boundary(text, 0) {
+            Ok(false) => from + cursor.prev_boundary(text, 0).ok().flatten().unwrap_or(0),
             _ => at,
         }
     }
 
     pub fn before(&self, at: usize) -> usize {
-        let to = self.text[..at].graphemes(true).next_back().map_or(0, |letter| at - letter.len());
+        let from = self.after_pill(at.saturating_sub(1));
+        let to = self.text[from..at].graphemes(true).next_back().map_or(0, |letter| at - letter.len());
         self.pill_round(to).map_or(to, |pill| pill.start)
     }
 
@@ -552,6 +572,20 @@ mod tests {
         assert_eq!([d.letter(5), d.letter(19), d.letter(21)], [1, 19, 19]);
         let hindi = draft("कि");
         assert_eq!((hindi.erased_before(6), hindi.before(6), hindi.after(0)), (3, 0, 6));
+    }
+
+    /// A sign that goes with the letter before it has none to go with after a pill.
+    #[test]
+    fn letters_are_counted_from_the_pill_before() {
+        for sign in ["\u{301}", "\u{200d}👩", "🏽"] {
+            let d = draft(&format!("[[x]]{sign} fin"));
+            let mut ahead = stops(&d, 0, Draft::after);
+            let end = ahead.pop().unwrap_or(0);
+            let mut back = stops(&d, end, Draft::before);
+            assert_eq!(back.pop(), Some(0));
+            back.reverse();
+            assert_eq!((ahead, d.letter(5)), (back, 5));
+        }
     }
 
     #[test]
