@@ -27,7 +27,7 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Entity, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Role, SharedString, Toggled,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Role, SharedString, Toggled,
     UniformListDecoration, Window, div, linear_color_stop, linear_gradient, prelude::*, px, size, uniform_list,
 };
 use khipu_kit::keys::is_keyed;
@@ -133,6 +133,7 @@ impl Library {
             Look::Grid => None,
             // Its line goes with it.
             _ if self.travel.has(&trigger) => None,
+            _ if self.coming.get(place).is_some_and(|share| *share < 1.0) => (place > 0).then(|| line_above(cx).into_any_element()),
             _ if dress.is_filled() && !self.carry.as_ref().is_some_and(|carry| carry.is_held() && carry.has(&trigger)) => Some(self.glide.filled(place).into_any_element()),
             _ => Some(self.glide.target(place).into_any_element()),
         };
@@ -375,7 +376,6 @@ impl Library {
             window.request_autoscroll(Bounds::new(rows.origin + at.origin, size(at.size.width, height)));
         }
         let going = self.travel.frame(&self.plan, window, cx);
-        let hairline = Theme::of(cx).palette.hairline;
         let mut over = div().size_full().relative();
         for going in going {
             let dress = Dress { form_tip: None, ..self.dress(&going.row, window, cx) };
@@ -388,7 +388,7 @@ impl Library {
                 .h(self.plan.size.height)
                 .opacity(going.here)
                 .children((going.surface > 0.0).then(|| face::surface(going.surface, cx)))
-                .children(lined.then(|| div().absolute().top_0().left_0().right_0().h(px(1.0)).bg(hairline)))
+                .children(lined.then(|| line_above(cx)))
                 .child(face::face(&going.row, &dress, cx))
                 .id((SharedString::from(&going.row.trigger), 0usize));
             over = over.child(row);
@@ -412,6 +412,11 @@ impl UniformListDecoration for Over {
     ) -> AnyElement {
         self.0.update(cx, |library, cx| library.over_rows(bounds, scrolled, window, cx))
     }
+}
+
+/// The line between a row that is on its way and the one above.
+fn line_above(cx: &App) -> Div {
+    div().absolute().top_0().left_0().right_0().h(px(1.0)).bg(Theme::of(cx).palette.hairline)
 }
 
 /// The list goes out of sight little by little, instead of with half a word at the edge.
