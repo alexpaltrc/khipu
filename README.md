@@ -200,10 +200,11 @@ file — it is the real documentation, and it is kept true.
 | File | What it owns |
 |---|---|
 | `main.rs` | Startup order. |
-| `app.rs` · `app/state.rs` | The window, and everything that changes: every change and every write goes through `AppState`. |
+| `shell.rs` | The loop: it collects what the threads of the engine leave, and opens and closes the windows. |
+| `app/state.rs` | Everything that changes: every change and every write goes through `AppState`. |
 | `yaml/` | The shape of `expansions.yml`, and the promise that anything the interface cannot display is preserved untouched. |
 | `typing_watch.rs` · `crates/typing` | Spotting a trigger as you type, and replacing it only once everything is checked again. |
-| `ui/` | The screens. Nothing here ever touches the disk. |
+| `screens/` · `crates/kit` | The screens, and the controls they share. Nothing here ever touches the disk. |
 
 ---
 

@@ -25,6 +25,16 @@ was published.
 - **The launcher opens without losing a letter** (`shell/launcher.rs`): binding to the field and taking
   the device go side by side, and what is typed meanwhile is held by the keyboard hook until the
   window is active with its field focused.
+- **Every screen is written again on one kit** (`crates/kit`, `screens/`): the list and its grid, the island,
+  the form, Ajustes, Consejos, Novedades, the welcome, the page of a folder, the launcher and the reviews of
+  an import. All of it is reached with Tab, named for Narrator, drawn in contrast themes, and still with
+  animations off. Nothing asks for a frame at rest.
+- **One rule for shortcuts** (`screens/main_window.rs`, `screens/keys.rs`): a page hears them from anywhere in
+  the window, and none while Ajustes or a dialog is over it.
+- What goes on beyond the edge of a page or a dialog melts into it (`Scrolling::melting`), and
+  a message that can be undone stands over the foot of the form, not on it.
+- The text of a form with its answers is cut in one place (`FormSpec::shown`), for the preview of the editor,
+  the launcher and the questions.
 - **A dead graphics device ends in a new start** (`shell/graphics.rs`). GPUI panics when it cannot make
   another, but only logs a frame that fails: those are counted, retried, and after three failures, or
   a window that draws nothing for ten seconds, Khipu ends and comes back in the tray.
