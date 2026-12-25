@@ -92,8 +92,8 @@ Khipu es **solo para Windows**: el crate no compila para Linux, y sus pruebas ta
 Khipu Dev, construir la MSIX de la Store.
 
 **En la nube (Linux, `CLAUDE_CODE_REMOTE=true`):** el gancho de inicio de Claude Code
-(`.claude/hooks/session-start.sh`) instala el destino `x86_64-pc-windows-msvc`; en otra sesión
-Linux, `rustup target add x86_64-pc-windows-msvc`. Con eso:
+(`.claude/hooks/session-start.sh`) prepara el destino `x86_64-pc-windows-msvc` y lo que GPUI pide para
+compilar su manifiesto (`clang` y `llvm`); en otra sesión Linux, los mismos pasos a mano. Con eso:
 
 - `cargo wcheck` — compila (sin enlazar) todo el crate y sus pruebas para Windows: tipos,
   préstamos y warnings.

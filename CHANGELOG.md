@@ -53,6 +53,9 @@ was published.
 - Dependencies brought up to date, 13 stale entries out of `Cargo.lock`; none has an open advisory for Windows.
 - CI builds with the static C runtime the package ships with (its `RUSTFLAGS` replaced the ones of
   `.cargo/config.toml`), and fails if the exe names a networking library of Windows.
+- The Linux check has the resource compiler GPUI asks for (`clang`, `llvm-rc`), in CI and in the start hook of
+  a cloud session.
+- The pictures of the README are drawn by a test (`the_pictures_of_the_readme`, with `SHOTS=docs`).
 
 ### Fixed
 

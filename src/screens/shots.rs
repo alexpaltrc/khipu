@@ -24,6 +24,7 @@
 use std::time::Duration;
 
 use gpui::{Context, Render, TestAppContext, Window};
+use khipu_kit::Palette;
 use khipu_kit::studio::{self, FRAME, SCALES, Stage, put_on, save, themes};
 
 use super::{Khipu, keys, main_window::MainWindow};
@@ -293,5 +294,38 @@ fn a_tour_of_every_page() {
                 assert!(stage.heard(&mut cx, "Deshacer").is_none(), "{name}");
             }
         }
+    }
+}
+
+/// The two pictures of the README: `SHOTS=docs`, and this test alone.
+#[test]
+fn the_pictures_of_the_readme() {
+    let texts = r#"matches:
+- {trigger: ";sig", label: Email signature, replace: "Best regards, Jamie Rivera · Customer Success, Northwind"}
+- {trigger: ";today", replace: "{{d}}", vars: [{name: d, type: date, params: {format: "%B %-d, %Y", locale: en-US}}]}
+- trigger: ";order"
+  replace: "{{khipu}}"
+  vars:
+    - name: khipu
+      type: khipu.questions
+      params:
+        template: "Hi [[name]], your order ships on [[day]]."
+        fields: {name: {type: text}, day: {type: text}}
+- {trigger: ";thanks", replace: "Thanks so much for getting back to me so quickly 😊"}
+- {trigger: ";followup", label: Second reminder, replace: "Just following up on my note from last week. Is there anything else you need from me?"}
+- {trigger: ";ooo", replace: "I'm out of the office until Monday and will reply as soon as I'm back."}
+"#;
+    let mut state = sample("readme", &[]);
+    state.match_file = MatchFile::from_str(texts).unwrap_or_default();
+    state.settings.lang = Lang::En;
+    state.settings.grid_view = false;
+    state.settings.favorites.extend([";sig".to_owned(), ";today".to_owned()]);
+    let (mut cx, _khipu, stage) = open(state, WINDOW, 2.0, MainWindow::new);
+    for (name, palette) in [("light", Palette::light([0x6B, 0x69, 0xD6])), ("dark", Palette::dark([0xC9, 0xC2, 0xEE]))] {
+        cx.update(|cx| put_on(palette, cx));
+        stage.settle(&mut cx);
+        let shot = stage.shoot(&mut cx);
+        assert_eq!(shot.dimensions(), (1800, 1200));
+        save(&shot, &format!("screenshot-{name}"));
     }
 }

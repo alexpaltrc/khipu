@@ -161,8 +161,8 @@ This repository is the **source only**. It deliberately does not contain:
 | 🔒 `.khipu/` | The user's real expansions and settings. |
 | 🗑️ `target/` | Build cache; regenerates in a few minutes. |
 
-> 🔏 The screenshots above were taken from a throwaway copy holding invented expansions,
-> never from a real one.
+> 🔏 The screenshots above are drawn by one of the tests, from invented expansions, never from a
+> real library.
 
 ---
 

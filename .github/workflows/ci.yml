@@ -54,6 +54,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-pc-windows-msvc
+      # GPUI makes the manifest of the exe as it is built, also to be checked only.
+      - name: Resource compiler
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang llvm
+          llvm-config --bindir >> "$GITHUB_PATH"
+          echo CC_x86_64_pc_windows_msvc=clang >> "$GITHUB_ENV"
       - uses: actions/cache@v6
         with:
           path: |
