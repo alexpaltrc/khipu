@@ -454,6 +454,8 @@ pub struct AppState {
     /// The expansions held by the pointer, on their way to a folder of the island. By trigger, as
     /// everything here: a place in the list may be another's before they are let go.
     pub dragging: Option<Vec<String>>,
+    /// It is by the folders at the foot, so the list stays still behind them.
+    pub by_folders: bool,
     /// The expansions the dialog of the list asks a folder for.
     pub moving: Option<Vec<String>>,
     /// The folders something was moved to lately, the last first: the ones offered first.
@@ -553,6 +555,7 @@ impl AppState {
             selected: BTreeSet::new(),
             selection_anchor: None,
             dragging: None,
+            by_folders: false,
             moving: None,
             recent_folders: Vec::new(),
             saved: None,
@@ -1272,6 +1275,7 @@ impl AppState {
 
     /// Picks an expansion up from the list, with everything ticked if it is.
     pub fn grab(&mut self, trigger: &str) {
+        self.by_folders = false;
         self.dragging = Some(if self.selected.contains(trigger) {
             self.triggers_where(|state, trigger| state.selected.contains(trigger))
         } else {
