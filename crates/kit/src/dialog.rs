@@ -292,7 +292,8 @@ impl RenderOnce for Dialog {
     }
 }
 
-/// As much of the card over each edge as there is beyond it, up to [`FADE`].
+/// The card over each edge that has something beyond it, melting in as the first of it goes out of
+/// sight.
 fn edges(scroll: &ScrollHandle, card: Hsla) -> impl IntoElement + use<> {
     let scroll = scroll.clone();
     let paint = move |area: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
@@ -300,7 +301,7 @@ fn edges(scroll: &ScrollHandle, card: Hsla) -> impl IntoElement + use<> {
         let below = scroll.max_offset().y - above;
         let size = size(area.size.width, FADE.min(area.size.height / 2.0));
         for (beyond, at, angle) in [(above, area.origin, 180.0), (below, point(area.left(), area.bottom() - size.height), 0.0)] {
-            let there = linear_color_stop(card.opacity((beyond / FADE).clamp(0.0, 1.0)), 0.0);
+            let there = linear_color_stop(card.opacity((beyond / (FADE / 4.0)).clamp(0.0, 1.0)), 0.0);
             window.paint_quad(fill(Bounds::new(at, size), linear_gradient(angle, there, linear_color_stop(card.opacity(0.0), 1.0))));
         }
     };
