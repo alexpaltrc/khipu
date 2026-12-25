@@ -395,6 +395,23 @@ impl HotkeyWatch {
     }
 }
 
+#[cfg(test)]
+impl HotkeyWatch {
+    /// One that asks Windows for nothing: whatever is claimed is free, except `taken`.
+    pub fn idle(taken: Shortcut) -> Self {
+        let (_, events) = std::sync::mpsc::channel();
+        let (commands, inbox) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for command in inbox {
+                if let Command::Claim(wanted, reply) = command {
+                    let _ = reply.send(wanted.into_iter().find(|shortcut| *shortcut != taken));
+                }
+            }
+        });
+        Self { events, commands, thread: 0, current: Some(DEFAULT) }
+    }
+}
+
 /// Stops the window underneath from reading our shortcut as a bare tap of its modifier.
 ///
 /// Alt+Space is a chord, but the window that has the keyboard only ever sees half of it:

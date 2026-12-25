@@ -805,6 +805,12 @@ impl AppState {
         self.write_exclusions(fill(done, &[("app", &name)]));
     }
 
+    /// The programs that are open and could join that list.
+    pub fn open_apps(&self) -> Vec<crate::exclusions::ExcludedApp> {
+        let excluded = |exe: &str| self.settings.excluded_apps.iter().any(|a| a.exe.eq_ignore_ascii_case(exe));
+        crate::exclusions::open_apps().into_iter().filter(|app| !excluded(&app.exe)).collect()
+    }
+
     /// Saves the list and hands it to the typing watch at once.
     fn write_exclusions(&mut self, done: String) {
         crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
@@ -1403,6 +1409,11 @@ impl AppState {
         self.touch_list();
         self.record(before, false);
         true
+    }
+
+    /// The prefix question answered «Solo las nuevas»: the new prefix stays, and no trigger changes.
+    pub fn decline_prefix_rename(&mut self) {
+        self.prefix_rename = None;
     }
 
     /// The prefix question answered «Cancelar», or put away with Esc or a click beside it: the new
