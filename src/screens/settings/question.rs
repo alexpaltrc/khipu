@@ -69,9 +69,9 @@ pub fn column<'a>(olds: impl Iterator<Item = &'a str>, window: &Window, cx: &App
 
 /// The sunken block the triggers are in, with this much of them seen.
 fn inset<E: Styled>(el: E, height: f32, p: &Palette) -> E {
-    let edge = if p.contrast { p.text } else { p.hairline };
-    el.h(px(height + 2.0) + TIGHT * 2.0).py(TIGHT).rounded(RADIUS).bg(p.window).border_1().border_color(edge)
+    el.h(px(height + 2.0) + TIGHT * 2.0).py(TIGHT).rounded(RADIUS).bg(p.sunken).border_1().border_color(p.hairline)
 }
+
 
 struct Asked {
     renames: Rc<[(String, String)]>,
