@@ -3,6 +3,8 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
+## Unreleased
+
 ## 0.0.13 — 2026-12-25
 
 ### Added
