@@ -94,7 +94,7 @@ impl Writing {
             };
             pills(text, &date).into_iter().map(|(range, what)| Pill { range, face: face(what) }).collect()
         };
-        let text = cx.new(|cx| Field::area(window, cx).with_pills(read).with_text(&draft.replace));
+        let text = cx.new(|cx| Field::area(window, cx).with_menu().with_pills(read).with_text(&draft.replace));
         let this = cx.entity();
         Self {
             _watching: [khipu.watch(cx), cx.subscribe_in(&text, window, Self::told), cx.observe_in(&this, window, |this, _, window, cx| this.follow(window, cx))],

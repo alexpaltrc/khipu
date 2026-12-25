@@ -297,15 +297,34 @@ fn another_prefix_is_typed() {
     assert_eq!((prefix(&khipu, &cx).as_str(), asked(&khipu, &cx)), (",", true));
 }
 
+/// The window can be closed with a new prefix still in its box: the question waits for whoever comes back.
+#[test]
+fn the_question_about_a_prefix_outlives_the_window() {
+    let (mut cx, khipu, stage) = open(full("settings-owed", Lang::Es), WINDOW, 1.0);
+    stage.click(&mut cx, 438.0, 215.0);
+    stage.write(&mut cx, "z");
+    stage.with(&mut cx, |window, _| window.remove_window());
+    cx.run_until_parked();
+    let own = khipu.clone();
+    let stage = Stage::open(&mut cx, WINDOW, 1.0, move |window, cx| Settings::new(&own, window, cx));
+    stage.settle(&mut cx);
+    assert!(!asked(&khipu, &cx));
+    stage.keys(&mut cx, "escape");
+    stage.settle(&mut cx);
+    assert_eq!((prefix(&khipu, &cx).as_str(), asked(&khipu, &cx)), ("z", true));
+}
+
 /// A program goes on the list from the menu and off with its cross.
 #[test]
 fn a_program_is_added_and_taken_off() {
     let (mut cx, khipu, stage) = open(full("settings-programs", Lang::Es), WINDOW, 1.0);
+    cx.update(|cx| khipu.change(cx, |model| model.set_favorite(":firma", true)));
     let listed = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.settings.excluded_apps.iter().map(|app| app.name.clone()).collect::<Vec<_>>());
     offer(&stage, vec![app("Correo")], &mut cx);
     stage.keys(&mut cx, "home enter");
     stage.settle(&mut cx);
     assert!(listed(&cx).contains(&"Correo".to_owned()));
+    assert!(khipu.model.read_with(&cx, |model, _| model.can_undo()), "the list of expansions is as it was, and so is what can be taken back");
     stage.tab_to(&mut cx, "Quitar: Dibujo");
     stage.keys(&mut cx, "enter");
     stage.settle(&mut cx);

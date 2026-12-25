@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use gpui::{App, Bounds, Pixels, Point, Window, point, px};
-use khipu_kit::motion::{ARRIVE, LEAVE, SETTLE, Spring};
+use khipu_kit::motion::{ARRIVE, LEAVE, SETTLE, Spring, span};
 
 use super::face::lifted;
 use super::plan::{Area, Plan};
@@ -35,6 +35,8 @@ use super::{Entry, Shown};
 
 /// How much a row that goes for good draws in towards the middle of those that go with it.
 const DRAW_IN: f32 = 0.08;
+/// How far along it is when a row that comes in among others on their way starts to be seen.
+const LATE: f32 = 0.7;
 
 #[derive(Default)]
 pub struct Travel(HashMap<String, Trip>);
@@ -46,6 +48,8 @@ struct Trip {
     here: Spring,
     /// It passes over the others, on a surface of its own.
     above: bool,
+    /// It comes among others on their way, and is seen once they have left its place.
+    late: bool,
     /// The middle of what leaves with it.
     middle: Option<Point<Pixels>>,
 }
@@ -62,7 +66,7 @@ pub struct Going {
 impl Trip {
     fn new(row: Entry, at: Point<Pixels>, here: f32) -> Self {
         let at = [at.x, at.y].map(|side| Spring::length(side.into()));
-        Self { row, at, here: Spring::phase(here), above: false, middle: None }
+        Self { row, at, here: Spring::phase(here), above: false, late: false, middle: None }
     }
 
     fn send(&mut self, to: Point<Pixels>) {
@@ -96,6 +100,7 @@ impl Travel {
             let at = plan.place(place).origin;
             point(at.x, at.y.clamp(seen.top() - plan.pitch * 2.0, seen.bottom() + plan.pitch))
         };
+        let moved = before.len() != now.len() && taking_part.iter().any(|trigger| matches!((before.place_of(trigger), now.place_of(trigger)), (Some(from), Some(to)) if from != to));
         let mut stayed = Vec::new();
         let mut leaving = Vec::new();
         for trigger in taking_part {
@@ -115,7 +120,7 @@ impl Travel {
                 (Some(from), None) if from < now.len() && before.place_of(&trigger_at(now, from)).is_none() && before.len() == now.len() => {}
                 (None, Some(to)) => {
                     let row = now.entry(to);
-                    let trip = self.0.entry(trigger).or_insert_with(|| Trip::new(row.clone(), near(to), 0.0));
+                    let trip = self.0.entry(trigger).or_insert_with(|| Trip { late: moved, ..Trip::new(row.clone(), near(to), 0.0) });
                     (trip.row, trip.middle) = (row, None);
                     trip.send(near(to));
                     trip.here.to(1.0, ARRIVE);
@@ -157,6 +162,7 @@ impl Travel {
         for trip in self.0.values_mut() {
             let [x, y] = trip.at.each_mut().map(|spring| px(spring.frame(window, cx)));
             let here = trip.here.frame(window, cx).clamp(0.0, 1.0);
+            let here = if trip.late { span(here, LATE, 1.0) } else { here };
             let place = trip.at.each_ref().map(|spring| px(spring.target()));
             let mut at = point(x, y);
             if let Some(middle) = trip.middle {

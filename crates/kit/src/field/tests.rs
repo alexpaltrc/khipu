@@ -75,7 +75,7 @@ fn form(cx: &mut TestAppContext, name: &'static str, text: &'static str, rows: (
 
 fn form_in(cx: &mut TestAppContext, width: f32, name: &'static str, text: &'static str, rows: (usize, usize)) -> Stage<Form> {
     Stage::open(cx, (width, 300.0), 1.0, move |window, cx: &mut Context<Form>| {
-        let (name, text) = (cx.new(|cx| Editor::line(window, cx).with_text(name)), cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(text)));
+        let (name, text) = (cx.new(|cx| Editor::line(window, cx).with_menu().with_text(name)), cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(text)));
         for (of, field) in [("name", &name), ("text", &text)] {
             cx.subscribe(field, move |form, _, event, _| form.told.push((of, event.clone()))).detach();
             cx.observe(field, |form, _, _| form.drawn += 1).detach();
@@ -549,6 +549,14 @@ fn the_right_button_and_the_menu_key_ask_for_a_menu() {
     assert_eq!(shown(cx), 0..3);
     name.update(cx, |field, cx| field.menu_closed(cx));
     assert_eq!(shown(cx), 0..0);
+    // Where nobody answers with a menu, nothing is left behind.
+    let text = stage.text(cx);
+    stage.with(cx, |window, cx| text.update(cx, |text, cx| text.focus(window, cx)));
+    stage.write(cx, "tres");
+    stage.keys(cx, "ctrl-a menu");
+    stage.with(cx, |window, cx| window.blur(cx));
+    assert_eq!(stage.with(cx, |window, cx| text.read(cx).shown_selection(window)), 0..0);
+    menu(cx);
     right(cx, X + 200.0);
     assert_eq!((menu(cx), state(cx, &name).as_str()), (Some(at(X + 200.0, LINE)), "uno dos|"));
     for key in ["menu", "shift-f10"] {

@@ -57,6 +57,8 @@ const SHOWN: usize = 6;
 pub struct Memory {
     /// A prefix that was typed and not applied, and whose.
     prefix: Option<(String, String)>,
+    /// The same of a name.
+    name: Option<(String, String)>,
 }
 
 /// What the prefix in the field would do: how many triggers it changes, and the first of them as they
@@ -107,21 +109,26 @@ fn folder_of(model: &AppState) -> Option<String> {
 impl Folder {
     pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let folder = folder_of(khipu.model.read(cx)).unwrap_or_default();
-        let kept = khipu.memory.folder.read(cx).prefix.clone().filter(|(whose, _)| *whose == folder).map(|(_, prefix)| prefix);
+        let of_this = |kept: &Option<(String, String)>| kept.clone().filter(|(whose, _)| *whose == folder).map(|(_, typed)| typed);
+        let memory = khipu.memory.folder.read(cx);
+        let (named, kept) = (of_this(&memory.name), of_this(&memory.prefix));
         let prefix = kept.unwrap_or_else(|| {
             let list = khipu.list(cx);
             let own = list.folders.get(&folder).and_then(|info| info.prefixes.first()).filter(|prefix| !prefix.is_empty());
             own.unwrap_or(&khipu.model.read(cx).settings.prefix).clone()
         });
-        let name = cx.new(|cx| Editor::line(window, cx).with_text(&folder));
+        let name = cx.new(|cx| Editor::line(window, cx).with_text(named.as_deref().unwrap_or(&folder)));
         let prefix = cx.new(|cx| Editor::line(window, cx).with_text(&prefix));
         let mut page = Self {
             _watching: [
                 cx.observe(&khipu.model, |page, _, cx| page.follow(cx)),
-                cx.subscribe(&name, |page, _, event, cx| {
-                    if matches!(event, FieldEvent::Enter { .. }) {
-                        page.keep_name(cx);
+                cx.subscribe(&name, |page, name, event, cx| match event {
+                    FieldEvent::Changed => {
+                        let typed = Some((page.folder.clone(), name.read(cx).text().to_owned()));
+                        page.khipu.memory.folder.update(cx, |memory, _| memory.name = typed);
                     }
+                    FieldEvent::Enter { .. } => page.keep_name(cx),
+                    _ => {}
                 }),
                 // Said in the middle of a frame, when nobody would be told of a change.
                 cx.on_blur(&name.focus_handle(cx), window, |_, window, cx| cx.defer_in(window, |page, _, cx| page.keep_name(cx))),
@@ -206,6 +213,7 @@ impl Folder {
 
     /// The name in the field is the folder's. If it cannot be, the one it has is back in the field.
     fn keep_name(&mut self, cx: &mut Context<Self>) {
+        self.khipu.memory.folder.update(cx, |memory, _| memory.name = None);
         let (folder, new) = (self.folder.clone(), self.name.read(cx).text().trim().to_owned());
         if !new.is_empty() && new != folder {
             self.khipu.change(cx, |model| model.rename_folder(&folder, &new));

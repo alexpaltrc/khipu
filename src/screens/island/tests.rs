@@ -513,3 +513,21 @@ fn a_dialog_says_its_own() {
     stage.settle(&mut cx);
     assert!(stage.shoot(&mut cx) == empty);
 }
+
+/// Taking something back closes what is open: over a form it is not offered, and what is being written
+/// is not lost to any other way of asking for it.
+#[test]
+fn nothing_is_taken_back_over_a_form() {
+    let mut desk = desk("island-form");
+    desk.change(|model| {
+        model.assign_folder_to_triggers(&[";hola".into()], Some("Clientes".into()));
+    });
+    desk.settle();
+    let undo = desk.ask(|model| model.t().undo);
+    assert!(desk.has(undo));
+    desk.change(|model| model.start_from_trigger(None, ";nueva"));
+    desk.settle();
+    assert!(!desk.has(undo));
+    desk.change(|model| model.undo(false));
+    assert!(desk.ask(|model| matches!(model.view, View::Edit(_)) && model.can_undo()), "it is still there to be taken back later");
+}

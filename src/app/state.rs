@@ -429,6 +429,8 @@ pub struct AppState {
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
     /// carry until they are renamed to the new one. See [`crate::folders::retarget`].
     pub(super) prefix_before: Option<String>,
+    /// There is a new prefix, and the question about it is still to be asked ([`Self::offer_prefix_rename`]).
+    pub prefix_due: bool,
     pub search: String,
     /// The folder the list shows: `None` is all of them, and an empty name the expansions in none.
     pub folder: Option<String>,
@@ -504,6 +506,8 @@ pub struct AppState {
     pub(super) list_revision: u64,
     /// The revision Dev's typing watch was last given. See [`AppState::publish_typing`].
     pub(super) typing_published: u64,
+    /// What it was given has changed with the expansions as they were.
+    pub(super) typing_stale: bool,
     pub(super) list_cache: Option<Rc<ListCache>>,
     pub(super) list_cache_key: Option<ListCacheKey>,
 }
@@ -540,6 +544,7 @@ impl AppState {
             settings_note: None,
             typing_trial: Default::default(),
             prefix_before: None,
+            prefix_due: false,
             search: String::new(),
             folder: None,
             favorites_only: false,
@@ -573,6 +578,7 @@ impl AppState {
             shortcut_taken: None,
             list_revision: 0,
             typing_published: 0,
+            typing_stale: false,
             list_cache: None,
             list_cache_key: None,
             asks: Vec::new(),
@@ -812,7 +818,7 @@ impl AppState {
 
     /// Saves the list. The typing watch gets it with the expansions, saved or not.
     fn write_exclusions(&mut self, done: String) {
-        self.touch_list();
+        self.typing_stale = true;
         if let Err(e) = self.settings_store.save(&self.settings) {
             let msg = fill(words::text(
                 self,
@@ -852,7 +858,7 @@ impl AppState {
     /// Hands the typing watch the expansions and «No expandir en», once per change to them. The shell
     /// calls it after every change to anything here.
     pub fn publish_typing(&mut self) {
-        if self.typing_published != self.list_revision {
+        if std::mem::take(&mut self.typing_stale) || self.typing_published != self.list_revision {
             self.typing_published = self.list_revision;
             self.library_issues = crate::transfer::library_issues(&self.match_file);
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
@@ -986,6 +992,7 @@ impl AppState {
             self.prefix_before = Some(self.settings.prefix.clone());
         }
         self.settings.prefix = prefix;
+        self.prefix_due = true;
         if let Err(e) = self.settings_store.save(&self.settings) {
             let msg = fill(self.t().prefix_save_error, &[("err", &crate::i18n::explain_io(self.t(), &e))]);
             self.set_error_banner(msg);
@@ -1040,6 +1047,7 @@ impl AppState {
     /// one question offers to change them too. Nothing to change, nothing asked — the new prefix
     /// was only ever for the expansions still to come.
     pub fn offer_prefix_rename(&mut self) {
+        self.prefix_due = false;
         let new_prefix = self.settings.prefix.clone();
         let before = self.prefix_before.clone();
         let mut renamed = Vec::new();
@@ -1974,8 +1982,11 @@ impl AppState {
     /// Takes back the last change. `quiet` when the island's own «Deshacer» asked: the list going
     /// back, and the island to «+», is the answer. From the keyboard or the menu the change may be
     /// nowhere in sight, so the island says what was taken back.
+    ///
+    /// Going across closes whatever is open, so while an expansion is written it is not done.
     pub fn undo(&mut self, quiet: bool) {
-        if self.can_undo()
+        if !matches!(self.view, View::Edit(_))
+            && self.can_undo()
             && let Some(step) = self.history.done.pop()
         {
             self.step_across(step, true, quiet);
@@ -1984,7 +1995,8 @@ impl AppState {
 
     /// Does again the last change taken back.
     pub fn redo(&mut self) {
-        if self.can_redo()
+        if !matches!(self.view, View::Edit(_))
+            && self.can_redo()
             && let Some(step) = self.history.undone.pop()
         {
             self.step_across(step, false, false);

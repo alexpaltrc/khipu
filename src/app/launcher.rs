@@ -55,6 +55,8 @@ pub struct Session {
     pub lang: Lang,
     /// A copy of the expansions, taken when it opened.
     pub entries: Vec<Hit>,
+    /// What was found of them, in order: searched once for each query, and read all through a frame.
+    found: Vec<usize>,
     pub query: String,
     pub selected: usize,
     /// In place of the search.
@@ -111,7 +113,9 @@ impl Session {
         revision: usize,
     ) -> Self {
         let target = target.filter(|target| target.direct() || reply.is_some());
-        Self { lang, prefix, entries, target, reply, revision, ..Self::default() }
+        let mut session = Self { lang, prefix, entries, target, reply, revision, ..Self::default() };
+        session.look();
+        session
     }
 
     /// Opened by a trigger that asks something. The trigger stays in the document until the worker
@@ -129,18 +133,23 @@ impl Session {
     }
 
     pub fn hits(&self) -> Vec<&Hit> {
-        hits(&self.entries, &self.query)
+        self.found.iter().filter_map(|&at| self.entries.get(at)).collect()
+    }
+
+    fn look(&mut self) {
+        self.found = hits(&self.entries, &self.query);
     }
 
     /// The expansion a search that found nothing could become.
     pub fn new_trigger(&self) -> Option<String> {
-        new_trigger(&self.query, &self.prefix).filter(|_| self.hits().is_empty())
+        new_trigger(&self.query, &self.prefix).filter(|_| self.found.is_empty())
     }
 
     /// A different query is a different list: it starts from the top.
     pub fn set_query(&mut self, query: &str) {
         if self.query != query {
             self.query = query.to_owned();
+            self.look();
             self.selected = 0;
         }
     }
@@ -148,7 +157,7 @@ impl Session {
     /// One row down or up. `true` when it went round from one end to the other, which is a jump and
     /// not a glide: sliding across the whole list would show a journey nobody made.
     pub fn go(&mut self, down: bool) -> bool {
-        let count = self.hits().len();
+        let count = self.found.len();
         if count == 0 {
             return false;
         }

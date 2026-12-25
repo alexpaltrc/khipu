@@ -190,19 +190,19 @@ impl Drawn {
         let p = Theme::of(cx).palette;
         let made = self.made.clamp(0.0, 1.0);
         let grown = self.shown * (1.0 + self.beat);
+        // The ink changes where the ground crosses from the weight of the accent to that of the surface,
+        // so it is never dim on a ground of its own weight. The box comes and goes with it.
+        let share = ((tone - 0.4) / 0.4).clamp(0.0, 1.0);
+        let share = if p.contrast { tone } else { share * share * (3.0 - 2.0 * share) };
         if self.boxed > 0.0 && tone > 0.0 {
             let whole = Bounds::centered_at(at, size(CHECKBOX * self.shown, CHECKBOX * self.shown));
             // The accent of the circle gathers into the box.
             let full = self.ticked.max(1.0 - tone);
-            let there = if p.contrast { (self.boxed * tone).round() } else { self.boxed * tone.min(1.0) };
+            let there = if p.contrast { (self.boxed * tone).round() } else { self.boxed * share };
             let (ground, edge) = (p.melt(p.paper, p.accent_fill, full), p.melt(p.line_strong, p.accent_fill, full));
             window.paint_quad(fill(whole, ground.opacity(there)).corner_radii(RADIUS).border_widths(px(1.0)).border_color(edge.opacity(there)));
         }
 
-        // The ink changes where the ground crosses from the weight of the accent to that of the surface,
-        // so it is never dim on a ground of its own weight.
-        let share = ((tone - 0.4) / 0.4).clamp(0.0, 1.0);
-        let share = if p.contrast { tone } else { share * share * (3.0 - 2.0 * share) };
         let sign = p.melt(p.success, p.danger, self.wrong);
         let ink = p.melt(p.melt(plus, sign, share), plus, self.boxed);
         // With nothing ticked, the tick is gathered in the corner it starts from.

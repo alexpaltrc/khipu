@@ -42,25 +42,25 @@ pub struct Hit {
     pub live: bool,
 }
 
-/// The expansions matching the query, best first.
+/// Where the expansions matching the query are among `entries`, best first.
 ///
 /// Matches on the trigger, on the name *and* on the replacement text, because half the time you
 /// remember what the expansion says or what it is for rather than what you type. A trigger match
 /// sorts first: if you typed something that looks like a trigger, that is almost certainly what you
 /// meant. A name comes next, because you chose it to find this by.
-pub fn hits<'a>(entries: &'a [Hit], query: &str) -> Vec<&'a Hit> {
+pub fn hits(entries: &[Hit], query: &str) -> Vec<usize> {
     let needle = query.trim().to_lowercase();
     let mut by_trigger = Vec::new();
     let mut by_name = Vec::new();
     let mut by_text = Vec::new();
 
-    for hit in entries {
+    for (at, hit) in entries.iter().enumerate() {
         if needle.is_empty() || hit.trigger.to_lowercase().contains(&needle) {
-            by_trigger.push(hit);
+            by_trigger.push(at);
         } else if hit.name.as_ref().is_some_and(|name| name.to_lowercase().contains(&needle)) {
-            by_name.push(hit);
+            by_name.push(at);
         } else if hit.preview.to_lowercase().contains(&needle) {
-            by_text.push(hit);
+            by_text.push(at);
         }
     }
 
@@ -125,7 +125,7 @@ mod tests {
             hit(":Firma", None, "firma"),
             hit(":c", None, "otra cosa"),
         ];
-        let found = |query| hits(&entries, query).iter().map(|h| h.trigger.as_str()).collect::<Vec<_>>();
+        let found = |query| hits(&entries, query).iter().map(|&at| entries[at].trigger.as_str()).collect::<Vec<_>>();
         assert_eq!(found(" firma "), [":firma2", ":Firma", ":b", ":a"]);
         assert_eq!(found("").len(), entries.len(), "nothing typed shows everything");
         assert!(found("nada").is_empty());

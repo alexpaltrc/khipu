@@ -79,6 +79,7 @@ impl Dialogs {
             }),
             cx.subscribe_in(&name, window, |library, _, event: &FieldEvent, window, cx| match event {
                 FieldEvent::Enter { .. } => library.accept_name(window, cx),
+                FieldEvent::Changed => library.keep_name(cx),
                 _ => cx.notify(),
             }),
         ];
@@ -240,11 +241,41 @@ impl Library {
             name.focus(window, cx);
             name.select(from..text.len(), window, cx);
         });
+        self.keep_name(cx);
+    }
+
+    /// What is being written is still there if the list goes with its window, or gives its place.
+    fn keep_name(&mut self, cx: &mut Context<Self>) {
+        if let Some(naming) = self.dialogs.naming.content().filter(|_| self.dialogs.naming.is_open()) {
+            let kept = Some((naming.clone(), self.dialogs.name.read(cx).text().to_owned()));
+            self.khipu.memory.library.update(cx, |memory, _| memory.naming = kept);
+        }
         cx.notify();
+    }
+
+    /// Opens again the one that was open when the list went, if it still has something to name.
+    pub(super) fn recall_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kept = self.khipu.memory.library.update(cx, |memory, _| memory.naming.take());
+        let is_there = |naming: &Naming| match naming {
+            Naming::Folder => true,
+            Naming::Trigger(trigger) => self.khipu.model.read(cx).entry_index(trigger).is_some(),
+        };
+        if let Some((naming, typed)) = kept.filter(|(naming, _)| is_there(naming)) {
+            // Once the page has given the keyboard to the list.
+            cx.defer_in(window, move |library, window, cx| {
+                library.ask_name(naming, window, cx);
+                library.dialogs.name.update(cx, |name, cx| {
+                    name.set_text(&typed, cx);
+                    name.select(typed.len()..typed.len(), window, cx);
+                });
+                library.keep_name(cx);
+            });
+        }
     }
 
     fn close_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogs.naming.close(window, cx);
+        self.khipu.memory.library.update(cx, |memory, _| memory.naming = None);
         cx.notify();
     }
 

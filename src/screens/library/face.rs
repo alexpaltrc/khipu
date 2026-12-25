@@ -29,6 +29,7 @@ use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph};
 use super::Entry;
 use super::plan::{CARD_LINES, Look, Plan};
 use crate::app::{AppState, markers, search, words};
+use crate::screens::live;
 
 /// The trigger of a compact row: a share of the row, within reason.
 const TRIGGER: (f32, f32, f32) = (0.28, 92.0, 210.0);
@@ -252,15 +253,9 @@ fn preview(row: &Entry, dress: &Dress, lines: usize, cx: &App) -> AnyElement {
     let ink = if row.off { Ink::Disabled } else { Ink::Secondary };
     let found = search::find_ignoring_case(&row.preview, &dress.query);
     if row.live {
-        // What it writes now, on a pill led by a clock.
-        let p = Theme::of(cx).palette;
         let ink = if row.off { Ink::Disabled } else { Ink::Accent };
-        let label = Label::new(&row.preview).silent().ink(ink).truncate().whole("preview");
-        let pill = div().absolute().left_0().right_0().top(px(1.0)).bottom(px(1.0)).rounded_full().bg(p.pill());
-        let pill = pill.when(p.contrast, |el| el.border_1().border_color(p.accent));
-        let chip = div().relative().max_w_full().px(GAP).gap(px(6.0)).flex().items_center().child(pill);
-        let clock = Icon::new(glyph::CLOCK).size(px(12.0)).ink(ink);
-        return div().min_w_0().flex().h(Face::BODY.line_height(cx)).child(chip.child(clock).child(label)).into_any_element();
+        let words = Label::new(&row.preview).silent().truncate().whole("preview");
+        return div().min_w_0().flex().h(Face::BODY.line_height(cx)).child(live(words, ink, cx)).into_any_element();
     }
     let label = Label::new(&row.preview).silent().ink(ink).pills(markers::pill_spans(&row.preview)).marked(found).whole("preview");
     if lines == 1 { label.truncate() } else { label.lines(lines) }.into_any_element()

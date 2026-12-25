@@ -560,3 +560,35 @@ fn with_nothing_to_show() {
         shoot(&mut cx, "found-none");
     }
 }
+
+/// The window closes, or an expansion begun in the launcher takes the place of the list, with a name
+/// half written: it is there when the list is back.
+#[test]
+fn a_name_half_written_waits_for_the_list() {
+    let (mut cx, khipu, stage) = whole(library("lib-name-kept"), 1.0);
+    stage.keys(&mut cx, "tab tab tab tab tab tab tab down down shift-f10 down down enter");
+    stage.settle(&mut cx);
+    let trigger = current(&khipu, &cx).unwrap_or_default();
+    stage.write(&mut cx, "medio");
+    let typed = |cx: &mut TestAppContext, stage: &Stage<MainWindow>| {
+        stage.settle(cx);
+        stage.focused(cx).and_then(|node| node.value().map(str::to_owned)).filter(|value| value.ends_with("medio"))
+    };
+    let before = typed(&mut cx, &stage);
+    assert!(before.is_some());
+
+    stage.with(&mut cx, |window, _| window.remove_window());
+    cx.run_until_parked();
+    let own = khipu.clone();
+    let stage = Stage::open(&mut cx, WINDOW, 1.0, move |window, cx| MainWindow::new(&own, window, cx));
+    assert_eq!(typed(&mut cx, &stage), before, "the window opened again");
+    cx.update(|cx| khipu.change(cx, |model| model.start_from_trigger(None, ";nueva")));
+    stage.settle(&mut cx);
+    cx.update(|cx| khipu.change(cx, |model| model.view = View::List));
+    assert_eq!(typed(&mut cx, &stage), before, "and the page is the list's again");
+
+    stage.keys(&mut cx, "enter");
+    stage.settle(&mut cx);
+    assert_ne!(current(&khipu, &cx), Some(trigger), "what it names is still what it was about");
+    assert!(khipu.memory.library.read_with(&cx, |memory, _| memory.naming.is_none()));
+}

@@ -286,7 +286,7 @@ impl Render for Questions {
             .flex_col()
             .px(SECTION_PAD)
             .pb(SECTION_GAP)
-            .child(measured(&self.session, around))
+            .children(session.notice.is_none().then(|| measured(&self.session, around)))
             .child(risen(div(), come[0]).child(self.fields.clone()))
             .child(
                 risen(div(), come[1])

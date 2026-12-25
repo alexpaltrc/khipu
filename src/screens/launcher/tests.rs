@@ -164,6 +164,10 @@ fn letter() -> FormSpec {
 }
 
 fn library(lang: Lang) -> Session {
+    library_after(lang, None)
+}
+
+fn library_after(lang: Lang, first: Option<Hit>) -> Session {
     let mut entries = vec![
         plain(";firma", Some("Firma del correo"), "Saludos, Jamie Rivera Atención al cliente · Northwind"),
         plain(";hoy", None, "23 de diciembre de 2026"),
@@ -175,12 +179,11 @@ fn library(lang: Lang) -> Session {
         plain(";hindi", None, "नमस्ते, आप कैसे हैं?"),
     ];
     entries[1].live = true;
-    Session::search(lang, ";".into(), entries, None, None, 0)
+    Session::search(lang, ";".into(), first.into_iter().chain(entries).collect(), None, None, 0)
 }
 
 fn asked(spec: FormSpec) -> Session {
-    let mut session = library(Lang::Es);
-    session.entries.insert(0, asking(";una", Some("Una de prueba"), &spec));
+    let mut session = library_after(Lang::Es, Some(asking(";una", Some("Una de prueba"), &spec)));
     let first = session.accept();
     session.settle(first, true);
     session

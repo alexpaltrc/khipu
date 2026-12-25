@@ -41,7 +41,7 @@ mod writing;
 mod tests;
 
 use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Pixels, Role, ScrollHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CONTROL, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
 use khipu_kit::motion::{MELT, Presence, Spring, span};
 use khipu_kit::{Button, Dialog, Editor as Field, FieldEvent, Ink, Label, Modal, Notice, Scrolling, TextField, Theme, Tone, Unfold};
 
@@ -100,11 +100,6 @@ fn edit<R>(khipu: &Khipu, cx: &mut App, change: impl FnOnce(&mut EditState) -> R
 /// Takes the width of the card it is in, and has no say in how wide that is.
 fn flow() -> Div {
     div().w_0().min_w_full()
-}
-
-/// How much of the window what is always at the foot of the form takes, in a window this wide.
-pub fn foot_height(window: Pixels) -> Pixels {
-    page_margin(window) - TIGHT + CONTROL + SECTION_GAP + px(1.0)
 }
 
 pub struct Editor {

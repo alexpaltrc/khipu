@@ -397,6 +397,8 @@ impl RenderOnce for Scrolling {
 /// `into` over each edge that has something beyond it, coming in as the first of it goes out of sight.
 /// As high as what the keyboard keeps in sight, so nothing it comes to is ever under one.
 fn edges(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
+    // As much of it as a capital is high: of a line that only peeks in, no stray tips are seen.
+    const SOLID: f32 = 0.4;
     let paint = move |area: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
         // What is cut is cut at a whole pixel of the screen, which may be one further.
         let area = area.dilate(px(1.0 / window.scale_factor()));
@@ -405,7 +407,7 @@ fn edges(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
         let size = size(area.size.width, px(AROUND).min(area.size.height / 2.0));
         for (beyond, at, angle) in [(above, area.origin, 180.0), (below, point(area.left(), area.bottom() - size.height), 0.0)] {
             let there = into.opacity((beyond / px(4.0)).clamp(0.0, 1.0));
-            let shade = linear_gradient(angle, linear_color_stop(there, 0.1), linear_color_stop(into.opacity(0.0), 1.0));
+            let shade = linear_gradient(angle, linear_color_stop(there, SOLID), linear_color_stop(into.opacity(0.0), 1.0));
             window.paint_quad(fill(Bounds::new(at, size), shade));
         }
     };

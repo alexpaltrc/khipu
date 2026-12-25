@@ -66,7 +66,9 @@ pub mod welcome;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, Context, Entity, RenderImage, Subscription, prelude::*};
+use gpui::{App, Context, Div, Entity, Pixels, RenderImage, Subscription, div, prelude::*, px};
+use khipu_kit::metrics::{GAP, TIGHT};
+use khipu_kit::{Icon, Ink, Label, Theme, glyph};
 
 use crate::app::{AppState, ListCache};
 
@@ -117,6 +119,26 @@ impl Khipu {
     pub fn watch<V: 'static>(&self, cx: &mut Context<V>) -> Subscription {
         cx.observe(&self.model, |_, _, cx| cx.notify())
     }
+}
+
+/// What a date writes today, on a pill led by a clock. The words are the only thing in the line, which
+/// so has their baseline.
+fn live(words: Label, ink: Ink, cx: &App) -> Div {
+    const CLOCK: Pixels = px(12.0);
+    let p = Theme::of(cx).palette;
+    // As tall as the pills in a text, which are inside of its line.
+    let pill = div().absolute().left_0().right_0().top(px(1.0)).bottom(px(1.0)).rounded_full().bg(p.pill());
+    let clock = div().absolute().left(GAP).top_0().bottom_0().flex().items_center().child(Icon::new(glyph::CLOCK).size(CLOCK).ink(ink));
+    div()
+        .relative()
+        .flex_initial()
+        .min_w_0()
+        .flex()
+        .pl(GAP + CLOCK + TIGHT)
+        .pr(GAP)
+        .child(pill.when(p.contrast, |el| el.border_1().border_color(p.accent)))
+        .child(clock)
+        .child(words.ink(ink))
 }
 
 /// One of Khipu's own icons (`crate::icons`), for `gpui::img`: drawn at the size in pixels it will

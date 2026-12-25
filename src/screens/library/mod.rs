@@ -84,6 +84,8 @@ pub struct Memory {
     current: Option<String>,
     /// The list has made its entrance, which it does once.
     entered: bool,
+    /// The dialog that asks for a name, while it is open, and what is written in it.
+    naming: Option<(dialogs::Naming, String)>,
 }
 
 /// One expansion of the list, which outlives the list it was in.
@@ -267,6 +269,7 @@ impl Library {
         library.scroll = library.scroll_of_folder(cx);
         library.reveal = library.current(cx).and_then(|trigger| library.shown.place_of(&trigger));
         library.follow(window, cx);
+        library.recall_name(window, cx);
         library
     }
 

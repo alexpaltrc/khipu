@@ -45,8 +45,6 @@ pub struct Prefix {
     other: bool,
     field: Entity<Editor>,
     shown: Presence<()>,
-    /// There is a new prefix, and the question about it is still to be asked.
-    due: bool,
     /// The question was open.
     asking: bool,
     _watching: [Subscription; 3],
@@ -83,7 +81,6 @@ impl Prefix {
             other: false,
             field,
             shown: if offered { Presence::default() } else { Presence::of(()) },
-            due: false,
             asking: false,
         }
     }
@@ -103,7 +100,6 @@ impl Prefix {
     /// Nothing at all is no prefix, and is let be until something is typed or the box is left.
     fn type_one(&mut self, prefix: String, cx: &mut Context<Self>) {
         if !prefix.is_empty() {
-            self.due = true;
             self.other = true;
             self.khipu.change(cx, |model| model.set_prefix(prefix));
         }
@@ -113,7 +109,6 @@ impl Prefix {
         let keyed = window.last_input_was_keyboard();
         self.other = place == OTHER;
         if let Some(prefix) = PREFIX_SUGGESTIONS.get(place) {
-            self.due = true;
             self.khipu.change(cx, |model| model.set_prefix((*prefix).to_owned()));
             if !keyed {
                 self.ask(cx);
@@ -133,7 +128,7 @@ impl Prefix {
 
     /// Asks what is still to be asked. Whether there was anything.
     pub fn ask(&mut self, cx: &mut Context<Self>) -> bool {
-        let due = std::mem::take(&mut self.due);
+        let due = self.khipu.model.read(cx).prefix_due;
         if due {
             self.khipu.change(cx, |model| model.offer_prefix_rename());
         } else if self.field.read(cx).text().trim().is_empty() {

@@ -288,10 +288,9 @@ fn a_tour_of_every_page() {
             // Consejos plays for as long as it is looked at.
             stage.play(&mut cx, Duration::from_millis(1200));
             save(&stage.shoot(&mut cx), &format!("tour-{theme}-{name}"));
-            // The message of the one that was deleted is still there, over the foot of the form.
+            // The message of the one that was deleted waits for the list: taking it back would close the form.
             if name.starts_with("editor") {
-                let [undo, cancel] = ["Deshacer", "Cancelar"].map(|name| stage.heard(&mut cx, name).and_then(|node| node.bounds()));
-                assert!(undo.zip(cancel).is_some_and(|(undo, cancel)| undo.y1 < cancel.y0), "{name}");
+                assert!(stage.heard(&mut cx, "Deshacer").is_none(), "{name}");
             }
         }
     }

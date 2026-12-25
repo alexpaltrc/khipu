@@ -28,14 +28,14 @@ use gpui::{
     AnyElement, App, Context, Entity, MouseMoveEvent, Pixels, Point, Role, SharedString, Subscription, UniformListScrollHandle, Window, div, point,
     prelude::*, px, uniform_list,
 };
-use khipu_kit::metrics::{CARD_X, CONTROL, GAP, TIGHT, WIDE};
+use khipu_kit::metrics::{CARD_X, CONTROL, GAP, WIDE};
 use khipu_kit::motion::{ARRIVE, Spring};
 use khipu_kit::{Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph};
 
 use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
 use crate::app::search::find_ignoring_case;
-use crate::screens::keys;
+use crate::screens::{keys, live};
 
 const PAD: Pixels = px(8.0);
 const UNDER_FIELD: Pixels = px(6.0);
@@ -216,7 +216,7 @@ impl Search {
         let named = said.name.is_some();
         let name = said.name.map(|name| Label::new(name.clone()).truncate().silent().marked(found(&name)));
         let text = if said.live {
-            live(said.text, cx).into_any_element()
+            live(Label::new(said.text).truncate().silent(), Ink::Accent, cx).into_any_element()
         } else {
             let marks = found(&said.text);
             let pills = pill_spans(&said.text);
@@ -252,23 +252,6 @@ impl Search {
             }))
             .into_any_element()
     }
-}
-
-/// What a date writes today, on a pill led by a clock.
-fn live(text: SharedString, cx: &App) -> impl IntoElement {
-    const CLOCK: Pixels = px(12.0);
-    let p = Theme::of(cx).palette;
-    div()
-        .relative()
-        .flex_initial()
-        .min_w_0()
-        .flex()
-        .pl(GAP + CLOCK + TIGHT)
-        .pr(GAP)
-        // As tall as the pills in a text, which are inside of its line.
-        .child(div().absolute().left_0().right_0().top(px(1.0)).bottom(px(1.0)).rounded_full().bg(p.pill()).when(p.contrast, |el| el.border_1().border_color(p.accent)))
-        .child(div().absolute().left(GAP).top_0().bottom_0().flex().items_center().child(Icon::new(glyph::CLOCK).size(CLOCK).ink(Ink::Accent)))
-        .child(Label::new(text).truncate().silent().ink(Ink::Accent))
 }
 
 impl Render for Search {

@@ -247,6 +247,8 @@ pub struct Editor {
     pub(super) over: Presence<usize>,
     /// The pills that have just come, on their way to their size.
     pub(super) pop: Spring,
+    /// Whoever has the field opens a menu when it asks for one ([`Editor::with_menu`]).
+    has_menu: bool,
     /// A menu of the field's is open, and has the keyboard.
     menu: bool,
 
@@ -286,6 +288,12 @@ impl Editor {
     /// What in the text is shown as a pill. Asked again after every change, so it has to be quick.
     pub fn with_pills(mut self, read: impl Fn(&str) -> Vec<Pill> + 'static) -> Self {
         self.draft.read_with(Rc::new(read));
+        self
+    }
+
+    /// [`FieldEvent::Menu`] will be answered with a menu, and [`Editor::menu_closed`] will be told.
+    pub fn with_menu(mut self) -> Self {
+        self.has_menu = true;
         self
     }
 
@@ -344,6 +352,7 @@ impl Editor {
             landing: None,
             over: Presence::default(),
             pop: Spring::phase(1.0),
+            has_menu: false,
             menu: false,
             hover: Spring::phase(0.0),
             lit: Spring::phase(0.0),
@@ -664,7 +673,7 @@ impl Editor {
     /// The menu key: under the caret, or under what is selected.
     pub(super) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let under = self.selection_bounds(window, cx).unwrap_or(self.view);
-        self.menu = true;
+        self.menu = self.has_menu;
         cx.emit(FieldEvent::Menu { at: under.bottom_left() });
     }
 }
@@ -842,7 +851,7 @@ impl Editor {
     }
 
     pub(super) fn let_go_right(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        self.menu = true;
+        self.menu = self.has_menu;
         cx.emit(FieldEvent::Menu { at: event.position });
     }
 
