@@ -208,7 +208,6 @@ pub enum Place {
 /// The folders used lately (`recent`, last first) come before the rest of `names` as they stand;
 /// «Sin carpeta», which the screen calls `loose`, only when any of them is in a folder. `query`
 /// narrows them, and one that names no folder is offered as a new one.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the library screen"))]
 pub fn places(
     settings: &Settings,
     names: &[String],

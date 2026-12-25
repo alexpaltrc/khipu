@@ -191,7 +191,6 @@ impl Shortcut {
     }
 
     /// Written the way Windows writes it in menus: "Alt+Espacio", "Ctrl+Ratón 4".
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the settings screen"))]
     pub fn label(self, lang: Lang) -> String {
         let mut out = mods_text(self.mods, lang);
         out.push_str(&input_name(self.input, lang));
@@ -270,7 +269,6 @@ fn writes_nothing(vk: u32) -> bool {
     is_function_key(vk) || matches!(vk, 0x13 | 0x91 | 0x2C | 0xA6..=0xB7)
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "for the settings screen"))]
 fn input_name(input: Input, lang: Lang) -> String {
     let es = matches!(lang, Lang::Es);
     let pick = |en: &str, es_text: &str| if es { es_text } else { en }.to_string();
@@ -320,7 +318,6 @@ fn input_name(input: Input, lang: Lang) -> String {
 }
 
 /// What the keyboard layout calls a key: for punctuation, the character on it ("Ñ", "´").
-#[cfg_attr(not(test), expect(dead_code, reason = "for the settings screen"))]
 fn layout_key_name(vk: u32) -> Option<String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyNameTextW, MapVirtualKeyW, MAPVK_VK_TO_VSC};
     let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) };

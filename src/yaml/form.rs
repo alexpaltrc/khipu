@@ -212,7 +212,6 @@ pub fn rename(template: &str, old: &str, new: &str) -> String {
 }
 
 /// A question's name as its label: the first letter raised, the rest as the user wrote it.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn label(name: &str) -> String {
     let mut chars = name.chars();
     match chars.next() {
@@ -431,7 +430,6 @@ impl FormSpec {
 
 impl FormField {
     /// The option after `answer`, round to the first; `None` when there are none to pick.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn next_option(&self, answer: &str) -> Option<&String> {
         let now = self.options.iter().position(|o| o == answer);
         self.options.get(now.map_or(0, |i| (i + 1) % self.options.len()))

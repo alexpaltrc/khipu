@@ -320,7 +320,6 @@ fn as_html(text: &str) -> String {
 /// The text on the clipboard now, for the editor's **Pegar**. Empty when what was copied is not
 /// text, or when the clipboard stays busy past [`OPEN_TIMEOUT`]. Only read: nothing on the
 /// clipboard is changed.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the library screen"))]
 pub fn clipboard_text() -> String {
     unsafe {
         let deadline = Instant::now() + OPEN_TIMEOUT;

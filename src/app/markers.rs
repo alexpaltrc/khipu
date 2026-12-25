@@ -43,7 +43,6 @@ pub struct Pill {
 }
 
 /// Every marker in the text, in order.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn pills(text: &str, date: &str) -> Vec<Pill> {
     let mut at = 0;
     let mut found = Vec::new();
@@ -72,7 +71,6 @@ pub const CLOCK: char = '\u{E121}';
 /// the whole marker, in order and never overlapping. The editor draws these as pills, so every
 /// other place that shows the text does too: a card that reads `[[día]]` where the editor showed
 /// «día» is two apps, not one.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn pill_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut spans: Vec<_> = form::markers(text).into_iter().map(|(range, _)| range).collect();
     let mut at = 0;
@@ -108,7 +106,6 @@ pub fn pill_spans(text: &str) -> Vec<std::ops::Range<usize>> {
 /// The edit is found by comparing the two texts. Where repeated letters let it sit in more than
 /// one place — a `[` typed just before `[[name]]` — the caret says which: after an edit it sits
 /// right after what was typed, and where a deletion began.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn whole_markers(before: &str, after: &str, caret: Option<usize>, pills: &[Pill]) -> Option<(String, usize)> {
     let old: Vec<char> = before.chars().collect();
     let new: Vec<char> = after.chars().collect();
@@ -157,7 +154,6 @@ pub fn whole_markers(before: &str, after: &str, caret: Option<usize>, pills: &[P
 /// A selection grows outward, so it takes the whole pill. A caret moved by the keyboard carries
 /// on through it, in the direction it was going (`from` is where it was); one put there by the
 /// pointer goes to the nearer edge.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn snapped(primary: usize, secondary: usize, from: usize, pointer: bool, pills: &[Pill]) -> (usize, usize) {
     let inside = |at: usize| pills.iter().find(|p| p.chars.start < at && at < p.chars.end).map(|p| p.chars.clone());
     let nearer = |at: usize, r: &std::ops::Range<usize>| if at - r.start < r.end - at { r.start } else { r.end };
@@ -178,14 +174,12 @@ pub fn snapped(primary: usize, secondary: usize, from: usize, pointer: bool, pil
 }
 
 /// The byte where char `at` begins, or the end of the text.
-#[expect(dead_code, reason = "for the editor screen")]
 pub fn byte_at(text: &str, at: usize) -> usize {
     text.char_indices().nth(at).map_or(text.len(), |(b, _)| b)
 }
 
 /// The text with the pill over `held` taken out and put in at char `at` of the text as it was, and
 /// where the caret goes: right after the pill.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn moved(text: &str, held: std::ops::Range<usize>, at: usize) -> (String, usize) {
     let chars: Vec<char> = text.chars().collect();
     let pill = &chars[held.clone()];

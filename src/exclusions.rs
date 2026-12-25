@@ -42,7 +42,6 @@ pub struct ExcludedApp {
 /// A window counts if it is one somebody would call a program: visible, not cloaked (another
 /// desktop's, or a suspended Store app's), not owned by another window, not a tool palette, and
 /// titled. Khipu itself is left out, and so is the host of Store apps, which is not the app.
-#[expect(dead_code, reason = "for the settings screen")]
 pub fn open_apps() -> Vec<ExcludedApp> {
     use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::EnumWindows;

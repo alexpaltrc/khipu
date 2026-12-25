@@ -85,7 +85,6 @@ impl DateChoice {
     }
 
     /// Picks one of the four formats, or with `None` starts building one.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn choose(&mut self, preset: Option<DatePreset>) {
         match preset {
             Some(p) => {
@@ -120,7 +119,6 @@ impl DateChoice {
     ///
     /// The comparison ignores case for the same reason the preview does: `tz: utc` is read as
     /// UTC, and the two must not disagree about what it means.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn blocks(&self) -> Option<Vec<Block>> {
         let tz = self.custom_tz.trim();
         let tz_is_utc = tz.eq_ignore_ascii_case("UTC");
@@ -128,14 +126,12 @@ impl DateChoice {
     }
 
     /// Takes the blocks as they stand now.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn build_from(&mut self, blocks: &[Block]) {
         self.custom_format = date_blocks::to_format(blocks);
         self.custom_tz = date_blocks::timezone_for(blocks).unwrap_or("").to_string();
     }
 
     /// What the format being built writes right now.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn custom_sample(&self) -> String {
         let tz = self.custom_tz.trim();
         crate::datefmt::sample(&self.custom_format, (!tz.is_empty()).then_some(tz), self.month_lang)
@@ -284,7 +280,6 @@ impl EditState {
 
     /// Makes `picked`, a piece of `text`, a question; a blank piece makes an empty one. Returns what
     /// it is called, and the marker to put in the piece's place.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn ask_for(&mut self, text: &str, picked: &str, lang: Lang) -> (String, String) {
         let mut taken = form::names(text);
         taken.extend(self.fields.iter().map(|f| f.name.clone()));
@@ -297,7 +292,6 @@ impl EditState {
 
     /// A short text that asks two questions, one typed and one picked from options, in the
     /// interface's language: the quickest way to see what a question is.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn example(&mut self, lang: Lang) -> String {
         let ask = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi);
         let who = ask("¿A quién?", "Who to?", "Para kanino?", "किसे?").to_string();
@@ -327,7 +321,6 @@ impl EditState {
     /// Asks the question `old` as `new` instead, in `text` and in what is set on it. Only while `new`
     /// is a name the text can hold: not empty, not another question's, nothing that would end the
     /// marker early. Returns whether it took.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn rename_blank(&mut self, text: &mut String, old: &str, new: &str) -> bool {
         let new = new.trim();
         let valid = !new.is_empty()
@@ -347,7 +340,6 @@ impl EditState {
     /// Makes the question `name` one picked from options. They start from the answer it already had,
     /// or from one empty row, so there is never a blank list to wonder about; returns whether they
     /// were started here.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn offer_options(&mut self, name: &str) -> bool {
         let field = self.field_mut(name);
         field.kind = FieldKind::Choice;
@@ -360,7 +352,6 @@ impl EditState {
 
     /// The date's marker, about to go into `text`. A date written in words starts out in the
     /// interface's language.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn date_marker(&mut self, text: &str, lang: Lang) -> String {
         if !self.date_in(text) && self.date == DateChoice::default() {
             self.date.month_lang = lang;
@@ -388,7 +379,6 @@ impl EditState {
 
     /// Files it in the folder whose name was just typed: one of `existing`, if that is its name in
     /// any case. Returns whether there was a name.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn name_new_folder(&mut self, existing: &[String]) -> bool {
         let name = self.new_folder_input.trim().to_string();
         if name.is_empty() {
@@ -402,7 +392,6 @@ impl EditState {
 
     /// A new trigger like the ones in a folder goes there, until somebody chooses otherwise. Returns
     /// whether that changed the folder.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn guess_folder(&mut self, settings: &Settings) -> bool {
         if !self.guessing {
             return false;
@@ -490,7 +479,6 @@ impl EditState {
 /// way: typing the long one completes it on its last letter, the longest match wins, and the short
 /// one still expands at once. The prefix box and "apply this prefix everywhere" produce exactly
 /// that pair, so it says nothing about it.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub fn shadowing_pair(
     entries: &[MatchEntry],
     editing: Option<usize>,
@@ -538,7 +526,6 @@ pub enum Problem {
     EmptyList(String),
 }
 
-#[expect(dead_code, reason = "for the editor screen")]
 pub fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
     let trigger = edit.trigger();
     if trigger.is_empty() {
@@ -559,7 +546,6 @@ pub fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
         .map(|f| Problem::EmptyList(f.name))
 }
 
-#[expect(dead_code, reason = "for the editor screen")]
 pub fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) -> String {
     match problem {
         Problem::Empty => words::text(
@@ -595,17 +581,14 @@ pub fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) ->
 /// What was answered in the preview, to see how the text reads. Each is kept under its question's
 /// name, and follows the value the question starts with until somebody types over it.
 #[derive(Clone, Default)]
-#[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
 pub struct Tried(Vec<(String, String, String)>);
 
 impl Tried {
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn new(spec: &FormSpec, answers: &[String]) -> Self {
         let kept = |(field, answer): (&FormField, &String)| (field.name.clone(), field.initial(), answer.clone());
         Self(spec.fields.iter().zip(answers).map(kept).collect())
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor screen"))]
     pub fn answers(&self, spec: &FormSpec) -> Vec<String> {
         spec.fields
             .iter()
@@ -659,7 +642,6 @@ impl AppState {
     }
 
     /// Opens an expansion of the list, by its trigger.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn start_editing(&mut self, trigger: &str) {
         let Some(index) = self.entry_index(trigger) else {
             return;

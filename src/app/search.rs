@@ -39,7 +39,6 @@ pub struct Hit {
     pub name: Option<String>,
     pub preview: String,
     /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
-    #[expect(dead_code, reason = "for the launcher screen")]
     pub live: bool,
 }
 
@@ -89,7 +88,6 @@ pub fn new_trigger(query: &str, prefix: &str) -> Option<String> {
 ///
 /// Lowercasing can change a letter's length in bytes, so the search runs on a lowercased copy that
 /// remembers, for each of its bytes, which of the original's characters it came from.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the launcher screen"))]
 pub fn find_ignoring_case(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
     if needle.is_empty() {
         return Vec::new();

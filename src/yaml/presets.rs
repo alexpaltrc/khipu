@@ -53,7 +53,6 @@ impl DatePreset {
         DatePreset::DayMonthYear,
     ];
 
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn label(self, t: &'static crate::i18n::Strings) -> &'static str {
         match self {
             DatePreset::IsoDateOnly => t.preset_date_only,
@@ -83,7 +82,6 @@ impl DatePreset {
 
     /// What this preset produces right now, in `lang` — shown next to the option so the choice is
     /// made by looking at the result rather than by decoding a format string.
-    #[expect(dead_code, reason = "for the editor screen")]
     pub fn sample(self, lang: Lang) -> String {
         datefmt::sample(self.format(), self.tz(), lang)
     }

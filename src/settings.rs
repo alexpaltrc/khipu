@@ -40,7 +40,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[expect(dead_code, reason = "for the library screen")]
 pub const PREFIX_SUGGESTIONS: [&str; 5] = [";", ":", "::", "?", "//"];
 
 /// The prefix a new install starts with.
@@ -261,7 +260,6 @@ impl Settings {
 
     /// Declares a folder, whether or not anything is in it yet. Returns `false` if that name was
     /// already taken, which is what the create dialog reports rather than silently merging two.
-    #[expect(dead_code, reason = "for the library screen")]
     pub fn create_folder(&mut self, name: &str) -> bool {
         let name = name.trim();
         if name.is_empty() || self.all_folder_names().iter().any(|f| f == name) {
@@ -396,7 +394,6 @@ impl SettingsStore {
 
 /// The list view one click moves on to, as `compact_view` and `grid_view`: Cómoda, Compacta, Cuadrícula,
 /// then round again.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the library screen"))]
 pub fn next_layout(compact: bool, grid: bool) -> (bool, bool) {
     match (compact, grid) {
         (_, true) => (false, false),

@@ -31,17 +31,12 @@ pub const RELEASE: &str = "0.0.12";
 /// One new thing: its icon, what it is called, where to start, and, when the place is a few clicks
 /// deep, the way there, with the very icons the person will be looking for.
 pub struct Item {
-    #[expect(dead_code, reason = "for the news screen")]
     pub icon: &'static str,
-    #[expect(dead_code, reason = "for the news screen")]
     pub title: &'static str,
-    #[expect(dead_code, reason = "for the news screen")]
     pub line: &'static str,
-    #[expect(dead_code, reason = "for the news screen")]
     pub path: Vec<(Option<&'static str>, &'static str)>,
 }
 
-#[expect(dead_code, reason = "for the news screen")]
 pub fn items(lang: Lang) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi);
     vec![
