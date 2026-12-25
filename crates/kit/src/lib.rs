@@ -53,7 +53,7 @@ pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
 pub use choice::{Segmented, Select};
 pub use dialog::{Dialog, Modal, Stage};
-pub use field::{Editor, FieldEvent, Pill, TextField};
+pub use field::{Editor, FieldEvent, Lit, Pill, TextField};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;

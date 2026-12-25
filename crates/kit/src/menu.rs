@@ -495,7 +495,8 @@ impl Line {
     }
 
     /// The one the arrows are on while the keyboard is on what holds the list, or in the field that
-    /// filters it. Light it with [`Glide::set_keyed`]. Narrator goes with it in the first case.
+    /// filters it. Light it with [`Glide::set_keyed`]. Narrator goes with it in the first case, and
+    /// in the second with what [`crate::TextField::lit`] says.
     pub fn lit(mut self, lit: bool) -> Self {
         self.lit = lit;
         self

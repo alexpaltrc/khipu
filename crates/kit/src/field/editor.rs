@@ -20,6 +20,7 @@ use super::caret;
 use super::draft::{Draft, Kind, Pill, Selection};
 use super::ime;
 use super::lines::{Ink, Lines};
+use super::lit::Lit;
 use crate::label::Face;
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, SETTLE, Spring, elapsed};
 use crate::scroll::Reel;
@@ -163,6 +164,16 @@ enum Hand {
     Carrying { pill: usize, grip: Point<Pixels>, to: Option<usize> },
 }
 
+/// Whether it is the field Narrator is told of, or the line that is lit in the list under it.
+#[derive(Clone, PartialEq)]
+enum Lead {
+    /// The keyboard has just come: first of all it hears where it is.
+    Fresh,
+    /// With this text and this line, and not until either is another.
+    Field(usize, Lit),
+    Line,
+}
+
 /// A pill let go, on its way from the pointer to its place.
 struct Landing {
     pill: usize,
@@ -232,6 +243,7 @@ pub struct Editor {
     reveal: bool,
     /// The window went away with the keyboard in here.
     away: bool,
+    lead: Lead,
 
     hand: Hand,
     pointer: Point<Pixels>,
@@ -292,7 +304,9 @@ impl Editor {
         let focus = cx.focus_handle().tab_stop(true);
         // Back from another window or from its own menu, the text is where it was left.
         let gained = cx.on_focus(&focus, window, |field, window, cx| {
-            field.reveal |= !std::mem::take(&mut field.away) && !field.menu;
+            if !std::mem::take(&mut field.away) && !field.menu {
+                (field.reveal, field.lead) = (true, Lead::Fresh);
+            }
             field.wake(window, cx);
         });
         // Of the window too: a caret that nobody can type at does not blink.
@@ -327,6 +341,7 @@ impl Editor {
             reel: Reel::default(),
             reveal: false,
             away: false,
+            lead: Lead::Fresh,
             hand: Hand::Empty,
             pointer: Point::default(),
             ran: None,
@@ -1045,6 +1060,16 @@ impl Editor {
     /// How the box wants it, and the page it is on.
     pub(super) fn wear(&mut self, look: Look, page: Option<ScrollHandle>) {
         (self.look, self.page) = (look, page);
+    }
+
+    /// Whether it is this line that Narrator is told of by now.
+    pub(super) fn leads(&mut self, line: &Lit) -> bool {
+        self.lead = match std::mem::replace(&mut self.lead, Lead::Line) {
+            Lead::Fresh => Lead::Field(self.revision, line.clone()),
+            Lead::Field(revision, first) if revision == self.revision && first == *line => Lead::Field(revision, first),
+            _ => Lead::Line,
+        };
+        self.lead == Lead::Line
     }
 
     /// The pointer comes over the box, or leaves it.

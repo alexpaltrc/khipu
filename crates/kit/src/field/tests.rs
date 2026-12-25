@@ -429,6 +429,41 @@ fn a_composition_ends_with_its_field() {
     assert_eq!(name.read_with(cx, |field, _| field.draft.marked().cloned()), None);
 }
 
+/// A field and the list it filters: the keyboard stays in the one while the arrows go down the other.
+#[test]
+fn narrator_follows_the_line_that_is_lit() {
+    let cx = &mut studio();
+    let editor = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let (lit, made) = (std::rc::Rc::new(std::cell::Cell::new(0)), editor.clone());
+    let key = lit.clone();
+    let stage = crate::studio::page(cx, (300.0, 200.0), 1.0, move |window, cx| {
+        let editor = made.borrow_mut().get_or_insert_with(|| cx.new(|cx| Editor::line(window, cx))).clone();
+        let written = editor.read(cx).text().to_owned();
+        let found: Vec<&str> = ["Firma", "Factura", "Saludo"].into_iter().filter(|name| name.contains(&written)).collect();
+        let line = found.get(key.get()).map(|name| Lit::new(*name, key.get(), found.len()).about(";f"));
+        div().child(TextField::new(&editor, "Buscar").lit(line))
+    });
+    stage.keys(cx, "tab");
+    let heard = |cx: &mut TestAppContext| {
+        stage.draw(cx);
+        let node = stage.focused(cx).unwrap_or_else(|| panic!("nothing has the keyboard"));
+        (node.role(), node.label().unwrap_or_default().to_owned(), node.position_in_set().map(|at| at + 1).zip(node.size_of_set()))
+    };
+    let option = |name: &str, at, of| (gpui::Role::ListBoxOption, name.to_owned(), Some((at, of)));
+    assert_eq!(heard(cx).1, "Buscar", "first of all, where one is");
+    lit.set(1);
+    assert_eq!(heard(cx), option("Factura", 2, 3));
+    lit.set(0);
+    assert_eq!(heard(cx), option("Firma", 1, 3));
+    stage.write(cx, "S");
+    assert_eq!(heard(cx), option("Saludo", 1, 1));
+    stage.write(cx, "x");
+    assert_eq!(heard(cx).1, "Buscar", "there is no line to hear");
+    // What is written goes where it always went.
+    let editor = editor.borrow().clone().unwrap_or_else(|| panic!("no field"));
+    assert_eq!(state(cx, &editor), "Sx|");
+}
+
 // ---- The pointer ----
 
 /// The text may become another while the button is held: what was selected of the old one is over.

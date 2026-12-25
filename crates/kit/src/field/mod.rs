@@ -15,6 +15,7 @@ mod editor;
 mod element;
 mod ime;
 mod lines;
+mod lit;
 
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ use gpui::{
 pub use draft::Pill;
 pub(crate) use editor::bind;
 pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
+pub use lit::Lit;
 
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
@@ -51,6 +53,7 @@ pub struct TextField {
     page: Option<ScrollHandle>,
     leading: Option<Icon>,
     trailing: Option<AnyElement>,
+    lit: Option<Lit>,
 }
 
 impl TextField {
@@ -67,6 +70,7 @@ impl TextField {
             page: None,
             leading: None,
             trailing: None,
+            lit: None,
         }
     }
 
@@ -123,6 +127,13 @@ impl TextField {
         self
     }
 
+    /// The line that is lit in the list this field filters, for Narrator to follow the arrows while
+    /// the keyboard stays here.
+    pub fn lit(mut self, line: Option<Lit>) -> Self {
+        self.lit = line;
+        self
+    }
+
     pub fn leading(mut self, icon: Icon) -> Self {
         self.leading = Some(icon);
         self
@@ -144,10 +155,10 @@ impl View for TextField {
         let p = Theme::of(cx).palette;
         let Look { face, disabled, read_only } = self.look;
         let editor = self.editor;
-        let (hover, lit, flying) = editor.update(cx, |field, cx| {
+        let (hover, lit, flying, told) = editor.update(cx, |field, cx| {
             field.wear(self.look, self.page);
             let (hover, lit) = field.melt(window, cx);
-            (hover, lit, field.flying(window, cx))
+            (hover, lit, field.flying(window, cx), self.lit.filter(|line| field.leads(line)))
         });
         let field = editor.read(cx);
         let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(!disabled), field.reel.clone());
@@ -247,6 +258,7 @@ impl View for TextField {
             .children(outline)
             .children(underline)
             .children(bar)
+            .children(told)
             .cursor(cursor)
             .role(if several { Role::MultilineTextInput } else { Role::TextInput })
             .aria_label(self.name)
