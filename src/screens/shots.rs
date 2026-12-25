@@ -57,6 +57,8 @@ pub fn open<V: Render>(
 fn a_message_is_said_at_the_top_only_away_from_the_list() {
     for scale in SCALES {
         let (mut cx, khipu, stage) = open(sample("bar", &[";a"]), WINDOW, scale, MainWindow::new);
+        // Once the list has come in.
+        stage.settle(&mut cx);
         let quiet = stage.shoot(&mut cx);
         cx.update(|cx| khipu.change(cx, |model| model.set_info_banner("Se copió la carpeta.")));
         stage.settle(&mut cx);
