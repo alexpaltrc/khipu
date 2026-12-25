@@ -8,8 +8,8 @@
 //! In a group with a [`Glide`] the group's highlight is the button's, and it draws none of its own.
 
 use gpui::{
-    Action, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseUpEvent, RenderOnce, Role, SharedString,
-    Toggled, Window, div, prelude::*, px,
+    Action, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseUpEvent, Pixels, RenderOnce, Role,
+    SharedString, TextRun, Toggled, Window, div, prelude::*, px,
 };
 
 use crate::glide::Glide;
@@ -17,7 +17,7 @@ use crate::icon::Icon;
 use crate::keys::{focus_ring, is_keyed, shortcut};
 use crate::label::{Face, Ink, Label};
 use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, WIDE};
-use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring};
+use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring, span};
 use crate::theme::{Palette, Theme, mix};
 use crate::tip::Tip;
 use crate::voice;
@@ -27,6 +27,8 @@ const SINK: f32 = 0.125;
 /// The push an icon gets when it is let go, and when it turns on.
 const PULSE: f32 = -30.0;
 const POP: f32 = -75.0;
+/// Round an icon that is alone.
+const ICON_PAD: Pixels = px(8.0);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -58,6 +60,8 @@ pub struct Button {
     expanded: Option<bool>,
     /// Shown in place of the name, along the whole width: the face of a drop-down.
     value: Option<SharedString>,
+    /// How much of its words is out of its icon, and how wide they may be.
+    words: Option<(f32, Pixels)>,
 }
 
 impl Button {
@@ -77,6 +81,7 @@ impl Button {
             on_click: None,
             expanded: None,
             value: None,
+            words: None,
         }
     }
 
@@ -168,7 +173,15 @@ impl Button {
         &self.name
     }
 
-    pub(crate) fn expanded(mut self, open: bool) -> Self {
+    /// For one with a leading icon, its words come out of it: at 0 there is only the icon, and at 1
+    /// they are all there, or as many as fit in `most`.
+    pub fn words(mut self, share: f32, most: Pixels) -> Self {
+        self.words = Some((share, most));
+        self
+    }
+
+    /// Says that it opens something, and whether that is open. [`crate::Flyout`] says it by itself.
+    pub fn expanded(mut self, open: bool) -> Self {
         self.expanded = Some(open);
         self
     }
@@ -286,15 +299,32 @@ impl RenderOnce for Button {
         let button = match self.kind {
             Kind::Icon(glyph) => button.size(CONTROL).child(Icon::new(glyph).drawn(1.0 - SINK * press)),
             Kind::Link => button.child(Label::new(self.name.clone()).silent()).when(hover > 0.5, |el| el.underline()),
-            kind => button
-                .h(CONTROL)
-                .px(if kind == Kind::Subtle { ROW_GAP } else { WIDE })
-                .children(self.leading.map(inside))
-                .map(|el| match &self.value {
-                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
-                    None => el.child(Label::new(self.name.clone()).silent().face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
-                })
-                .children(self.trailing.map(inside)),
+            kind => {
+                let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));
+                // As an icon alone, it has the margin of one.
+                let pad = if kind == Kind::Subtle { ROW_GAP } else { WIDE };
+                let pad = ICON_PAD + (pad - ICON_PAD) * share;
+                button
+                    .h(CONTROL)
+                    .px(pad)
+                    .gap(GAP * share)
+                    .children(self.leading.map(inside))
+                    .map(|el| match &self.value {
+                        Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
+                        None => {
+                            let face = if kind == Kind::Accent { Face::STRONG } else { Face::BODY };
+                            let label = Label::new(self.name.clone()).silent().face(face);
+                            if self.words.is_none() {
+                                return el.child(label);
+                            }
+                            let run = TextRun { len: self.name.len(), font: face.font(cx), color: ink, background_color: None, underline: None, strikethrough: None };
+                            let whole = window.text_system().layout_line(self.name.clone(), face.size(cx), &[run], None).width.ceil().min(most);
+                            let label = div().flex().w(whole).child(label.truncate());
+                            el.child(div().flex_none().w(window.pixel_snap(whole * share)).overflow_x_hidden().opacity(span(share, 0.3, 1.0)).child(label))
+                        }
+                    })
+                    .children(self.trailing.map(inside))
+            }
         };
         let (run, action) = (self.on_click, self.action);
         let radius = if self.kind == Kind::Link { px(2.0) } else { RADIUS };

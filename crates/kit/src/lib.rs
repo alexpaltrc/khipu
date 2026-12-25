@@ -12,6 +12,7 @@
 //! - [`Scrolling`]: every area and list that scrolls, with its bar and its wheel.
 //! - [`Card`], [`Expander`], [`InfoBar`], [`Notice`] and [`Badge`]: what a page is laid out with.
 //! - [`field`]: where text is written, a line or several, with pills in it.
+//! - [`stretches`] and [`paint_pill`]: parts of any other text that answer the pointer, as pills do.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
 //! - `studio`, with the feature of that name: all of it drawn and used without a window, for tests.
@@ -54,6 +55,7 @@ mod shots;
 
 pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
+pub use chips::{paint_pill, stretches};
 pub use choice::{Segmented, Select};
 pub use count::Count;
 pub use dialog::{Dialog, Modal, Stage};

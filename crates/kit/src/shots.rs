@@ -6,6 +6,7 @@
 
 mod controls;
 mod corners;
+mod pieces;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -106,6 +106,8 @@ pub struct Popup(pub(crate) Entity<State>);
 pub(crate) struct State {
     presence: Presence<()>,
     focus: FocusHandle,
+    /// A press outside is heard by what it falls on.
+    light: bool,
     /// Who had the keyboard.
     opener: Option<FocusHandle>,
     /// What it hangs from: a control, or a point.
@@ -116,7 +118,7 @@ pub(crate) struct State {
 
 impl State {
     fn new(cx: &App) -> Self {
-        Self { presence: Presence::default(), focus: cx.focus_handle(), opener: None, at: Rc::default(), lines: Lines::default() }
+        Self { presence: Presence::default(), focus: cx.focus_handle(), light: false, opener: None, at: Rc::default(), lines: Lines::default() }
     }
 }
 
@@ -126,6 +128,14 @@ impl Popup {
         let state = cx.new(|cx| State::new(cx));
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         Self(state)
+    }
+
+    /// The same, for something to work with beside what it is about: a press outside closes it too,
+    /// and does what it would have done without it.
+    pub fn light<V: 'static>(cx: &mut Context<V>) -> Self {
+        let popup = Self::new(cx);
+        popup.0.update(cx, |state, _| state.light = true);
+        popup
     }
 
     pub(crate) fn keyed(id: ElementId, window: &mut Window, cx: &mut App) -> Self {
@@ -356,7 +366,7 @@ impl Element for Floating {
         let shape = *shape;
         if self.open {
             // Said before the content, so heard after it: what gets here, nothing inside wanted.
-            let popup = self.popup.clone();
+            let (popup, light) = (self.popup.clone(), self.popup.0.read(cx).light);
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                 if !phase.bubble() {
                     return;
@@ -365,7 +375,7 @@ impl Element for Floating {
                 if !inside {
                     popup.close(window, cx);
                 }
-                if inside || event.button != MouseButton::Right {
+                if inside || (event.button != MouseButton::Right && !light) {
                     window.prevent_default();
                     cx.stop_propagation();
                 }
