@@ -381,12 +381,32 @@ fn without_animations_everything_is_there_at_once() {
     assert!(stage.shoot(&mut cx) == lit);
 }
 
+/// What was searched for stands out in every theme, those whose accent is the ink of the words too,
+/// and a contrast theme does it with nothing but that ink.
+#[test]
+fn what_is_marked_can_be_told() {
+    let mut cx = studio();
+    for (name, palette) in themes() {
+        cx.update(|cx| put_on(palette, cx));
+        let shot = |cx: &mut TestAppContext, marks: Option<std::ops::Range<usize>>| {
+            let words = move || Label::new("Saludo").ink(Ink::Text).marked(marks.clone());
+            let stage = page(cx, (120.0, 40.0), 1.5, move |_, _| div().child(div().size_full().bg(palette.window).p(px(10.0)).child(words())));
+            stage.shoot(cx)
+        };
+        let (plain, marked) = (shot(&mut cx, None), shot(&mut cx, Some(1..4)));
+        let differ = plain.pixels().zip(marked.pixels()).filter(|(a, b)| a != b).count();
+        save(&marked, &format!("marked-{name}"));
+        assert!(differ >= 20, "{name}: only {differ} pixels say it");
+    }
+}
+
 /// Letters that have arrived are the plain line, pixel for pixel; on the way they are not, and a
 /// line that has left is gone. Hindi, whose letters join, included.
 #[test]
 fn letters_end_as_the_line_itself() {
     let mut cx = studio();
-    for scale in [1.0, 1.25] {
+    for (scale, palette) in [(1.0, Palette::light([0x00, 0x5F, 0xB8])), (1.25, Palette::khipu())] {
+        cx.update(|cx| put_on(palette, cx));
         for text in WORDS {
             let mode = std::rc::Rc::new(std::cell::Cell::new(Some(Letters::Arrive(Duration::ZERO))));
             let shown = mode.clone();

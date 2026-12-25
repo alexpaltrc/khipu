@@ -14,7 +14,7 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
+    App, Div, ElementId, Font, FontWeight, Global, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
     StyledText, Window, div, prelude::*, px,
 };
 
@@ -235,7 +235,7 @@ impl Label {
         self
     }
 
-    /// Parts to show in the accent, such as what a search found. Byte ranges, in order.
+    /// Parts to tell from the rest, such as what a search found. Byte ranges, in order.
     pub fn marked(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
         self.marks = ranges.into_iter().collect();
         self
@@ -266,11 +266,10 @@ impl RenderOnce for Label {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let spoken = self.spoken.or_else(|| if self.silent { None } else { voice::say(&self.text, cx) });
         let lift = self.face.lift(window, cx);
-        let accent = Theme::of(cx).palette.accent;
-        let mark = HighlightStyle { color: Some(accent), ..Default::default() };
+        let mark = Theme::of(cx).palette.mark();
         let words = StyledText::new(self.text.clone()).with_highlights(self.marks.iter().cloned().map(|range| (range, mark)));
         let words = match self.letters {
-            Some((id, letters)) => Spelled::new(id, self.text.clone(), words, letters, (self.marks, accent)).into_any_element(),
+            Some((id, letters)) => Spelled::new(id, self.text.clone(), words, letters, (self.marks, mark)).into_any_element(),
             None => words.into_any_element(),
         };
         // A flex box: in a block, the margin would pass through to whatever holds the label.

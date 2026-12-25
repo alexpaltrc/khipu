@@ -5,7 +5,7 @@
 //! role is one of the user's colours exactly as it is, never mixed, and a wash becomes an outline
 //! ([`Palette::ring`]).
 
-use gpui::{App, BoxShadow, Global, Hsla, Rgba, WindowAppearance, WindowBackgroundAppearance, black, px, white};
+use gpui::{App, BoxShadow, Global, HighlightStyle, Hsla, Rgba, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, black, px, white};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Palette {
@@ -252,6 +252,16 @@ impl Palette {
     /// read there.
     pub fn on_control(&self, ink: Hsla) -> Hsla {
         if self.contrast { self.control_text } else { ink }
+    }
+
+    /// What a search found, in the middle of other words: in the accent, and where that is no colour
+    /// of its own, underlined.
+    pub(crate) fn mark(&self) -> HighlightStyle {
+        // In a contrast theme the words may be on anything, and only their own ink is sure to be read.
+        let color = (!self.contrast).then_some(self.accent);
+        let line = if self.contrast { None } else { Some(self.accent.opacity(0.6)) };
+        let underline = (self.contrast || self.accent == self.text).then(|| UnderlineStyle { thickness: px(1.0), color: line, wavy: false });
+        HighlightStyle { color, underline, ..Default::default() }
     }
 
     /// Behind a question or a date inside an expansion.
