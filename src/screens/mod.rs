@@ -111,7 +111,6 @@ impl Khipu {
     }
 
     /// The expansions as they are drawn. Nobody is told: what is asked for is only kept.
-    #[allow(dead_code, reason = "until the library is drawn")]
     pub fn list(&self, cx: &mut App) -> Rc<ListCache> {
         self.model.update(cx, |model, _| model.list())
     }
