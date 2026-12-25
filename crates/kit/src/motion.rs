@@ -157,6 +157,11 @@ impl<T> Default for Presence<T> {
 }
 
 impl<T> Presence<T> {
+    /// One that is there from the first frame: nothing is seen to come.
+    pub fn of(content: T) -> Self {
+        Self { content: Some(content), phase: Spring::phase(1.0) }
+    }
+
     /// Brings it, or changes what it shows. Mid-way out, it turns round.
     pub fn show(&mut self, content: T) {
         self.content = Some(content);

@@ -30,11 +30,12 @@ pub(crate) fn read(text: &str, pills: &[Range<usize>]) -> String {
     out + &text[done..]
 }
 
-/// Paints them. `text` is all there was to lay out, and `lift` how much higher than the middle of its
-/// line it stands.
-pub(crate) fn paint(layout: &TextLayout, text: &str, pills: &[Range<usize>], lift: Pixels, window: &mut Window, cx: &App) {
-    let (bounds, height, shown) = (layout.bounds(), layout.line_height(), layout.text());
-    let (mut y, mut before) = (bounds.top() + lift, 0);
+/// Where a part of a text is, row by row, in the window: what it takes of each, as high as the row.
+/// `layout` is that of a `StyledText` that has been laid out and placed.
+pub fn stretches(layout: &TextLayout, part: &Range<usize>) -> Vec<Bounds<Pixels>> {
+    let (bounds, height) = (layout.bounds(), layout.line_height());
+    let (mut y, mut before) = (bounds.top(), 0);
+    let mut found = Vec::new();
     for line in layout.line_layouts() {
         let shaped = &line.unwrapped_layout;
         let breaks = line.wrap_boundaries.iter().map(|at| &shaped.runs[at.run_ix].glyphs[at.glyph_ix]);
@@ -43,19 +44,37 @@ pub(crate) fn paint(layout: &TextLayout, text: &str, pills: &[Range<usize>], lif
         rows.push((shaped.len, shaped.width));
         for row in rows.windows(2) {
             let ((from, left), (to, right)) = (row[0], row[1]);
-            for pill in pills {
-                let (start, end) = (pill.start.max(before + from) - before, pill.end.min(before + to).saturating_sub(before));
-                if start >= end {
-                    continue;
-                }
-                let cut = end == shaped.len && shown.get(pill.clone()) != text.get(pill.clone());
-                let end = if end == to { right } else { shaped.x_for_index(end) } + if cut { height * CUT } else { px(0.0) };
-                let start = shaped.x_for_index(start);
-                let chip = Bounds::new(point(bounds.left() + start - left, y + CHIP_GAP), size(end - start, height - CHIP_GAP * 2.0));
-                paint_chip(window.pixel_snap_bounds(chip), 0.0, 1.0, false, window, cx);
+            let (start, end) = (part.start.max(before + from) - before, part.end.min(before + to).saturating_sub(before));
+            if start < end {
+                let (start, end) = (shaped.x_for_index(start), if end == to { right } else { shaped.x_for_index(end) });
+                found.push(Bounds::new(point(bounds.left() + start - left, y), size(end - start, height)));
             }
             y += height;
         }
         before += shaped.len + 1;
     }
+    found
+}
+
+/// Paints them. `text` is all there was to lay out, and `lift` how much higher than the middle of its
+/// line it stands.
+pub(crate) fn paint(layout: &TextLayout, text: &str, pills: &[Range<usize>], lift: Pixels, window: &mut Window, cx: &App) {
+    let shown = layout.text();
+    for pill in pills {
+        let mut parts = stretches(layout, pill);
+        if let Some(last) = parts.last_mut().filter(|_| shown.get(pill.clone()) != text.get(pill.clone())) {
+            last.size.width += layout.line_height() * CUT;
+        }
+        for mut part in parts {
+            part.origin.y += lift;
+            paint_pill(part, 0.0, 1.0, window, cx);
+        }
+    }
+}
+
+/// Paints the pill behind the letters of one of its [`stretches`]: how much of it is `lit`, and how much
+/// of it is `there`, from 0 to 1.
+pub fn paint_pill(at: Bounds<Pixels>, lit: f32, there: f32, window: &mut Window, cx: &App) {
+    let chip = Bounds::new(at.origin + point(px(0.0), CHIP_GAP), at.size - size(px(0.0), CHIP_GAP * 2.0));
+    paint_chip(window.pixel_snap_bounds(chip), lit, there, false, window, cx);
 }
