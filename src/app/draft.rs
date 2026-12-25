@@ -337,6 +337,19 @@ impl EditState {
         valid
     }
 
+    /// After an undo or a redo: if `text` asks `first` or `last` again in the place of the other,
+    /// which it was renamed from or to, what is set on the question goes back with its name.
+    pub fn renamed_back(&mut self, text: &str, first: &str, last: &str) {
+        let names = form::names(text);
+        let has = |name: &str| names.iter().any(|n| n == name);
+        for (back, gone) in [(first, last), (last, first)] {
+            let undone = has(back) && !has(gone) && !self.fields.iter().any(|f| f.name == back);
+            if let Some(field) = self.fields.iter_mut().find(|f| undone && f.name == gone) {
+                field.name = back.to_owned();
+            }
+        }
+    }
+
     /// Makes the question `name` one picked from options. They start from the answer it already had,
     /// or from one empty row, so there is never a blank list to wonder about; returns whether they
     /// were started here.
@@ -863,6 +876,20 @@ mod tests {
         assert_eq!(text, "Hola [[cliente]], de [[quién]]");
         assert_eq!(edit.field_mut("cliente").default, "Ana");
         assert_eq!(edit.fields.len(), 1);
+    }
+
+    #[test]
+    fn what_is_set_on_a_question_goes_back_with_its_name() {
+        let mut edit = EditState::new_for_create(";");
+        edit.field_mut("día").default = "lunes".into();
+        let mut text = "[[día]]".to_owned();
+        assert!(edit.rename_blank(&mut text, "día", "cuándo"));
+        edit.renamed_back(&text, "día", "cuándo");
+        assert_eq!(edit.field_mut("cuándo").default, "lunes", "nothing was undone");
+        edit.renamed_back("[[día]]", "día", "cuándo");
+        assert_eq!(edit.field_mut("día").default, "lunes");
+        edit.renamed_back("[[cuándo]]", "día", "cuándo");
+        assert_eq!(edit.field_mut("cuándo").default, "lunes");
     }
 
     #[test]
