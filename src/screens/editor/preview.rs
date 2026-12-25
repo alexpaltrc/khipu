@@ -258,6 +258,7 @@ impl Preview {
         });
         let title = heading(say("Vista previa", "Preview", "Preview", "पूर्वावलोकन"));
         section(cx)
+            .w_full()
             .gap(ROW_GAP)
             .child(div().flex().items_center().gap(GAP).child(Icon::new(glyph::VIEW).ink(Ink::Secondary)).child(title))
             .child(self.sentence(&draft, lang, window, cx))

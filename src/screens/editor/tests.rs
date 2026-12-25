@@ -29,7 +29,7 @@ use super::*;
 use crate::app::sample;
 use crate::screens::main_window::MainWindow;
 use crate::screens::shots;
-use crate::yaml::form::FormField;
+use crate::yaml::form::{self, FieldKind, FormField};
 
 const DEFAULT: (f32, f32) = (1240.0, 840.0);
 const TEXT: &str = "Hola, [[nombre]]:\n\nTu cita es el [[día]] a las [[hora]]. Hoy es {{fecha}}.\n\nGracias por escribir. Si necesitas cambiarla, responde a este mensaje y buscamos otro momento.";
@@ -59,7 +59,7 @@ fn full(state: &mut AppState) {
     draft.date.name = "fecha".into();
     draft.replace = TEXT.into();
     draft.fields = vec![
-        FormField { name: "día".into(), kind: crate::yaml::form::FieldKind::Choice, default: String::new(), options: ["lunes", "martes", "miércoles"].map(String::from).into() },
+        FormField { name: "día".into(), kind: FieldKind::Choice, default: String::new(), options: ["lunes", "martes", "miércoles"].map(String::from).into() },
         FormField { name: "hora".into(), default: "10:30".into(), ..Default::default() },
     ];
 }
@@ -115,6 +115,352 @@ fn the_default_window_has_room_for_the_preview_beside_the_form() {
     let (form, beside) = columns(width - page_margin(width) * 2.0);
     assert!(beside && form >= FORM_LEAST);
     assert!(!columns(crate::display::MIN_SIZE.width).1, "the smallest has none");
+}
+
+impl Open {
+    /// The middle of what Narrator calls `name`, in the window.
+    fn middle_of(&mut self, name: &str) -> (f32, f32) {
+        let scale = self.stage.with(&mut self.cx, |window, _| f64::from(window.scale_factor()));
+        let node = self.stage.heard(&mut self.cx, name).unwrap_or_else(|| panic!("nothing is called «{name}»"));
+        let place = node.bounds().unwrap_or_else(|| panic!("«{name}» is nowhere"));
+        (((place.x0 + place.x1) / 2.0 / scale) as f32, ((place.y0 + place.y1) / 2.0 / scale) as f32)
+    }
+
+    fn press(&mut self, name: &str) {
+        let (x, y) = self.middle_of(name);
+        self.click(x, y);
+    }
+
+    fn point_at(&mut self, (x, y): (f32, f32)) {
+        self.stage.point_at(&mut self.cx, x, y);
+        self.stage.settle(&mut self.cx);
+    }
+
+    fn carry(&mut self, from: (f32, f32), to: (f32, f32), shot: Option<&str>) {
+        self.stage.press(&mut self.cx, from.0, from.1);
+        for step in 1..=4 {
+            let share = step as f32 / 4.0;
+            self.stage.drag(&mut self.cx, from.0 + (to.0 - from.0) * share, from.1 + (to.1 - from.1) * share);
+        }
+        self.stage.settle(&mut self.cx);
+        if let Some(name) = shot {
+            self.shoot(name);
+        }
+        self.stage.let_go(&mut self.cx, to.0, to.1);
+        self.stage.settle(&mut self.cx);
+    }
+
+    fn is_heard(&mut self, name: &str) -> bool {
+        self.stage.heard(&mut self.cx, name).is_some()
+    }
+
+    fn described(&mut self, name: &str) -> String {
+        let node = self.stage.heard(&mut self.cx, name).unwrap_or_else(|| panic!("nothing is called «{name}»"));
+        node.description().unwrap_or_default().to_owned()
+    }
+}
+
+#[test]
+fn the_bubbles_of_the_text() {
+    let mut page = open(DEFAULT, 1.0, full);
+    page.click(146.0, 248.0);
+    page.shoot("question");
+    page.keys("escape");
+    page.click(168.0, 288.0);
+    page.shoot("options");
+    page.keys("escape");
+    page.click(346.0, 288.0);
+    page.shoot("date");
+    page.press("Personalizado");
+    page.shoot("blocks-empty");
+    // The preview has a «Día» too: the question.
+    page.click(673.0, 624.0);
+    for piece in ["/", "Mes (nombre)", "Año"] {
+        page.press(piece);
+    }
+    page.shoot("blocks");
+    assert_eq!(page.draft().date.custom_format, "%d/%B%Y");
+    assert!(page.is_heard("Idioma del mes"));
+
+    // Carried past the month, and from the pieces to the front.
+    let (from, to) = (page.middle_of("Quitar Día"), page.middle_of("Quitar Mes (nombre)"));
+    page.carry((from.0 - 34.0, from.1), (to.0 + 6.0, to.1), Some("carried"));
+    assert_eq!(page.draft().date.custom_format, "/%B%d%Y");
+    let (piece, first) = (page.middle_of("Minutos"), page.middle_of("Quitar /"));
+    page.carry(piece, (first.0 - 40.0, first.1), None);
+    assert_eq!(page.draft().date.custom_format, "%M/%B%d%Y");
+    // Let go outside of it, nothing changes.
+    let piece = page.middle_of("Año");
+    page.carry(piece, (1100.0, 600.0), None);
+    assert_eq!(page.draft().date.custom_format, "%M/%B%d%Y");
+
+    // With the keyboard, from the last to the first, and on to the pieces.
+    page.stage.tab_to(&mut page.cx, "Quitar Año");
+    for _ in 0..5 {
+        page.keys("enter");
+    }
+    assert_eq!(page.draft().date.custom_format, "");
+    assert_eq!(page.focused(), "Año");
+    page.keys("enter");
+    assert_eq!(page.draft().date.custom_format, "%Y");
+}
+
+/// A format that blocks cannot show is a text, and stays one while it is being written.
+#[test]
+fn a_format_is_text_until_it_is_left() {
+    let mut page = open(DEFAULT, 1.0, |state| {
+        full(state);
+        let View::Edit(draft) = &mut state.view else { return };
+        draft.date.choose(None);
+        draft.date.custom_format = "%A".into();
+    });
+    page.click(346.0, 288.0);
+    page.shoot("advanced");
+    let name = page.draft().date.name;
+    assert_eq!(name, "fecha");
+    page.press(crate::i18n::Lang::Es.strings().format_label);
+    page.keys("ctrl-a");
+    page.write("%d-%m");
+    assert_eq!(page.draft().date.custom_format, "%d-%m");
+    assert!(!page.is_heard("Minutos"), "somebody is writing");
+    page.keys("tab");
+    assert!(page.is_heard("Minutos"));
+}
+
+#[test]
+fn what_is_typed_is_what_is_saved() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_creating(None));
+    assert_eq!(page.focused(), "Activador");
+    page.write("hola");
+    page.shoot("taken");
+    page.keys("ctrl-s");
+    assert!(page.is_open(), "there is one already");
+    page.write("s");
+    page.shoot("shadowed");
+    page.keys("enter");
+    assert_eq!(page.focused(), "Texto");
+    page.write("Hola a todos");
+    assert_eq!(page.draft().replace, "Hola a todos");
+    page.press("Guardar");
+    assert!(!page.is_open());
+    let saved = page.khipu.model.read_with(&page.cx, |model, _| model.match_file.entries.len());
+    assert_eq!(saved, 3);
+}
+
+#[test]
+fn the_keyboard_goes_to_what_is_missing() {
+    let starts: [(fn(&mut AppState), &str); 3] = [
+        (|state| state.start_creating(None), "Activador"),
+        (|state| state.start_from_trigger(None, ";nueva"), "Texto"),
+        (|state| state.start_from_text(None, "Un saludo muy cordial."), "Activador"),
+    ];
+    for (start, name) in starts {
+        assert_eq!(open(DEFAULT, 1.0, start).focused(), name);
+    }
+    let mut page = open(DEFAULT, 1.0, |state| state.start_editing(";hola"));
+    assert_ne!(page.focused(), "Activador");
+    page.keys("escape");
+    assert!(!page.is_open(), "nothing was changed");
+}
+
+/// From selected words to a question that has a name, and back with undo.
+#[test]
+fn selected_words_become_a_question() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_from_trigger(None, ";nueva"));
+    page.write("Nos vemos el lunes");
+    page.keys("ctrl-shift-left");
+    page.shoot("selected");
+    page.press("Preguntar esto");
+    page.shoot("asked");
+    assert_eq!(page.focused(), "Qué preguntar");
+    let asked = page.draft();
+    assert!(asked.replace.starts_with("Nos vemos el [[") && asked.replace.ends_with("]]"), "{}", asked.replace);
+    assert_eq!(asked.fields[0].default, "lunes");
+    page.write("cuándo");
+    assert_eq!(page.draft().replace, "Nos vemos el [[cuándo]]");
+    assert_eq!(page.draft().fields.iter().find(|field| field.name == "cuándo").map(|field| field.default.as_str()), Some("lunes"));
+    page.keys("enter");
+    assert_eq!(page.focused(), "Texto");
+    page.keys("ctrl-z");
+    let back = page.draft();
+    let name = form::names(&back.replace).into_iter().next();
+    assert!(name.is_some_and(|name| back.fields.iter().any(|field| field.name == name && field.default == "lunes")), "{back:?}");
+}
+
+/// What no question can be called stays in the box until the keyboard leaves it.
+#[test]
+fn a_question_is_never_left_without_a_name() {
+    let mut page = open(DEFAULT, 1.0, full);
+    page.click(146.0, 248.0);
+    page.press("Qué preguntar");
+    page.keys("ctrl-a backspace");
+    assert!(page.draft().replace.contains("[[nombre]]"));
+    page.keys("tab");
+    let named = page.stage.heard(&mut page.cx, "Qué preguntar").and_then(|node| node.value().map(str::to_owned));
+    assert_eq!(named.as_deref(), Some("nombre"));
+}
+
+#[test]
+fn a_pill_opens_and_closes_its_bubble_and_another_takes_over() {
+    let mut page = open(DEFAULT, 1.0, full);
+    page.click(168.0, 288.0);
+    assert!(page.is_heard("Opción 1"));
+    page.click(168.0, 288.0);
+    assert!(!page.is_heard("Opción 1"), "pressed again");
+    page.click(168.0, 288.0);
+    page.click(146.0, 248.0);
+    assert!(page.is_heard("Respuesta inicial (opcional)"), "straight to the other");
+    // Saving does not wait for it to close.
+    page.keys("ctrl-s");
+    assert!(!page.is_open());
+}
+
+#[test]
+fn options_come_and_go() {
+    let mut page = open(DEFAULT, 1.0, full);
+    let options = |page: &Open| page.draft().fields.iter().find(|field| field.name == "día").map(|field| field.options.clone()).unwrap_or_default();
+    page.click(168.0, 288.0);
+    page.press("Opción 1");
+    page.keys("enter");
+    assert_eq!(page.focused(), "Opción 2");
+    page.write("domingo");
+    assert_eq!(options(&page), ["lunes", "domingo", "martes", "miércoles"]);
+    page.press("Añadir opción");
+    page.write("jueves");
+    assert_eq!(options(&page).last().map(String::as_str), Some("jueves"));
+    for _ in 0..4 {
+        page.press("Quitar opción");
+    }
+    assert_eq!(options(&page), ["jueves"]);
+    page.press("Quitar opción");
+    assert_eq!(options(&page), ["jueves"], "the last one stays");
+    page.press("Opción 1");
+    page.keys("ctrl-a backspace");
+    page.shoot("no-options");
+    page.keys("ctrl-s");
+    assert!(page.is_open(), "a list with nothing in it cannot be saved");
+    page.press("Respuesta escrita");
+    page.keys("ctrl-s");
+    assert!(!page.is_open());
+}
+
+/// The preview's own answers: the next of a list, or a box to write another in.
+#[test]
+fn an_answer_is_tried_in_the_preview() {
+    let mut page = open(DEFAULT, 1.0, full);
+    page.press("Día");
+    page.point_at((1040.0, 240.0));
+    page.shoot("tried");
+    assert_eq!(page.described("Día"), "martes");
+    page.press("Hora");
+    page.write("16:00");
+    page.shoot("trying");
+    assert_eq!(page.described("Hora"), "16:00");
+    page.press("Hora");
+    assert_eq!(page.described("Hora"), "16:00");
+    page.press("Hora");
+    page.keys("enter");
+    assert_eq!(page.focused(), "Hora", "back to the answer");
+    page.keys("space");
+    page.keys("escape");
+    assert!(page.is_open());
+    assert_eq!(page.draft().fields.iter().find(|field| field.name == "hora").map(|field| field.default.as_str()), Some("10:30"), "nothing tried is kept");
+}
+
+#[test]
+fn the_folder_is_a_guess_until_it_is_picked() {
+    let mut page = open(DEFAULT, 1.0, |state| {
+        state.settings.folder_by_trigger.insert(";hola".into(), "Saludos".into());
+        state.start_creating(None);
+    });
+    page.write("holas");
+    page.shoot("guessed");
+    assert_eq!(page.draft().folder.as_deref(), Some("Saludos"));
+    page.press("Saludos");
+    page.shoot("folders");
+    page.press("Nueva carpeta");
+    page.shoot("new-folder");
+    page.write("Medio");
+    page.keys("escape");
+    assert!(!page.draft().choosing_new_folder && page.draft().new_folder_input.is_empty(), "forgotten with the menu");
+    page.press("Saludos");
+    page.press("Nueva carpeta");
+    page.write("Clientes");
+    page.keys("enter");
+    assert_eq!(page.draft().folder.as_deref(), Some("Clientes"));
+    page.press("Clientes");
+    page.press("Sin carpeta");
+    assert_eq!(page.draft().folder, None);
+    page.shoot("no-folder");
+}
+
+#[test]
+fn leaving_asks_only_if_something_would_be_lost() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_editing(";hola"));
+    page.press("Activador");
+    page.write("x");
+    page.keys("escape");
+    page.shoot("discard");
+    assert!(page.is_heard("Descartar"));
+    page.keys("escape");
+    assert!(page.is_open() && !page.is_heard("Descartar"));
+    page.press("Cancelar");
+    page.keys("enter");
+    assert!(page.is_open());
+    page.press("Cancelar");
+    page.press("Descartar");
+    assert!(!page.is_open());
+
+    let mut page = open(DEFAULT, 1.0, |state| state.start_editing(";hola"));
+    page.press("Eliminar");
+    assert!(!page.is_open());
+    assert_eq!(page.khipu.model.read_with(&page.cx, |model, _| model.match_file.entries.len()), 1);
+}
+
+/// Tab goes through all there is in order, and everything has a name.
+#[test]
+fn all_of_it_is_reached_with_the_keyboard() {
+    let mut page = open(DEFAULT, 1.0, full);
+    let mut names = vec![page.focused()];
+    loop {
+        page.keys("tab");
+        let name = page.focused();
+        assert!(!name.is_empty(), "after {:?}", names.last());
+        if name == names[0] || names.len() > 40 {
+            break;
+        }
+        names.push(name);
+    }
+    let expected = ["Activador", "Texto", "Pregunta", "Fecha", "Nombre", "Día", "Hora"];
+    assert_eq!(names[..expected.len()], expected);
+    for name in ["Cancelar", "Guardar", "Prefijo"] {
+        assert!(names.iter().any(|named| named.starts_with(name)), "{name} is not in {names:?}");
+    }
+}
+
+/// The page at the size it opens with the first time, and what is in it, in one picture each.
+#[test]
+fn the_page_at_other_sizes() {
+    for scale in SCALES {
+        open((900.0, 600.0), scale, full).shoot(&format!("scale-{scale}"));
+    }
+    open((620.0, 540.0), 1.0, |state| {
+        full(state);
+        state.settings.lang = Lang::Fil;
+    })
+    .shoot("smallest");
+    for lang in [Lang::En, Lang::Fil, Lang::Hi] {
+        let mut page = open(DEFAULT, 1.0, |state| {
+            full(state);
+            state.settings.lang = lang;
+        });
+        page.shoot(&format!("{lang:?}"));
+        page.click(346.0, 288.0);
+        page.keys("up");
+        page.shoot(&format!("date-{lang:?}"));
+    }
+    open(DEFAULT, 1.0, |state| state.start_creating(None)).shoot("new");
+    open(DEFAULT, 1.0, |state| state.start_editing(";hola")).shoot("editing");
 }
 
 #[test]

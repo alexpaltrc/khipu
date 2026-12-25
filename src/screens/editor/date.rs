@@ -137,7 +137,7 @@ impl Date {
                 .aria_toggled(if here { Toggled::True } else { Toggled::False })
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(WAYS)
-                .when(here, |el| el.aria_active_descendant())
+                .when(here && self.focus.is_focused(window), |el| el.aria_active_descendant())
                 .children((here && keyed).then(|| focus_ring(RADIUS, cx)))
                 .on_click(cx.listener(move |this, _, _, cx| this.choose(i, cx)));
             lines.push(line);
@@ -165,7 +165,7 @@ impl Date {
             .flex()
             .flex_col()
             .gap(GAP)
-            .child(Label::strong(t.month_language_label).ink(Ink::Secondary))
+            .child(Label::strong(t.month_language_label).ink(Ink::Secondary).silent())
             .child(langs)
             .child(flow().child(Label::caption(t.month_language_hint).ink(Ink::Tertiary).wrap()))
     }
@@ -190,7 +190,7 @@ impl Date {
                     .flex()
                     .flex_col()
                     .gap(TIGHT)
-                    .child(Label::new(t.format_label))
+                    .child(Label::new(t.format_label).silent())
                     .child(div().w(px(220.0)).child(TextField::new(&self.format, t.format_label).code())),
             )
             .children(month)

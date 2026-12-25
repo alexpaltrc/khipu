@@ -205,7 +205,8 @@ impl Render for Question {
         let say = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi);
         let kind = draft(&self.khipu, cx).and_then(|draft| draft.fields.iter().find(|field| field.name == self.name)).map(|field| field.kind);
         let by_picking = kind == Some(FieldKind::Choice);
-        let quietly = |words: &'static str| Label::caption(words).ink(Ink::Secondary).wrap();
+        // What is said of the field under it, which has it for a name.
+        let over = |words: &'static str| Label::caption(words).ink(Ink::Secondary).wrap().silent();
 
         let asks = say("Qué preguntar", "What to ask", "Ano ang itatanong", "क्या पूछना है");
         let name = TextField::new(&self.named, asks).placeholder(say("¿Qué día?", "Which day?", "Anong araw?", "कौन-सा दिन?"));
@@ -213,7 +214,7 @@ impl Render for Question {
             say("Respuesta escrita", "Typed answer", "Isusulat na sagot", "लिखा हुआ जवाब"),
             say("Opciones", "Options", "Mga pagpipilian", "विकल्प"),
         ];
-        let kinds = Segmented::new("kind", asks, kinds, Some(usize::from(by_picking)))
+        let kinds = Segmented::new("kind", say("Respuesta", "Answer", "Sagot", "जवाब"), kinds, Some(usize::from(by_picking)))
             .on_change(cx.listener(|question, kind: &usize, window, cx| question.pick(*kind == 1, window, cx)));
 
         let answer = if by_picking {
@@ -237,7 +238,11 @@ impl Render for Question {
                 .leading(Icon::new(glyph::ADD))
                 .on_click(cx.listener(|question, _, window, cx| question.add(None, window, cx)));
             div()
-                .child(quietly(say("La primera sale elegida", "The first one starts selected", "Nakapili na ang una", "पहला पहले से चुना रहता है")))
+                .child(
+                    Label::caption(say("La primera sale elegida", "The first one starts selected", "Nakapili na ang una", "पहला पहले से चुना रहता है"))
+                        .ink(Ink::Secondary)
+                        .wrap(),
+                )
                 .children(rows)
                 .child(div().pt(TIGHT).flex().child(add))
                 .children(missing.then(|| {
@@ -251,13 +256,13 @@ impl Render for Question {
                 }))
         } else {
             let start = say("Respuesta inicial (opcional)", "Starting answer (optional)", "Panimulang sagot (opsyonal)", "शुरुआती जवाब (वैकल्पिक)");
-            div().gap(TIGHT).child(quietly(start)).child(TextField::new(&self.start, start).rows(1, ROWS))
+            div().gap(TIGHT).child(over(start)).child(TextField::new(&self.start, start).rows(1, ROWS))
         };
         div()
             .flex()
             .flex_col()
             .gap(GAP)
-            .child(flow().flex().flex_col().gap(TIGHT).child(quietly(asks)).child(name))
+            .child(flow().flex().flex_col().gap(TIGHT).child(over(asks)).child(name))
             .child(kinds)
             .child(flow().min_h(px(0.0)).child(answer.flex().flex_col()))
     }
