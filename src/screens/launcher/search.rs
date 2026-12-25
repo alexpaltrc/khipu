@@ -294,10 +294,12 @@ impl Render for Search {
         } else {
             let draw = cx.processor(move |search: &mut Self, range: std::ops::Range<usize>, _, cx| {
                 let session = search.session.read(cx);
-                let (needle, said) = (session.query.trim().to_lowercase(), Self::said(session, range.clone()));
+                let said = Self::said(session, range.clone());
+                // In what it offers to make, nothing was found.
+                let needle = if found > 0 { session.query.trim().to_lowercase() } else { String::new() };
                 said.into_iter().zip(range).map(|(said, i)| search.row(i, said, &needle, count, cx)).collect()
             });
-            let list = Scrolling::rows("results", &self.scroll, uniform_list("rows", count, draw)).h(ROW * count.min(MOST_ROWS));
+            let list = Scrolling::rows("results", &self.scroll, uniform_list("rows", count, draw)).by_rows(ROW).h(ROW * count.min(MOST_ROWS));
             let look = Look { wash: p.selected, mark: Some(p.accent), ..Look::rows(&p) };
             let list = div().id("found").role(Role::ListBox).aria_label(words.search_window_hint).child(list);
             self.glide.under(look, list).into_any_element()

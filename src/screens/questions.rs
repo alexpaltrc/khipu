@@ -31,11 +31,12 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, Subscription, TextRun, Window, container_query, div, prelude::*, px,
+    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, Subscription, TextRun, Window, canvas, container_query, div, fill,
+    linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use khipu_kit::metrics::{CONTROL, GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE};
-use khipu_kit::motion::{ARRIVE, Cascade, Spring, risen};
-use khipu_kit::{Button, Editor, Face, FieldEvent, Ink, Label, Scrolling, Segmented, Select, TextField, inset};
+use khipu_kit::motion::{Cascade, GLIDE, Spring, risen};
+use khipu_kit::{Button, Editor, Face, FieldEvent, Ink, Label, Scrolling, Segmented, Select, TextField, Theme, inset};
 
 use super::keys;
 use super::launcher::measured;
@@ -47,8 +48,12 @@ use crate::yaml::form::{FieldKind, FormField, FormSpec, Piece, label};
 const SIDE_BY_SIDE: usize = 4;
 /// How many lines of the text are seen at once.
 const LINES: f32 = 7.0;
+/// How much of what goes on past an edge is on its way to not being seen.
+const MELTED: Pixels = px(16.0);
 /// Between the fields, the text and the buttons, as they come.
 const STEP: Duration = Duration::from_millis(35);
+/// What the title takes to leave the place of the fields.
+const PASSING: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FieldsEvent {
@@ -233,12 +238,32 @@ pub fn result(spec: &FormSpec, answers: &[String]) -> impl IntoElement + use<> {
 pub(super) fn height(spec: &FormSpec, cx: &App) -> Pixels {
     let line = Face::BODY.line_height(cx);
     let fields = (line + TIGHT + CONTROL + WIDE) * spec.fields.len();
-    around(cx) + fields - WIDE + SECTION_GAP + Face::CAPTION.line_height(cx) + TIGHT + line + px(22.0)
+    around(cx) + fields - WIDE + SECTION_GAP * 2.0 + Face::CAPTION.line_height(cx) + TIGHT + line + px(22.0)
 }
 
 /// What there is of the window over and under what scrolls.
 fn around(cx: &App) -> Pixels {
-    SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + GAP + SECTION_GAP + CONTROL
+    SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + WIDE + CONTROL
+}
+
+/// Where there is more, over or under, it melts into the window instead of being cut. Not in a contrast
+/// theme, which has no colours in between.
+fn melted(scroll: &ScrollHandle, cx: &App) -> impl IntoElement + use<> {
+    let (scroll, p) = (scroll.clone(), Theme::of(cx).palette);
+    let paint = move |at: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        let (above, most) = (-scroll.offset().y, scroll.max_offset().y);
+        // The bar keeps its own room.
+        let edge = size(at.size.width - SECTION_PAD, MELTED);
+        let mut melt = |top: Pixels, angle: f32, more: Pixels| {
+            let shade = linear_gradient(angle, linear_color_stop(p.window, 0.0), linear_color_stop(p.window.alpha(0.0), 1.0));
+            window.paint_quad(fill(Bounds::new(point(at.left(), top), edge), shade.opacity((more / MELTED).clamp(0.0, 1.0))));
+        };
+        if !p.contrast {
+            melt(at.top(), 180.0, above);
+            melt(at.bottom() - MELTED, 0.0, most - above);
+        }
+    };
+    canvas(|_, _, _| {}, paint).absolute().inset_0()
 }
 
 pub struct Questions {
@@ -262,9 +287,10 @@ impl Questions {
         });
         fields.update(cx, |fields, cx| fields.focus(window, cx));
         let mut travel = Spring::phase(0.0);
-        travel.to(1.0, ARRIVE);
+        travel.to(1.0, GLIDE);
         let mut come = Cascade::new(STEP);
-        come.show(Duration::ZERO);
+        // Nothing comes under the title while it is on its way.
+        come.show(if from.is_some() { PASSING } else { Duration::ZERO });
         let told = [cx.observe(&session, |_, _, cx| cx.notify()), cx.subscribe(&fields, Self::hear)];
         Self { session, fields, scroll: ScrollHandle::new(), text: ScrollHandle::new(), from, travel, come, _told: told }
     }
@@ -300,7 +326,7 @@ impl Render for Questions {
         let session = self.session.read(cx);
         let Some(form) = &session.form else { return div() };
         let (lang, around) = (session.lang, around(cx));
-        let away = self.from.map_or(Point::default(), |from| (from - gpui::point(SECTION_PAD, SECTION_PAD)) * (1.0 - travel));
+        let away = self.from.map_or(Point::default(), |from| (from - point(SECTION_PAD, SECTION_PAD)) * (1.0 - travel));
         let title = Label::strong(form.title.clone()).truncate().spoken("title");
         let text = Scrolling::new("text", &self.text).max_h(Face::BODY.line_height(cx) * LINES).child(result(&form.spec, &form.answers));
         let content = div()
@@ -308,6 +334,7 @@ impl Render for Questions {
             .flex()
             .flex_col()
             .px(SECTION_PAD)
+            .pb(SECTION_GAP)
             .child(measured(&self.session, around))
             .child(risen(div(), come[0]).child(self.fields.clone()))
             .child(
@@ -324,7 +351,6 @@ impl Render for Questions {
             .flex_none()
             .justify_end()
             .gap(GAP)
-            .pt(SECTION_GAP)
             .px(SECTION_PAD)
             .child(Button::new("insert", insert_label(lang)).accent().action(keys::Insert))
             .child(Button::new("cancel", lang.strings().cancel).on_click(cx.listener(|questions, _, _, cx| {
@@ -337,8 +363,25 @@ impl Render for Questions {
             .flex()
             .flex_col()
             .py(SECTION_PAD)
-            .child(div().relative().left(away.x).top(away.y).flex_none().pb(GAP).px(SECTION_PAD).flex().child(title))
-            .child(Scrolling::new("questions", &self.scroll).flex_1().child(content))
+            .child(div().relative().left(away.x).top(away.y).flex_none().pb(WIDE).px(SECTION_PAD).flex().child(title))
+            .child(
+                div().relative().flex_1().min_h_0().flex().flex_col().child(Scrolling::new("questions", &self.scroll).flex_1().child(content)).child(melted(&self.scroll, cx)),
+            )
             .child(buttons)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_text_says_which_answers_are_there_and_which_are_not() {
+        let named = |name: &str| FormField { name: name.into(), ..Default::default() };
+        let spec = FormSpec { template: "¡[[ñu]] y [[b]], [[ñu]]!".into(), fields: vec![named("ñu"), named("b")], date: None };
+        let (text, answered, missing) = written(&spec, &["".into(), "té".into()]);
+        assert_eq!(text, "¡Ñu y té, Ñu!");
+        let said = |ranges: &[Range<usize>]| ranges.iter().map(|range| text[range.clone()].to_owned()).collect::<Vec<_>>();
+        assert_eq!((said(&answered), said(&missing)), (vec!["té".to_owned()], vec!["Ñu".to_owned(), "Ñu".to_owned()]));
     }
 }

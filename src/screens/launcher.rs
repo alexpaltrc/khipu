@@ -40,6 +40,7 @@ use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Pixels, Role, SharedString, Size, Subscription, Window, canvas, div, prelude::*, px,
     size as area,
 };
+use khipu_kit::keys::{NextControl, PreviousControl};
 use khipu_kit::metrics::{CONTROL, SECTION_GAP, SECTION_PAD};
 use khipu_kit::motion::{ARRIVE, GLIDE, Spring, span};
 use khipu_kit::{Button, Face, Label, Theme};
@@ -192,6 +193,8 @@ impl Render for Launcher {
         div()
             .key_context("Launcher")
             .on_action(move |_: &keys::Back, _, cx| session.update(cx, |_, cx| cx.emit(Outcome::Dismiss)))
+            .on_action(|_: &NextControl, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))
             .size_full()
             .overflow_hidden()
             .bg(palette.window)

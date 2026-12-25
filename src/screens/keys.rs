@@ -88,7 +88,7 @@ fn launcher() -> [KeyBinding; 4] {
         KeyBinding::new("up", Up, Some("Search")),
         KeyBinding::new("down", Down, Some("Search")),
         KeyBinding::new("ctrl-enter", Insert, Some("Questions")),
-        KeyBinding::new("enter", Next, Some("Questions && Choices")),
+        KeyBinding::new("enter", Next, Some("Questions > Choices")),
     ]
 }
 
