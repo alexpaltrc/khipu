@@ -46,8 +46,8 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- Start with Windows. Off until the user turns it on (first-run screen or Settings);
-             TaskId must match autostart.rs. Windows starts it with no arguments, so the app asks
+        <!-- Start with Windows. Khipu turns it on the first time it runs, and Windows is where it is
+             turned off; TaskId must match autostart.rs. Windows starts it with no arguments, so the app asks
              how it was activated to know it should come up hidden in the tray. -->
         <desktop:Extension Category="windows.startupTask" Executable="$EXE$" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="AutoStart" Enabled="false" DisplayName="$DISPLAYNAME$" />

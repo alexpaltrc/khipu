@@ -74,7 +74,7 @@ expansions from one to the other.
 | 📅 | Insert today's date in the format you like, without learning any syntax. |
 | 📝 | Ask for the blanks before writing — a name, a choice from a list — in a small window of its own. |
 | ⭐ | Star the ones you use most, and see them as cards, as a list, or one line each. |
-| 🔔 | Live quietly in the tray, and start with Windows if you want it to. |
+| 🔔 | Live quietly in the tray, and start with Windows, unless you tell Windows not to. |
 | 📤 | Export the folders you choose and send them to a colleague. |
 | 🌍 | Speak English, Spanish, Filipino or Hindi. |
 | 💾 | Keep a backup of every save, in case you change your mind. |
@@ -186,7 +186,7 @@ cargo clippy --release --workspace --all-targets
 ```
 
 Both are expected to be clean. `profile.release` uses `panic = "abort"`; the panic hook in
-`main.rs` still runs and still shows its dialog — see the comment in `Cargo.toml` before
+`crash.rs` still runs, and starts Khipu again — see the comment in `Cargo.toml` before
 changing it.
 
 ---
