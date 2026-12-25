@@ -319,7 +319,7 @@ fn a_window_that_never_draws_ends_in_a_new_start() {
 #[test]
 fn the_page_follows_the_model() {
     let bench = Bench::new("pages");
-    bench.shell(|shell, cx| shell.khipu.change(cx, |model| drop(model.settings.folders.insert("x".to_owned()))));
+    bench.shell(|shell, cx| shell.khipu.change(cx, |model| model.settings.folders.insert("x".to_owned())));
     bench.shell(|shell, cx| shell.show(cx));
     for view in [View::Tips, View::FolderOptions("x".into()), View::Onboarding, View::List] {
         let kind = std::mem::discriminant(&view);
