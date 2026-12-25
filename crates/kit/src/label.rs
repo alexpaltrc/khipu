@@ -11,7 +11,9 @@
 //!
 //! Each size takes the cut of Segoe UI Variable drawn for it: Small, Text or Display.
 
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
     App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
@@ -21,6 +23,7 @@ use gpui::{
 use crate::chips;
 use crate::letters::{Letters, Spelled};
 use crate::theme::Theme;
+use crate::tip::Tipped;
 use crate::voice;
 
 /// One size of the scale: a cut, its size and the height of its line.
@@ -181,11 +184,12 @@ pub struct Label {
     letters: Option<(ElementId, Letters)>,
     spoken: Option<ElementId>,
     silent: bool,
+    whole: Option<ElementId>,
 }
 
 impl Label {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), pills: Vec::new(), letters: None, spoken: None, silent: false }
+        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), pills: Vec::new(), letters: None, spoken: None, silent: false, whole: None }
     }
 
     pub fn caption(text: impl Into<SharedString>) -> Self {
@@ -265,6 +269,12 @@ impl Label {
         self
     }
 
+    /// Shows all of it in a tooltip, when it does not fit.
+    pub fn whole(mut self, id: impl Into<ElementId>) -> Self {
+        self.whole = Some(id.into());
+        self
+    }
+
     /// It is the name of the control it is in, which Narrator already reads.
     pub fn silent(mut self) -> Self {
         self.silent = true;
@@ -292,6 +302,13 @@ impl RenderOnce for Label {
             let (layout, text, pills) = (words.layout().clone(), self.text.clone(), self.pills.clone());
             canvas(|_, _, _| {}, move |_, _, window, cx| chips::paint(&layout, &text, &pills, lift, window, cx)).absolute().inset_0()
         });
+        let whole = self.whole.map(|id| {
+            // Known once it is laid out, for whenever the pointer comes.
+            let cut = window.use_keyed_state((id.clone(), "cut"), cx, |_, _| Rc::new(Cell::new(false))).read(cx).clone();
+            let (layout, text, known) = (words.layout().clone(), self.text.clone(), cut.clone());
+            let look = canvas(|_, _, _| {}, move |_, _, _, _| cut.set(layout.text() != *text)).absolute().inset_0();
+            (Tipped::new(id, chips::read(&self.text, &self.pills)).only(move || known.get()), look)
+        });
         let words = match self.letters {
             Some((id, letters)) => Spelled::new(id, self.text.clone(), words, letters, (self.marks, mark)).into_any_element(),
             None => words.into_any_element(),
@@ -304,16 +321,18 @@ impl RenderOnce for Label {
             Fit::Cut(lines) => line.line_clamp(lines).text_ellipsis(),
             Fit::Wrap => line,
         };
-        self.face
+        let label = self
+            .face
             .on(div(), cx)
             .flex()
             .map(|el| if self.fit == Fit::Whole { el.flex_none() } else { el.min_w_0() })
             .when_some(self.ink, |el, ink| el.text_color(ink.color(cx)))
             .children(behind)
-            .child(line)
-            .map(|el| match spoken {
-                Some(id) => el.id(id).role(Role::Label).aria_label(chips::read(&self.text, &self.pills)).into_any_element(),
-                None => el.into_any_element(),
-            })
+            .child(line);
+        match (spoken, whole) {
+            (Some(id), _) => label.id(id).role(Role::Label).aria_label(chips::read(&self.text, &self.pills)).into_any_element(),
+            (None, Some((tip, look))) => tip.flex().min_w_0().child(label.child(look)).into_any_element(),
+            (None, None) => label.into_any_element(),
+        }
     }
 }

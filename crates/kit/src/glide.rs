@@ -54,6 +54,8 @@ struct Target {
     at: Bounds<Pixels>,
     /// Where it can be seen: the shape stays in the part of the group that scrolls, with its lines.
     within: Bounds<Pixels>,
+    /// It has a fill of its own.
+    filled: bool,
 }
 
 fn edges(b: Bounds<Pixels>) -> Edges {
@@ -171,10 +173,19 @@ pub struct Glide(Rc<RefCell<State>>);
 impl Glide {
     /// Marks its parent, which must be `relative()`, as somewhere the shape can go.
     pub fn target(&self, key: usize) -> impl IntoElement + use<> {
+        self.mark(key, false)
+    }
+
+    /// The same for one with a fill of its own, such as a chosen row: no line is drawn against it.
+    pub fn filled(&self, key: usize) -> impl IntoElement + use<> {
+        self.mark(key, true)
+    }
+
+    fn mark(&self, key: usize, filled: bool) -> impl IntoElement + use<> {
         let state = self.0.clone();
         let say = move |at: Bounds<Pixels>, window: &mut Window, _: &mut App| {
             let within = window.content_mask().bounds;
-            state.borrow_mut().targets.push(Target { key, at, within });
+            state.borrow_mut().targets.push(Target { key, at, within, filled });
         };
         canvas(say, |_, _, _, _| {}).absolute().inset_0()
     }
@@ -287,7 +298,9 @@ impl Layer {
             window.paint_layer(|window| {
                 if let Some(color) = self.look.hairline {
                     let line = window.pixel_snap(px(1.0)).max(px(1.0) / window.scale_factor());
-                    for row in state.targets.iter().filter(|target| target.key > 0).map(|target| target.at) {
+                    let filled = |key: usize| state.targets.iter().any(|target| target.key == key && target.filled);
+                    let lined = |row: &&Target| row.key > 0 && !row.filled && !filled(row.key - 1);
+                    for row in state.targets.iter().filter(lined).map(|target| target.at) {
                         let near = row.top() >= shape.top() - line && row.top() <= shape.bottom() + line;
                         let left = if near { 1.0 - state.alpha } else { 1.0 };
                         window.paint_quad(fill(Bounds::new(row.origin, size(row.size.width, line)), color.opacity(left)));
@@ -353,7 +366,7 @@ mod tests {
     fn list(rows: usize) -> State {
         let row = |key: usize| {
             let at = Bounds::new(point(px(0.0), px(key as f32 * 56.0)), size(px(300.0), px(56.0)));
-            Target { key, at, within: at }
+            Target { key, at, within: at, filled: false }
         };
         State { targets: (0..rows).map(row).collect(), ..State::default() }
     }

@@ -124,6 +124,7 @@ impl Tip {
 pub struct Tipped {
     id: ElementId,
     tip: SharedString,
+    only: Option<Box<dyn Fn() -> bool>>,
     area: Div,
 }
 
@@ -135,7 +136,13 @@ struct Over {
 
 impl Tipped {
     pub fn new(id: impl Into<ElementId>, tip: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), tip: tip.into(), area: div() }
+        Self { id: id.into(), tip: tip.into(), only: None, area: div() }
+    }
+
+    /// Not shown unless `needed` says so once the pointer is on it.
+    pub(crate) fn only(mut self, needed: impl Fn() -> bool + 'static) -> Self {
+        self.only = Some(Box::new(needed));
+        self
     }
 }
 
@@ -155,7 +162,8 @@ impl RenderOnce for Tipped {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state((self.id.clone(), "tip"), cx, |_, _| Over::default());
         let layer = state.update(cx, |state, cx| {
-            state.tip.want(state.over, |state: &mut Over| &mut state.tip, cx);
+            let wanted = state.over && self.only.as_ref().is_none_or(|needed| needed());
+            state.tip.want(wanted, |state: &mut Over| &mut state.tip, cx);
             state.tip.layer(&self.tip, None, window, cx)
         });
         let pressed = state.clone();

@@ -25,8 +25,9 @@
 //! and the guide cannot disagree about which keys do what.
 //!
 //! Nothing here takes a key that Windows or a text field already means something by: no Alt+Tab,
-//! Alt+F4, Win+anything, Ctrl+A, Home or End. The bare keys count in the list only, and only while
-//! no text field has the keyboard, so a word typed in the search can never delete an expansion.
+//! Alt+F4, Win+anything, Home or End, nor Ctrl+A from a text field. The bare keys count in the list
+//! only, and only while no text field has the keyboard, so a word typed in the search can never delete
+//! an expansion.
 //!
 //! **Not here:** the keys of the kit's own controls, and the shortcut that opens the launcher from
 //! any program (`crate::hotkey`).
@@ -58,6 +59,10 @@ actions!(
         Down,
         Left,
         Right,
+        /// Tick everything the list shows.
+        SelectAll,
+        /// What can be done with the chosen expansion.
+        Menu,
         Save,
         /// Out of the screen. What is open over it answers Esc first, by itself.
         Back,
@@ -70,6 +75,9 @@ const PAGE: Option<&str> = Some("!Dialog && !Popup");
 const LIST: Option<&str> = Some("Library && !Field && !Dialog && !Popup");
 /// The same, and where Enter is not already the button's.
 const LIST_ENTER: Option<&str> = Some("Library && !Field && !Dialog && !Popup && !Button && !Select && !Choices");
+
+/// The same, or in the field that narrows a list: the arrows walk it while the keyboard stays there.
+const LIST_WALK: Option<&str> = Some("Filtered || (Library && !Field && !Dialog && !Popup)");
 
 pub fn bind(cx: &mut App) {
     khipu_kit::keys::bind(cx);
@@ -101,9 +109,13 @@ fn table() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-v", Paste, LIST),
         KeyBinding::new("f2", Rename, LIST),
         KeyBinding::new("delete", Delete, LIST),
+        KeyBinding::new("ctrl-a", SelectAll, LIST),
+        KeyBinding::new("menu", Menu, LIST),
+        KeyBinding::new("shift-f10", Menu, LIST),
+        KeyBinding::new("space", Open, LIST_ENTER),
         KeyBinding::new("enter", Open, LIST_ENTER),
-        KeyBinding::new("up", Up, LIST),
-        KeyBinding::new("down", Down, LIST),
+        KeyBinding::new("up", Up, LIST_WALK),
+        KeyBinding::new("down", Down, LIST_WALK),
         KeyBinding::new("left", Left, LIST),
         KeyBinding::new("right", Right, LIST),
     ]
