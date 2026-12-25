@@ -524,3 +524,56 @@ fn what_rolls_and_what_comes_in_turn_end_as_they_are() {
         assert!(stage.settle(&mut cx).is_zero());
     }
 }
+
+/// An icon that gives way to another ends as the other alone, also when it is changed again halfway.
+#[test]
+fn an_icon_turns_into_the_next() {
+    let mut cx = studio();
+    let on = Rc::new(Cell::new(glyph::SUN));
+    let now = on.clone();
+    let stage = page(&mut cx, (64.0, 64.0), 2.0, move |_, _| div().p(px(16.0)).child(Button::icon("theme", now.get(), "Tema").turning()));
+    let sun = stage.shoot(&mut cx);
+    let turn = |cx: &mut TestAppContext, to| {
+        on.set(to);
+        stage.draw(cx);
+    };
+    turn(&mut cx, glyph::MOON);
+    let film = stage.film(&mut cx, [16.0, 16.0, 32.0, 32.0], 24, 12);
+    save(&film, "icon-turning");
+    turn(&mut cx, glyph::SUN);
+    stage.play(&mut cx, FRAME * 4);
+    turn(&mut cx, glyph::MOON);
+    stage.settle(&mut cx);
+    let moon = stage.shoot(&mut cx);
+    assert!(moon != sun);
+    turn(&mut cx, glyph::SUN);
+    stage.settle(&mut cx);
+    assert!(stage.shoot(&mut cx) == sun, "nothing is left of the other");
+}
+
+/// What is only read is a stop for Tab while there is more of it than fits, and goes by the arrows.
+#[test]
+fn what_is_only_read_scrolls_by_keyboard() {
+    let mut cx = studio();
+    let (handle, height) = (ScrollHandle::new(), Rc::new(Cell::new(1000.0)));
+    let (kept, tall) = (handle.clone(), height.clone());
+    let stage = page(&mut cx, (300.0, 200.0), 1.0, move |_, _| {
+        let text = Scrolling::new("text", &handle).h(px(100.0)).reading("Lista").child(div().h(px(tall.get())));
+        div().flex().flex_col().child(text).child(Button::new("one", "Uno"))
+    });
+    stage.draw(&mut cx);
+    stage.tab_to(&mut cx, "Lista");
+    stage.keys(&mut cx, "down down");
+    stage.settle(&mut cx);
+    assert_eq!(kept.offset().y, px(-96.0));
+    stage.keys(&mut cx, "end");
+    stage.settle(&mut cx);
+    assert_eq!(kept.offset().y, px(-900.0));
+    height.set(50.0);
+    stage.draw(&mut cx);
+    stage.draw(&mut cx);
+    stage.keys(&mut cx, "tab");
+    assert_eq!(stage.focused_name(&mut cx), "Uno");
+    stage.keys(&mut cx, "shift-tab");
+    assert_ne!(stage.focused_name(&mut cx), "Lista", "there is nothing to scroll");
+}

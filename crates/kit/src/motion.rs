@@ -131,7 +131,9 @@ impl Spring {
         }
         self.state = self.config.step(self.state, self.target, elapsed(self.last, now));
         self.last = Some(now);
-        if self.config.is_settled(self.state, self.target, self.epsilon) {
+        // Very far down a list, the numbers themselves are further apart than that.
+        let near = self.epsilon.max(self.target.abs() * f32::EPSILON * 4.0);
+        if self.config.is_settled(self.state, self.target, near) {
             self.jump(self.target);
         }
         !self.at_rest()
@@ -301,6 +303,15 @@ mod tests {
     }
 
     /// Turned round halfway, it goes on from there: no step is longer than its speed allows.
+    /// The end of a list of thousands, where two numbers that follow each other are a while apart.
+    #[test]
+    fn a_very_long_way_ends() {
+        let (mut spring, mut now) = (Spring::length(0.0), Instant::now());
+        spring.to(284_731.3, ARRIVE);
+        run(&mut spring, &mut now, 3000);
+        assert!(spring.at_rest());
+    }
+
     #[test]
     fn a_change_of_mind_is_not_a_jump() {
         for config in NAMED {

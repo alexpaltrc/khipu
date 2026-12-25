@@ -18,7 +18,7 @@ use crate::button::Button;
 use crate::frame::BAR;
 use crate::keys::{Accept, Dismiss, Trap};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{GAP, RADIUS_LARGE, SECTION_GAP, TIGHT};
+use crate::metrics::{CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, TIGHT};
 use crate::motion::{Presence, span};
 use crate::scroll::Scrolling;
 use crate::theme::{Theme, faint};
@@ -106,6 +106,7 @@ pub struct Dialog {
     rise: Pixels,
     body: Vec<AnyElement>,
     actions: Vec<AnyElement>,
+    over: Vec<AnyElement>,
     on_accept: Option<Run>,
     on_dismiss: Option<Run>,
 }
@@ -123,6 +124,7 @@ impl Dialog {
             rise: RISE,
             body: Vec::new(),
             actions: Vec::new(),
+            over: Vec::new(),
             on_accept: None,
             on_dismiss: None,
         }
@@ -164,6 +166,13 @@ impl Dialog {
         self
     }
 
+    /// Something over the whole card, wherever the page is scrolled to: a message at its foot. Tab
+    /// reaches it like the rest, and the pointer goes through what it leaves free.
+    pub fn over(mut self, element: impl IntoElement) -> Self {
+        self.over.push(element.into_any_element());
+        self
+    }
+
     /// What Enter does.
     pub fn on_accept(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
         self.on_accept = Some(Box::new(f));
@@ -198,6 +207,8 @@ impl RenderOnce for Dialog {
             .flex()
             .flex_col()
             .gap(TIGHT)
+            // Level with what is at the other end.
+            .when(!self.header.is_empty(), |el| el.min_h(CONTROL).justify_center())
             .child(Label::new(self.title.clone()).silent().face(self.face).wrap())
             .children(self.about.map(|about| voice::read(&said, Label::new(about).ink(Ink::Secondary).wrap())));
         let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
@@ -246,6 +257,7 @@ impl RenderOnce for Dialog {
             .child(header)
             .children(body)
             .children(actions)
+            .children(self.over.into_iter().map(|over| cover().child(over)))
             // On its way out it answers nothing.
             .when(!open, |el| el.child(cover().occlude()))
             .id(self.id)

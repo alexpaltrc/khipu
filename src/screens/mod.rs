@@ -79,7 +79,6 @@ pub struct Khipu {
 pub struct Memory {
     pub library: Entity<library::Memory>,
     pub editor: Entity<editor::Memory>,
-    pub settings: Entity<settings::Memory>,
     pub folder: Entity<folder::Memory>,
     pub tips: Entity<tips::Memory>,
     pub welcome: Entity<welcome::Memory>,
@@ -92,7 +91,6 @@ impl Khipu {
             memory: Rc::new(Memory {
                 library: cx.new(|_| Default::default()),
                 editor: cx.new(|_| Default::default()),
-                settings: cx.new(|_| Default::default()),
                 folder: cx.new(|_| Default::default()),
                 tips: cx.new(|_| Default::default()),
                 welcome: cx.new(|_| Default::default()),

@@ -26,12 +26,12 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("escape", Dismiss, Some("Popup || Dialog")),
         // On a button, Enter is the button's; in something open over the dialog, that thing's.
         KeyBinding::new("enter", Accept, Some("Dialog && !Button && !Popup")),
-        KeyBinding::new("up", Up, Some("Menu || Select || Choices")),
-        KeyBinding::new("down", Down, Some("Menu || Select || Choices")),
+        KeyBinding::new("up", Up, Some("Menu || Select || Choices || Reading")),
+        KeyBinding::new("down", Down, Some("Menu || Select || Choices || Reading")),
         KeyBinding::new("left", Left, Some("Menu || Choices")),
         KeyBinding::new("right", Right, Some("Menu || Choices")),
-        KeyBinding::new("home", First, Some("Menu || Choices")),
-        KeyBinding::new("end", Last, Some("Menu || Choices")),
+        KeyBinding::new("home", First, Some("Menu || Choices || Reading")),
+        KeyBinding::new("end", Last, Some("Menu || Choices || Reading")),
         KeyBinding::new("enter", Pick, Some("Menu")),
         KeyBinding::new("space", Pick, Some("Menu")),
     ]);

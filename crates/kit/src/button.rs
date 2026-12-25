@@ -27,6 +27,10 @@ const SINK: f32 = 0.125;
 /// The push an icon gets when it is let go, and when it turns on.
 const PULSE: f32 = -30.0;
 const POP: f32 = -75.0;
+/// How small an icon is as it goes or comes, by when the one is gone, and from when the other shows.
+const SMALL: f32 = 0.55;
+const GOES: f32 = 0.55;
+const COMES: f32 = 0.35;
 /// Round an icon that is alone.
 const ICON_PAD: Pixels = px(8.0);
 
@@ -65,6 +69,8 @@ pub struct Button {
     round: bool,
     erases: bool,
     offers: bool,
+    /// Whether its icon gives way to the next one, instead of being replaced.
+    turning: bool,
 }
 
 impl Button {
@@ -88,6 +94,7 @@ impl Button {
             round: false,
             erases: false,
             offers: false,
+            turning: false,
         }
     }
 
@@ -136,6 +143,13 @@ impl Button {
     /// What a message offers to do about what it says: its words stand out from the message's.
     pub fn offers(mut self) -> Self {
         self.offers = true;
+        self
+    }
+
+    /// For an icon that says which of several things is on: when it is another, the one there was goes
+    /// as the new one comes.
+    pub fn turning(mut self) -> Self {
+        self.turning = true;
         self
     }
 
@@ -225,11 +239,38 @@ struct Control {
     /// 1 while held. Below 0 it is springing back.
     press: Spring,
     tip: Tip,
+    turn: Turn,
+}
+
+/// An icon giving way to another.
+struct Turn {
+    now: Option<&'static str>,
+    /// The one that goes, and how much of it there was.
+    before: Option<(&'static str, f32)>,
+    share: Spring,
+}
+
+impl Turn {
+    /// Each icon to draw, with how large it is and how much of it there is.
+    fn frame(&mut self, glyph: &'static str, window: &Window, cx: &App) -> Vec<(&'static str, f32, f32)> {
+        if let Some(was) = self.now.replace(glyph).filter(|was| *was != glyph) {
+            self.before = Some((was, span(self.share.value(), COMES, 1.0)));
+            self.share.jump(0.0);
+            self.share.to(1.0, BOUNCE);
+        }
+        let share = self.share.frame(window, cx);
+        if self.share.at_rest() {
+            self.before = None;
+        }
+        let gone = span(share, 0.0, GOES).powi(2);
+        let before = self.before.filter(|_| gone < 1.0).map(|(glyph, there)| (glyph, 1.0 - (1.0 - SMALL) * gone, there * (1.0 - gone)));
+        before.into_iter().chain([(glyph, SMALL + (1.0 - SMALL) * share, span(share, COMES, 1.0))]).collect()
+    }
 }
 
 impl Control {
     fn new(cx: &App) -> Self {
-        Self { focus: cx.focus_handle(), over: false, on: None, hover: Spring::phase(0.0), press: Spring::phase(0.0), tip: Tip::default() }
+        Self { focus: cx.focus_handle(), over: false, on: None, hover: Spring::phase(0.0), press: Spring::phase(0.0), tip: Tip::default(), turn: Turn { now: None, before: None, share: Spring::phase(1.0) } }
     }
 }
 
@@ -275,7 +316,7 @@ impl RenderOnce for Button {
         let on = self.on.unwrap_or_default();
         let enabled = !self.disabled;
 
-        let (focus, hover, press, layer) = control.update(cx, |control, cx| {
+        let (focus, hover, press, layer, icons) = control.update(cx, |control, cx| {
             if let Some(handle) = &self.focus {
                 control.focus = handle.clone();
             }
@@ -292,7 +333,12 @@ impl RenderOnce for Button {
             let (hover, press) = (control.hover.frame(window, cx), control.press.frame(window, cx));
             control.tip.want(tip.is_some() && (control.over || keyed), |control: &mut Control| &mut control.tip, cx);
             let layer = tip.map(|tip| control.tip.layer(&tip, keys.as_ref(), window, cx));
-            (control.focus.clone().tab_stop(enabled), hover, press, layer)
+            let icons = match self.kind {
+                Kind::Icon(glyph) if self.turning => control.turn.frame(glyph, window, cx),
+                Kind::Icon(glyph) => vec![(glyph, 1.0, 1.0)],
+                _ => Vec::new(),
+            };
+            (control.focus.clone().tab_stop(enabled), hover, press, layer, icons)
         });
         let keyed = is_keyed(&focus, window);
         if let Some((glide, key)) = &self.glide {
@@ -331,7 +377,10 @@ impl RenderOnce for Button {
         let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
         let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
         let button = match self.kind {
-            Kind::Icon(glyph) => button.size(CONTROL).child(Icon::new(glyph).drawn(1.0 - SINK * press)),
+            Kind::Icon(_) => button.size(CONTROL).children(icons.into_iter().map(|(glyph, large, there)| {
+                let icon = Icon::new(glyph).drawn(large * (1.0 - SINK * press));
+                div().absolute().inset_0().flex().items_center().justify_center().opacity(there).child(icon)
+            })),
             Kind::Link => button.child(Label::new(self.name.clone()).silent()).when(hover > 0.5, |el| el.underline()),
             kind => {
                 let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));

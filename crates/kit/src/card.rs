@@ -69,19 +69,26 @@ impl RenderOnce for Card {
 pub struct CardRow {
     title: SharedString,
     about: Option<SharedString>,
+    about_ink: Ink,
     control: Option<AnyElement>,
     below: Option<AnyElement>,
 }
 
 impl CardRow {
     pub fn new(title: impl Into<SharedString>) -> Self {
-        Self { title: title.into(), about: None, control: None, below: None }
+        Self { title: title.into(), about: None, about_ink: Ink::Secondary, control: None, below: None }
     }
 
     /// Explained in a line or two under its title.
     pub fn about(mut self, about: impl Into<SharedString>) -> Self {
         self.about = Some(about.into());
         self
+    }
+
+    /// The same, for what has to be read before touching the control.
+    pub fn warning(mut self, about: impl Into<SharedString>) -> Self {
+        self.about_ink = Ink::Danger;
+        self.about(about)
     }
 
     pub fn control(mut self, control: impl IntoElement) -> Self {
@@ -108,7 +115,7 @@ impl RenderOnce for CardRow {
             .flex_col()
             .gap(px(2.0))
             .child(label(Label::new(self.title)).wrap())
-            .children(self.about.clone().map(|about| label(Label::caption(about)).ink(Ink::Secondary).wrap()));
+            .children(self.about.clone().map(|about| label(Label::caption(about)).ink(self.about_ink).wrap()));
         let line = div().flex().items_center().gap(WIDE).child(words).children(self.control.map(|control| div().flex_none().child(control)));
         let line = line.when(self.below.is_none(), |el| el.min_h(CONTROL));
         voice::about(self.about, div().px(CARD_X).py(CARD_Y).flex().flex_col().gap(ROW_GAP).child(line).children(self.below))
