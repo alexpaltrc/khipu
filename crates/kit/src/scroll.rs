@@ -20,10 +20,12 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox, HitboxBehavior, Instant, IntoElement, List, ListState,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, ScrollEvent, ScrollHandle, SpringConfig, StyleRefinement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, SpringConfig, StyleRefinement,
     Styled, Task, UniformList, UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
+use crate::keys::{Down, First, Last, Up, focus_ring, is_keyed};
+use crate::metrics::RADIUS;
 use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
 use crate::theme::Theme;
 
@@ -41,6 +43,8 @@ const AROUND: f32 = 24.0;
 /// How long the bar stays once nothing moves.
 const LINGER: Duration = Duration::from_millis(1000);
 const WHEEL: SpringConfig = ARRIVE;
+/// How far an arrow goes.
+const STEP: f32 = 48.0;
 
 /// What is being scrolled.
 #[derive(Clone)]
@@ -294,6 +298,7 @@ pub struct Scrolling {
     area: Div,
     content: Content,
     always: bool,
+    reading: Option<SharedString>,
 }
 
 impl Scrolling {
@@ -314,7 +319,7 @@ impl Scrolling {
     }
 
     fn of(id: ElementId, scroll: Scroll, content: Content) -> Self {
-        Self { id, scroll, area: div(), content, always: false }
+        Self { id, scroll, area: div(), content, always: false, reading: None }
     }
 
     /// The wheel leaves no row of [`Scrolling::rows`] cut, `row` being how high each one is.
@@ -322,6 +327,13 @@ impl Scrolling {
         if let Scroll::Rows(_, by) = &mut self.scroll {
             *by = Some(row);
         }
+        self
+    }
+
+    /// For what is only read, where Tab has nowhere to stop: Tab stops at the whole while there is more
+    /// than fits, and the arrows, Home and End scroll it. `name` is what Narrator calls it.
+    pub fn reading(mut self, name: impl Into<SharedString>) -> Self {
+        self.reading = Some(name.into());
         self
     }
 
@@ -349,6 +361,7 @@ impl ParentElement for Scrolling {
 impl RenderOnce for Scrolling {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (wheel, thumb) = rail((self.id.clone(), "bar"), self.scroll.clone(), self.always, window, cx);
+        let id = self.id.clone();
         let content = match (self.content, &self.scroll) {
             (Content::Children(children), Scroll::Area(handle)) => {
                 div().id(self.id).flex_grow_1().min_h_0().overflow_y_scroll().track_scroll(handle).children(children).into_any_element()
@@ -356,7 +369,34 @@ impl RenderOnce for Scrolling {
             (Content::Children(children), _) => div().children(children).into_any_element(),
             (Content::List(list), _) => list,
         };
-        self.area.relative().flex().flex_col().min_w_0().min_h_0().child(wheel).child(content).child(thumb)
+        let area = self.area.relative().flex().flex_col().min_w_0().min_h_0().child(wheel).child(content).child(thumb);
+        let Some(name) = self.reading else {
+            return area.into_any_element();
+        };
+        let focus = window.use_keyed_state((id.clone(), "reading"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let focus = focus.tab_stop(self.scroll.most() > 0.5);
+        let bar = window.use_keyed_state((id.clone(), "bar"), cx, |_, _| Bar::new(self.scroll));
+        let go = |to: fn(f32) -> f32| {
+            let bar = bar.clone();
+            move |cx: &mut App| {
+                bar.update(cx, |bar, cx| {
+                    bar.send(to(bar.heading()));
+                    cx.notify();
+                })
+            }
+        };
+        let (up, down, first, last) = (go(|at| at - STEP), go(|at| at + STEP), go(|_| 0.0), go(|_| f32::MAX));
+        area.id((id, "area"))
+            .role(Role::Document)
+            .aria_label(name)
+            .key_context("Reading")
+            .track_focus(&focus)
+            .on_action(move |_: &Up, _, cx| up(cx))
+            .on_action(move |_: &Down, _, cx| down(cx))
+            .on_action(move |_: &First, _, cx| first(cx))
+            .on_action(move |_: &Last, _, cx| last(cx))
+            .children(is_keyed(&focus, window).then(|| focus_ring(RADIUS, cx)))
+            .into_any_element()
     }
 }
 

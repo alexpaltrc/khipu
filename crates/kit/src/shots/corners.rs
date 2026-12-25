@@ -550,3 +550,30 @@ fn an_icon_turns_into_the_next() {
     stage.settle(&mut cx);
     assert!(stage.shoot(&mut cx) == sun, "nothing is left of the other");
 }
+
+/// What is only read is a stop for Tab while there is more of it than fits, and goes by the arrows.
+#[test]
+fn what_is_only_read_scrolls_by_keyboard() {
+    let mut cx = studio();
+    let (handle, height) = (ScrollHandle::new(), Rc::new(Cell::new(1000.0)));
+    let (kept, tall) = (handle.clone(), height.clone());
+    let stage = page(&mut cx, (300.0, 200.0), 1.0, move |_, _| {
+        let text = Scrolling::new("text", &handle).h(px(100.0)).reading("Lista").child(div().h(px(tall.get())));
+        div().flex().flex_col().child(text).child(Button::new("one", "Uno"))
+    });
+    stage.draw(&mut cx);
+    stage.tab_to(&mut cx, "Lista");
+    stage.keys(&mut cx, "down down");
+    stage.settle(&mut cx);
+    assert_eq!(kept.offset().y, px(-96.0));
+    stage.keys(&mut cx, "end");
+    stage.settle(&mut cx);
+    assert_eq!(kept.offset().y, px(-900.0));
+    height.set(50.0);
+    stage.draw(&mut cx);
+    stage.draw(&mut cx);
+    stage.keys(&mut cx, "tab");
+    assert_eq!(stage.focused_name(&mut cx), "Uno");
+    stage.keys(&mut cx, "shift-tab");
+    assert_ne!(stage.focused_name(&mut cx), "Lista", "there is nothing to scroll");
+}
