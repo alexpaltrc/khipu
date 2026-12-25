@@ -10,7 +10,8 @@ was published.
 - **Khipu comes back from a crash** (`crash.rs`). A panic on any thread, or a fault in a driver,
   starts `Khipu.exe --tray --after-crash=<n>`, which waits for the old one's mutex and expands again
   without a window. At most three in a row, each within ten minutes; after that the panic dialog, as
-  before. Nothing is written to disk. The tray icon the dead copy left is taken away first.
+  before. Nothing is written to disk. The tray icon the dead copy left is taken away first. A pause goes
+  with it (`--paused-until`), and it is disarmed by Quit and by Windows shutting down.
 
 ### Changed
 
@@ -28,7 +29,9 @@ was published.
   another, but only logs a frame that fails: those are counted, retried, and after three failures, or
   a window that draws nothing for ten seconds, Khipu ends and comes back in the tray.
 - The place of the window is in `.khipu/window.json`; the one kept in `ui_state.ron` is not read.
-- Opening Khipu while it is open shows the open one instead of a message.
+- Opening Khipu while it is open shows the open one instead of a message, while it is still starting
+  too; a second copy started in the tray goes without a word.
+- A trigger left with Enter in the launcher closes Ajustes, and never a dialog that asks something.
 - The rules that lived in the screens moved out with their tests: `app/draft.rs`, `guess.rs`,
   `markers.rs`, `search.rs`, `trial.rs`, `secret.rs`, `words.rs`, `launcher.rs`, `welcome.rs`, `news.rs` and
   `yaml/date_blocks.rs`. Deleting no longer asks: it is done at once and Ctrl+Z takes it back.
@@ -38,6 +41,10 @@ was published.
 - **A question nobody could show left Khipu deaf.** If the interface had gone, the typing watch
   returned with the keyboard muted, and if it never answered, the watch waited for ever. The mute now
   ends with the wait, and the wait ends after 5 s without the questions coming up, or on a pause.
+- A window that is open hears that the typing watch stopped or stepped aside for Khipu Dev.
+- Leaving the editor asks whether to discard what was written, also when the window was closed and
+  opened meanwhile, and not for a folder that only Khipu chose.
+- The word proposed for a pasted text is no other expansion's, even with a search in the list.
 
 ## 0.0.12 — 2026-12-23
 
