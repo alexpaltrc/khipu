@@ -46,7 +46,8 @@ const WHEEL: SpringConfig = ARRIVE;
 #[derive(Clone)]
 pub(crate) enum Scroll {
     Area(ScrollHandle),
-    Rows(UniformListScrollHandle),
+    /// And how high a row is, if the wheel has to stop at one.
+    Rows(UniformListScrollHandle, Option<Pixels>),
     List(ListState),
     Text(Reel),
 }
@@ -56,7 +57,7 @@ impl Scroll {
     fn top(&self) -> f32 {
         match self {
             Self::Area(handle) => -f32::from(handle.offset().y),
-            Self::Rows(handle) => -f32::from(handle.0.borrow().base_handle.offset().y),
+            Self::Rows(handle, _) => -f32::from(handle.0.borrow().base_handle.offset().y),
             Self::List(state) => -f32::from(state.scroll_px_offset_for_scrollbar().y),
             Self::Text(reel) => reel.top().into(),
         }
@@ -66,7 +67,7 @@ impl Scroll {
     fn most(&self) -> f32 {
         let most = match self {
             Self::Area(handle) => handle.max_offset().y,
-            Self::Rows(handle) => handle.0.borrow().base_handle.max_offset().y,
+            Self::Rows(handle, _) => handle.0.borrow().base_handle.max_offset().y,
             Self::List(state) => state.max_offset_for_scrollbar().y,
             Self::Text(reel) => reel.most(),
         };
@@ -76,7 +77,7 @@ impl Scroll {
     fn page(&self) -> f32 {
         let page = match self {
             Self::Area(handle) => handle.bounds().size.height,
-            Self::Rows(handle) => handle.0.borrow().base_handle.bounds().size.height,
+            Self::Rows(handle, _) => handle.0.borrow().base_handle.bounds().size.height,
             Self::List(state) => state.viewport_bounds().size.height,
             Self::Text(reel) => reel.0.get().page,
         };
@@ -88,15 +89,20 @@ impl Scroll {
         let area = |handle: &ScrollHandle| handle.set_offset(point(handle.offset().x, -top));
         match self {
             Self::Area(handle) => area(handle),
-            Self::Rows(handle) => area(&handle.0.borrow().base_handle),
+            Self::Rows(handle, _) => area(&handle.0.borrow().base_handle),
             Self::List(state) => state.set_offset_from_scrollbar(point(px(0.0), -top)),
             Self::Text(reel) => reel.go(top),
         }
     }
 
-    /// Where a wheel that counts lines stops on its way to `to`: a text, never in the middle of a row.
+    /// Where a wheel that counts lines stops on its way to `to`: a text, never in the middle of a row, nor
+    /// a list that asked for it.
     fn stop(&self, to: f32, down: bool) -> f32 {
-        let row = if let Self::Text(reel) = self { f32::from(reel.0.get().row) } else { 0.0 };
+        let row = match self {
+            Self::Text(reel) => reel.0.get().row.into(),
+            Self::Rows(_, Some(row)) => f32::from(*row),
+            _ => 0.0,
+        };
         if row <= 0.0 {
             return to;
         }
@@ -299,7 +305,7 @@ impl Scrolling {
     /// A list whose rows are all as high as each other.
     pub fn rows(id: impl Into<ElementId>, handle: &UniformListScrollHandle, list: UniformList) -> Self {
         let list = list.track_scroll(handle).flex_grow_1().min_h_0().into_any_element();
-        Self::of(id.into(), Scroll::Rows(handle.clone()), Content::List(list))
+        Self::of(id.into(), Scroll::Rows(handle.clone(), None), Content::List(list))
     }
 
     /// The list whose state this is.
@@ -309,6 +315,14 @@ impl Scrolling {
 
     fn of(id: ElementId, scroll: Scroll, content: Content) -> Self {
         Self { id, scroll, area: div(), content, always: false }
+    }
+
+    /// The wheel leaves no row of [`Scrolling::rows`] cut, `row` being how high each one is.
+    pub fn by_rows(mut self, row: Pixels) -> Self {
+        if let Scroll::Rows(_, by) = &mut self.scroll {
+            *by = Some(row);
+        }
+        self
     }
 
     /// Never hides its bar, where nothing else says that there is more.

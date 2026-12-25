@@ -61,6 +61,8 @@ pub struct Session {
     pub form: Option<Form>,
     /// In place of everything: why the choice cannot be written here.
     pub notice: Option<&'static str>,
+    /// How tall what is in place of the search came out, once it has been drawn.
+    pub tall: Option<f32>,
     /// The prefix a new trigger gets when what is typed has none.
     prefix: String,
     revision: usize,
@@ -172,6 +174,7 @@ impl Session {
     /// questions, and one that cannot be written says so. `in_front` is whether the launcher has
     /// the foreground: with it gone, nobody is waiting for the text here.
     pub fn settle(&mut self, outcome: Outcome, in_front: bool) -> Outcome {
+        self.tall = None;
         let outcome = match outcome {
             Outcome::Pick(trigger) => self.pick(&trigger),
             other => other,

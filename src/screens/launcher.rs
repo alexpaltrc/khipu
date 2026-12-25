@@ -17,80 +17,188 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The launcher: the search that opens over any program, and the questions or the notice that take
-//! its place.
+//! The launcher: the search that opens over any program ([`search`]), and the questions or the
+//! notice that take its place.
 //!
 //! It draws a [`Session`] and changes it. What is decided is emitted from it, as an [`Outcome`]; the
 //! shell hears it, follows it, and closes the window when it is time. [`size`] is how large the
 //! window is for what the session holds: it grows and shrinks downwards, so the search stays still.
+//! What comes in place of the search is as tall as its words, and says so once it has been laid out
+//! ([`measured`]).
 //!
 //! The keyboard has to be in the field from the first frame, focused here in `new`: what was typed
 //! while the window opened arrives the moment it is active.
 //!
-//! Its words, until it is written: `git show 2ed8ddd:src/ui/search_view.rs`.
-//!
 //! **Not here:** what a search finds and what a choice leads to (`crate::app::launcher`), and where
 //! the window stands and when it goes (`crate::shell`).
 
-use gpui::{Context, Entity, EventEmitter, FocusHandle, Pixels, Size, Subscription, Window, div, prelude::*, px, size as area};
-use khipu_kit::Theme;
+mod search;
+#[cfg(test)]
+mod tests;
 
-use super::questions::Questions;
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Pixels, Role, SharedString, Size, Subscription, Window, canvas, div, prelude::*, px,
+    size as area,
+};
+use khipu_kit::keys::{NextControl, PreviousControl};
+use khipu_kit::metrics::{CONTROL, SECTION_GAP, SECTION_PAD};
+use khipu_kit::motion::{ARRIVE, GLIDE, Spring, span};
+use khipu_kit::{Button, Face, Label, Theme};
+
+use self::search::Search;
+use super::keys;
+use super::questions::{self, Questions};
 use crate::app::launcher::{Outcome, Session};
 
 const WIDTH: Pixels = px(480.0);
-const PAD: f32 = 8.0;
-const FIELD: f32 = 37.0;
-const UNDER_FIELD: f32 = 6.0;
-const ROW: f32 = 36.0;
-const MOST_ROWS: usize = 5;
-const NOTICE: f32 = 120.0;
+/// Taller than this, questions scroll.
+const MOST: Pixels = px(520.0);
+/// The part of the change in which what leaves is gone.
+const LEFT_BY: f32 = 0.4;
 
 impl EventEmitter<Outcome> for Session {}
 
-pub fn size(session: &Session) -> Size<Pixels> {
-    let height = if session.notice.is_some() {
-        NOTICE
-    } else if let Some(form) = &session.form {
-        (218.0 + 88.0 * form.spec.fields.len() as f32).clamp(306.0, 520.0)
-    } else {
-        // The empty line, and the one that offers to create, are as tall as a row.
-        let rows = session.hits().len().clamp(1, MOST_ROWS);
-        PAD * 2.0 + FIELD + UNDER_FIELD + ROW * rows as f32
+pub fn size(session: &Session, cx: &App) -> Size<Pixels> {
+    let height = match (session.notice, &session.form) {
+        (None, None) => search::height(session),
+        (Some(_), _) => said(session).unwrap_or(SECTION_PAD * 2.0 + Face::BODY.line_height(cx) + SECTION_GAP + CONTROL),
+        (None, Some(form)) => said(session).unwrap_or_else(|| questions::height(&form.spec, cx)),
     };
-    area(WIDTH, px(height))
+    area(WIDTH, height.min(MOST).ceil())
+}
+
+fn said(session: &Session) -> Option<Pixels> {
+    session.tall.map(px)
+}
+
+/// Fills its parent, which must be `relative()`, and tells the session how tall that came out, with
+/// `beyond` for the rest of the window.
+pub(super) fn measured(session: &Entity<Session>, beyond: Pixels) -> impl IntoElement + use<> {
+    let session = session.clone();
+    let say = move |at: gpui::Bounds<Pixels>, _: &mut Window, cx: &mut App| {
+        let tall = Some(f32::from(at.size.height + beyond).ceil());
+        if session.read(cx).tall != tall {
+            cx.defer(move |cx| {
+                session.update(cx, |session, cx| {
+                    session.tall = tall;
+                    cx.notify();
+                })
+            });
+        }
+    };
+    canvas(say, |_, _, _, _| {}).absolute().inset_0()
+}
+
+/// What is in the window.
+#[derive(Clone)]
+enum Front {
+    Search(Entity<Search>),
+    Questions(Entity<Questions>),
+    /// And its button, which has the keyboard.
+    Notice(SharedString, FocusHandle),
 }
 
 pub struct Launcher {
     session: Entity<Session>,
-    focus: FocusHandle,
-    questions: Option<Entity<Questions>>,
+    front: Front,
+    /// What `front` came in place of, while there is something of it to see.
+    before: Option<Front>,
+    /// From one to the other.
+    turn: Spring,
+    /// The words, once the window is there.
+    come: Spring,
     _watching: Subscription,
 }
 
 impl Launcher {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
+        let front = if session.read(cx).form.is_some() {
+            Front::Questions(cx.new(|cx| Questions::new(session.clone(), None, window, cx)))
+        } else {
+            Front::Search(cx.new(|cx| Search::new(session.clone(), window, cx)))
+        };
         let watching = cx.observe_in(&session, window, |launcher: &mut Self, _, window, cx| launcher.follow(window, cx));
-        let mut launcher = Self { session, focus, questions: None, _watching: watching };
-        launcher.follow(window, cx);
-        launcher
+        let mut come = Spring::phase(0.0);
+        come.to(1.0, GLIDE);
+        Self { session, front, before: None, turn: Spring::phase(1.0), come, _watching: watching }
     }
 
-    /// The questions come in place of the search, whether it opened with them or was led to them.
+    /// Brings what the session holds now. The questions come out of the row that asked for them.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.questions.is_none() && self.session.read(cx).form.is_some() {
-            let session = self.session.clone();
-            self.questions = Some(cx.new(|cx| Questions::new(session, window, cx)));
+        let session = self.session.read(cx);
+        let next = match (&self.front, session.notice) {
+            (Front::Notice(..), _) => None,
+            (_, Some(notice)) => {
+                let close = cx.focus_handle();
+                close.focus(window, cx);
+                Some(Front::Notice(notice.into(), close))
+            }
+            (Front::Search(search), None) if session.form.is_some() => {
+                let from = search.update(cx, |search, cx| search.hand_over(cx));
+                Some(Front::Questions(cx.new(|cx| Questions::new(self.session.clone(), Some(from), window, cx))))
+            }
+            _ => None,
+        };
+        if let Some(next) = next {
+            self.before = Some(std::mem::replace(&mut self.front, next));
+            self.turn.jump(0.0);
+            self.turn.to(1.0, ARRIVE);
         }
         cx.notify();
+    }
+
+    fn draw(&self, front: &Front, cx: &App) -> AnyElement {
+        match front {
+            Front::Search(search) => search.clone().into_any_element(),
+            Front::Questions(questions) => questions.clone().into_any_element(),
+            Front::Notice(words, close) => {
+                let session = self.session.clone();
+                div()
+                    .id("notice")
+                    .role(Role::AlertDialog)
+                    .aria_label(words.clone())
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(SECTION_GAP)
+                    .px(SECTION_PAD)
+                    .mt(SECTION_PAD)
+                    .child(measured(&self.session, SECTION_PAD * 2.0))
+                    .child(Label::new(words.clone()).wrap().silent())
+                    .child(div().flex().justify_end().child(
+                        Button::new("close", self.session.read(cx).lang.strings().banner_close_tip)
+                            .focus(close)
+                            .on_click(move |_, _, cx| session.update(cx, |session, cx| cx.emit(session.accept()))),
+                    ))
+                    .into_any_element()
+            }
+        }
     }
 }
 
 impl Render for Launcher {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Theme::of(cx).palette;
-        div().key_context("Launcher").track_focus(&self.focus).size_full().bg(palette.window).text_color(palette.text).children(self.questions.clone())
+        let come = self.come.frame(window, cx).clamp(0.0, 1.0);
+        let turn = self.turn.frame(window, cx).clamp(0.0, 1.0);
+        if turn >= LEFT_BY {
+            self.before = None;
+        }
+        let layer = || div().absolute().inset_0();
+        let before = self.before.as_ref().map(|before| layer().opacity(1.0 - span(turn, 0.0, LEFT_BY)).child(self.draw(before, cx)));
+        // A notice has nothing of its own that moves.
+        let there = if matches!(self.front, Front::Notice(..)) { span(turn, LEFT_BY, 1.0) } else { 1.0 };
+        let front = layer().opacity(there).when(before.is_some(), |el| el.occlude()).child(self.draw(&self.front, cx));
+        let session = self.session.clone();
+        div()
+            .key_context("Launcher")
+            .on_action(move |_: &keys::Back, _, cx| session.update(cx, |_, cx| cx.emit(Outcome::Dismiss)))
+            .on_action(|_: &NextControl, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))
+            .size_full()
+            .overflow_hidden()
+            .bg(palette.window)
+            .text_color(palette.text)
+            .child(layer().opacity(come).children(before).child(front))
     }
 }

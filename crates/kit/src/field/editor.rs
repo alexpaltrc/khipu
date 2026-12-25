@@ -228,6 +228,8 @@ pub struct Editor {
     pub(super) caret_on: bool,
     blink: Option<Task<()>>,
 
+    /// What the last change typed.
+    typed: Option<String>,
     revision: usize,
     lines: Option<(Shaped, Rc<Lines>)>,
     /// The width its rows were counted for.
@@ -332,6 +334,7 @@ impl Editor {
             column: None,
             caret_on: false,
             blink: None,
+            typed: None,
             revision: 0,
             lines: None,
             measured: px(0.0),
@@ -358,6 +361,12 @@ impl Editor {
     /// The whole text, the markers of the pills included.
     pub fn text(&self) -> &str {
         self.draft.text()
+    }
+
+    /// What the last change typed: a letter of the keyboard, or what an IME settled on. `None` if it was
+    /// made in any other way.
+    pub fn typed(&self) -> Option<&str> {
+        self.typed.as_deref()
     }
 
     /// Another text altogether: nothing to undo, the caret at its end, and nobody is told.
@@ -535,6 +544,7 @@ impl Editor {
         if !changed {
             return;
         }
+        self.typed = None;
         self.is_another();
         if self.draft.arrived().is_empty() {
             self.pop.jump(1.0);
@@ -1135,6 +1145,7 @@ impl EntityInputHandler for Editor {
         // A space of its own survives where the breaks of a pasted text do not.
         let text = if text == " " { text.to_owned() } else { self.clean(text) };
         self.put(range, &text, kind, window, cx);
+        self.typed = Some(text);
     }
 
     fn replace_and_mark_text_in_range(

@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    Instant, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SpringState,
+    Instant, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Size, SpringState,
     Styled, Window, canvas, fill, outline, point, px, size,
 };
 
@@ -28,6 +28,8 @@ const FADE_OUT: f32 = 0.16;
 const LINGER: f32 = 0.07;
 /// Nearly gone, it lands on the next thing instead of crossing the window to it.
 const LAND_BELOW: f32 = 0.35;
+/// See [`Look::mark`].
+const MARK: Size<Pixels> = Size { width: px(3.0), height: px(16.0) };
 
 /// One step of an edge towards `to`, never further from it than `reach`.
 fn chase(edge: SpringState, to: f32, reach: f32, dt: f32) -> SpringState {
@@ -69,6 +71,8 @@ struct State {
     keyed: Option<usize>,
     /// What is lit, for a group whose owner decides it.
     told: Option<Option<usize>>,
+    /// The next place is not reached but taken.
+    jumping: bool,
     pressed: bool,
     /// The pointer has left the window, though GPUI still knows where it was.
     outside: bool,
@@ -116,7 +120,7 @@ impl State {
         }
         let moving = if let Some((key, to)) = goal.and_then(|key| self.edges_of(key).map(|to| (key, to))) {
             (self.on, self.left) = (Some((key, to)), None);
-            if !motion || self.alpha < LAND_BELOW {
+            if !motion || std::mem::take(&mut self.jumping) || self.alpha < LAND_BELOW {
                 self.put(to);
             }
             let size = [to[2] - to[0], to[3] - to[1]];
@@ -150,6 +154,8 @@ pub struct Look {
     pub radius: Pixels,
     /// A line above every target but the first, giving way to the shape as it passes.
     pub hairline: Option<Hsla>,
+    /// A short upright line where the shape begins, as Windows marks what is chosen in a list.
+    pub mark: Option<Hsla>,
     /// In a contrast theme, an outline in place of the wash.
     pub ring: Option<Hsla>,
 }
@@ -157,7 +163,7 @@ pub struct Look {
 impl Look {
     /// The buttons of a bar, the lines of a menu.
     pub fn controls(p: &Palette) -> Self {
-        Self { wash: p.selected_hover, pressed: p.hover, radius: crate::metrics::RADIUS, hairline: None, ring: p.ring() }
+        Self { wash: p.selected_hover, pressed: p.hover, radius: crate::metrics::RADIUS, hairline: None, mark: None, ring: p.ring() }
     }
 
     /// The rows of a list, with a line between them.
@@ -197,8 +203,13 @@ impl Glide {
 
     /// Says what is lit, whatever the pointer and the keyboard are on: for a group in which what is
     /// seen lit is what Enter does.
-    pub(crate) fn tell(&self, key: Option<usize>) {
+    pub fn tell(&self, key: Option<usize>) {
         self.0.borrow_mut().told = Some(key);
+    }
+
+    /// Wherever it goes next, it is there at once: what is lit is another thing, not the next one.
+    pub fn jump(&self) {
+        self.0.borrow_mut().jumping = true;
     }
 
     /// The keyboard is no longer on `key`, if that is where it was.
@@ -298,8 +309,9 @@ impl Layer {
             window.paint_layer(|window| {
                 if let Some(color) = self.look.hairline {
                     let line = window.pixel_snap(px(1.0)).max(px(1.0) / window.scale_factor());
+                    // Nor over the first of those in sight, nor against one with a fill of its own.
                     let filled = |key: usize| state.targets.iter().any(|target| target.key == key && target.filled);
-                    let lined = |row: &&Target| row.key > 0 && !row.filled && !filled(row.key - 1);
+                    let lined = |row: &&Target| row.key > 0 && row.at.top() > row.within.top() && !row.filled && !filled(row.key - 1);
                     for row in state.targets.iter().filter(lined).map(|target| target.at) {
                         let near = row.top() >= shape.top() - line && row.top() <= shape.bottom() + line;
                         let left = if near { 1.0 - state.alpha } else { 1.0 };
@@ -315,7 +327,13 @@ impl Layer {
                     };
                     let on = state.on.and_then(|(on, _)| state.targets.iter().find(|target| target.key == on));
                     let within = on.map(|target| ContentMask { bounds: target.within });
-                    window.with_content_mask(within, |window| window.paint_quad(quad.corner_radii(self.look.radius)));
+                    window.with_content_mask(within, |window| {
+                        window.paint_quad(quad.corner_radii(self.look.radius));
+                        if let Some(color) = self.look.mark.filter(|_| self.look.ring.is_none()) {
+                            let at = point(shape.left(), shape.center().y - MARK.height / 2.0);
+                            window.paint_quad(fill(window.pixel_snap_bounds(Bounds::new(at, MARK)), color.opacity(state.alpha)).corner_radii(MARK.width / 2.0));
+                        }
+                    });
                 }
             });
         });

@@ -235,6 +235,27 @@ fn the_launcher_opens_ready_to_type_and_closes_with_what_was_decided() {
 }
 
 #[test]
+fn the_launcher_is_as_tall_as_what_it_shows() {
+    let bench = Bench::new("tall");
+    let wrong = |bench: &Bench| {
+        let session = bench.session().unwrap_or_else(|| panic!("no session"));
+        let mut window = VisualTestContext::from_window(bench.cx.windows()[0], &bench.cx);
+        window.update(|window, cx| (window.viewport_size(), crate::screens::launcher::size(session.read(cx), cx)))
+    };
+    bench.launch();
+    let (is, wanted) = wrong(&bench);
+    assert_eq!(is, wanted);
+    // Nowhere to write: the notice takes the place of the search, and is measured as it is drawn.
+    let session = bench.session().unwrap_or_else(|| panic!("no session"));
+    bench.cx.update(|cx| session.update(cx, |_, cx| cx.emit(Outcome::Insert("a".into()))));
+    bench.cx.run_until_parked_with_frame();
+    bench.cx.run_until_parked();
+    let (is, wanted) = wrong(&bench);
+    assert_eq!(is, wanted);
+    assert!(bench.cx.read(|cx| session.read(cx).tall.is_some()));
+}
+
+#[test]
 fn the_launcher_goes_when_the_person_does() {
     let bench = Bench::new("leaves");
     // The shortcut again, before it was even there.

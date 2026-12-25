@@ -1102,3 +1102,33 @@ fn album(theme: &str, palette: Palette, scale: f32) {
     stage.point_at(cx, 100.0, 470.0);
     shoot(cx, "hover-quiet");
 }
+
+/// Which is how a trigger is tried in a box: only what was written there counts.
+#[test]
+fn a_change_says_whether_it_was_typed() {
+    let mut cx = studio();
+    let stage = form(&mut cx, "", "", (1, 5));
+    let field = stage.name(&cx);
+    let typed = |cx: &TestAppContext| field.read_with(cx, |field, _| field.typed().map(str::to_owned));
+    stage.focus(&mut cx, &field);
+    stage.write(&mut cx, "té");
+    assert_eq!(typed(&cx).as_deref(), Some("é"));
+    stage.keys(&mut cx, "backspace");
+    assert_eq!(typed(&cx), None);
+    cx.update(|cx| cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string("é".into())));
+    stage.keys(&mut cx, "ctrl-v");
+    assert_eq!((field.read_with(&cx, |field, _| field.text().to_owned()), typed(&cx)), ("té".into(), None));
+    // What an IME is still making up its mind about is not, and what it settles on is.
+    let compose = |cx: &mut TestAppContext, text: &str, done: bool| {
+        stage.with(cx, |window, cx| {
+            field.update(cx, |field, cx| match done {
+                true => field.replace_text_in_range(None, text, window, cx),
+                false => field.replace_and_mark_text_in_range(None, text, None, window, cx),
+            })
+        })
+    };
+    compose(&mut cx, "ka", false);
+    assert_eq!(typed(&cx), None);
+    compose(&mut cx, "か", true);
+    assert_eq!(typed(&cx).as_deref(), Some("か"));
+}
