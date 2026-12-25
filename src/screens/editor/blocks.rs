@@ -47,6 +47,8 @@ const CHIP: Pixels = px(28.0);
 const CORNER: Pixels = px(6.0);
 const BETWEEN: Pixels = px(6.0);
 const CARET: Pixels = px(2.0);
+/// How much is left of a block in the row while it is carried.
+const LIFTED: f32 = 0.35;
 
 /// What is being carried: a piece from below, or the block at a place of the row.
 #[derive(Clone, Copy)]
@@ -79,6 +81,8 @@ pub struct Blocks {
     placed: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     /// Where what is carried would go, and where the line that says so is.
     slot: usize,
+    /// The place in the row of the block that is being carried.
+    lifted: Option<usize>,
     caret: Presence<Point<Pixels>>,
     /// The cross of each block, and each piece.
     crosses: Vec<FocusHandle>,
@@ -109,6 +113,7 @@ impl Blocks {
             room: Rc::default(),
             placed: Rc::default(),
             slot: 0,
+            lifted: None,
             caret: Presence::default(),
             crosses: Vec::new(),
             pieces: (0..FIELDS.len() + SEPARATORS.len()).map(|_| cx.focus_handle().tab_stop(true)).collect(),
@@ -143,6 +148,7 @@ impl Blocks {
     }
 
     fn carry(&mut self, event: &DragMoveEvent<Carried>, cx: &mut Context<Self>) {
+        self.lifted = event.drag(cx).from;
         let at = event.event.position;
         if !event.bounds.contains(&at) {
             self.caret.hide();
@@ -195,6 +201,7 @@ impl Blocks {
         }
         self.placed.borrow_mut().resize(blocks.len(), Bounds::default());
         if !cx.has_active_drag() {
+            self.lifted = None;
             self.caret.hide();
         }
         let over = self.caret.is_shown();
@@ -272,6 +279,7 @@ impl Blocks {
             .role(Role::ListItem)
             .aria_label(label.clone())
             .relative()
+            .when(self.lifted == Some(i), |el| el.opacity(LIFTED))
             .child(div().flex().items_center().h_full().child(div().w(px(1.0)).h(px(16.0)).bg(line)).child(cross))
             .child(canvas(measure, |_, _, _, _| {}).absolute().inset(px(-1.0)));
         Self::carried(chip, Carried { block, from: Some(i) }, label)

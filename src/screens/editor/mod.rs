@@ -299,6 +299,8 @@ fn step(number: &'static str, asks: &'static str, body: impl IntoElement, cx: &A
     let line = Face::STRONG.line_height(cx);
     let disc = div()
         .flex_none()
+        // Level with the first line, for whoever has Windows write larger.
+        .mt(((line - DISC) / 2.0).max(px(0.0)))
         .size(DISC)
         .rounded_full()
         .bg(Theme::of(cx).palette.accent_fill)
@@ -306,8 +308,8 @@ fn step(number: &'static str, asks: &'static str, body: impl IntoElement, cx: &A
         .items_center()
         .justify_center()
         .child(Label::strong(number).silent().ink(Ink::OnAccent));
-    // Level with the first line of the question, however many it has.
-    let asks = div().min_w_0().py((DISC - line) / 2.0).child(Label::strong(asks).wrap().spoken(asks));
+    // Centred as the number is, so that both round alike on any screen.
+    let asks = div().min_w_0().min_h(DISC).flex().items_center().child(Label::strong(asks).wrap().spoken(asks));
     div()
         .flex()
         .flex_col()

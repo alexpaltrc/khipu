@@ -89,23 +89,24 @@ pub struct Preview {
 /// The text with its answers, and what each part of it that is not fixed stands for.
 struct Written {
     text: String,
-    inks: Vec<(Range<usize>, Ink)>,
+    /// The parts that are not always the same, and whether there is something in them yet.
+    parts: Vec<(Range<usize>, bool)>,
     /// Each answer, and which question it is to.
     answers: Vec<(Range<usize>, usize)>,
 }
 
 fn written(spec: &FormSpec, answers: &[String]) -> Written {
-    let mut made = Written { text: String::new(), inks: Vec::new(), answers: Vec::new() };
+    let mut made = Written { text: String::new(), parts: Vec::new(), answers: Vec::new() };
     for piece in spec.pieces() {
         let from = made.text.len();
-        let ink = match piece {
+        let answered = match piece {
             Piece::Text(text) => {
                 made.text.push_str(text);
                 continue;
             }
             Piece::Date(_) => {
                 made.text.push_str(&spec.date_text());
-                Ink::Accent
+                true
             }
             Piece::Blank(name, _) => {
                 let answer = spec.answer_to(answers, name);
@@ -113,10 +114,10 @@ fn written(spec: &FormSpec, answers: &[String]) -> Written {
                 if let Some(question) = spec.fields.iter().position(|field| field.name == name) {
                     made.answers.push((from..made.text.len(), question));
                 }
-                if answer.is_empty() { Ink::Secondary } else { Ink::Accent }
+                !answer.is_empty()
             }
         };
-        made.inks.push((from..made.text.len(), ink));
+        made.parts.push((from..made.text.len(), answered));
     }
     made
 }
@@ -291,8 +292,11 @@ impl Preview {
         }
 
         let lift = Face::BODY.lift(window, cx);
-        let inks = made.inks.iter().map(|(range, ink)| (range.clone(), HighlightStyle { color: Some(ink.color(cx)), ..Default::default() }));
-        let words = StyledText::new(made.text.clone()).with_highlights(inks);
+        // Told from the words round them in every theme, as what a search finds is.
+        let mark = Theme::of(cx).palette.mark();
+        let missing = HighlightStyle { color: Some(Ink::Secondary.color(cx)), ..Default::default() };
+        let parts = made.parts.iter().map(|(range, answered)| (range.clone(), if *answered { mark } else { missing }));
+        let words = StyledText::new(made.text.clone()).with_highlights(parts);
         let layout = words.layout().clone();
         let at = Rc::new(made.answers);
 

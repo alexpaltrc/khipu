@@ -442,7 +442,14 @@ fn all_of_it_is_reached_with_the_keyboard() {
 #[test]
 fn the_page_at_other_sizes() {
     for scale in SCALES {
-        open((900.0, 600.0), scale, full).shoot(&format!("scale-{scale}"));
+        let shot = open((900.0, 600.0), scale, full).shoot(&format!("scale-{scale}"));
+        // The parts where faces and icons share a line, enlarged.
+        for (name, [x, y, w, h]) in [("first", [0.0, 90.0, 300.0, 170.0]), ("preview", [570.0, 90.0, 320.0, 170.0]), ("foot", [0.0, 520.0, 320.0, 80.0])] {
+            let [x, y, w, h] = [x, y, w, h].map(|side: f32| (side * scale) as u32);
+            let part = image::imageops::crop_imm(&shot, x, y, w, h).to_image();
+            let large = image::imageops::resize(&part, w * 3, h * 3, image::imageops::FilterType::Nearest);
+            save(&large, &format!("large-{name}-{scale}"));
+        }
     }
     open((620.0, 540.0), 1.0, |state| {
         full(state);
@@ -466,9 +473,49 @@ fn the_page_at_other_sizes() {
 #[test]
 fn the_page_in_every_theme_and_language() {
     let mut page = open(DEFAULT, 1.0, full);
+    page.click(346.0, 288.0);
+    page.press("Personalizado");
+    page.press("Hora (UTC)");
+    let bubble = |page: &mut Open| page.click(346.0, 288.0);
     for (name, palette) in themes() {
         page.cx.update(|cx| put_on(palette, cx));
         page.stage.settle(&mut page.cx);
+        page.shoot(&format!("blocks-{name}"));
+        bubble(&mut page);
+        page.click(700.0, 600.0);
         page.shoot(name);
+        bubble(&mut page);
     }
+}
+
+/// Frame by frame: a bubble, a problem, the folder out of its icon, and an option.
+#[test]
+fn what_moves_moves_cleanly() {
+    let film = |page: &mut Open, name: &str, area| {
+        let strip = page.stage.film(&mut page.cx, area, 16, 4);
+        save(&strip, &format!("film-{name}"));
+        page.stage.settle(&mut page.cx);
+    };
+    let mut page = open(DEFAULT, 1.0, |state| {
+        state.settings.folder_by_trigger.insert(";hola".into(), "Saludos".into());
+        state.start_creating(None);
+    });
+    page.stage.write(&mut page.cx, "hola");
+    film(&mut page, "problem", [20.0, 90.0, 420.0, 240.0]);
+    page.stage.write(&mut page.cx, "s");
+    film(&mut page, "shadow", [20.0, 90.0, 420.0, 240.0]);
+    page.stage.keys(&mut page.cx, "ctrl-a");
+    page.stage.write(&mut page.cx, "x");
+    film(&mut page, "folder", [20.0, 780.0, 300.0, 44.0]);
+
+    let mut page = open(DEFAULT, 1.0, full);
+    page.stage.click(&mut page.cx, 168.0, 288.0);
+    page.keys("escape");
+    page.stage.press(&mut page.cx, 168.0, 288.0);
+    page.stage.let_go(&mut page.cx, 168.0, 288.0);
+    film(&mut page, "bubble", [60.0, 230.0, 420.0, 370.0]);
+    let (x, y) = page.middle_of("Añadir opción");
+    page.stage.press(&mut page.cx, x, y);
+    page.stage.let_go(&mut page.cx, x, y);
+    film(&mut page, "option", [60.0, 230.0, 420.0, 400.0]);
 }
