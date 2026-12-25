@@ -36,6 +36,11 @@ pub enum Letters {
 }
 
 impl Letters {
+    /// How long after they begin the last of `count` sets off, when they arrive.
+    pub fn arriving(count: usize) -> Duration {
+        Duration::from_secs_f32((count as f32 * ARRIVING.0).min(ARRIVING.1))
+    }
+
     fn is_leaving(self) -> bool {
         matches!(self, Self::Leave | Self::MakeWay)
     }

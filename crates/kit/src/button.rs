@@ -9,7 +9,7 @@
 
 use gpui::{
     Action, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseUpEvent, Pixels, RenderOnce, Role,
-    SharedString, TextRun, Toggled, Window, div, prelude::*, px,
+    SharedString, Toggled, Window, div, prelude::*, px,
 };
 
 use crate::glide::Glide;
@@ -64,6 +64,7 @@ pub struct Button {
     words: Option<(f32, Pixels)>,
     round: bool,
     erases: bool,
+    offers: bool,
 }
 
 impl Button {
@@ -86,6 +87,7 @@ impl Button {
             words: None,
             round: false,
             erases: false,
+            offers: false,
         }
     }
 
@@ -128,6 +130,12 @@ impl Button {
     /// For an icon that erases something: it turns red under the pointer.
     pub fn erases(mut self) -> Self {
         self.erases = true;
+        self
+    }
+
+    /// What a message offers to do about what it says: its words stand out from the message's.
+    pub fn offers(mut self) -> Self {
+        self.offers = true;
         self
     }
 
@@ -296,7 +304,11 @@ impl RenderOnce for Button {
         let own = self.glide.is_none() && self.kind != Kind::Link;
         let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
         let ink = paint.ink.color(cx);
-        let ink = if self.erases && enabled { p.melt(ink, p.danger, hover) } else { ink };
+        let ink = match () {
+            () if self.erases && enabled => p.melt(ink, p.danger, hover),
+            () if self.offers && enabled => p.accent,
+            () => ink,
+        };
         let radius = match self.kind {
             _ if self.round => CONTROL / 2.0,
             Kind::Link => px(2.0),
@@ -334,13 +346,12 @@ impl RenderOnce for Button {
                     .map(|el| match &self.value {
                         Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
                         None => {
-                            let face = if kind == Kind::Accent { Face::STRONG } else { Face::BODY };
+                            let face = if kind == Kind::Accent || self.offers { Face::STRONG } else { Face::BODY };
                             let label = Label::new(self.name.clone()).silent().face(face);
                             if self.words.is_none() {
                                 return el.child(label);
                             }
-                            let run = TextRun { len: self.name.len(), font: face.font(cx), color: ink, background_color: None, underline: None, strikethrough: None };
-                            let whole = window.text_system().layout_line(self.name.clone(), face.size(cx), &[run], None).width.ceil().min(most);
+                            let whole = face.measure(self.name.clone(), Pixels::MAX, window, cx).width.min(most);
                             let label = div().flex().w(whole).child(label.truncate());
                             el.child(div().flex_none().w(window.pixel_snap(whole * share)).overflow_x_hidden().opacity(span(share, 0.3, 1.0)).child(label))
                         }

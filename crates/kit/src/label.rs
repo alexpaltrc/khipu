@@ -16,8 +16,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
-    StyledText, Window, canvas, div, prelude::*, px,
+    App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString, Size,
+    StyledText, TextRun, Window, canvas, div, prelude::*, px, size,
 };
 
 use crate::chips;
@@ -122,6 +122,16 @@ impl Face {
         // A half goes down: whatever centres the line rounds its own half up, and they cancel out.
         let wanted = ((device(line) + device(text.cap_height(id, size))) / 2.0).round();
         window.pixel_snap(text.baseline_offset(id, size, line)) - px(wanted / window.scale_factor())
+    }
+
+    /// How much room `text` takes, in lines no wider than `most`.
+    pub fn measure(self, text: impl Into<SharedString>, most: Pixels, window: &Window, cx: &App) -> Size<Pixels> {
+        let text = text.into();
+        let run = TextRun { len: text.len(), font: self.font(cx), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let lines = window.text_system().shape_text(text, self.size(cx), &[run], Some(most), None).unwrap_or_default();
+        let width = lines.iter().map(|line| line.content_width()).fold(px(0.0), Pixels::max);
+        let rows: usize = lines.iter().map(|line| line.row_count()).sum();
+        size(width.ceil(), self.line_height(cx) * rows.max(1) as f32)
     }
 
     /// Sets this face on an element, for whatever text it holds.
