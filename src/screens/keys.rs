@@ -76,8 +76,8 @@ const LIST: Option<&str> = Some("Library && !Field && !Dialog && !Popup");
 /// The same, and where Enter is not already the button's.
 const LIST_ENTER: Option<&str> = Some("Library && !Field && !Dialog && !Popup && !Button && !Select && !Choices");
 
-/// In a list that the field over it narrows: the arrows walk it while the keyboard stays in the field.
-const FILTERED: Option<&str> = Some("Filtered");
+/// The same, or in the field that narrows a list: the arrows walk it while the keyboard stays there.
+const LIST_WALK: Option<&str> = Some("Filtered || (Library && !Field && !Dialog && !Popup)");
 
 pub fn bind(cx: &mut App) {
     khipu_kit::keys::bind(cx);
@@ -114,10 +114,8 @@ fn table() -> Vec<KeyBinding> {
         KeyBinding::new("shift-f10", Menu, LIST),
         KeyBinding::new("space", Open, LIST_ENTER),
         KeyBinding::new("enter", Open, LIST_ENTER),
-        KeyBinding::new("up", Up, FILTERED),
-        KeyBinding::new("down", Down, FILTERED),
-        KeyBinding::new("up", Up, LIST),
-        KeyBinding::new("down", Down, LIST),
+        KeyBinding::new("up", Up, LIST_WALK),
+        KeyBinding::new("down", Down, LIST_WALK),
         KeyBinding::new("left", Left, LIST),
         KeyBinding::new("right", Right, LIST),
     ]
