@@ -19,9 +19,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox, HitboxBehavior, Instant, IntoElement,
+    AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity, Hitbox, HitboxBehavior, Hsla, Instant, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, SpringConfig, StyleRefinement,
-    Styled, Task, UniformList, UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, size,
+    Styled, Task, UniformList, UniformListScrollHandle, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 
 use crate::keys::{Down, First, Last, Up, inner_ring, is_keyed};
@@ -286,6 +286,7 @@ pub struct Scrolling {
     content: Content,
     always: bool,
     reading: Option<SharedString>,
+    melting: Option<Hsla>,
 }
 
 impl Scrolling {
@@ -301,7 +302,7 @@ impl Scrolling {
     }
 
     fn of(id: ElementId, scroll: Scroll, content: Content) -> Self {
-        Self { id, scroll, area: div(), content, always: false, reading: None }
+        Self { id, scroll, area: div(), content, always: false, reading: None, melting: None }
     }
 
     /// The wheel leaves no row of [`Scrolling::rows`] cut, `row` being how high each one is.
@@ -316,6 +317,13 @@ impl Scrolling {
     /// than fits, and the arrows, Home and End scroll it. `name` is what Narrator calls it.
     pub fn reading(mut self, name: impl Into<SharedString>) -> Self {
         self.reading = Some(name.into());
+        self
+    }
+
+    /// What there is beyond an edge melts there into what is behind, of this colour, instead of being
+    /// cut. For an area; not in a contrast theme, which has no colours in between.
+    pub fn melting(mut self, into: Hsla) -> Self {
+        self.melting = Some(into);
         self
     }
 
@@ -344,6 +352,10 @@ impl RenderOnce for Scrolling {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (wheel, thumb) = rail((self.id.clone(), "bar"), self.scroll.clone(), self.always, window, cx);
         let id = self.id.clone();
+        let edges = match (self.melting, &self.scroll) {
+            (Some(into), Scroll::Area(handle)) if !Theme::of(cx).palette.contrast => Some(edges(handle.clone(), into)),
+            _ => None,
+        };
         let content = match (self.content, &self.scroll) {
             (Content::Children(children), Scroll::Area(handle)) => {
                 div().id(self.id).flex_grow_1().min_h_0().overflow_y_scroll().track_scroll(handle).children(children).into_any_element()
@@ -351,7 +363,7 @@ impl RenderOnce for Scrolling {
             (Content::Children(children), _) => div().children(children).into_any_element(),
             (Content::List(list), _) => list,
         };
-        let area = self.area.relative().flex().flex_col().min_w_0().min_h_0().child(wheel).child(content).child(thumb);
+        let area = self.area.relative().flex().flex_col().min_w_0().min_h_0().child(wheel).child(content).children(edges).child(thumb);
         let Some(name) = self.reading else {
             return area.into_any_element();
         };
@@ -380,6 +392,24 @@ impl RenderOnce for Scrolling {
             .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
             .into_any_element()
     }
+}
+
+/// `into` over each edge that has something beyond it, coming in as the first of it goes out of sight.
+/// As high as what the keyboard keeps in sight, so nothing it comes to is ever under one.
+fn edges(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
+    let paint = move |area: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        // What is cut is cut at a whole pixel of the screen, which may be one further.
+        let area = area.dilate(px(1.0 / window.scale_factor()));
+        let above = -scroll.offset().y;
+        let below = scroll.max_offset().y - above;
+        let size = size(area.size.width, px(AROUND).min(area.size.height / 2.0));
+        for (beyond, at, angle) in [(above, area.origin, 180.0), (below, point(area.left(), area.bottom() - size.height), 0.0)] {
+            let there = into.opacity((beyond / px(4.0)).clamp(0.0, 1.0));
+            let shade = linear_gradient(angle, linear_color_stop(there, 0.1), linear_color_stop(into.opacity(0.0), 1.0));
+            window.paint_quad(fill(Bounds::new(at, size), shade));
+        }
+    };
+    canvas(|_, _, _| {}, paint).absolute().inset_0()
 }
 
 /// The wheel and the bar of what scrolls inside a relative box, over the box's right edge: the first

@@ -28,8 +28,7 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, Window, canvas, container_query, div, fill,
-    linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    App, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, Window, container_query, div, point, prelude::*, px,
 };
 use khipu_kit::metrics::{CONTROL, GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE};
 use khipu_kit::motion::{Cascade, Spring, risen};
@@ -45,8 +44,6 @@ use crate::yaml::form::{FieldKind, FormField, FormSpec, Part, label};
 const SIDE_BY_SIDE: usize = 4;
 /// How many lines of the text are seen at once.
 const LINES: f32 = 7.0;
-/// How much of what goes on past an edge is on its way to not being seen.
-const MELTED: Pixels = px(16.0);
 /// Between the fields, the text and the buttons, as they come.
 const STEP: Duration = Duration::from_millis(15);
 /// The title crosses the window before the eye has to follow it.
@@ -210,26 +207,6 @@ fn around(cx: &App) -> Pixels {
     SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + WIDE + CONTROL
 }
 
-/// Where there is more, over or under, it melts into the window instead of being cut. Not in a contrast
-/// theme, which has no colours in between.
-fn melted(scroll: &ScrollHandle, cx: &App) -> impl IntoElement + use<> {
-    let (scroll, p) = (scroll.clone(), Theme::of(cx).palette);
-    let paint = move |at: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
-        let (above, most) = (-scroll.offset().y, scroll.max_offset().y);
-        // The bar keeps its own room.
-        let edge = size(at.size.width - SECTION_PAD, MELTED);
-        let mut melt = |top: Pixels, angle: f32, more: Pixels| {
-            let shade = linear_gradient(angle, linear_color_stop(p.window, 0.0), linear_color_stop(p.window.alpha(0.0), 1.0));
-            window.paint_quad(fill(Bounds::new(point(at.left(), top), edge), shade.opacity((more / MELTED).clamp(0.0, 1.0))));
-        };
-        if !p.contrast {
-            melt(at.top(), 180.0, above);
-            melt(at.bottom() - MELTED, 0.0, most - above);
-        }
-    };
-    canvas(|_, _, _| {}, paint).absolute().inset_0()
-}
-
 pub struct Questions {
     session: Entity<Session>,
     fields: Entity<Fields>,
@@ -339,7 +316,7 @@ impl Render for Questions {
             .py(SECTION_PAD)
             .child(div().relative().left(away.x).top(away.y).flex_none().pb(WIDE).px(SECTION_PAD).flex().child(title))
             .child(
-                div().relative().flex_1().min_h_0().flex().flex_col().child(Scrolling::new("questions", &self.scroll).flex_1().child(content)).child(melted(&self.scroll, cx)),
+                Scrolling::new("questions", &self.scroll).flex_1().melting(Theme::of(cx).palette.window).child(content),
             )
             .child(buttons)
     }

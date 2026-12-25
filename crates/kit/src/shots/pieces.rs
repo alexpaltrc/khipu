@@ -116,12 +116,12 @@ fn words_fit_in_their_own_width() {
 
 /// What does not fit melts at the edge it goes on beyond, and only there.
 #[test]
-fn a_fading_dialog_melts_where_there_is_more() {
+fn a_dialog_melts_where_there_is_more() {
     struct Long(Modal<()>);
     impl Render for Long {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let dialog = self.0.frame(window, cx).map(|(_, stage)| {
-                Dialog::new("long", "Largo", stage).fading().children((0..30).map(|_| div().flex_none().h(px(20.0)).bg(black())))
+                Dialog::new("long", "Largo", stage).children((0..30).map(|_| div().flex_none().h(px(20.0)).bg(black())))
             });
             div().size_full().bg(white()).children(dialog)
         }

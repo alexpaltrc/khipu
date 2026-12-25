@@ -73,7 +73,6 @@ impl Render for News {
                 .heading(Face::TITLE)
                 .about(format!("Khipu {RELEASE}"))
                 .rise(window.viewport_size().height * FROM)
-                .fading()
                 .header(
                     Button::icon("close", glyph::CLOSE, lang.strings().banner_close_tip).on_click(cx.listener(|news, _, _, cx| news.seen(cx))),
                 )

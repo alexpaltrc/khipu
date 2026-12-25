@@ -237,6 +237,6 @@ impl Render for Tips {
             .on_key_down(cx.listener(Self::pressed))
             .child(self.header(cx).flex_none().pb(STACK_GAP - TIGHT))
             // The bar and the rings of the keyboard go in the margin.
-            .child(Scrolling::new("tips", &scroll).flex_1().mx(-WIDE).child(div().px(WIDE).pt(TIGHT).pb(margin).flex().flex_col().items_center().child(column)))
+            .child(Scrolling::new("tips", &scroll).melting(Theme::of(cx).palette.window).flex_1().mx(-WIDE).child(div().px(WIDE).pt(TIGHT).pb(margin).flex().flex_col().items_center().child(column)))
     }
 }

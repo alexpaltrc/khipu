@@ -124,7 +124,7 @@ impl Transfer {
     fn review(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Dialog> {
         let (issues, stage) = self.review.frame(window, cx)?;
         let (issues, t) = (issues.clone(), self.khipu.model.read(cx).t());
-        let list = Scrolling::new("issues", &self.scroll).max_h(room(window, px(0.0))).reading(t.upgrade_review);
+        let list = Scrolling::new("issues", &self.scroll).melting(Theme::of(cx).palette.card).max_h(room(window, px(0.0))).reading(t.upgrade_review);
         let close = |model: &mut AppState| model.close_library_review();
         Some(
             Dialog::new("review", t.upgrade_review, stage)
@@ -166,7 +166,7 @@ impl Transfer {
         });
         let height = CONTROL * pick.folders.len() as f32;
         let lines = self.glide.under(Look::controls(&Theme::of(cx).palette), div().flex().flex_col().children(lines));
-        let list = Scrolling::new("folders", &self.scroll).child(lines);
+        let list = Scrolling::new("folders", &self.scroll).melting(Theme::of(cx).palette.card).child(lines);
         let list = if pick.issues.is_empty() {
             list.max_h(FOLDERS)
         } else {

@@ -34,7 +34,7 @@ mod tests;
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{CONTROL, GAP, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
 use khipu_kit::motion::{Presence, span};
-use khipu_kit::{Button, Card, CardRow, Editor, FieldEvent, Icon, Ink, Label, Notice, Scrolling, Switch, TextField, Tone, Unfold, glyph, inset};
+use khipu_kit::{Button, Card, CardRow, Editor, FieldEvent, Icon, Ink, Label, Notice, Scrolling, Switch, TextField, Theme, Tone, Unfold, glyph, inset};
 
 use super::settings::question::{column, renamed};
 use super::{Khipu, keys};
@@ -423,6 +423,6 @@ impl Render for Folder {
             .px(margin)
             .pt(margin - TIGHT)
             .child(header.min_h(CONTROL))
-            .child(Scrolling::new("page", &self.scroll).flex_1().mx(-WIDE).child(page))
+            .child(Scrolling::new("page", &self.scroll).melting(Theme::of(cx).palette.window).flex_1().mx(-WIDE).child(page))
     }
 }
