@@ -56,11 +56,6 @@ impl Plus {
         Touch { hover: self.hover.frame(window, cx), press, grown: GROWS * self.wide.frame(window, cx) - GIVES * press }
     }
 
-    /// It is not under the pointer any more, nor held: it is somewhere else.
-    pub fn rest(&mut self) {
-        self.over = false;
-        self.press.to(0.0, LEAVE);
-    }
 
     fn release(&mut self) {
         if self.press.target() != 0.0 {
@@ -104,6 +99,6 @@ impl Plus {
             .on_mouse_up(MouseButton::Left, cx.listener(release))
             .on_mouse_up_out(MouseButton::Left, cx.listener(release))
             .on_click(move |_, _, cx| new.change(cx, |model| model.start_creating(model.folder.clone())));
-        body.shape(cx).block_mouse_except_scroll().child(Tipped::new("plus-tip", name).control(shortcut, &self.focus).absolute().inset_0().child(button))
+        body.shape(cx).block_mouse_except_scroll().child(Tipped::new("plus-tip", name).control(shortcut, &self.focus).size_full().child(button))
     }
 }

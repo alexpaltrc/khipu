@@ -26,8 +26,8 @@
 //! there until it ends. Away from the list there is only the message.
 //!
 //! [`slot`] is one place, with a [`pill`] and what it holds: a [`message`], the [`selection`], the
-//! folders of [`drop`] or the name of a new one in [`naming`]. [`mark`] is the drawing in it and
-//! [`plus`] the button.
+//! [`folders`] or the name of a new one ([`naming`]). [`mark`] is the drawing in it and [`plus`] the
+//! button.
 //!
 //! It fills what it is over and is nowhere but where it draws: the pointer goes through the rest.
 //! What only shows does not take the wheel from the list.
@@ -35,10 +35,13 @@
 //! **Not here:** how long a message stays, which the model says and the shell counts, and the cards
 //! that are held ([`crate::screens::library`]).
 
+mod folders;
 mod mark;
 mod message;
+mod naming;
 mod pill;
 mod plus;
+mod selection;
 mod slot;
 #[cfg(test)]
 mod tests;
@@ -53,13 +56,18 @@ use khipu_kit::motion::{MORPH, SETTLE, Spring};
 
 use crate::app::{AppState, BannerKind, View};
 use crate::screens::Khipu;
+use folders::{Folders, Target};
 use message::{Message, Offer, Saying};
+use naming::Naming;
 use pill::{PILL, PLUS};
 use plus::Plus;
+use selection::Selection;
 use slot::{Content, Role, Slot};
 
 /// From one pill to the one above it, and to the «+» beside it.
 const APART: f32 = 8.0;
+/// What is held is already on its way to the folders this near to them.
+const NEAR: f32 = 16.0;
 /// How far under its usual place it stands in a dialog.
 const IN_DIALOG: f32 = 20.0;
 /// How long it says that something was taken back.
@@ -80,6 +88,7 @@ pub struct Island {
     bud: Spring,
     /// What was taken back a moment ago, until it has been said.
     undone: Option<(Saying, Task<()>)>,
+    naming: Option<Naming>,
     /// Of the button of the message.
     offer: FocusHandle,
     over: bool,
@@ -113,6 +122,7 @@ impl Island {
             plus: Plus::new(cx),
             bud: Spring::phase(0.0),
             undone: None,
+            naming: None,
             offer,
             over: false,
             _watching: watching,
@@ -142,7 +152,16 @@ impl Island {
         }
         let said = self.saying(model);
         let list = !self.settings && matches!(model.view, View::List);
-        let taken: Option<Role> = None;
+        let held = model.dragging.clone().filter(|_| list);
+        if held.is_some() || !list {
+            self.naming = None;
+        }
+        let taken = match () {
+            () if held.is_some() => Some(Role::Drop),
+            () if self.naming.is_some() => Some(Role::Name),
+            () if list && model.picking => Some(Role::Pick),
+            () => None,
+        };
 
         if !list && !matches!(self.foot.role, Role::Say(_) | Role::Nothing) {
             self.foot.vanish();
@@ -166,16 +185,24 @@ impl Island {
         };
         let say = |slot: &Slot, said: &Saying| -> Option<Box<dyn Content>> {
             let instead = matches!(slot.role, Role::Say(_)) && slot.pill.is_seen();
-            Some(Box::new(Message::new(&khipu, self.settings, said.clone(), &self.offer, !slot.pill.is_seen(), instead)))
+            Some(Box::new(Message::new(&khipu, self.settings, said.clone(), &self.offer, !slot.pill.is_seen(), instead, cx)))
         };
         let below = taken.unwrap_or(below);
-        let foot = match (below, &said) {
-            (Role::Say(_), Some(said)) => say(&self.foot, said),
-            _ => None,
-        };
-        let over = above.and_then(|said| say(&self.above, said));
-        self.foot.turn_into(below, cx, || foot);
-        self.above.turn_into(above.map_or(Role::Nothing, |said| Role::Say(said.key)), cx, || over);
+        if self.foot.role != below {
+            let holds: Option<Box<dyn Content>> = match (below, &said) {
+                (Role::Say(_), Some(said)) => say(&self.foot, said),
+                (Role::Pick, _) => Some(Box::new(Selection::new(&khipu))),
+                (Role::Drop, _) => Some(Box::new(Folders::new(model, held.as_deref().unwrap_or_default()))),
+                (Role::Name, _) => self.naming.as_ref().map(|naming| -> Box<dyn Content> { Box::new(naming.content(naming::hint(model))) }),
+                _ => None,
+            };
+            self.foot.turn_into(below, holds, cx);
+        }
+        let there = above.map_or(Role::Nothing, |said| Role::Say(said.key));
+        if self.above.role != there {
+            let holds = above.and_then(|said| say(&self.above, said));
+            self.above.turn_into(there, holds, cx);
+        }
 
         if said.is_none() {
             self.over = false;
@@ -186,6 +213,19 @@ impl Island {
         }
         // What is said now is held from its first moment if the last one was.
         self.hold_time(window, cx);
+    }
+
+    /// What is held was let go on one of the folders. The library, which hears it next, takes back what
+    /// has not been filed.
+    fn let_go_on(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(held) = self.khipu.model.read(cx).dragging.clone() else {
+            return;
+        };
+        match target {
+            Target::Folder(folder) => self.khipu.change(cx, |model| model.drop_in(folder.clone())),
+            Target::More => self.khipu.change(cx, |model| model.start_moving(held)),
+            Target::New => self.naming = Some(Naming::new(held, window, cx)),
+        }
     }
 
     fn is_held(&self, window: &Window) -> bool {
@@ -290,7 +330,11 @@ impl Island {
     /// One pill with what it holds.
     fn place(&mut self, id: &'static str, slot: &mut Slot, body: pill::Body, held: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let says = matches!(slot.role, Role::Say(_));
-        body.shape(cx).id(id).block_mouse_except_scroll().child(slot.fill(&body, held, window, cx)).when(says, |el| {
+        let khipu = self.khipu.clone();
+        let near = (slot.role == Role::Drop).then(|| {
+            div().id("near").absolute().inset(px(-NEAR)).on_hover(move |near, _, cx| khipu.change(cx, |model| model.by_folders = *near))
+        });
+        body.shape(cx).id(id).block_mouse_except_scroll().children(near).child(slot.fill(&body, held, window, cx)).when(says, |el| {
             el.on_hover(cx.listener(|this, over, window, cx| {
                 this.over = *over;
                 this.hold(window, cx);

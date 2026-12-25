@@ -54,6 +54,8 @@ const THEN: Duration = Duration::from_millis(20);
 const LAST: Duration = Duration::from_millis(40);
 /// Its time shows once there is something to read.
 const TIMED: Duration = Duration::from_millis(370);
+/// And is drawn no more often than this: it is too slow for anyone to see its steps.
+const OFTEN: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Offer {
@@ -81,15 +83,16 @@ pub struct Message {
     time: Cascade,
     /// How wide its words are.
     width: f32,
-    /// Of the button.
+    /// Of the button, and of one that is going: the next message has the first by then.
     focus: FocusHandle,
+    idle: FocusHandle,
     /// Draws it again when its line is a pixel shorter.
     next: Option<Task<()>>,
 }
 
 impl Message {
     /// `rising`: the pill comes with it. `instead`: another one makes way for it.
-    pub fn new(khipu: &Khipu, settings: bool, said: Saying, focus: &FocusHandle, rising: bool, instead: bool) -> Self {
+    pub fn new(khipu: &Khipu, settings: bool, said: Saying, focus: &FocusHandle, rising: bool, instead: bool, cx: &App) -> Self {
         let delay = match () {
             () if rising => RISES,
             () if instead => MAKES_WAY,
@@ -98,7 +101,7 @@ impl Message {
         let (mut after, mut time) = (Cascade::new(LAST), Cascade::new(Duration::ZERO));
         after.show(delay + Letters::arriving(said.words.chars().count()) + THEN);
         time.show(TIMED);
-        Self { khipu: khipu.clone(), settings, said, letters: Letters::Arrive(delay), after, time, width: 0.0, focus: focus.clone(), next: None }
+        Self { khipu: khipu.clone(), settings, said, letters: Letters::Arrive(delay), after, time, width: 0.0, focus: focus.clone(), idle: cx.focus_handle(), next: None }
     }
 
     /// What it offers, in words.
@@ -118,7 +121,7 @@ impl Message {
         let banner = if self.settings { &model.settings_note } else { &model.banner };
         let life = banner.as_ref().and_then(|banner| banner.lifetime());
         self.next = life.filter(|_| length > 0.0).map(|life| {
-            let pixel = life.div_f32((length * window.scale_factor()).max(1.0));
+            let pixel = life.div_f32((length * window.scale_factor()).max(1.0)).max(OFTEN);
             cx.spawn(async move |island, cx| {
                 cx.background_executor().timer(pixel).await;
                 // The window may be gone.
@@ -143,7 +146,7 @@ impl Content for Message {
         self.width = words.width.into();
         let line = f32::from(Face::BODY.line_height(cx));
         let rest = f32::from(words.height).min(line * LINES as f32) - line;
-        Room { width: WORDS + self.width + after, height: PILL + rest, swell: 0.0 }
+        Room { width: WORDS + self.width + after, height: PILL + rest, swell: 0.0, calm: false }
     }
 
     fn leave(&mut self, replaced: bool) {
@@ -186,7 +189,7 @@ impl Content for Message {
                 Offer::Undo => Button::new(id, name).subtle().offers().on_click(move |_, window, cx| island.update(cx, |island, cx| island.take_back(window, cx))),
                 Offer::Close => Button::icon(id, glyph::CLOSE, name).on_click(move |_, _, cx| khipu.change(cx, |model| model.close_note(settings))),
             };
-            let button = if ground.leaving { button } else { button.focus(&self.focus) };
+            let button = button.focus(if ground.leaving { &self.idle } else { &self.focus });
             div()
                 .absolute()
                 .right(px(INSET))

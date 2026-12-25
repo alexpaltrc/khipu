@@ -35,6 +35,9 @@ use super::pill::{Body, Goal, Pill, Touch};
 /// By then nothing is left of what goes.
 const GONE: Duration = Duration::from_millis(350);
 
+/// How long after the pill stops waiting for what goes its place is clear.
+const CLEARS: Duration = Duration::from_millis(40);
+
 /// What a pill is for.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Role {
@@ -58,6 +61,8 @@ pub struct Room {
     pub width: f32,
     pub height: f32,
     pub swell: f32,
+    /// It changes under the hand, and goes from one width to another without passing it.
+    pub calm: bool,
 }
 
 /// What it is drawn in.
@@ -65,7 +70,6 @@ pub struct Ground {
     /// Of this layer alone, whichever came before.
     pub id: u64,
     pub width: f32,
-    pub height: f32,
     /// How much of the pill is open: before, its two ends are on each other.
     pub open: f32,
     pub leaving: bool,
@@ -101,12 +105,8 @@ pub struct Slot {
 }
 
 impl Slot {
-    /// It is for `role` from now on, and holds what `make` makes for it.
-    pub fn turn_into(&mut self, role: Role, cx: &App, make: impl FnOnce() -> Option<Box<dyn Content>>) {
-        if self.role == role {
-            return;
-        }
-        let held = make();
+    /// It is for `role` from now on, with what it `held` for it.
+    pub fn turn_into(&mut self, role: Role, held: Option<Box<dyn Content>>, cx: &App) {
         let now = cx.background_executor().now();
         for layer in self.layers.iter_mut().filter(|layer| layer.left.is_none()) {
             layer.left = Some(now);
@@ -125,7 +125,8 @@ impl Slot {
     /// What it is in this frame, no wider than `most`: the shape, with nothing of what it holds yet.
     pub fn frame(&mut self, most: f32, touch: Touch, window: &mut Window, cx: &mut App) -> Option<Body> {
         let now = cx.background_executor().now();
-        let after = |left: Instant| if cx.reduce_motion() { GONE } else { now.duration_since(left) };
+        let still = cx.reduce_motion();
+        let after = |left: Instant| if still { GONE } else { now.duration_since(left) };
         self.layers.retain(|layer| layer.left.is_none_or(|left| after(left) < GONE));
         let mut goal = match self.role {
             Role::Plus => Some(Goal::BUTTON),
@@ -148,8 +149,17 @@ impl Slot {
                     width: before.map_or(room.width, |goal| goal.width.max(room.width)),
                     height: before.map_or(room.height, |goal| goal.height.max(room.height)),
                     sign: layer.held.sign(),
+                    calm: room.calm,
+                    marked: true,
                 });
             }
+        }
+        // A drawing does not come over what is still going from its place.
+        let unmarked = self.layers.iter().any(|layer| {
+            layer.held.sign() == Sign::Nothing && layer.left.is_some_and(|left| after(left) < layer.held.lasts() + CLEARS)
+        });
+        if let Some(goal) = goal.as_mut().filter(|_| unmarked) {
+            goal.marked = false;
         }
         let mut body = self.pill.frame(goal, touch, window, cx)?;
         body.width += swell;
@@ -163,7 +173,6 @@ impl Slot {
             let ground = Ground {
                 id: layer.id,
                 width: body.width,
-                height: body.height,
                 open: if layer.open { 1.0 } else { span(body.width, layer.width - 40.0, layer.width - 2.0) },
                 leaving: layer.left.is_some(),
                 held,

@@ -59,10 +59,13 @@ pub struct Goal {
     pub width: f32,
     pub height: f32,
     pub sign: Sign,
+    pub calm: bool,
+    /// Whether there is room for its drawing yet.
+    pub marked: bool,
 }
 
 impl Goal {
-    pub const BUTTON: Self = Self { width: PLUS, height: PLUS, sign: Sign::Plus };
+    pub const BUTTON: Self = Self { width: PLUS, height: PLUS, sign: Sign::Plus, calm: false, marked: true };
 }
 
 /// What is done to the «+».
@@ -150,10 +153,10 @@ impl Pill {
                 self.mark = Mark::showing(goal.sign);
             }
             self.seen.to(1.0, ARRIVE);
-            self.mark.turn_into(goal.sign);
+            self.mark.turn_into(if goal.marked { goal.sign } else { Sign::Nothing });
             self.tone.to(f32::from(!plus), MELT);
             let stands = self.seen.value() >= STANDS || cx.reduce_motion();
-            self.width.to(if stands { goal.width } else { PILL }, STRETCH);
+            self.width.to(if stands { goal.width } else { PILL }, if goal.calm { SETTLE } else { STRETCH });
             self.height.to(if stands { goal.height } else { PILL }, SETTLE);
             if !plus {
                 self.waits = None;
