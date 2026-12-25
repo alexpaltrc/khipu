@@ -24,8 +24,7 @@ use gpui::{
     Styled, Task, UniformList, UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
-use crate::keys::{Down, First, Last, Up, focus_ring, is_keyed};
-use crate::metrics::RADIUS;
+use crate::keys::{Down, First, Last, Up, inner_ring, is_keyed};
 use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
 use crate::theme::Theme;
 
@@ -395,7 +394,7 @@ impl RenderOnce for Scrolling {
             .on_action(move |_: &Down, _, cx| down(cx))
             .on_action(move |_: &First, _, cx| first(cx))
             .on_action(move |_: &Last, _, cx| last(cx))
-            .children(is_keyed(&focus, window).then(|| focus_ring(RADIUS, cx)))
+            .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
             .into_any_element()
     }
 }
