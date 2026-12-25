@@ -9,7 +9,7 @@
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-2024-CE422B?logo=rust&logoColor=white)
 ![GPUI](https://img.shields.io/badge/GPUI-0.3-7B68EE)
-![Version](https://img.shields.io/badge/version-0.0.12-blue)
+![Version](https://img.shields.io/badge/version-0.0.13-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-or%20portable-0078D4)
 ![Free](https://img.shields.io/badge/free-forever-2EA043)
@@ -23,9 +23,9 @@
 
 **or**
 
-### [⬇️ Download the portable ZIP](https://github.com/alexpaltrc/khipu/releases/download/v0.0.12/Khipu-Portable-0.0.12.zip)
+### [⬇️ Download the portable ZIP](https://github.com/alexpaltrc/khipu/releases/download/v0.0.13/Khipu-Portable-0.0.13.zip)
 
-<sub>4 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
+<sub>5 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
 
 <sub>The ZIP is not signed, so its first run shows *"Windows protected your PC"* → **More info** → **Run anyway**.</sub>
 

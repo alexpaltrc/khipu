@@ -40,8 +40,8 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 
 ## Estado
 
-- **Última versión publicada: 0.0.12** (etiqueta `v0.0.12`, GitHub Releases). La Store la entrega
-  cuando supera la certificación; hasta entonces sigue ahí la 0.0.11.
+- **Última versión publicada: 0.0.13** (etiqueta `v0.0.13`, GitHub Releases). La Store la entrega
+  cuando supera la certificación; hasta entonces sigue ahí la 0.0.12.
 - Después de publicar, la siguiente se trabaja con `-dev` en la versión. El `-dev` se quita en el
   commit que publica, y ese commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub
   Releases, Store) solo cuando el autor lo decide.
@@ -118,7 +118,7 @@ Khipu\                   este repo (solo código y documentos)
 ```
 
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
-- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.12`. Desde la 0.0.5 el ZIP se
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.13`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.
@@ -152,7 +152,7 @@ paso desde la 0.0.11, y cada pieza dice cuándo puede irse:
   (`yaml/form.rs`, `upgrade_questions`); nunca se ejecutan. La exportación v1 las sigue
   escribiendo así para versiones viejas.
 
-**Para la 0.0.13** (cuando quien actualiza ya pasó por la 0.0.12): `legacy.rs`, la adopción de
+**Para la 0.0.14** (cuando quien actualiza ya pasó por la 0.0.12): `legacy.rs`, la adopción de
 «Espanso Manager» y la lectura del formato viejo de preguntas pueden borrarse. Lo único que debe
 quedarse es el paso de `.espanso/` a `.khipu/library/` de `install.rs`, para quien salta desde la
 0.0.11 directamente; `.espanso/` misma no se borra nunca desde la app.

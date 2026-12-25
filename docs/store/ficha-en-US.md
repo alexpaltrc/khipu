@@ -85,13 +85,11 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## What's new in this version (0.0.12) · «Novedades de esta versión»
-Khipu no longer relies on anyone else's software: it does everything itself, and the download is almost three times smaller.
-Ctrl+Z undoes an expansion in one step, and what you had copied is still there.
-Expansions never fire while you type a password.
-Expansions with questions open as you type their trigger; cancel and the text stays as it was.
-Alt+Space writes into the exact field you were in, even on a page with several.
-When two triggers start the same way, the shorter one expands when you press space.
-After an update, Khipu comes back to the tray by itself, and its pinned icon stays pinned.
-Text is sharper across the app, most of all in Alt+Space and its questions.
-Your expansions and settings are kept as they are, and Khipu saves an untouched copy before its first start.
+## What's new in this version (0.0.13) · «Novedades de esta versión»
+Khipu is new on the inside: sharper text, smoother animations, and everything in its place.
+It uses far less memory in the tray.
+If something goes wrong, Khipu comes back to the tray by itself and your expansions keep working.
+Opening Khipu when it is already open brings up its window instead of a message.
+Dates, tips and error messages use plainer words.
+Khipu tells you if a custom date was left empty, before saving it.
+Your expansions and settings stay exactly as they are.

@@ -3,7 +3,7 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
-## Unreleased
+## 0.0.13 — 2026-12-25
 
 ### Added
 
@@ -15,6 +15,8 @@ was published.
 
 ### Changed
 
+- **A new «Novedades» card for 0.0.13.** The one of 0.0.12 with the polish of this release on top, and without
+  what it said about the size of the download, which is no longer so.
 - **The interface is GPUI, and egui is gone** (`shell.rs`, `screens/`, `crates/kit`). Out with it: `eframe`,
   `epaint`, `winit`, their patched copies in `vendor/`, the `preview` feature and the prototype in
   `prototypes/gpui/`, whose measurements stay in `docs/gpui.md`.

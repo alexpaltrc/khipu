@@ -26,7 +26,7 @@ use crate::i18n::Lang;
 use khipu_kit::glyph;
 
 /// The release the card is for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.12";
+pub const RELEASE: &str = "0.0.13";
 
 /// One new thing: its icon, what it is called, where to start, and, when the place is a few clicks
 /// deep, the way there, with the very icons the person will be looking for.
@@ -41,13 +41,24 @@ pub fn items(lang: Lang) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi);
     vec![
         Item {
+            icon: glyph::VIEW,
+            title: s("Más pulido que nunca", "More polished than ever", "Mas pulido kaysa dati", "पहले से ज़्यादा निखरा"),
+            line: s(
+                "Khipu es nuevo por dentro: textos más nítidos, animaciones más fluidas y cada cosa en su sitio.",
+                "Khipu is new on the inside: sharper text, smoother animations, and everything in its place.",
+                "Bago ang loob ng Khipu: mas malinaw na text, mas swabeng animation, at nasa tamang puwesto ang lahat.",
+                "Khipu अंदर से नया है: ज़्यादा साफ़ टेक्स्ट, ज़्यादा सहज एनिमेशन, और हर चीज़ अपनी जगह पर।",
+            ),
+            path: vec![],
+        },
+        Item {
             icon: glyph::SPARKLE,
             title: s("Solo Khipu", "Only Khipu", "Khipu lang", "सिर्फ़ Khipu"),
             line: s(
-                "Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.",
-                "Khipu no longer relies on anyone else's software: it does everything itself, and the download is almost three times smaller.",
-                "Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat, at halos tatlong beses na mas maliit ang download.",
-                "Khipu अब किसी दूसरे के सॉफ़्टवेयर पर निर्भर नहीं: सब कुछ खुद करता है, और डाउनलोड लगभग तीन गुना छोटा है।",
+                "Khipu ya no depende de programas de otros: todo lo hace por sí mismo.",
+                "Khipu no longer relies on anyone else's software: it does everything itself.",
+                "Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat.",
+                "Khipu अब किसी दूसरे के सॉफ़्टवेयर पर निर्भर नहीं: सब कुछ खुद करता है।",
             ),
             path: vec![],
         },

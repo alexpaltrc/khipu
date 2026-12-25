@@ -1,6 +1,6 @@
 # Khipu · Roadmap
 
-Puesto al día el 25 de diciembre de 2026, con la 0.0.12 publicada y la 0.0.13 en marcha. La
+Puesto al día el 25 de diciembre de 2026, con la 0.0.13 publicada. La
 propuesta original (7 de octubre, sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a
 veces por otro camino. Aquí queda qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo
 que falta se construye hasta que se elija.
@@ -17,13 +17,28 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
   Guardar como, el Outlook nuevo y Teams, también mientras se abre. **Faltan** los programas
   abiertos como administrador.
-- **Consumo en reposo.** Desde la interfaz en GPUI (0.0.13, sin publicar), oculta en la bandeja usa unos
+- **Consumo en reposo.** Desde la interfaz en GPUI (0.0.13), oculta en la bandeja usa unos
   3 MB propios y nada de CPU; tras abrir y cerrar la ventana, unos 18 MB, y suelta la tarjeta gráfica a
   los diez minutos. La 0.0.12 usaba unos 60 MB. Con la ventana abierta y quieta no dibuja ningún cuadro.
-- **Limpieza para la 0.0.13.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
+- **Limpieza para la 0.0.14.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
   después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
   composición. Fechas con días sumados («en una semana») no existen todavía en el motor.
+
+## Plan a futuro: una interfaz más bella y más simple
+
+Evaluar toda la interfaz, pantalla por pantalla, para que sea más bella, más simple y esté mejor
+organizada, aprovechando GPUI y lo que hace nativa a una buena app de Windows 11. Primero la
+evaluación y las propuestas, con vista previa; se construye solo lo que se elija.
+
+- **Qué se mira en cada pantalla**: qué sobra, qué se puede juntar, si el orden es el que se espera y
+  si se entiende de un vistazo. Lista, editor, launcher y preguntas, Ajustes, Consejos, carpetas,
+  bienvenida, exportar e importar.
+- **Contra qué se compara**: las apps de Windows 11 bien hechas y sus guías de diseño (materiales,
+  jerarquía, espacios, controles y movimiento).
+- **Ya propuesto, en espera**: esconder las piezas de UTC de la fecha tras un «Más», y llamar a
+  «Registros» algo como «Informe para pedir ayuda».
+- **Va junto**: cómo se elige la fecha y la hora (ver «Pendiente: elementos»).
 
 ## Estado de la propuesta de octubre
 

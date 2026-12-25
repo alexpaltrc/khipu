@@ -85,13 +85,11 @@ Código fuente: https://github.com/alexpaltrc/khipu
 
 Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
-## Novedades de esta versión (0.0.12) · «Novedades de esta versión»
-Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.
-Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.
-Las expansiones no se activan al escribir una contraseña.
-Las expansiones con preguntas se abren al escribir su atajo; si cancelas, el texto queda como estaba.
-Alt+Espacio escribe en el campo exacto donde estabas, aunque la página tenga varios.
-Si dos atajos empiezan igual, el corto se expande al pulsar espacio.
-Tras una actualización, Khipu vuelve solo a la bandeja, y su icono fijado no se pierde.
-El texto se ve más nítido en toda la app, sobre todo en Alt+Espacio y sus preguntas.
-Tus expansiones y ajustes se conservan tal cual, y Khipu guarda una copia intacta antes del primer arranque.
+## Novedades de esta versión (0.0.13) · «Novedades de esta versión»
+Khipu es nuevo por dentro: textos más nítidos, animaciones más fluidas y cada cosa en su sitio.
+En la bandeja usa mucha menos memoria.
+Si algo falla, Khipu vuelve solo a la bandeja y tus expansiones siguen funcionando.
+Si abres Khipu cuando ya está abierto, aparece su ventana en lugar de un aviso.
+Fechas, consejos y mensajes de error, con palabras más sencillas.
+Khipu te avisa si una fecha personalizada se quedó vacía, antes de guardarla.
+Tus expansiones y ajustes se conservan tal cual.

@@ -89,13 +89,11 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## Ano ang bago sa bersyong ito (0.0.12) · «Novedades de esta versión»
-Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat, at halos tatlong beses na mas maliit ang download.
-Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.
-Hindi gumagana ang mga expansion habang nagta-type ka ng password.
-Bumubukas ang mga expansion na may tanong habang tina-type mo ang trigger; kapag kinansela mo, walang nagbabago sa text.
-Sinusulat ng Alt+Space ang text sa mismong field kung nasaan ka, kahit marami ang field sa page.
-Kapag pareho ang simula ng dalawang trigger, lumalabas ang mas maikli kapag pinindot mo ang space.
-Pagkatapos ng update, kusang bumabalik ang Khipu sa tray, at nananatiling naka-pin ang icon nito.
-Mas malinaw ang text sa buong app, lalo na sa Alt+Space at sa mga tanong nito.
-Nananatili ang mga expansion at setting mo, at nagse-save ang Khipu ng buong kopya bago ito unang magbukas.
+## Ano ang bago sa bersyong ito (0.0.13) · «Novedades de esta versión»
+Bago ang loob ng Khipu: mas malinaw na text, mas swabeng animation, at nasa tamang puwesto ang lahat.
+Mas kaunting memory ang gamit nito habang nasa tray.
+Kapag nagka-problema, kusang bumabalik ang Khipu sa tray at tuloy ang mga expansion mo.
+Kapag binuksan mo ang Khipu habang bukas na ito, lalabas ang window nito sa halip na isang mensahe.
+Mas simpleng salita na ang gamit sa mga petsa, tip at mensahe ng error.
+Sinasabi ng Khipu kung walang laman ang custom na petsa bago ito i-save.
+Nananatiling pareho ang mga expansion at setting mo.
