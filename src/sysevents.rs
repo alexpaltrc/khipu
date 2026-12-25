@@ -21,7 +21,7 @@
 //!
 //! Windows announces a light/dark switch, an accent-colour change and its animation-effects switch
 //! by broadcasting messages to every **top-level** window. Receiving them needs a window and a
-//! message loop, and eframe owns both for the real window — so this creates its own: a top-level
+//! message loop, and most of the time Khipu has no window open — so this creates its own: a top-level
 //! window that is zero-sized, never shown, and marked as a tool window so it stays out of the
 //! taskbar and out of Alt-Tab. It sits on its own thread blocked inside `GetMessageW`, which costs
 //! nothing at all until a message arrives.
@@ -81,8 +81,8 @@ impl ThemeWatch {
     /// Starts listening. Returns `None` if the hidden window could not be created, in which case
     /// the caller should keep polling.
     ///
-    /// `wake` is called whenever something arrives, so a change is picked up immediately even while
-    /// the window is hidden in the tray and nothing else is asking for frames.
+    /// `wake` is called whenever something arrives, so a change is picked up immediately, also
+    /// with no window open.
     pub fn start(wake: Wake) -> Option<Self> {
         let changed = Arc::new(AtomicBool::new(false));
 

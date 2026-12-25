@@ -50,7 +50,7 @@
 //! and becomes the new format the moment it is edited or renamed ([`SimpleMatch::rename`]). The old
 //! shape is still what the v1 export writes, so a file exported here opens in an older Khipu.
 //!
-//! What does **not** go here: the window (`crate::ui::form_view`), and the editor's half
+//! What does **not** go here: the window (`crate::screens::questions`), and the editor's half
 //! (`crate::app::draft`).
 use super::model::{SimpleMatch, VarEntry};
 use serde_norway::{Mapping, Value};
@@ -426,22 +426,9 @@ impl FormSpec {
             .and_then(|i| answers.get(i))
             .map_or("", String::as_str)
     }
-
-    /// Whether the form writes anything in Devanagari: its text, or what its blanks offer.
-    pub fn has_devanagari(&self) -> bool {
-        use super::model::has_devanagari;
-        has_devanagari(&self.template)
-            || has_devanagari(&self.date_text())
-            || self.fields.iter().any(FormField::has_devanagari)
-    }
 }
 
 impl FormField {
-    pub fn has_devanagari(&self) -> bool {
-        use super::model::has_devanagari;
-        has_devanagari(&self.default) || self.options.iter().any(|o| has_devanagari(o))
-    }
-
     /// The option after `answer`, round to the first; `None` when there are none to pick.
     pub fn next_option(&self, answer: &str) -> Option<&String> {
         let now = self.options.iter().position(|o| o == answer);

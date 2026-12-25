@@ -24,7 +24,7 @@
 //! arrive on threads that *block* waiting for them (`spawn_event_pumps`) rather than on a poll,
 //! which is what lets the app draw nothing at all, hidden or idle.
 //!
-//! Quitting is finished here too, in `finish_quit`, and not in the eframe loop: ending the process
+//! Quitting is finished here too, in `finish_quit`, and not by the interface: ending the process
 //! has to happen whether or not another frame ever runs.
 //!
 //! The timed pause is the only state here with a deadline, and `tick` is what ends it.
@@ -44,20 +44,15 @@ pub struct TrayEvents {
 
 /// How long Quit waits for the window to bow out politely before the program is ended outright.
 ///
-/// Long enough for eframe to close its window and write the saved size and position, short enough
+/// Long enough to write where the window was and take the icon away, short enough
 /// that nobody watching decides the menu item did nothing.
 const QUIT_GRACE: Duration = Duration::from_millis(800);
 
 /// Ends the program. Runs on the pump thread, so it does not depend on a frame ever being drawn.
 ///
-/// Quit used to be handled only inside the frame loop: the menu event was queued, a repaint was
-/// requested, and the next frame asked the window to close. That is fine while frames are being
-/// drawn — and silently skipped when they are not. Hidden in the tray, with no window on screen to
-/// repaint, one machine simply never ran the frame: Quit did nothing at all, the icon stayed where
-/// it was, and the only way out was Task Manager.
-///
-/// So the frame loop still gets its chance — it is what saves the window geometry, and it is asked
-/// first — but the process ends here, where nothing can skip it.
+/// The interface is asked first, and does what is worth doing: it saves where the window was. But a
+/// menu item that says Quit has to work even if the interface has stopped answering, so the process
+/// ends here, where nothing can skip it.
 fn finish_quit() {
     std::thread::sleep(QUIT_GRACE);
     std::process::exit(0);
@@ -184,21 +179,19 @@ impl Tray {
         let quit_id = quit_item.id().clone();
 
         let menu = Menu::new();
-        if !crate::EXPERIMENTAL {
-            menu.append(&pause10_item).map_err(|e| e.to_string())?;
-            menu.append(&toggle_item).map_err(|e| e.to_string())?;
-            // A rule before Quit. The two above it are reversible in a click; this one ends the
-            // session, and putting it flush against them invites the wrong one.
-            menu.append(&PredefinedMenuItem::separator())
-                .map_err(|e| e.to_string())?;
-        }
+        menu.append(&pause10_item).map_err(|e| e.to_string())?;
+        menu.append(&toggle_item).map_err(|e| e.to_string())?;
+        // A rule before Quit. The two above it are reversible in a click; this one ends the
+        // session, and putting it flush against them invites the wrong one.
+        menu.append(&PredefinedMenuItem::separator())
+            .map_err(|e| e.to_string())?;
         menu.append(&quit_item).map_err(|e| e.to_string())?;
 
         let build = |guid: Option<u128>| {
             let builder = TrayIconBuilder::new()
                 .with_menu(Box::new(menu.clone()))
                 .with_icon(icon_active.clone())
-                .with_tooltip(if crate::EXPERIMENTAL { "Khipu · Studio" } else { t.tray_tooltip })
+                .with_tooltip(t.tray_tooltip)
                 .with_menu_on_left_click(false);
             match guid {
                 Some(guid) => builder.with_guid(guid),
@@ -241,7 +234,7 @@ impl Tray {
         self.sync_visuals(t);
     }
 
-    /// Called on Windows appearance/display notifications from App::logic, including when hidden.
+    /// Called on Windows appearance/display notifications also with no window open.
     /// Build both states before replacing either; a failed allocation leaves the old pair intact.
     pub fn refresh_appearance(&mut self, t: &'static Strings) -> Result<(), String> {
         let appearance = crate::icons::Appearance::current();
@@ -265,13 +258,7 @@ impl Tray {
         let news = self.news.get();
         let shown = if news { self.appearance.tray_icon(paused, true).ok() } else { None };
         let _ = self.icon.set_icon(Some(shown.unwrap_or_else(|| icon.clone())));
-        let tooltip = if crate::EXPERIMENTAL {
-            "Khipu · Studio"
-        } else if news {
-            t.tray_tooltip_news
-        } else {
-            t.tray_tooltip
-        };
+        let tooltip = if news { t.tray_tooltip_news } else { t.tray_tooltip };
         let _ = self.icon.set_tooltip(Some(tooltip));
     }
 
@@ -308,7 +295,7 @@ impl Tray {
     /// When a running timed pause is due to end, if one is running at all.
     ///
     /// The only thing left in this app that needs a clock rather than an event, and therefore the
-    /// only reason to schedule a frame while the window is hidden.
+    /// only timer there is while no window is open.
     pub fn timed_pause_deadline(&self) -> Option<Instant> {
         match self.state {
             PauseState::PausedTimed(until) => Some(until),
@@ -316,7 +303,7 @@ impl Tray {
         }
     }
 
-    /// Call every frame. Ends a timed pause once it elapses, resyncing the toggle label.
+    /// Ends a timed pause once it elapses, resyncing the toggle label.
     pub fn tick(&mut self, t: &'static Strings) {
         if let PauseState::PausedTimed(until) = self.state
             && Instant::now() >= until

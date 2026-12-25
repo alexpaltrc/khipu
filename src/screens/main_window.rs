@@ -1,0 +1,160 @@
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+//! The main window: its frame, the page the model says is in front, the messages and what is over
+//! the page.
+//!
+//! The page is made anew when the kind of screen changes, and the ones that are not in front do not
+//! exist. A message is said once, here in the bar at the top or by the island, never by both.
+//!
+//! **Not here:** opening, placing and closing the window (`crate::shell`), and what any page draws.
+
+use std::mem::Discriminant;
+use std::sync::Arc;
+
+use gpui::{AnyView, Context, FocusHandle, RenderImage, Subscription, Window, div, img, prelude::*, px};
+use khipu_kit::motion::Presence;
+use khipu_kit::{CaptionWords, InfoBar, Tone, WindowFrame};
+
+use super::{Khipu, editor, folder, island, library, news, settings, tips, transfer, welcome};
+use crate::app::{BannerKind, View, words};
+use crate::install;
+
+const ICON: f32 = 16.0;
+
+pub struct MainWindow {
+    khipu: Khipu,
+    page: AnyView,
+    /// Which screen the page is.
+    kind: Discriminant<View>,
+    island: AnyView,
+    /// Drawn in this order, each over the one before.
+    over: [AnyView; 3],
+    bar: Presence<(Tone, String)>,
+    /// The app's icon, at the scale it was drawn for.
+    icon: Option<(f32, Arc<RenderImage>)>,
+    /// Where the keyboard is on a page that asks for nothing.
+    focus: FocusHandle,
+    _watching: Subscription,
+}
+
+impl MainWindow {
+    pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            page: Self::page(khipu, window, cx),
+            kind: std::mem::discriminant(&khipu.model.read(cx).view),
+            island: cx.new(|cx| island::Island::new(khipu, window, cx)).into(),
+            over: [
+                cx.new(|cx| news::News::new(khipu, window, cx)).into(),
+                cx.new(|cx| settings::Settings::new(khipu, window, cx)).into(),
+                cx.new(|cx| transfer::Transfer::new(khipu, window, cx)).into(),
+            ],
+            bar: Presence::default(),
+            icon: None,
+            focus,
+            _watching: cx.observe_in(&khipu.model, window, Self::follow),
+            khipu: khipu.clone(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn kind(&self) -> Discriminant<View> {
+        self.kind
+    }
+
+    fn page(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
+        match khipu.model.read(cx).view {
+            View::List => cx.new(|cx| library::Library::new(khipu, window, cx)).into(),
+            View::Edit(_) => cx.new(|cx| editor::Editor::new(khipu, window, cx)).into(),
+            View::Tips => cx.new(|cx| tips::Tips::new(khipu, window, cx)).into(),
+            View::Onboarding => cx.new(|cx| welcome::Welcome::new(khipu, window, cx)).into(),
+            View::FolderOptions(_) => cx.new(|cx| folder::Folder::new(khipu, window, cx)).into(),
+        }
+    }
+
+    fn follow(&mut self, model: gpui::Entity<crate::app::AppState>, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = std::mem::discriminant(&model.read(cx).view);
+        if self.kind != kind {
+            self.kind = kind;
+            // The keyboard is where the new page puts it, or here: never on something of the old one.
+            window.focus(&self.focus, cx);
+            self.page = Self::page(&self.khipu, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Khipu's own icon, drawn for the scale of this screen: one pixel of it to each of the screen's.
+    fn icon(&mut self, window: &Window) -> Arc<RenderImage> {
+        let scale = window.scale_factor();
+        if let Some((_, icon)) = self.icon.as_ref().filter(|(drawn, _)| *drawn == scale) {
+            return icon.clone();
+        }
+        let mut drawn = crate::icons::window((ICON * scale).round() as u32);
+        // The renderer keeps blue first.
+        drawn.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
+        let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.rgba).unwrap_or_default();
+        let icon = Arc::new(RenderImage::new([image::Frame::new(buffer)]));
+        self.icon = Some((scale, icon.clone()));
+        icon
+    }
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let icon = self.icon(window);
+        let model = self.khipu.model.read(cx);
+        let lang = model.settings.lang;
+        let words = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi).into();
+        let caption = CaptionWords {
+            minimize: words("Minimizar", "Minimize", "I-minimize", "छोटा करें"),
+            maximize: words("Maximizar", "Maximize", "I-maximize", "बड़ा करें"),
+            restore: words("Restaurar", "Restore", "Ibalik", "पहले जैसा करें"),
+            close: model.t().banner_close_tip.into(),
+        };
+        let close = model.t().banner_close_tip;
+        match model.note(false).filter(|_| model.note_in_bar()) {
+            Some(note) => {
+                let tone = if note.kind == BannerKind::Error { Tone::Error } else { Tone::Info };
+                self.bar.show((tone, note.message.to_owned()));
+            }
+            None => self.bar.hide(),
+        }
+        let bar = self.bar.frame(window, cx).map(|((tone, text), phase)| {
+            let (hold, shut) = (self.khipu.clone(), self.khipu.clone());
+            InfoBar::new("message", *tone, text.clone(), phase)
+                .on_hold(move |over, _, cx| hold.change(cx, |model| model.hold_note(false, *over)))
+                .on_close(close, move |_, _, cx| shut.change(cx, |model| model.close_note(false)))
+        });
+        WindowFrame::new(install::app_name(), caption).icon(img(icon).size(px(ICON))).child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .relative()
+                .track_focus(&self.focus)
+                .children(bar)
+                .child(div().flex_1().min_h_0().child(self.page.clone()))
+                .child(self.island.clone())
+                .children(self.over.clone()),
+        )
+    }
+}

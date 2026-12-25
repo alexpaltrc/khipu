@@ -311,11 +311,12 @@ pub fn another_waits() -> bool {
     gate().hold.is_some()
 }
 
-/// Keeps what is typed from reaching any program until dropped or [`Hold::end`].
-pub(super) struct Hold(usize);
+/// Keeps what is typed from reaching any program until dropped or [`Hold::end`], when it goes to
+/// whichever has the keyboard then.
+pub struct Hold(usize);
 
 impl Hold {
-    /// `finisher` is the key still going down, or 0.
+    /// `finisher` is the key still going down, whose repeats are not typing, or 0.
     pub fn begin(finisher: u16) -> Self {
         let id = gate().close(finisher);
         let _ = std::thread::Builder::new().name("typing-hold".into()).spawn(move || {

@@ -19,7 +19,7 @@
 
 //! The global shortcut that opens the search window, and the capture that changes it.
 //!
-//! The search window is drawn by [`crate::ui::search_view`], and the chosen expansion goes back
+//! The search window is opened by [`crate::shell`], and the chosen expansion goes back
 //! into the window it was opened over through [`crate::native_insert`].
 //!
 //! **One thread owns everything here.** Windows delivers a hot key to the thread that registered
@@ -27,7 +27,7 @@
 //! hook and the capture hooks all live on one thread parked in `GetMessageW`, costing nothing at
 //! rest. The interface talks to it through [`HotkeyWatch`]: commands go in through a channel and
 //! a posted message that wakes the thread; presses and capture progress come back as [`Event`]s,
-//! each with a repaint so the frame loop sees it at once.
+//! each with a wake, so the interface hears of it at once.
 //!
 //! **A shortcut is a key or a mouse button, with modifiers.** A key is registered with
 //! `RegisterHotKey`, which is first come, first served: if another program owns it, that is said,
@@ -44,6 +44,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
 use crate::i18n::Lang;
+use crate::typing_watch::Hold;
 use crate::wake::Wake;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_NONAME;
 
@@ -330,8 +331,9 @@ fn layout_key_name(vk: u32) -> Option<String> {
 
 /// What the thread reports.
 pub enum Event {
-    /// The shortcut was pressed.
-    Pressed(Option<crate::native_insert::Target>),
+    /// The shortcut was pressed, over this field if there was one. What is typed from then on waits
+    /// in the [`Hold`], for the window that is about to open.
+    Pressed(Option<crate::native_insert::Target>, Hold),
     /// While capturing: the modifiers held right now, to show as they are pressed.
     Held(u32),
     /// The capture is over, with this.
@@ -721,32 +723,12 @@ fn release() {
     });
 }
 
-/// Gives the keyboard's raw input back to Windows. winit asks for it when its event loop is made,
-/// for an event egui never reads, and while a process holds it Windows does not call that same
-/// process's low-level keyboard hook when one of its windows is in front — which is exactly when
-/// Settings listens for a new shortcut. Measured: with any other window in front the hook was
-/// called, with ours never. The mouse's raw input stays, since egui reads it. Has to run after the
-/// event loop exists, and only once: winit asks again only if told to listen anew, which nothing
-/// here does.
-fn give_back_raw_keyboard() {
-    use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_REMOVE};
-    let keyboard = RAWINPUTDEVICE {
-        usUsagePage: 0x01, // generic desktop
-        usUsage: 0x06,     // keyboard
-        dwFlags: RIDEV_REMOVE,
-        hwndTarget: Default::default(),
-    };
-    let _ = unsafe { RegisterRawInputDevices(&[keyboard], std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
-}
-
 /// Starts the thread and claims `preferred`, or the first of [`CANDIDATES`] that is free if it is
 /// not. The thread stays even when nothing could be claimed, so a shortcut can still be chosen in
 /// Settings.
 pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, PeekMessageW, MSG, PM_NOREMOVE, WM_HOTKEY, WM_USER};
-
-    give_back_raw_keyboard();
 
     let (events_tx, events) = std::sync::mpsc::channel();
     let (commands, inbox) = std::sync::mpsc::channel::<Command>();
@@ -794,12 +776,14 @@ pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
         while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
             match msg.message {
                 WM_HOTKEY if msg.wParam.0 as i32 == HOTKEY_ID && !capturing() => {
-                    // First, and on this thread, because it has to reach the window underneath
-                    // while that window still has the keyboard — a moment later it will be ours.
-                    tell(Event::Pressed(pressed_over()));
+                    // The rest on this thread too: it has to reach the window underneath while that
+                    // window still has the keyboard — a moment later it will be ours.
+                    let hold = Hold::begin((msg.lParam.0 >> 16) as u16);
+                    tell(Event::Pressed(pressed_over(), hold));
                 }
                 WM_MOUSE_PRESSED => {
-                    tell(Event::Pressed(pressed_over()));
+                    let hold = Hold::begin(0);
+                    tell(Event::Pressed(pressed_over(), hold));
                 }
                 WM_STEP_ASIDE => {
                     match (aside(), held) {

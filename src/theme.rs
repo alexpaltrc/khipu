@@ -44,14 +44,12 @@ pub enum ThemeMode {
     Light,
     Dark,
     /// «Ultra oscuro»: the dark theme on pure black, for OLED screens, where a black pixel is a pixel
-    /// switched off. Dark as far as egui and the title bar are concerned, with the dark palette's
-    /// surfaces taken down to black in `app/palette.rs`.
+    /// switched off. A dark theme with its surfaces taken down to black.
     ///
     /// Never written to disk under this name: see [`crate::settings::Settings::ultra_dark`].
     UltraDark,
     /// «I got chiiills»: the hidden theme, Khipu's own violet. Found in Consejos (↑ ↑ ↓ ↓ ← → ← →)
-    /// and only offered once found. A light theme as far as egui and the title bar are concerned —
-    /// its window is a pale violet — with its own palette laid over the light one in `app/palette.rs`.
+    /// and only offered once found. A light theme with colours of its own: its window is a pale violet.
     ///
     /// Never written to disk under this name: see [`crate::settings::Settings::khipu_theme`].
     Khipu,
@@ -139,35 +137,10 @@ pub fn is_light_taskbar() -> bool {
         .unwrap_or(false)
 }
 
-/// What [`read_animations`] last answered. Asked every frame by every control that moves, so it is
-/// kept here rather than asked of Windows each time; [`refresh_animations`] re-reads it when
-/// Windows announces the switch changed.
-static ANIMATIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
 /// Whether Windows' «Efectos de animación» switch is on. Off means nothing travels, slides or
 /// fades: everything appears and goes at once, as Windows' own menus and switches then do.
-pub fn animations_enabled() -> bool {
-    ANIMATIONS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Re-reads the switch. Returns whether it changed.
-pub fn refresh_animations() -> bool {
-    let now = read_animations();
-    ANIMATIONS.swap(now, std::sync::atomic::Ordering::Relaxed) != now
-}
-
 /// Unreadable counts as on, Windows' own default.
-fn read_animations() -> bool {
-    // The preview build can be shown the switch off without turning it off for the whole machine:
-    // a file beside the exe stands in for it, read at the same moments the real switch is.
-    if cfg!(feature = "preview")
-        && std::env::current_exe()
-            .ok()
-            .and_then(|exe| Some(exe.parent()?.join("preview-no-animations")))
-            .is_some_and(|flag| flag.exists())
-    {
-        return false;
-    }
+pub fn animations() -> bool {
     use windows::core::BOOL;
     use windows::Win32::UI::WindowsAndMessaging::{
         SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -182,6 +155,15 @@ fn read_animations() -> bool {
         )
     };
     read.is_err() || on.as_bool()
+}
+
+/// Whether this Windows can draw Mica behind a window that asks for it: 11 from its 22H2 on.
+pub fn mica() -> bool {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion")
+        .and_then(|key| key.get_value::<String, _>("CurrentBuild"))
+        .is_ok_and(|build| build.parse::<u32>().is_ok_and(|build| build >= 22621))
 }
 
 /// Native contrast themes override branded icon colours. Return background/foreground in RGB.
@@ -224,20 +206,6 @@ pub fn contrast_palette() -> Option<ContrastPalette> {
         GetSysColor, COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT,
         COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, SYS_COLOR_INDEX,
     };
-    // The preview build can be shown a contrast theme without switching the whole machine to one:
-    // Windows 11's «Acuático», the palette its own contrast settings open on.
-    if cfg!(feature = "preview") && std::env::var_os("EM_PREVIEW_CONTRAST").is_some() {
-        return Some(ContrastPalette {
-            window: [0x20, 0x20, 0x20],
-            text: [0xFF, 0xFF, 0xFF],
-            highlight: [0x8E, 0xE3, 0xF0],
-            highlight_text: [0x26, 0x3B, 0x50],
-            hotlight: [0x75, 0xE9, 0xFC],
-            gray: [0xA6, 0xA6, 0xA6],
-            button_face: [0x20, 0x20, 0x20],
-            button_text: [0xFF, 0xFF, 0xFF],
-        });
-    }
     contrast_colors()?;
     let rgb = |index: SYS_COLOR_INDEX| {
         let c = unsafe { GetSysColor(index) };

@@ -17,149 +17,47 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Fitting the window to whatever screen it happens to open on.
+//! What suits a screen: how large a window may be on it, where it may stand, and how large the
+//! letters are.
 //!
-//! This is a portable app: the same folder gets carried from a large desktop monitor to a laptop
-//! and back. Two things have to survive that trip — the window must not open bigger than the screen
-//! it lands on (including a size remembered from a *different* machine), and the interface must not
-//! be scaled for a 27" panel when it is being read on a 13" one.
+//! The same folder is carried from a desktop monitor to a laptop and back, and monitors come and go.
+//! The window must not open larger than the screen it lands on, nor where no screen is any more, and
+//! a short screen gets slightly smaller letters.
 //!
-//! Sizes here are always in egui *points*, never raw pixels: Windows' own display scaling already
-//! turns points into pixels, so a 150 %-scaled laptop reports a smaller point-space than its pixel
-//! count suggests — which is exactly the number that should decide how roomy the layout can be.
+//! Sizes are GPUI's pixels, which Windows' own scaling turns into the screen's: a laptop at 150 %
+//! reports fewer of them than it has, which is the number that says how much room there is.
+//!
+//! **Not here:** which screen a window opens on, and remembering where it was (`crate::shell`).
 
-use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-};
+use gpui::{Bounds, Pixels, Size, point, px, size};
 
-/// The usable part of the primary screen — the desktop minus the taskbar — in points.
-#[derive(Clone, Copy, Debug)]
-pub struct WorkArea {
-    pub left: f32,
-    pub top: f32,
-    pub width: f32,
-    pub height: f32,
-}
+/// The size the main window opens at the first time. Wide enough for the editor to keep its preview
+/// beside the form; on a smaller screen, [`fit`] has the last word.
+pub const DEFAULT_SIZE: Size<Pixels> = size(px(1240.0), px(840.0));
+/// The smallest it may be. The height is the editor's: at 480 its text box is down to two lines
+/// above Guardar, and at 540 it has room for about five.
+pub const MIN_SIZE: Size<Pixels> = size(px(620.0), px(540.0));
 
-impl WorkArea {
-    /// A window this size is guaranteed to fit, with a margin so it never looks wedged against the
-    /// screen edges.
-    pub fn fits(&self, desired: [f32; 2]) -> [f32; 2] {
-        [
-            desired[0].min(self.width * 0.94),
-            desired[1].min(self.height * 0.94),
-        ]
-    }
-
-    /// Turns a work-area rectangle in physical pixels into one in points, or `None` if the reading
-    /// is nonsense — a screen under 200 points on either side is not a screen, and fixed defaults
-    /// are a better answer than a window sized from a bad number.
-    ///
-    /// Both readings below arrive as a `RECT` and need exactly this, which is why it lives here
-    /// rather than twice: the two of them disagreeing about what counts as usable is precisely the
-    /// kind of drift that only shows up on somebody else's monitor.
-    pub fn from_rect(rect: RECT, scale: f32) -> Option<Self> {
-        let scale = if scale > 0.1 { scale } else { 1.0 };
-        let width = (rect.right - rect.left) as f32 / scale;
-        let height = (rect.bottom - rect.top) as f32 / scale;
-        if width < 200.0 || height < 200.0 {
-            return None;
-        }
-        Some(WorkArea {
-            left: rect.left as f32 / scale,
-            top: rect.top as f32 / scale,
-            width,
-            height,
-        })
-    }
-}
-
-/// Reads the primary screen's work area and converts it to points using `scale`.
+/// How much to scale the letters, given the height of the screen without its taskbar.
 ///
-/// `scale` is the display scaling factor (1.0 at 100 %, 1.5 at 150 %). Callers that already have a
-/// window should pass its own `scale_factor()`; before there is a window, [`system_scale`] is the
-/// best available answer.
-pub fn work_area(scale: f32) -> Option<WorkArea> {
-    let mut rect = RECT::default();
-    let ok = unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some(&mut rect as *mut RECT as *mut std::ffi::c_void),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    };
-    if ok.is_err() {
-        return None;
-    }
-    WorkArea::from_rect(rect, scale)
-}
-
-/// The system display scaling factor, for use before a window exists.
-pub fn system_scale() -> f32 {
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
-    if dpi == 0 {
-        1.0
-    } else {
-        dpi as f32 / 96.0
-    }
-}
-
-/// How much to scale the type ramp, given the height of the screen in points.
-///
-/// The sizes themselves are Windows 11's own (see `apply_layout_style`), so on any ordinary screen
-/// this is exactly 1.0 and the text matches what Settings and File Explorer use. Only a short
-/// laptop panel pulls it in, and only slightly: a tenth smaller buys back a row or two without
+/// The sizes themselves are Windows 11's own, so on any ordinary screen this is exactly 1. Only a
+/// short laptop panel pulls it in, and only slightly: a tenth smaller buys back a row or two without
 /// making anything hard to read.
-pub fn text_scale(work_height_points: f32) -> f32 {
-    const SMALL: f32 = 700.0;
-    const ROOMY: f32 = 900.0;
-    let t = ((work_height_points - SMALL) / (ROOMY - SMALL)).clamp(0.0, 1.0);
-    0.9 + 0.1 * t
+pub fn text_scale(work_height: Pixels) -> f32 {
+    const SMALL: Pixels = px(700.0);
+    const ROOMY: Pixels = px(900.0);
+    0.9 + 0.1 * ((work_height - SMALL) / (ROOMY - SMALL)).clamp(0.0, 1.0)
 }
 
-/// The size the window opens at, and the smallest it is ever allowed to be.
+/// Where `window` goes on a screen whose free part is `area`: exactly where it is if it fits, and
+/// otherwise as little smaller and as little further in as it takes.
 ///
-/// Shared with `main.rs` so the builder and the on-show repair agree; a minimum enforced in one
-/// place and ignored in the other is how a window ends up too small to use.
-///
-/// The minimum height is the editor's. Measured on the built window with the minimum lowered: at
-/// 480 the library still shows its title, search and seven rows, but the editor's text box shrinks
-/// to about two lines above Guardar; at 540 it has room for about five. (540 was first chosen for
-/// a second row of folder chips that pushed a footer off the bottom. Both are gone; the number
-/// stays for the editor.)
-///
-/// The default is wide enough for the editor to keep its preview beside the form rather than under
-/// it (a test in `ui::edit_form` holds it to that), and on a screen too small for it the window
-/// opens at most 94% of the screen instead. Once the person resizes it, eframe remembers their size
-/// and this is never used again.
-pub const DEFAULT_SIZE: [f32; 2] = [1240.0, 840.0];
-pub const MIN_SIZE: [f32; 2] = [620.0, 540.0];
-
-/// The work area of the monitor a given window is actually on.
-///
-/// [`work_area`] asks `SPI_GETWORKAREA`, which only ever answers for the *primary* monitor. On a
-/// laptop docked to two external screens that is very often not the monitor the window is on, so
-/// every decision made from it — how big the window may be, whether its position is on-screen — was
-/// being taken against the wrong rectangle.
-pub fn work_area_of_window(hwnd: windows::Win32::Foundation::HWND, scale: f32) -> Option<WorkArea> {
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    };
-
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    let ok = unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        GetMonitorInfoW(monitor, &mut info)
-    };
-    if !ok.as_bool() {
-        return None;
-    }
-    WorkArea::from_rect(info.rcWork, scale)
+/// A ceiling and a floor. Too large is a nuisance that can be dragged back; too small has no edges
+/// left to grab. On a screen too small for even the smallest, the screen wins.
+pub fn fit(window: Bounds<Pixels>, area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = window.size.min(&area.size.map(|side| side * 0.94)).max(&MIN_SIZE.min(&area.size));
+    let last = area.bottom_right() - point(size.width, size.height);
+    Bounds { origin: window.origin.min(&last).max(&area.origin), size }
 }
 
 /// Puts a window in front of whatever the person is looking at, and gives it the keyboard.
@@ -201,128 +99,41 @@ pub fn bring_to_front(hwnd: windows::Win32::Foundation::HWND) {
     }
 }
 
-/// Hands the keyboard back to `hwnd` when Windows has left this thread holding no focus at all.
-///
-/// This is the repair for a bug that was reported as "the text box deselects itself and then I
-/// cannot type anything". Measured on the running app, the broken state is exactly this: the window
-/// is visible, foreground *and* active, and `GetFocus()` for its thread returns nothing. egui keeps
-/// its own idea of which widget is focused right through it, so the box is still the one that would
-/// receive the text — but egui only paints the caret while the viewport has the focus, so the box
-/// stops looking selected, and there is no keyboard focus for the typing to arrive on anyway.
-///
-/// The part that makes it maddening rather than merely odd is that clicking does not undo it.
-/// Windows assigns the focus when a window is *activated*, and ours is already the active window,
-/// so no amount of clicking inside it ever produces another activation. Hiding the window to the
-/// tray and opening it again does produce one, which is how the workaround was found before the
-/// cause was.
-///
-/// So this asks Windows once per frame what its own view of the focus is, and puts it back when it
-/// has gone missing. `GetGUIThreadInfo` is the only call that answers honestly here — `GetFocus`
-/// alone cannot tell "nobody has it" apart from "a menu has it", and those two must not be treated
-/// the same.
-///
-/// Returns whether it had to step in, which is nothing the app acts on: it is there so the fix can
-/// be measured rather than assumed.
-pub fn restore_keyboard_focus(hwnd: windows::Win32::Foundation::HWND) -> bool {
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetGUIThreadInfo, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE,
-    };
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    if hwnd.is_invalid() {
-        return false;
+    fn at(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }
     }
 
-    let mut info = GUITHREADINFO {
-        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
-        ..Default::default()
-    };
-    // Only ever about our own thread. Asking about somebody else's would be both rude and useless:
-    // the focus is per-thread, and the one that is broken is ours.
-    if unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) }.is_err() {
-        return false;
+    /// A second screen to the left of the first, so that nothing may count from zero.
+    fn area() -> Bounds<Pixels> {
+        at(-1000.0, 0.0, 1000.0, 700.0)
     }
 
-    // Three states where Windows has parked the focus deliberately and taking it back would break
-    // something the person is in the middle of: a menu is open (the window's own system menu counts,
-    // and it is on this thread), the window is being dragged or resized, or the mouse is captured —
-    // which it is for the whole time a button is held down, so this also keeps the repair out of
-    // the middle of a drag in the list.
-    if info.flags.contains(GUI_INMENUMODE)
-        || info.flags.contains(GUI_SYSTEMMENUMODE)
-        || info.flags.contains(GUI_POPUPMENUMODE)
-        || !info.hwndMenuOwner.is_invalid()
-        || !info.hwndMoveSize.is_invalid()
-        || !info.hwndCapture.is_invalid()
-    {
-        return false;
+    #[test]
+    fn a_window_from_a_larger_screen_comes_back_inside_this_one() {
+        assert_eq!(fit(at(-1400.0, 900.0, 1400.0, 1100.0), area()), at(-1000.0, 42.0, 940.0, 658.0));
     }
 
-    // Nothing but the broken shape is touched. `hwndFocus` already pointing somewhere means the
-    // keyboard has an owner and it is not our business which; `hwndActive` not being our window
-    // means we are not the one being typed into, so putting the focus here would be taking it.
-    if info.hwndActive != hwnd || !info.hwndFocus.is_invalid() {
-        return false;
+    #[test]
+    fn a_window_too_small_to_use_grows_to_the_minimum() {
+        assert_eq!(fit(at(-900.0, 80.0, 200.0, 150.0), area()).size, MIN_SIZE);
+        // Unless the screen itself is smaller.
+        let tiny = at(0.0, 0.0, 600.0, 500.0);
+        assert_eq!(fit(at(0.0, 0.0, 200.0, 150.0), tiny), tiny);
     }
 
-    unsafe {
-        // `SetFocus` returns whichever window *used* to hold the focus, and windows-rs turns a null
-        // one into `Err` — which is precisely the case every single time this runs, since having
-        // nothing focused is the reason we are here. So the result says nothing about whether it
-        // worked; the only honest check is to ask again.
-        let _ = SetFocus(Some(hwnd));
-        GetFocus() == hwnd
-    }
-}
-
-/// Looks for that state every two seconds while `hwnd` is in view, with a timer of its own on the
-/// window's thread, so an idle window does not have to be drawn for it. It stops by itself once the
-/// window is hidden, and the next frame in view starts it again.
-pub fn watch_keyboard_focus(hwnd: windows::Win32::Foundation::HWND) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, KillTimer, SetTimer};
-    static WATCHING: AtomicBool = AtomicBool::new(false);
-    const TIMER: usize = 0x4B48;
-    const EVERY_MS: u32 = 2000;
-
-    unsafe extern "system" fn look(hwnd: HWND, _: u32, timer: usize, _: u32) {
-        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
-            restore_keyboard_focus(hwnd);
-        } else {
-            let _ = unsafe { KillTimer(Some(hwnd), timer) };
-            WATCHING.store(false, Ordering::Relaxed);
-        }
+    #[test]
+    fn a_window_that_fits_is_left_where_it_is() {
+        let window = at(-950.0, 50.0, 700.0, 560.0);
+        assert_eq!(fit(window, area()), window);
     }
 
-    if !WATCHING.swap(true, Ordering::Relaxed) && unsafe { SetTimer(Some(hwnd), TIMER, EVERY_MS, Some(look)) } == 0 {
-        WATCHING.store(false, Ordering::Relaxed);
+    #[test]
+    fn letters_shrink_only_on_a_short_screen() {
+        assert_eq!(text_scale(px(1040.0)), 1.0);
+        assert_eq!(text_scale(px(500.0)), 0.9);
     }
-}
-
-/// Whether Windows is sending the keyboard to `hwnd` right now: it is the foreground window and
-/// its thread's focus is on it.
-///
-/// egui does not ask this. It keeps the answer winit last reported, and winit reports only when
-/// its own pair of flags changes — one set by activation, one by `WM_SETFOCUS` — so a single
-/// notice lost between the two leaves egui sure the window is unfocused for as long as it stays
-/// active. While egui thinks so, a clicked text box takes the typing but paints neither its caret
-/// nor its highlight, and clicking cannot end it, because a click on the active window activates
-/// nothing. Asking Windows every frame instead makes the answer true by construction.
-///
-/// `None` when the question cannot be put, so the caller keeps what it had rather than guessing.
-pub fn has_keyboard_focus(hwnd: windows::Win32::Foundation::HWND) -> Option<bool> {
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetGUIThreadInfo, GUITHREADINFO};
-
-    if hwnd.is_invalid() {
-        return None;
-    }
-    let mut info = GUITHREADINFO {
-        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) }.ok()?;
-    Some(unsafe { GetForegroundWindow() } == hwnd && info.hwndFocus == hwnd)
 }

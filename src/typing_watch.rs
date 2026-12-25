@@ -45,8 +45,8 @@ mod classic;
 mod field;
 mod keyboard;
 use field::{Before, Clue, Focused, Way, Written};
-pub use keyboard::{Chord, Room, OWN_INPUT, another_waits, send_paste, send_room, send_text};
-use keyboard::{Event, Hold, Typed};
+pub use keyboard::{Chord, Hold, Room, OWN_INPUT, another_waits, send_paste, send_room, send_text};
+use keyboard::{Event, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
@@ -108,6 +108,8 @@ pub struct Questions {
     pub title: String,
     pub reply: Sender<(String, isize)>,
     pub revision: usize,
+    /// What is typed until they are on screen is for them.
+    pub hold: Hold,
     taken: Arc<Mutex<Taken>>,
 }
 
@@ -197,17 +199,17 @@ struct Prompts {
 
 impl Prompts {
     /// Hands the questions to the interface and waits. No answers ever go to the ordinary paste path.
-    fn ask(&self, target: Target, spec: crate::yaml::form::FormSpec, title: String, revision: usize) -> Option<(String, isize)> {
+    fn ask(&self, target: Target, spec: crate::yaml::form::FormSpec, title: String, revision: usize, hold: Hold) -> Option<(String, isize)> {
         let _muted = Muted::begin();
         let (reply, receive) = channel();
         let taken = Arc::new(Mutex::new(Taken::NotYet));
-        self.send.send(Questions { target, spec, title, reply, revision, taken: taken.clone() }).ok()?;
+        self.send.send(Questions { target, spec, title, reply, revision, hold, taken: taken.clone() }).ok()?;
         self.wake.wake();
         answer(&receive, &taken, &|| still_active(revision), SHOW_UP)
     }
 
     /// Asks, and waits for the window to have the keyboard again once there is an answer.
-    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation) -> Option<(String, field::Place)> {
+    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation, hold: Hold) -> Option<(String, field::Place)> {
         let spec = crate::native_insert::form(entry)?;
         let target = place.target;
         let active = || still_active(revision);
@@ -228,7 +230,7 @@ impl Prompts {
             _ => None,
         };
         let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
-        let (value, launcher) = self.ask(target, spec, title, revision)?;
+        let (value, launcher) = self.ask(target, spec, title, revision, hold)?;
         if !still_active(revision) || !target.wait_for_return(launcher) {
             return None;
         }
@@ -515,9 +517,7 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
         }
         return STATS.wrote(written);
     }
-    // The questions need the keyboard.
-    hold.end();
-    ask(uia, prompts, entry, revision, place, separator);
+    ask(uia, prompts, entry, revision, place, separator, hold);
 }
 
 /// Replaces a trigger only the document shows. No key is held: the next ones are most often part
@@ -530,15 +530,15 @@ fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, re
     let separator = text.chars().last().filter(|c| c.is_whitespace() && !entry.trigger.ends_with(*c));
     match entry.literal_text() {
         Some(value) => STATS.wrote(place.write(uia, &with_separator(&value, separator), &valid, &|| ())),
-        None => ask(uia, prompts, entry, revision, place, separator),
+        None => ask(uia, prompts, entry, revision, place, separator, Hold::begin(0)),
     }
 }
 
 /// How long a page may take to have its field back after the questions, each of the three times.
 const BACK: Duration = Duration::from_millis(1000);
 
-fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>) {
-    let Some((value, place)) = prompts.resolve(entry, revision, place, uia) else { return };
+fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>, hold: Hold) {
+    let Some((value, place)) = prompts.resolve(entry, revision, place, uia, hold) else { return };
     STATS.wrote(put_answer(uia, &with_separator(&value, separator), place, revision));
 }
 
@@ -862,7 +862,7 @@ mod tests {
         let (send, receive) = channel();
         drop(receive);
         let prompts = Prompts { wake: Wake::default(), send };
-        assert!(prompts.ask(Target::nowhere(), Default::default(), String::new(), 0).is_none());
+        assert!(prompts.ask(Target::nowhere(), Default::default(), String::new(), 0, Hold::begin(0)).is_none());
         assert!(!keyboard::muted());
     }
 

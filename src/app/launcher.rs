@@ -71,7 +71,7 @@ pub struct Session {
 }
 
 /// What something done in the launcher leads to.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Stay,
     Dismiss,
@@ -113,16 +113,17 @@ impl Session {
     }
 
     /// Opened by a trigger that asks something. The trigger stays in the document until the worker
-    /// has found it again.
-    pub fn questions(lang: Lang, asked: typing_watch::Questions) -> Self {
-        Self {
+    /// has found it again. What is typed meanwhile is held for the window.
+    pub fn questions(lang: Lang, asked: typing_watch::Questions) -> (Self, typing_watch::Hold) {
+        let session = Self {
             lang,
             form: Some(Form::new(asked.title, asked.spec)),
             target: Some(asked.target),
             reply: Some(asked.reply),
             revision: asked.revision,
             ..Self::default()
-        }
+        };
+        (session, asked.hold)
     }
 
     pub fn hits(&self) -> Vec<&Hit> {

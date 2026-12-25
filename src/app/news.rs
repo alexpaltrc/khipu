@@ -23,7 +23,7 @@
 
 use crate::app::words::in_lang;
 use crate::i18n::Lang;
-use crate::ui::glyphs::Glyph;
+use khipu_kit::glyph;
 
 /// The release the card is for. Changing it is what shows the card again, to everyone.
 pub const RELEASE: &str = "0.0.12";
@@ -31,17 +31,17 @@ pub const RELEASE: &str = "0.0.12";
 /// One new thing: its icon, what it is called, where to start, and, when the place is a few clicks
 /// deep, the way there, with the very icons the person will be looking for.
 pub struct Item {
-    pub icon: Glyph,
+    pub icon: &'static str,
     pub title: &'static str,
     pub line: &'static str,
-    pub path: Vec<(Option<Glyph>, &'static str)>,
+    pub path: Vec<(Option<&'static str>, &'static str)>,
 }
 
 pub fn items(lang: Lang) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi);
     vec![
         Item {
-            icon: Glyph::Sparkle,
+            icon: glyph::SPARKLE,
             title: s("Solo Khipu", "Only Khipu", "Khipu lang", "सिर्फ़ Khipu"),
             line: s(
                 "Khipu ya no depende de programas de otros: todo lo hace por sí mismo, y la descarga pesa casi tres veces menos.",
@@ -52,7 +52,7 @@ pub fn items(lang: Lang) -> Vec<Item> {
             path: vec![],
         },
         Item {
-            icon: Glyph::Undo,
+            icon: glyph::UNDO,
             title: s("Ctrl+Z, de una vez", "Ctrl+Z, in one go", "Ctrl+Z, isang beses lang", "Ctrl+Z, एक बार में"),
             line: s(
                 "Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.",
@@ -63,7 +63,7 @@ pub fn items(lang: Lang) -> Vec<Item> {
             path: vec![],
         },
         Item {
-            icon: Glyph::Lock,
+            icon: glyph::LOCK,
             title: s("Nunca en contraseñas", "Never in passwords", "Hindi kailanman sa password", "पासवर्ड में कभी नहीं"),
             line: s(
                 "No se activan al escribir una contraseña, ni en los programas que elijas.",
@@ -71,10 +71,10 @@ pub fn items(lang: Lang) -> Vec<Item> {
                 "Hindi gumagana ang mga expansion sa password at sa mga program na pinili mo.",
                 "पासवर्ड में और आपके चुने प्रोग्रामों में विस्तार नहीं चलते।",
             ),
-            path: vec![(Some(Glyph::Settings), lang.strings().settings_title)],
+            path: vec![(Some(glyph::SETTINGS), lang.strings().settings_title)],
         },
         Item {
-            icon: Glyph::Refresh,
+            icon: glyph::REFRESH,
             title: s("Actualiza sin notarlo", "Updates you don't notice", "Tahimik na update", "बिना पता चले अपडेट"),
             line: s(
                 "Tras una actualización, Khipu vuelve solo a la bandeja.",

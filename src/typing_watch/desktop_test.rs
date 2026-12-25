@@ -471,7 +471,7 @@ fn desktop_round_trip() {
                 }
                 q.reply.send((answer(&q.spec), 0)).unwrap();
             });
-            if let Some((value, place)) = prompts.resolve(&entry, revision, place, &uia) {
+            if let Some((value, place)) = prompts.resolve(&entry, revision, place, &uia, Hold::begin(0)) {
                 put_answer(&uia, &value, place, revision);
             }
         });
@@ -673,7 +673,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
                     q.reply.send((answer(&q.spec), 0)).unwrap();
                 }
             });
-            prompts.resolve(&entry, revision, place, uia)
+            prompts.resolve(&entry, revision, place, uia, Hold::begin(0))
         });
         if kind == "redirect" {
             assert!(answered.is_none());

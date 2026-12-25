@@ -27,16 +27,14 @@
 //! builds this without a console, so a panic without the hook is a program that simply vanishes
 //! off the screen.
 //!
-//! Then the single-instance mutex, then the window. Note the mutex is named per *session*, not per
+//! Then the single-instance mutex, the library and the tray icon, and with all of it in hand,
+//! `shell::run`, which is the rest of the day. Note the mutex is named per *session*, not per
 //! folder: a second copy started from a different folder is still a second copy, and two tray
 //! icons for one program is the thing being prevented.
 //!
 //! Warnings gathered along the way are not shown as they happen. Nothing here is worth refusing to
-//! start over, so they are carried in `StartupContext` and put on screen together once there is
+//! start over, so they are carried in `Loaded` and put on screen together once there is
 //! somewhere to put them.
-
-/// This build is an isolated UI studio: no global autostart writes and no shared instance mutex.
-pub const EXPERIMENTAL: bool = cfg!(feature = "preview");
 
 mod app;
 mod autostart;
@@ -47,7 +45,6 @@ mod disk;
 mod display;
 mod exclusions;
 mod folders;
-mod fonts;
 mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
@@ -55,9 +52,10 @@ mod install;
 mod instance;
 mod legacy;
 mod native_insert;
-mod pacing;
 mod paste;
+mod screens;
 mod settings;
+mod shell;
 mod support;
 mod sysevents;
 mod textdrop;
@@ -65,12 +63,9 @@ mod theme;
 mod transfer;
 mod tray;
 mod typing_watch;
-mod ui;
 mod wake;
 mod yaml;
 
-use app::{KhipuApp, StartupContext};
-use eframe::egui;
 use settings::SettingsStore;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -150,6 +145,8 @@ fn main() {
 
     match instance::claim(after_crash.is_some()) {
         instance::Claim::Ours => {}
+        // The other one shows itself, which is what whoever opened this wanted.
+        instance::Claim::Taken if instance::ask_to_show() => return,
         instance::Claim::Taken => return say(rfd::MessageLevel::Info, t.already_running),
         instance::Claim::Unknown => startup_warnings.push(t.instance_guard_warning.to_string()),
     }
@@ -179,15 +176,13 @@ fn main() {
 
     // Before the settings switch first reads it, so that an entry written before the name had a
     // space shows as what it is: this copy starting at login. The installed copy never wrote one.
-    if !EXPERIMENTAL && !layout.packaged {
+    if !layout.packaged {
         autostart::adopt_legacy(&exe_path);
     }
 
     // A copy from before 0.0.12 may have left its expansion helper running. Two engines would
     // expand every trigger twice, so it is stopped before this one starts.
-    if !EXPERIMENTAL {
-        legacy::stop_bundled_engine(&layout);
-    }
+    legacy::stop_bundled_engine(&layout);
 
     let match_file_path = layout.library();
     // Set when there are bytes on disk that could not be turned into a model. While it is set the
@@ -245,63 +240,7 @@ fn main() {
         }
     };
 
-    // Never larger than the screen it is opening on. The generous defaults suit a desktop monitor;
-    // on a laptop panel they would put the buttons below the bottom edge, which on a window started in
-    // the tray, with no taskbar button yet, is genuinely hard to recover from.
-    let work_area = display::work_area(display::system_scale());
-    let fit = |desired: [f32; 2]| match work_area {
-        Some(area) => area.fits(desired),
-        None => desired,
-    };
-
-    let icon = icons::window(64);
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title(if EXPERIMENTAL { "Khipu · Vista de prueba" } else { install::app_name() })
-        .with_inner_size(fit(display::DEFAULT_SIZE))
-        // Not passed through `fit`. This is the floor, and clamping a floor to the screen is how
-        // a small primary monitor ends up licensing a window too small to use on a large one.
-        .with_min_inner_size(display::MIN_SIZE)
-        .with_visible(!start_hidden)
-        // A button on the taskbar like any other app's, while the window is open; a hidden window
-        // has none. A start in the tray leaves it off until the window is first shown
-        // (`show_and_focus`), so logging in does not flash a button for the moment eframe shows
-        // the cloaked window before hiding it.
-        .with_taskbar(!start_hidden)
-        // See-through where nothing is painted, so the Mica behind it shows (`app::page_fill`).
-        .with_transparent(true)
-        // Until the window is made and takes the exe's own resource (`app::window`).
-        .with_icon(egui::IconData { rgba: icon.rgba, width: icon.width, height: icon.height });
-    // The preview build can open behind whatever is in use, for screenshots taken while somebody
-    // is typing elsewhere: shown without being activated, so the keyboard stays where it was.
-    if EXPERIMENTAL && std::env::var_os("EM_PREVIEW_BACKGROUND").is_some() {
-        viewport = viewport.with_active(false);
-    }
-    // And at an exact size, `1925x1295`, for captures drawn at `EM_PREVIEW_ZOOM`: the layout of a
-    // window that size divided by the zoom, at every pixel of the larger one.
-    if EXPERIMENTAL {
-        let size = std::env::var("EM_PREVIEW_SIZE").ok().and_then(|s| {
-            let (w, h) = s.split_once('x')?;
-            Some([w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?])
-        });
-        if let Some(size) = size {
-            viewport = viewport.with_inner_size(size);
-        }
-    }
-
-    let native_options = eframe::NativeOptions {
-        viewport,
-        // Without this, eframe's "persistence" feature (window position, which folders are
-        // expanded, ...) defaults to a system-wide per-user config directory — breaking the
-        // "everything lives in this one portable folder" promise. Keep it inside our own state
-        // folder instead.
-        persistence_path: Some(manager_dir.join("ui_state.ron")),
-        // The swap does not wait for the monitor; each frame waits for the compositor instead, in
-        // `pacing`, which costs the processor nothing while it waits. See that module for why.
-        glow_options: eframe::egui_glow::GlowConfiguration { vsync: false, ..Default::default() },
-        ..Default::default()
-    };
-
-    // Ready to expand as soon as the window exists.
+    // Ready to expand as soon as the keyboard is listened to.
     typing_watch::publish(&match_file, &settings.excluded_apps);
 
     let loaded = app::Loaded {
@@ -314,15 +253,5 @@ fn main() {
         warnings: startup_warnings,
         load_error,
     };
-    let startup_ctx = StartupContext { loaded, tray, start_hidden };
-
-    let opened = eframe::run_native(
-        "Khipu",
-        native_options,
-        Box::new(move |cc| Ok(Box::new(KhipuApp::new(cc, startup_ctx)))),
-    );
-    // No window at all, as on a machine whose graphics driver has no OpenGL: said, not swallowed.
-    if opened.is_err() {
-        say(rfd::MessageLevel::Error, t.window_failed);
-    }
+    shell::run(shell::Start { loaded, tray, hidden: start_hidden, folder: manager_dir });
 }

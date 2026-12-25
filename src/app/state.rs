@@ -20,7 +20,7 @@
 
 //! Everything the interface reads, and every mutation it can perform.
 //!
-//! The screens under [`crate::ui`] never open `expansions.yml` or `settings.json` themselves: they
+//! The screens under [`crate::screens`] never open `expansions.yml` or `settings.json` themselves: they
 //! call a method here, and that method is what validates, saves, reloads and sets the banner. If a
 //! change has to reach the disk, it belongs in this file, not in a view.
 
@@ -35,7 +35,7 @@ use crate::yaml::io as yaml_io;
 use crate::yaml::model::{MatchEntry, MatchFile};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -78,34 +78,6 @@ pub enum View {
     /// person does to a folder perhaps twice in its life, and a panel that shows them at all times
     /// spends a fifth of the window on them for ever. Reached from the library, one step back.
     FolderOptions(String),
-}
-
-pub enum PendingConfirmKind {
-    /// One expansion, carrying the row index rather than only the trigger. The row is what was
-    /// clicked, and a hand-edited `expansions.yml` can hold two entries with the same trigger, which
-    /// deleting by trigger would take out together.
-    DeleteOne { index: usize },
-    DeleteFolder { folder: String },
-    DeleteSelection,
-    /// Not a deletion, and the one kind still asked: after a new prefix in Ajustes, whether to
-    /// rename every listed trigger to it too, in the app's own modal. The items are (old, new) pairs.
-    RenamePrefix,
-}
-
-/// A deletion about to happen, or a rename of many triggers at once awaiting an answer.
-///
-/// A deletion is not asked about: it goes, and the island offers to take it back, as do Ctrl+Z
-/// and the ⋯ menu. It waits here for one frame all the same, so the list can draw the rows it
-/// takes once more and keep what they looked like — they shrink and fade where they stood while
-/// the rest close up, rather than vanishing between two frames.
-pub struct PendingConfirm {
-    pub kind: PendingConfirmKind,
-    /// The affected triggers, as they were when asked — with, for the rename, the new name beside
-    /// each, and for a deletion nothing.
-    pub items: Vec<(String, String)>,
-    pub expanded: bool,
-    /// Whether a frame has gone by since: a deletion goes on the frame after it was asked for.
-    pub seen: bool,
 }
 
 /// Which half of a transfer the folder picker is standing in front of.
@@ -273,6 +245,8 @@ pub struct Banner {
     pub undo: Option<u64>,
     /// When it was posted: a plain message goes away by itself a few seconds after this.
     pub posted: Instant,
+    /// Since when the pointer has been on it: its time does not run meanwhile.
+    held: Option<Instant>,
     /// Which message this is, counted from the start: the island tells one from the next by it.
     pub seq: u64,
 }
@@ -294,6 +268,20 @@ impl Banner {
         }
         let reading = 4.0 + 0.05 * self.message.chars().count() as f32;
         Some(std::time::Duration::from_secs_f32(reading.min(10.0)))
+    }
+
+    /// What is left of that, as of `now`.
+    fn left(&self, now: Instant) -> Option<Duration> {
+        Some(self.lifetime()?.saturating_sub(self.held.unwrap_or(now).saturating_duration_since(self.posted)))
+    }
+
+    /// The pointer came onto it, or went: its time stops, and goes on from where it was.
+    fn hold(&mut self, over: bool, now: Instant) {
+        if over {
+            self.held.get_or_insert(now);
+        } else if let Some(since) = self.held.take() {
+            self.posted += now - since;
+        }
     }
 }
 
@@ -391,7 +379,7 @@ pub(super) struct ListCacheKey {
 
 /// The minutes since 1970. The list is rebuilt when it turns, which keeps its date rows true: every
 /// time zone sits a whole number of minutes from UTC, so a local minute turns when this one does.
-/// One rebuild a minute, and only while frames are being drawn; the list screen asks for the frame
+/// One rebuild a minute, and only while the list is on screen, which asks for it
 /// when it shows a date, see [`seconds_to_next_minute`].
 fn clock_minute() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 60)
@@ -403,58 +391,29 @@ pub fn seconds_to_next_minute() -> std::time::Duration {
     std::time::Duration::from_secs(60) - std::time::Duration::from_millis((now.as_millis() % 60_000) as u64)
 }
 
-/// Who Windows' own dialogs belong to.
-///
-/// The confirmations and the file pickers are drawn by Windows, not by this app, and Windows has to
-/// be told which window each one is *for*. Told nothing, it makes them ownerless, and two things
-/// follow: they open centred on the screen rather than on the window they came from, and when one
-/// closes Windows is under no obligation to hand the keyboard back to us. It can leave this thread
-/// with no focused window at all — which is the failure
-/// [`crate::display::restore_keyboard_focus`] exists to undo, and naming an owner here is the same
-/// bug attacked from the other end.
-///
-/// It carries the window's handle and not the window, deliberately: `AppState` decides and saves,
-/// and holding the window would be reaching well past that. A dialog needs nothing but the number
-/// that names its owner, and a number is `Copy` and keeps nothing alive.
-#[derive(Clone, Copy)]
-pub struct DialogOwner(Option<std::num::NonZeroIsize>);
-
-impl DialogOwner {
-    pub(super) fn new(hwnd: Option<windows::Win32::Foundation::HWND>) -> Self {
-        Self(hwnd.and_then(|hwnd| std::num::NonZeroIsize::new(hwnd.0 as isize)))
-    }
+/// What the model wants done and only [`crate::shell`] can do. Taken with [`AppState::take_asks`]
+/// once the change that asked is over.
+pub enum Ask {
+    /// The language changed: the tray and the names of the keys speak it too.
+    Language,
+    /// The theme changed.
+    Theme,
+    /// Pause, or go on: the tray keeps which.
+    TogglePause,
+    /// A file, chosen in Windows' own dialog, for [`AppState::picked`].
+    File(FileFor),
 }
 
-impl raw_window_handle::HasWindowHandle for DialogOwner {
-    fn window_handle(
-        &self,
-    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
-        let hwnd = self.0.ok_or(raw_window_handle::HandleError::Unavailable)?;
-        // The one thing the unsafety is about is whether the handle is real and belongs to this
-        // thread. It is our own main window, created by this thread, and every dialog that asks is
-        // modal — the call that opened it is still on the stack below, so the window cannot have
-        // gone anywhere in the meantime. When there is no window, `rfd` gets the `Err` and falls
-        // back to an ownerless dialog, exactly as it behaved before it was ever asked.
-        Ok(unsafe {
-            raw_window_handle::WindowHandle::borrow_raw(raw_window_handle::RawWindowHandle::Win32(
-                raw_window_handle::Win32WindowHandle::new(hwnd),
-            ))
-        })
-    }
+/// What a file is being asked for.
+pub enum FileFor {
+    /// To write these to. `folder` is the one they are all of, when there is one.
+    Export { export: crate::transfer::Export, folder: Option<String> },
+    Logs,
+    Import,
 }
 
-impl raw_window_handle::HasDisplayHandle for DialogOwner {
-    fn display_handle(
-        &self,
-    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
-        // Windows has no display handle to speak of, and `rfd` never reads this one on Windows —
-        // it is here because `set_parent` asks for both traits. The constructor is the safe one.
-        Ok(raw_window_handle::DisplayHandle::windows())
-    }
-}
-
-/// All application state that isn't specific to rendering one particular screen. Owned by
-/// [`KhipuApp`] and passed down to the `ui::*` view functions.
+/// All application state that isn't specific to rendering one particular screen. There is one, in
+/// an entity the shell keeps, and every screen reads it.
 pub struct AppState {
     pub match_file: MatchFile,
     pub match_file_path: PathBuf,
@@ -463,18 +422,24 @@ pub struct AppState {
     pub settings_store: SettingsStore,
     pub view: View,
     /// Ajustes is a dialog over whatever screen is behind it, not a screen of its own. See
-    /// [`crate::ui::settings_view`].
+    /// [`crate::screens::settings`].
     pub settings_open: bool,
     /// What was said while Ajustes was open. It is shown inside the dialog, because the banner
     /// behind it is under the dimmed backdrop, and it is dropped when the dialog closes.
     pub settings_note: Option<Banner>,
     pub typing_trial: super::trial::Trial,
-    /// «Novedades», over the list after an update. See [crate::ui::whats_new_view].
+    /// «Novedades», over the list after an update. See [`crate::screens::news`].
     pub whats_new_open: bool,
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
     /// carry until they are renamed to the new one. See [`crate::folders::retarget`].
     pub(super) prefix_before: Option<String>,
     pub search: String,
+    /// The folder the list shows: `None` is all of them, and an empty name the expansions in none.
+    pub folder: Option<String>,
+    /// Whether it shows only the starred ones, on top of the folder and not instead of it.
+    pub favorites_only: bool,
+    /// Text from another program is being held over the window, and the list would take it.
+    pub text_over: bool,
     pub banner: Option<Banner>,
     /// Why the expansions file could not be read, if it could not. Saving is refused while this
     /// is set: the model in memory is empty, and it did not come from disk.
@@ -489,32 +454,25 @@ pub struct AppState {
     pub selection_anchor: Option<String>,
     /// Whether expansions are paused right now.
     ///
-    /// A *copy*, refreshed from the tray at the top of every frame that has a window. The pause
-    /// state genuinely belongs to [`crate::tray::Tray`] — it is the thing that owns the timed pause,
-    /// the icon and the menu label — and the tray is owned by [`KhipuApp`], not by the
-    /// state the views receive. Mirroring it is what lets the library show "Activo"/"Pausado"
-    /// without a view ever being handed the tray.
+    /// A *copy*, which the shell keeps true. The pause belongs to [`crate::tray::Tray`]: it owns the
+    /// timed one, the icon and the menu's words. The copy is what lets the library show
+    /// "Activo"/"Pausado" without a screen ever being handed the tray.
     pub paused: bool,
-    /// Set by the library's Pausar/Reanudar button and consumed by [`KhipuApp::ui`] after
-    /// the frame is drawn, so that every mutation still goes through `AppState` or the app itself.
-    pub pause_toggle_requested: bool,
     /// (original name, current edit buffer) while a folder's name is being edited inline.
     pub renaming_folder: Option<(String, String)>,
-    pub pending_confirm: Option<PendingConfirm>,
+    /// The triggers a new prefix would change, each with what it would become, while Khipu asks
+    /// whether to: after a new prefix in Ajustes. See [`AppState::offer_prefix_rename`].
+    pub prefix_rename: Option<Vec<(String, String)>>,
     /// What Ctrl+Z and Ctrl+Y step through.
     pub(super) history: History,
     /// An export or import waiting for its folders to be chosen. See [`PendingTransfer`].
     pub pending_transfer: Option<PendingTransfer>,
     pub library_issues: Vec<crate::transfer::Issue>,
     pub review_open: bool,
-    /// Set when the language changes; the owning app reloads fonts and tray labels next frame,
-    /// since those need the egui context and the tray handle that `AppState` doesn't hold.
-    pub pending_language_refresh: bool,
-    /// Set when the theme mode changes, so the palette is re-applied immediately rather than at
-    /// the next scheduled poll.
-    pub pending_theme_refresh: bool,
+    /// See [`AppState::take_asks`].
+    asks: Vec<Ask>,
     /// Set the moment the hidden theme is found, and cleared once its option in Ajustes has been
-    /// pointed out for [`crate::ui::settings_view::SPOTLIGHT`]: the option is drawn with a halo
+    /// pointed out: the option is drawn with a halo
     /// and given the keyboard until then.
     pub khipu_spotlight: Option<Instant>,
     /// The first-run screen's trial box, and whether the expansion has fired in it yet.
@@ -536,12 +494,6 @@ pub struct AppState {
     pub(super) typing_published: u64,
     pub(super) list_cache: Option<Rc<ListCache>>,
     pub(super) list_cache_key: Option<ListCacheKey>,
-    /// [`MatchFile::wants_devanagari`] for the list as it was at this revision and length, so the
-    /// question is asked again only when the expansions change, not every frame.
-    pub(super) devanagari_cache: std::cell::Cell<Option<(u64, usize, bool)>>,
-    /// The window that Windows' own confirmations and file pickers belong to. See [`DialogOwner`]:
-    /// it is a handle, not the window, and it is the only thing in here that names one.
-    pub(super) dialog_owner: DialogOwner,
 }
 
 /// What start-up read before there was any interface.
@@ -577,6 +529,9 @@ impl AppState {
             typing_trial: Default::default(),
             prefix_before: None,
             search: String::new(),
+            folder: None,
+            favorites_only: false,
+            text_over: false,
             banner: None,
             load_error,
             // Asked with the path: a Run entry naming a different copy starts that one, not this one.
@@ -585,14 +540,11 @@ impl AppState {
             selected: BTreeSet::new(),
             selection_anchor: None,
             paused: false,
-            pause_toggle_requested: false,
             renaming_folder: None,
-            pending_confirm: None,
+            prefix_rename: None,
             history: History::default(),
             pending_transfer: None,
             review_open: false,
-            pending_language_refresh: false,
-            pending_theme_refresh: false,
             khipu_spotlight: None,
             welcome_trial: Default::default(),
             onboarding_expanded: false,
@@ -604,8 +556,7 @@ impl AppState {
             typing_published: 0,
             list_cache: None,
             list_cache_key: None,
-            devanagari_cache: Default::default(),
-            dialog_owner: DialogOwner::new(None),
+            asks: Vec::new(),
         };
         state.review_open = !state.settings.library_review_seen && !state.library_issues.is_empty();
         if state.library_issues.is_empty() {
@@ -615,6 +566,30 @@ impl AppState {
             state.set_error_banner(warnings.join("\n\n"));
         }
         state
+    }
+
+    fn ask(&mut self, what: Ask) {
+        self.asks.push(what);
+    }
+
+    /// What the changes made since the last time left for the shell, in order.
+    pub fn take_asks(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.asks)
+    }
+
+    /// Pauses the expansions, or goes on.
+    pub fn toggle_pause(&mut self) {
+        self.ask(Ask::TogglePause);
+    }
+
+    /// Whether a dialog of the model's stands over the page.
+    pub fn covered(&self) -> bool {
+        self.settings_open
+            || self.whats_new_open
+            || self.review_open
+            || self.renaming_folder.is_some()
+            || self.prefix_rename.is_some()
+            || self.pending_transfer.is_some()
     }
 
     pub fn set_info_banner(&mut self, message: impl Into<String>) {
@@ -628,7 +603,7 @@ impl AppState {
     /// Where a message goes: the banner, or the dialog in front of it while Ajustes is open.
     fn post(&mut self, kind: BannerKind, message: String) {
         let seq = POSTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let banner = Some(Banner { kind, message, undo: None, posted: Instant::now(), seq });
+        let banner = Some(Banner { kind, message, undo: None, posted: Instant::now(), held: None, seq });
         if self.settings_open {
             self.settings_note = banner;
         } else {
@@ -836,45 +811,13 @@ impl AppState {
         self.list_revision = self.list_revision.wrapping_add(1);
     }
 
-    /// Hands the typing watch the expansions, once per change to them. Called every frame with a
-    /// window; with none, nothing can change them.
+    /// Hands the typing watch the expansions, once per change to them. The shell calls it after
+    /// every change to anything here.
     pub fn publish_typing(&mut self) {
         if self.typing_published != self.list_revision {
             self.typing_published = self.list_revision;
             self.library_issues = crate::transfer::library_issues(&self.match_file);
             crate::typing_watch::publish(&self.match_file, &self.settings.excluded_apps);
-        }
-    }
-
-    /// Whether something on screen needs the Devanagari face although the interface is not in
-    /// Hindi: an expansion written in it, a date spelled in it, the one being edited, or a search
-    /// typed in it.
-    pub fn needs_devanagari(&self) -> bool {
-        if self.settings.lang == Lang::Hi
-            || crate::yaml::model::has_devanagari(&self.search)
-            || self.settings.folders.iter().any(|f| crate::yaml::model::has_devanagari(f))
-        {
-            return true;
-        }
-        if let View::Edit(edit) = &self.view {
-            let editing = crate::yaml::model::has_devanagari(&edit.replace)
-                || (edit.date_in(&edit.replace) && edit.date.month_lang == Lang::Hi);
-            if editing
-                || crate::yaml::model::has_devanagari(&edit.word)
-                || crate::yaml::model::has_devanagari(&edit.name)
-                || edit.fields.iter().any(crate::yaml::form::FormField::has_devanagari)
-            {
-                return true;
-            }
-        }
-        let key = (self.list_revision, self.match_file.entries.len());
-        match self.devanagari_cache.get() {
-            Some((revision, len, wants)) if (revision, len) == key => wants,
-            _ => {
-                let wants = self.match_file.wants_devanagari();
-                self.devanagari_cache.set(Some((key.0, key.1, wants)));
-                wants
-            }
         }
     }
 
@@ -899,6 +842,10 @@ impl AppState {
             return Rc::clone(list);
         }
         let list = Rc::new(self.build_list());
+        // A folder that is gone, deleted or taken back, would show nothing and give no way out.
+        if self.folder.as_ref().is_some_and(|folder| !folder.is_empty() && !list.folder_names.contains(folder)) {
+            self.folder = None;
+        }
         self.list_cache = Some(Rc::clone(&list));
         self.list_cache_key = Some(key);
         list
@@ -976,7 +923,6 @@ impl AppState {
 
     /// Starts Khipu with Windows, on the first run. Turning it off is Windows' own switch.
     pub fn enable_autostart(&mut self) {
-        if crate::EXPERIMENTAL { return; }
         let t = self.t();
         let result = autostart::enable(&self.exe_path);
         // Read back rather than assuming the write is the whole answer: Windows keeps a separate
@@ -1019,7 +965,7 @@ impl AppState {
         self.settings.khipu_theme = mode == ThemeMode::Khipu;
         self.settings.ultra_dark = mode == ThemeMode::UltraDark;
         self.save_theme_settings();
-        self.pending_theme_refresh = true;
+        self.ask(Ask::Theme);
     }
 
     fn save_theme_settings(&mut self) {
@@ -1052,9 +998,7 @@ impl AppState {
             let msg = fill(self.t().language_save_error, &[("err", &crate::i18n::explain_io(self.t(), &e))]);
             self.set_error_banner(msg);
         }
-        // Fonts and tray labels can't be swapped from here (they need the egui context and the
-        // tray handle), so the owning app picks this up on the next frame.
-        self.pending_language_refresh = true;
+        self.ask(Ask::Language);
     }
 
     /// Right after a new prefix is picked in Ajustes: if expansions still carry the one before,
@@ -1102,18 +1046,14 @@ impl AppState {
             return;
         }
 
-        // Asked in the app's own modal, over Ajustes, like every other question this app asks. It
-        // used to be a native message box: grey, always light, and its list cut off at eight.
-        self.pending_confirm = Some(PendingConfirm {
-            kind: PendingConfirmKind::RenamePrefix,
-            items: renamed,
-            expanded: false,
-            seen: false,
-        });
+        self.prefix_rename = Some(renamed);
     }
 
-    /// The renames the prefix question listed, once it has been answered yes.
-    fn rename_to_prefix(&mut self, renamed: Vec<(String, String)>) {
+    /// The prefix question answered yes: exactly the renames it listed.
+    pub fn accept_prefix_rename(&mut self) {
+        let Some(renamed) = self.prefix_rename.take() else {
+            return;
+        };
         let t = self.t();
         let before = self.snapshot();
 
@@ -1149,22 +1089,8 @@ impl AppState {
         }
     }
 
-    /// Deletes one expansion — on the next frame: see [`PendingConfirm`].
-    pub fn request_delete(&mut self, index: usize) {
-        let Some(entry) = self.match_file.entries.get(index) else {
-            return;
-        };
-        let items = vec![(entry.trigger_label(), String::new())];
-        self.delete_soon(PendingConfirmKind::DeleteOne { index }, items);
-    }
-
-    fn delete_soon(&mut self, kind: PendingConfirmKind, items: Vec<(String, String)>) {
-        self.pending_confirm = Some(PendingConfirm { kind, items, expanded: false, seen: false });
-    }
-
     /// Removes every entry whose trigger is in `triggers`, cleaning up their folder assignments
-    /// too. Matches by trigger rather than index so it's safe to call with a snapshot taken
-    /// earlier (e.g. from a confirmation modal).
+    /// too. Matches by trigger rather than index, which moves as they go.
     fn remove_by_triggers(&mut self, triggers: &[String]) {
         // A `HashSet` membership check keeps this O(n) even for a huge bulk delete — `.retain`
         // with `.any(...)` over `triggers` for every entry would be O(entries × triggers), which
@@ -1264,6 +1190,21 @@ impl AppState {
         }
     }
 
+    /// Shows a folder in the list, from its top and with nothing ticked: a selection made under one
+    /// filter cannot be seen under the next.
+    pub fn show_folder(&mut self, folder: Option<String>) {
+        self.folder = folder;
+        self.clear_selection();
+        self.cancel_rename_folder();
+        self.search.clear();
+        self.view = View::List;
+    }
+
+    pub fn show_favorites(&mut self, only: bool) {
+        self.favorites_only = only;
+        self.clear_selection();
+    }
+
     pub fn clear_selection(&mut self) {
         self.selected.clear();
         self.selection_anchor = None;
@@ -1297,48 +1238,58 @@ impl AppState {
         }
     }
 
-    pub fn request_delete_selected(&mut self) {
-        if self.selected.is_empty() {
+    /// Deletes what is ticked, as [`AppState::delete`] does.
+    pub fn delete_selected(&mut self) {
+        // Only what is still in the file: the selection holds names no row answers to while a
+        // rename is being followed.
+        let triggers = self.triggers_where(|state, trigger| state.selected.contains(trigger));
+        if triggers.is_empty() {
             return;
         }
-        // Every row of the list, in its order, that is ticked: the selection itself is a set, and
-        // holds names no row answers to while a rename is being followed.
-        let items: Vec<(String, String)> = self
-            .match_file
-            .entries
-            .iter()
-            .map(MatchEntry::trigger_label)
-            .filter(|trigger| self.selected.contains(trigger))
-            .map(|trigger| (trigger, String::new()))
-            .collect();
-        self.delete_soon(PendingConfirmKind::DeleteSelection, items);
+        let before = self.snapshot();
+        self.remove_by_triggers(&triggers);
+        self.clear_selection();
+        let message = crate::i18n::fill_count(self.t().selection_deleted, triggers.len(), &[]);
+        if self.save_and_announce(message) {
+            self.record(before, true);
+        } else {
+            self.put_back(before);
+        }
     }
 
-    pub fn request_delete_folder(&mut self, folder: &str) {
-        let items: Vec<(String, String)> = self
-            .match_file
-            .entries
-            .iter()
-            .map(MatchEntry::trigger_label)
-            .filter(|trigger| self.settings.folder_of(trigger) == Some(folder))
-            .map(|trigger| (trigger, String::new()))
-            .collect();
-        // An empty folder has no rows to see off: it goes now.
-        if items.is_empty() {
-            let before = self.snapshot();
-            let message = crate::i18n::fill_count(self.t().folder_deleted, 0, &[("name", folder)]);
-            self.settings.forget_folder(folder);
-            if !self.persist_assignments() {
-                self.put_back(before);
-                return;
+    /// Deletes a folder and every expansion in it, as [`AppState::delete`] does.
+    pub fn delete_folder(&mut self, folder: &str) {
+        let triggers = self.triggers_where(|state, trigger| state.settings.folder_of(trigger) == Some(folder));
+        let before = self.snapshot();
+        let message = crate::i18n::fill_count(self.t().folder_deleted, triggers.len(), &[("name", folder)]);
+        // The name goes with the contents. Left behind, the folder would come back as an empty one
+        // the moment the list was rebuilt.
+        self.settings.forget_folder(folder);
+        // An empty folder is only a name in the settings: the expansions are not written for it.
+        let written = !triggers.is_empty();
+        let done = if written {
+            self.remove_by_triggers(&triggers);
+            self.save_and_announce(message)
+        } else {
+            let done = self.persist_assignments();
+            if done {
+                self.touch_list();
+                self.set_info_banner(message);
             }
-            self.touch_list();
-            self.view = View::List;
-            self.set_info_banner(message);
-            self.record(before, false);
+            done
+        };
+        if !done {
+            self.put_back(before);
             return;
         }
-        self.delete_soon(PendingConfirmKind::DeleteFolder { folder: folder.to_string() }, items);
+        self.clear_selection();
+        self.view = View::List;
+        self.record(before, written);
+    }
+
+    /// The triggers `keep` answers to, in the order of the file.
+    fn triggers_where(&self, keep: impl Fn(&Self, &str) -> bool) -> Vec<String> {
+        self.match_file.entries.iter().map(MatchEntry::trigger_label).filter(|trigger| keep(self, trigger)).collect()
     }
 
     /// Makes a folder that holds nothing yet. Returns whether the name was free.
@@ -1358,15 +1309,11 @@ impl AppState {
         true
     }
 
-    pub fn cancel_pending_confirm(&mut self) {
-        self.pending_confirm = None;
-    }
-
     /// The prefix question answered «Cancelar», or put away with Esc or a click beside it: the new
     /// prefix was only being looked at, so the one the expansions carry comes back, and nothing
     /// is renamed.
     pub fn cancel_prefix_change(&mut self) {
-        self.pending_confirm = None;
+        self.prefix_rename = None;
         if let Some(before) = self.prefix_before.take() {
             self.settings.prefix = before;
             if let Err(e) = self.settings_store.save(&self.settings) {
@@ -1376,69 +1323,16 @@ impl AppState {
         }
     }
 
-    pub fn confirm_pending(&mut self) {
-        let Some(pending) = self.pending_confirm.take() else {
+    /// Deletes the expansion at `index` of the file. Nothing is asked: it goes, and the island offers
+    /// to take it back, as Ctrl+Z does. By place and not by trigger, because a hand-edited file can
+    /// hold two with the same one.
+    ///
+    /// Unlike [`AppState::delete_selected`] this leaves the selection alone: deleting one row is no
+    /// reason to forget what was ticked in the list.
+    pub fn delete(&mut self, index: usize) {
+        let Some(trigger) = self.match_file.entries.get(index).map(MatchEntry::trigger_label) else {
             return;
         };
-        let t = self.t();
-        let n = pending.items.len();
-        let triggers = || pending.items.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>();
-        match pending.kind {
-            // The single row is the one path that leaves the selection alone: deleting the
-            // expansion open in the editor is no reason to forget what was ticked in the list.
-            PendingConfirmKind::DeleteOne { index } => {
-                self.delete_one_at(index, pending.items.first().map(|(t, _)| t.as_str()));
-            }
-            PendingConfirmKind::DeleteFolder { ref folder } => {
-                let before = self.snapshot();
-                let message = crate::i18n::fill_count(t.folder_deleted, n, &[("name", folder)]);
-                self.remove_by_triggers(&triggers());
-                // The declaration goes with the contents. Left behind, the folder would come back
-                // as an empty one the moment the list was rebuilt — which is not what "delete
-                // Trabajo and its 4 expansions" said it would do.
-                self.settings.forget_folder(folder);
-                let _ = self.settings_store.save(&self.settings);
-                self.clear_selection();
-                if matches!(self.view, View::FolderOptions(ref f) if f == folder) {
-                    self.view = View::List;
-                }
-                if self.save_and_announce(message) {
-                    self.record(before, true);
-                } else {
-                    self.put_back(before);
-                }
-            }
-            PendingConfirmKind::DeleteSelection => {
-                let before = self.snapshot();
-                let message = crate::i18n::fill_count(t.selection_deleted, n, &[]);
-                self.remove_by_triggers(&triggers());
-                self.clear_selection();
-                if self.save_and_announce(message) {
-                    self.record(before, true);
-                } else {
-                    self.put_back(before);
-                }
-            }
-            PendingConfirmKind::RenamePrefix => self.rename_to_prefix(pending.items),
-        }
-    }
-
-    /// Deletes the entry at `index`, but only while that row still holds the trigger it held when
-    /// the deletion was asked for: the index is kept across a frame, and must never delete the
-    /// wrong expansion.
-    ///
-    /// Unlike the bulk path this leaves the selection alone: deleting one row from the editor is
-    /// no reason to forget what was ticked in the list.
-    fn delete_one_at(&mut self, index: usize, expected: Option<&str>) {
-        let matches = self
-            .match_file
-            .entries
-            .get(index)
-            .map(|e| e.trigger_label());
-        let Some(trigger) = matches else { return };
-        if expected.is_some_and(|want| want != trigger) {
-            return;
-        }
         let before = self.snapshot();
         self.match_file.entries.remove(index);
         self.match_file.prune_off();
@@ -1520,6 +1414,9 @@ impl AppState {
             return;
         }
         self.touch_list();
+        if self.folder.as_deref() == Some(&*old) {
+            self.folder = Some(new.clone());
+        }
         if matches!(self.view, View::FolderOptions(ref f) if f == &old) {
             self.view = View::FolderOptions(new.clone());
         }
@@ -1676,7 +1573,7 @@ impl AppState {
         }, |trigger| self.match_file.is_off(trigger), |trigger| self.settings.is_favorite(trigger));
         let export = crate::transfer::retain_folders(export, &[Some(folder.to_owned())]);
         if !export.expansions.is_empty() {
-            self.write_export(export, Some(folder));
+            self.ask(Ask::File(FileFor::Export { export, folder: Some(folder.to_owned()) }));
         }
     }
 
@@ -1736,7 +1633,7 @@ impl AppState {
 
         let groups = crate::transfer::groups(&export);
         if groups.len() < 2 {
-            self.write_export(export, None);
+            self.ask(Ask::File(FileFor::Export { export, folder: None }));
             return;
         }
         self.pending_transfer = Some(PendingTransfer::new(
@@ -1746,25 +1643,31 @@ impl AppState {
         ));
     }
 
-    /// Asks for a file name and writes `export` to it.
-    ///
-    /// An explicitly selected single folder is named in the suggestion. A general export uses
-    /// the shorter name, even if the entire collection currently fits in one folder.
-    fn write_export(&mut self, export: crate::transfer::Export, folder: Option<&str>) {
+    /// Asks where to write the logs file: see [`crate::support`].
+    pub fn save_logs(&mut self) {
+        self.ask(Ask::File(FileFor::Logs));
+    }
+
+    /// Asks for a file to add the expansions of. Never replaces anything: see
+    /// [`crate::transfer::merge`].
+    pub fn import_expansions(&mut self) {
+        self.ask(Ask::File(FileFor::Import));
+    }
+
+    /// The file that was asked for. Nothing calls this when the dialog was closed without one, which
+    /// is not an error worth a message.
+    pub fn picked(&mut self, file: FileFor, path: &Path) {
+        match file {
+            FileFor::Export { export, .. } => self.write_export(path, &export),
+            FileFor::Logs => self.write_logs(path),
+            FileFor::Import => self.read_import(path),
+        }
+    }
+
+    fn write_export(&mut self, path: &Path, export: &crate::transfer::Export) {
         let t = self.t();
         let count = export.expansions.len();
-
-        let Some(path) = rfd::FileDialog::new()
-            .set_parent(&self.dialog_owner)
-            .set_title(t.export_button)
-            .set_file_name(t.export_filename(folder))
-            .add_filter(t.transfer_file_kind, &["yml", "yaml"])
-            .save_file()
-        else {
-            return; // The user closed the dialog; that is not an error worth a banner.
-        };
-
-        match crate::transfer::write(&path, &export) {
+        match crate::transfer::write(path, export) {
             Ok(()) => self.set_info_banner(fill(t.export_done, &[("n", &count.to_string())])),
             Err(crate::transfer::TransferError::Io(e)) => {
                 self.set_error_banner(fill(t.export_error, &[("err", &crate::i18n::explain_io(t, &e))]))
@@ -1773,20 +1676,10 @@ impl AppState {
         }
     }
 
-    /// Writes the logs file (see [`crate::support`]) where the user picks, and says so.
-    pub fn save_logs(&mut self) {
+    fn write_logs(&mut self, path: &Path) {
         let t = self.t();
-        let word = words::text(self, "registros", "logs", "mga log", "लॉग");
-        let Some(path) = rfd::FileDialog::new()
-            .set_parent(&self.dialog_owner)
-            .set_file_name(crate::support::suggested_filename(word))
-            .add_filter("Text", &["txt"])
-            .save_file()
-        else {
-            return;
-        };
         let report = crate::support::report(&self.match_file, self.paused, self.settings.excluded_apps.len());
-        match std::fs::write(&path, report) {
+        match std::fs::write(path, report) {
             Ok(()) => {
                 let done = words::text(
                     self,
@@ -1801,23 +1694,11 @@ impl AppState {
         }
     }
 
-    /// Adds the expansions from a file the user picks. Never replaces anything: see
-    /// [`crate::transfer::merge`].
-    ///
     /// The file is read before anything is asked, because until it has been read there is no way
     /// to know which folders it holds — and those are what the picker offers.
-    pub fn import_expansions(&mut self) {
+    fn read_import(&mut self, path: &Path) {
         let t = self.t();
-        let Some(path) = rfd::FileDialog::new()
-            .set_parent(&self.dialog_owner)
-            .set_title(t.import_button)
-            .add_filter(t.transfer_file_kind, &["yml", "yaml"])
-            .pick_file()
-        else {
-            return;
-        };
-
-        let mut export = match crate::transfer::read(&path) {
+        let mut export = match crate::transfer::read(path) {
             Ok(export) => export,
             Err(crate::transfer::TransferError::Io(e)) => {
                 self.set_error_banner(fill(t.import_error, &[("err", &crate::i18n::explain_io(t, &e))]));
@@ -1927,10 +1808,10 @@ impl AppState {
         match pending.direction {
             TransferDirection::Export => {
                 let folder = match keep.as_slice() {
-                    [Some(name)] => Some(name.as_str()),
+                    [Some(name)] => Some(name.clone()),
                     _ => None,
                 };
-                self.write_export(export, folder);
+                self.ask(Ask::File(FileFor::Export { export, folder }));
             }
             TransferDirection::Import => self.merge_import(export, pending.left_out),
         }
@@ -2064,9 +1945,8 @@ impl AppState {
         if !settings && self.undo_is_stale() {
             return None;
         }
-        let left = banner.lifetime().map(|life| {
-            (1.0 - banner.posted.elapsed().as_secs_f32() / life.as_secs_f32()).clamp(0.0, 1.0)
-        });
+        let share = |life: Duration| Some(banner.left(Instant::now())?.as_secs_f32() / life.as_secs_f32());
+        let left = banner.lifetime().and_then(share);
         Some(Note {
             message: words::without_stop(&banner.message),
             kind: banner.kind,
@@ -2076,10 +1956,16 @@ impl AppState {
         })
     }
 
-    /// Stops the island's time for `dt`: the pointer is on it.
-    pub fn hold_note(&mut self, settings: bool, dt: Duration) {
+    /// Whether the message of the window is said in the bar at its top: on any screen but the list,
+    /// where the island says it, and never one that can be taken back, which is always the island's.
+    pub fn note_in_bar(&self) -> bool {
+        !matches!(self.view, View::List) && self.banner.as_ref().is_some_and(|banner| banner.undo.is_none())
+    }
+
+    /// Stops the time of the message being said while the pointer is on it.
+    pub fn hold_note(&mut self, settings: bool, over: bool) {
         if let Some(banner) = self.note_slot(settings) {
-            banner.posted = (banner.posted + dt).min(Instant::now());
+            banner.hold(over, Instant::now());
         }
     }
 
@@ -2088,11 +1974,23 @@ impl AppState {
         *self.note_slot(settings) = None;
     }
 
-    /// Lets go of an undo that no longer applies, so it does not sit unseen until it runs out.
-    pub fn drop_stale_undo(&mut self) {
-        if self.undo_is_stale() {
-            self.banner = None;
+    /// Lets go of the messages whose time is over, and of an undo that no longer applies. Returns
+    /// whether any went, and how long until the next does.
+    pub fn expire_notes(&mut self) -> (bool, Option<Duration>) {
+        let stale = self.undo_is_stale();
+        let now = Instant::now();
+        let mut gone = false;
+        let mut next: Option<Duration> = None;
+        for (slot, stale) in [(&mut self.banner, stale), (&mut self.settings_note, false)] {
+            let left = slot.as_ref().and_then(|note| note.left(now));
+            if stale || left.is_some_and(|left| left.is_zero()) {
+                *slot = None;
+                gone = true;
+            } else if slot.as_ref().is_some_and(|note| note.held.is_none()) {
+                next = left.into_iter().chain(next).min();
+            }
         }
+        (gone, next)
     }
 
     /// Whether another expansion already has this trigger, compared the way the typing watch
@@ -2211,7 +2109,7 @@ impl AppState {
         }
     }
 
-    /// Writes `expansions.yml` and says so. The typing watch picks the change up on the next frame
+    /// Writes `expansions.yml` and says so. The typing watch picks the change up right after
     /// ([`Self::publish_typing`]). Returns whether the file was written.
     fn save_and_announce(&mut self, success_message: impl Into<String>) -> bool {
         // The model never came from disk. Writing it back would put an empty file where one we
@@ -2315,6 +2213,45 @@ mod tests {
         assert_eq!(first.banner.as_ref().map(|b| b.message.as_str()), Some("uno\n\ndos"));
         let updated = again(Settings { onboarding_done: true, whats_new_seen: Some("0.0.1".into()), ..Default::default() });
         assert!(matches!(updated.view, View::List) && updated.whats_new_open);
+    }
+
+    #[test]
+    fn a_message_goes_by_itself_but_not_from_under_the_pointer() {
+        let mut state = sample("notes", &[]);
+        state.set_info_banner("Listo");
+        let (gone, next) = state.expire_notes();
+        assert!(!gone && next.is_some_and(|left| left > Duration::from_secs(4)));
+        // Looked at for longer than it had: it has all that time still.
+        let posted = Instant::now() - Duration::from_secs(3);
+        let Some(banner) = state.banner.as_mut() else { panic!("It was posted") };
+        (banner.posted, banner.held) = (posted, Some(posted));
+        assert_eq!(state.expire_notes(), (false, None), "no clock runs under the pointer");
+        state.hold_note(false, false);
+        assert!(matches!(state.expire_notes(), (false, Some(left)) if left > Duration::from_secs(4)));
+        let Some(banner) = state.banner.as_mut() else { panic!("It is still there") };
+        banner.posted -= Duration::from_secs(10);
+        assert_eq!(state.expire_notes(), (true, None));
+        assert!(state.banner.is_none());
+        state.set_error_banner("No");
+        assert_eq!(state.expire_notes(), (false, None), "an error waits to be closed");
+    }
+
+    #[test]
+    fn a_file_is_asked_for_and_never_waited_for() {
+        let mut state = sample("asks", &[";a", ";b"]);
+        state.export_expansions();
+        state.toggle_pause();
+        let mut asks = state.take_asks().into_iter();
+        let (Some(Ask::File(file)), Some(Ask::TogglePause), None) = (asks.next(), asks.next(), asks.next()) else {
+            panic!("Both, in order")
+        };
+        assert!(state.take_asks().is_empty());
+        let path = state.backups_dir.with_file_name("sent.yml");
+        state.picked(file, &path);
+        assert!(crate::transfer::read(&path).is_ok_and(|sent| sent.expansions.len() == 2));
+        // The same file back: nothing in it is new.
+        state.picked(FileFor::Import, &path);
+        assert!(state.match_file.entries.len() == 2 && state.banner.is_some());
     }
 
     #[test]

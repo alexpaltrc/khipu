@@ -1,11 +1,9 @@
 # The workspace includes the app itself, here at the root, so every path the scripts, CI and the
 # cloud hook use (`target/release/Khipu.exe`, `src/`, this file's `version`) stays where it was. A
 # new crate goes in its own folder under `crates/`, which `members` takes in by itself.
-# `vendor/` is left out: those are patched copies of published crates, not ours to build or test.
 [workspace]
 members = [".", "crates/*"]
 default-members = [".", "crates/*"]
-exclude = ["vendor"]
 resolver = "3"
 
 [workspace.lints.clippy]
@@ -35,32 +33,32 @@ repository = "https://github.com/alexpaltrc/khipu"
 name = "Khipu"
 path = "src/main.rs"
 
-[features]
-# Isolated visual QA: no autostart writes and no shared instance mutex.
-preview = []
-
 [profile.release]
 opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
 # Drops the unwinding tables: 7.23 MB -> 6.06 MB, measured, which is a sixth of a portable app
-# that gets copied onto USB sticks and mailed to colleagues. Nothing is given up in exchange:
-# `install_panic_hook` still runs and still shows its dialog (verified on the built exe), because
-# the panic runtime calls the hook before it aborts. And nothing here ever caught a panic — winit's
-# Windows backend wraps its callbacks in `catch_unwind` only to stop an unwind crossing the Win32
-# window procedure, which aborting prevents outright.
+# that gets copied onto USB sticks and mailed to colleagues. Nothing is given up in exchange: the
+# panic runtime calls the hook of `crash.rs` before it aborts, and nothing here ever caught a panic.
 panic = "abort"
 
 [lints]
 workspace = true
 
 [dependencies]
-eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "glow", "persistence", "default_fonts"] }
-egui = "0.36.2"
+# Wakes the one loop of `shell.rs` from any thread.
+async-channel = "2"
+# The same commit as `crates/kit`, which says why it is pinned.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
+image = { version = "0.25", default-features = false }
 khipu-datefmt = { path = "crates/datefmt" }
 khipu-i18n = { path = "crates/i18n" }
+khipu-kit = { path = "crates/kit" }
 khipu-typing = { path = "crates/typing" }
+# GPUI says there, and nowhere else, that a frame failed (`shell/graphics.rs`). Nothing is written.
+log = "0.4"
 raw-window-handle = "0.6.2"
 rfd = "0.18.0"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -74,11 +72,11 @@ tray-icon = "0.29.0"
 windows = { version = "0.62.2", features = ["Win32_UI_Controls", "Win32_UI_Shell", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_Security", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Ime", "Win32_UI_Accessibility", "Win32_System_DataExchange", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Recovery", "ApplicationModel_Activation"] }
 # Not named in `src/` either: `#[implement]`, on the drop target of `textdrop.rs`, expands to it.
 windows-core = "0.62.2"
-winit = { version = "0.30", default-features = false }
 winreg = "0.56.0"
 
 [dev-dependencies]
-# Reads the identity pack's own icons, which the drawn ones are held to. Egui's image reader uses it too.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }
+# Reads the identity pack's own icons, which the drawn ones are held to.
 png = "0.18"
 # The compatibility bench reads keys from inside a terminal.
 windows = { version = "0.62.2", features = ["Win32_System_Console"] }
@@ -89,13 +87,3 @@ windows = { version = "0.62.2", features = ["Win32_System_Console"] }
 # `build.rs` for why that resource exists at all, and why a machine without the SDK gets a warning
 # instead of a failed build.
 winresource = "0.1.34"
-
-# eframe 0.36.2 with one function changed, so that on Windows a frame stops making its OpenGL context
-# current twice when it already is: a third of the main thread's work while the pointer moves over
-# the list. And epaint 0.36.2 with two changes: one comparison, so that a glyph drawn for the first time
-# no longer re-runs its font's hinting programs (half the first frame), and each size drawn in the
-# Segoe UI Variable cut made for it. What changed in each, why,
-# and how to redo it on an upgrade: vendor/README.md.
-[patch.crates-io]
-eframe = { path = "vendor/eframe" }
-epaint = { path = "vendor/epaint" }

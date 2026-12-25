@@ -1,0 +1,102 @@
+/*
+ * This file is part of Khipu.
+ *
+ * Copyright (C) 2026 Alex Palacios
+ *
+ * Khipu is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Khipu is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+//! What is drawn: one file or folder for each surface, made with `khipu-kit`.
+//!
+//! - **The model.** Every screen is given a [`Khipu`]. It reads `khipu.model`, observes it (with
+//!   [`Khipu::watch`]) and changes it with [`Khipu::change`]. It never touches the disk, the engine
+//!   or `crate::shell`: what only the shell can do, the model asks it for (`AppState::take_asks`).
+//! - **What outlives the window.** X closes the window, and the views go with it. What must be there
+//!   when it opens again is in the model if a rule needs it (the screen, the draft, the search, the
+//!   folder, what is ticked, the messages), and otherwise in the screen's own `Memory` (scroll, a
+//!   menu that was open), one entity of [`Memory`] that the screen defines and nobody else reads.
+//! - **Keys.** Each is an action of [`keys`], the only place where one is spelled. A screen names its
+//!   context (`key_context`), and the bare keys count in it only while no text field has the keyboard.
+//! - **Over the page.** [`main_window`] draws, from the bottom up: the page, the island, and one slot
+//!   for each dialog. A dialog is a view that watches the model and draws nothing while the model does
+//!   not want it: it keeps a `khipu_kit::Modal`, which it opens and closes from what it observes.
+//! - **Focus.** A page focuses what it wants when it is made. `Modal` gives the keyboard back to
+//!   whatever opened it; if that is gone, the frame of the window takes it, and shortcuts go on working.
+//!
+//! **Not here:** opening and closing windows (`crate::shell`), and any rule that can be said without
+//! drawing (`crate::app`).
+
+pub mod editor;
+pub mod folder;
+pub mod island;
+pub mod keys;
+pub mod launcher;
+pub mod library;
+pub mod main_window;
+pub mod news;
+pub mod questions;
+pub mod settings;
+pub mod tips;
+pub mod transfer;
+pub mod welcome;
+
+use std::rc::Rc;
+
+use gpui::{App, Context, Entity, Subscription, prelude::*};
+
+use crate::app::AppState;
+
+/// The model and what the screens remember. A handle: clones are the same Khipu.
+#[derive(Clone)]
+pub struct Khipu {
+    pub model: Entity<AppState>,
+    pub memory: Rc<Memory>,
+}
+
+/// What each screen remembers while its window is closed.
+pub struct Memory {
+    pub library: Entity<library::Memory>,
+    pub editor: Entity<editor::Memory>,
+    pub settings: Entity<settings::Memory>,
+    pub welcome: Entity<welcome::Memory>,
+    pub island: Entity<island::Memory>,
+}
+
+impl Khipu {
+    pub fn new(state: AppState, cx: &mut App) -> Self {
+        Self {
+            model: cx.new(|_| state),
+            memory: Rc::new(Memory {
+                library: cx.new(|_| Default::default()),
+                editor: cx.new(|_| Default::default()),
+                settings: cx.new(|_| Default::default()),
+                welcome: cx.new(|_| Default::default()),
+                island: cx.new(|_| Default::default()),
+            }),
+        }
+    }
+
+    /// Changes the model, and tells everyone who is looking.
+    pub fn change<R>(&self, cx: &mut App, change: impl FnOnce(&mut AppState) -> R) -> R {
+        self.model.update(cx, |model, cx| {
+            cx.notify();
+            change(model)
+        })
+    }
+
+    /// Draws `V` again after every change to the model.
+    pub fn watch<V: 'static>(&self, cx: &mut Context<V>) -> Subscription {
+        cx.observe(&self.model, |_, _, cx| cx.notify())
+    }
+}
