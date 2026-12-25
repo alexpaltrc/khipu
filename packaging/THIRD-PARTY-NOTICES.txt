@@ -111,7 +111,7 @@ Rust libraries linked into Khipu.exe (227)
   imagesize 0.15.0  -  MIT
   image-webp 0.2.5  -  MIT OR Apache-2.0
   indexmap 2.15.0  -  Apache-2.0 OR MIT
-  inventory 0.3.28  -  MIT OR Apache-2.0
+  inventory 0.3.29  -  MIT OR Apache-2.0
   itertools 0.14.0  -  MIT OR Apache-2.0
   itoa 1.0.19  -  MIT OR Apache-2.0
   jiff 1.1.1  -  Unlicense OR MIT
@@ -151,7 +151,7 @@ Rust libraries linked into Khipu.exe (227)
   potential_utf 0.1.6  -  Unicode-3.0
   ppv-lite86 0.2.21  -  MIT OR Apache-2.0
   profiling 1.0.18  -  MIT OR Apache-2.0
-  pxfm 0.2.3  -  BSD-3-Clause OR Apache-2.0
+  pxfm 0.2.4  -  BSD-3-Clause OR Apache-2.0
   qoi 0.4.1  -  MIT/Apache-2.0
   quick-error 2.0.1  -  MIT/Apache-2.0
   rand 0.9.5  -  MIT OR Apache-2.0
@@ -179,7 +179,7 @@ Rust libraries linked into Khipu.exe (227)
   sha1_smol 1.0.1  -  BSD-3-Clause
   simd-adler32 0.3.10  -  MIT
   simplecss 0.2.2  -  Apache-2.0 OR MIT
-  siphasher 1.0.5  -  MIT OR Apache-2.0
+  siphasher 1.0.6  -  MIT OR Apache-2.0
   skrifa 0.50.0  -  MIT OR Apache-2.0
   slab 0.4.12  -  MIT
   slotmap 1.1.1  -  Zlib
@@ -463,7 +463,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-Used by: adler2 2.0.1, anyhow 1.0.105, async-channel 2.5.0, async-task 4.8.0, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, dyn-clone 1.0.20, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.7.0, inventory 0.3.28, itoa 1.0.19, once_cell 1.21.4, parking 2.2.1, pin-project 1.2.0, pin-project-lite 0.2.19, piper 0.2.5, ref-cast 1.0.27, rustc-hash 2.1.5, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, smol_str 0.3.7, thiserror 2.0.24, unsafe-libyaml-norway 0.2.15, waker-fn 1.2.0, zmij 1.0.23
+Used by: adler2 2.0.1, anyhow 1.0.105, async-channel 2.5.0, async-task 4.8.0, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, dyn-clone 1.0.20, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.7.0, inventory 0.3.29, itoa 1.0.19, once_cell 1.21.4, parking 2.2.1, pin-project 1.2.0, pin-project-lite 0.2.19, piper 0.2.5, ref-cast 1.0.27, rustc-hash 2.1.5, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, smol_str 0.3.7, thiserror 2.0.24, unsafe-libyaml-norway 0.2.15, waker-fn 1.2.0, zmij 1.0.23
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any
@@ -491,7 +491,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Used by: anyhow 1.0.105, dyn-clone 1.0.20, inventory 0.3.28, itoa 1.0.19, ref-cast 1.0.27, rustc-hash 2.1.5, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, thiserror 2.0.24
+Used by: anyhow 1.0.105, dyn-clone 1.0.20, inventory 0.3.29, itoa 1.0.19, ref-cast 1.0.27, rustc-hash 2.1.5, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, serde_norway 0.9.42, thiserror 2.0.24
 ==============================================================================
 
 Apache License
@@ -4698,7 +4698,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Used by: kurbo 0.13.2, multiversion 0.8.1, polycool 0.4.0, siphasher 1.0.5, static_assertions 1.1.0, target-features 0.1.6, tinyvec 1.13.3, utf_types 1.0.0, utf8_iter 1.1.0, zune-core 0.5.6, zune-inflate 0.2.56, zune-jpeg 0.5.19
+Used by: kurbo 0.13.2, multiversion 0.8.1, polycool 0.4.0, siphasher 1.0.6, static_assertions 1.1.0, target-features 0.1.6, tinyvec 1.13.3, utf_types 1.0.0, utf8_iter 1.1.0, zune-core 0.5.6, zune-inflate 0.2.56, zune-jpeg 0.5.19
 ==============================================================================
 
 Apache License
@@ -5306,7 +5306,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-Used by: moxcms 0.8.2, pxfm 0.2.3
+Used by: moxcms 0.8.2, pxfm 0.2.4
 ==============================================================================
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -5337,7 +5337,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: moxcms 0.8.2, pxfm 0.2.3
+Used by: moxcms 0.8.2, pxfm 0.2.4
 ==============================================================================
 
 Apache License
@@ -6795,7 +6795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: siphasher 1.0.5
+Used by: siphasher 1.0.6
 ==============================================================================
 
 Copyright 2012-2016 The Rust Project Developers.
@@ -6807,7 +6807,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 
 ==============================================================================
-Used by: siphasher 1.0.5
+Used by: siphasher 1.0.6
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

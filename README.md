@@ -7,7 +7,7 @@
 **Text expansions for Windows: type a short trigger, get the whole text.**
 
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-1.100-CE422B?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-2024-CE422B?logo=rust&logoColor=white)
 ![GPUI](https://img.shields.io/badge/GPUI-0.3-7B68EE)
 ![Version](https://img.shields.io/badge/version-0.0.12-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
@@ -108,7 +108,7 @@ Khipu's own violet, title bar included. Once found, it stays there for good.
 |  |  |
 |---|---|
 | 💚 | **Free forever.** No price, no trial, no paid version waiting further down the road. |
-| 🔌 | **No internet.** There is no networking code in it at all — nothing in `Cargo.toml` is even capable of opening a connection. |
+| 🔌 | **No internet.** There is no networking code in it at all: `Khipu.exe` does not even load the parts of Windows that open a connection, and every build is checked for it. |
 | 🏠 | **Your text never leaves your computer.** No account, no sync, no telemetry, no analytics. What you type is read only to spot a trigger and is never saved or logged. Your expansions are a plain file on your own disk, and that is the only place they are. |
 
 ---

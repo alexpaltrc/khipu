@@ -21,9 +21,9 @@ jobs:
     env:
       KHIPU_BENCH_NOW: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -115,7 +115,7 @@ jobs:
           [Drawing.Graphics]::FromImage($shot).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
           $shot.Save("$env:RUNNER_TEMP/screen.png")
           exit 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && matrix.engine == 'espanso'
         with:
           name: espanso-screen
@@ -141,9 +141,9 @@ jobs:
       KHIPU_BENCH_CASE: ${{ matrix.case }}
       KHIPU_BENCH_TIMES: ${{ matrix.times }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry

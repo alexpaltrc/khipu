@@ -38,9 +38,9 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-# Drops the unwinding tables: 7.23 MB -> 6.06 MB, measured, which is a sixth of a portable app
-# that gets copied onto USB sticks and mailed to colleagues. Nothing is given up in exchange: the
-# panic runtime calls the hook of `crash.rs` before it aborts, and nothing here ever caught a panic.
+# Drops the unwinding tables, a sixth of the exe when it was measured, in a portable app that gets
+# copied onto USB sticks and mailed to colleagues. Nothing is given up in exchange: the panic runtime
+# calls the hook of `crash.rs` before it aborts, and nothing here ever caught a panic.
 panic = "abort"
 
 [lints]
