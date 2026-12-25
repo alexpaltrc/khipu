@@ -14,10 +14,11 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Div, ElementId, Font, FontWeight, Global, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
-    StyledText, Window, div, prelude::*, px,
+    App, Div, ElementId, Font, FontWeight, Global, HighlightStyle, Hsla, IntoElement, Pixels, RenderOnce, Role, SharedString,
+    StyledText, Window, canvas, div, prelude::*, px,
 };
 
+use crate::chips;
 use crate::letters::{Letters, Spelled};
 use crate::theme::Theme;
 use crate::voice;
@@ -176,6 +177,7 @@ pub struct Label {
     ink: Option<Ink>,
     fit: Fit,
     marks: Vec<Range<usize>>,
+    pills: Vec<Range<usize>>,
     letters: Option<(ElementId, Letters)>,
     spoken: Option<ElementId>,
     silent: bool,
@@ -183,7 +185,7 @@ pub struct Label {
 
 impl Label {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), letters: None, spoken: None, silent: false }
+        Self { text: text.into(), face: Face::BODY, ink: None, fit: Fit::Whole, marks: Vec::new(), pills: Vec::new(), letters: None, spoken: None, silent: false }
     }
 
     pub fn caption(text: impl Into<SharedString>) -> Self {
@@ -241,6 +243,14 @@ impl Label {
         self
     }
 
+    /// Parts to show as pills, as a [`crate::TextField`] does. Byte ranges, in order, each with the
+    /// two letters at either end that hold it in the text, `[[name]]`: those are not seen, and what
+    /// was marked inside a pill is not told apart. Not for a label that comes letter by letter.
+    pub fn pills(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        self.pills = ranges.into_iter().collect();
+        self
+    }
+
     /// Arrives or leaves letter by letter. `id` remembers how far each letter has got; new words
     /// under the same `id` arrive from the start.
     pub fn letters(mut self, id: impl Into<ElementId>, letters: Letters) -> Self {
@@ -264,10 +274,24 @@ impl Label {
 
 impl RenderOnce for Label {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let spoken = self.spoken.or_else(|| if self.silent { None } else { voice::say(&self.text, cx) });
+        let spoken = self.spoken.or_else(|| if self.silent { None } else { voice::say(&chips::read(&self.text, &self.pills).into(), cx) });
         let lift = self.face.lift(window, cx);
-        let mark = Theme::of(cx).palette.mark();
-        let words = StyledText::new(self.text.clone()).with_highlights(self.marks.iter().cloned().map(|range| (range, mark)));
+        let p = Theme::of(cx).palette;
+        let mark = p.mark();
+        let in_pill = |mark: &&Range<usize>| self.pills.iter().any(|pill| mark.start < pill.end && pill.start < mark.end);
+        let mut parts: Vec<_> = self.marks.iter().filter(|mark| !in_pill(mark)).map(|range| (range.clone(), mark)).collect();
+        parts.extend(self.pills.iter().flat_map(|pill| {
+            let inside = chips::inside(pill);
+            let unseen = HighlightStyle { fade_out: Some(1.0), ..Default::default() };
+            let ink = HighlightStyle { color: Some(p.accent), ..Default::default() };
+            [(pill.start..inside.start, unseen), (inside.clone(), ink), (inside.end..pill.end, unseen)]
+        }));
+        parts.sort_by_key(|(range, _)| range.start);
+        let words = StyledText::new(self.text.clone()).with_highlights(parts);
+        let behind = (!self.pills.is_empty()).then(|| {
+            let (layout, text, pills) = (words.layout().clone(), self.text.clone(), self.pills.clone());
+            canvas(|_, _, _| {}, move |_, _, window, cx| chips::paint(&layout, &text, &pills, lift, window, cx)).absolute().inset_0()
+        });
         let words = match self.letters {
             Some((id, letters)) => Spelled::new(id, self.text.clone(), words, letters, (self.marks, mark)).into_any_element(),
             None => words.into_any_element(),
@@ -285,9 +309,10 @@ impl RenderOnce for Label {
             .flex()
             .map(|el| if self.fit == Fit::Whole { el.flex_none() } else { el.min_w_0() })
             .when_some(self.ink, |el, ink| el.text_color(ink.color(cx)))
+            .children(behind)
             .child(line)
             .map(|el| match spoken {
-                Some(id) => el.id(id).role(Role::Label).aria_label(self.text).into_any_element(),
+                Some(id) => el.id(id).role(Role::Label).aria_label(chips::read(&self.text, &self.pills)).into_any_element(),
                 None => el.into_any_element(),
             })
     }

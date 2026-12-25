@@ -400,6 +400,40 @@ fn what_is_marked_can_be_told() {
     }
 }
 
+/// A pill in a label is a chip level with its capitals, whose ends hold the room of the marks that
+/// are not seen. It wraps with the text, and where the text is cut the chip ends round.
+#[test]
+fn pills_stand_level_in_a_label() {
+    const TEXT: &str = "Hola [[A NIVEL]], nos vemos el [[DIA DE LA SEMANA]] en la oficina.";
+    let pills = [5..16, 31..51];
+    assert_eq!(pills.clone().map(|pill| &TEXT[pill]), ["[[A NIVEL]]", "[[DIA DE LA SEMANA]]"]);
+    let mut cx = studio();
+    for (name, palette) in themes() {
+        cx.update(|cx| put_on(palette, cx));
+        for scale in SCALES {
+            let (own, look) = (pills.clone(), palette);
+            let stage = page(&mut cx, (460.0, 140.0), scale, move |_, _| {
+                let label = || Label::new(TEXT).pills(own.clone()).marked([0..4, 33..36]);
+                let column = div().size_full().bg(look.window).text_color(look.text).p(px(10.0)).flex().flex_col().gap(px(10.0));
+                let column = column.child(label()).child(div().w(px(230.0)).child(label().truncate()));
+                div().child(column.child(div().w(px(180.0)).child(label().lines(2))))
+            });
+            let shot = stage.shoot(&mut cx);
+            save(&shot, &format!("pills-{name}-{scale}"));
+            if name != "light" {
+                continue;
+            }
+            // «Hola» ends before 38 and the chip begins there: its fill is pale, and its letters dark.
+            let chip = extent(&shot, [38.0, 4.0, 110.0, 36.0], scale, 250);
+            let capitals = ink(&shot, [52.0, 4.0, 98.0, 36.0], scale);
+            let off = middle(chip).1 - middle(capitals).1;
+            assert!(off.abs() <= 1.0, "at {scale} the letters are {off} px off the middle of the chip");
+            let (left, right) = (capitals[0] - chip[0], chip[2] - capitals[2]);
+            assert!(left > 5.0 * scale && right > 5.0 * scale, "{left} and {right} px at the ends");
+        }
+    }
+}
+
 /// Letters that have arrived are the plain line, pixel for pixel; on the way they are not, and a
 /// line that has left is gone. Hindi, whose letters join, included.
 #[test]
@@ -487,8 +521,8 @@ fn the_caption_buttons_light_up() {
 fn keys_are_written_as_windows_writes_them() {
     let mut cx = studio();
     let stage = page(&mut cx, (100.0, 100.0), 1.0, |_, _| div());
-    let written = stage.with(&mut cx, |window, cx| {
-        [&New as &dyn gpui::Action, &Erase, &Close].map(|action| keys::shortcut(action, window, cx).unwrap_or_default().to_string())
+    let written = stage.with(&mut cx, |_, cx| {
+        [&New as &dyn gpui::Action, &Erase, &Close].map(|action| keys::shortcut(action, cx).unwrap_or_default().to_string())
     });
     assert_eq!(written, ["Ctrl+N", "Mayús+Supr", "Esc"]);
 }

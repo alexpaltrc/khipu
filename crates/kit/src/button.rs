@@ -233,7 +233,7 @@ impl RenderOnce for Button {
         let p = Theme::of(cx).palette;
         let control = window.use_keyed_state(self.id.clone(), cx, |_, cx| Control::new(cx));
         let is_icon = matches!(self.kind, Kind::Icon(_));
-        let keys = self.action.as_deref().and_then(|action| shortcut(action, window, cx));
+        let keys = self.action.as_deref().and_then(|action| shortcut(action, cx));
         let tip = self.tip.or_else(|| (is_icon || keys.is_some()).then(|| self.name.clone()));
         let on = self.on.unwrap_or_default();
         let enabled = !self.disabled;

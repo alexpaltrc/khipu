@@ -147,11 +147,15 @@ impl Default for KeyNames {
     }
 }
 
-/// The keys that run `action`, written the way Windows writes them in menus: «Ctrl+N», «Supr».
-pub fn shortcut(action: &dyn Action, window: &Window, cx: &App) -> Option<SharedString> {
+/// The keys that run `action`, written the way Windows writes them in menus: «Ctrl+N», «Supr». They
+/// are the same wherever it is asked, whether or not they count there: of several, the last bound.
+pub fn shortcut(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let names = cx.try_global::<KeyNames>().cloned().unwrap_or_default();
-    let binding = window.highest_precedence_binding_for_action(action)?;
-    let strokes: Vec<String> = binding
+    let bound = cx.key_bindings();
+    let bound = bound.borrow();
+    let strokes: Vec<String> = bound
+        .bindings_for_action(action)
+        .next_back()?
         .keystrokes()
         .iter()
         .map(|stroke| {

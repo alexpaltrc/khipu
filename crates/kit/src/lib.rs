@@ -23,6 +23,7 @@
 
 mod button;
 mod card;
+mod chips;
 mod choice;
 mod count;
 mod dialog;

@@ -38,6 +38,8 @@ use crate::theme::{Theme, faint, mix};
 use crate::voice;
 use editor::Look;
 use element::Letters;
+pub(crate) use element::paint_chip;
+pub(crate) use lines::CHIP_GAP;
 use lines::CHIP_PAD;
 
 /// The box of a field. Its accent line says where the keyboard is, so it has no ring.

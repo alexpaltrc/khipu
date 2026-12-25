@@ -22,7 +22,7 @@ use super::draft::Pill;
 /// Inside a chip, at each side of its words.
 pub(super) const CHIP_PAD: Pixels = px(8.0);
 /// Round a chip, so two of them and the rows do not touch.
-pub(super) const CHIP_GAP: Pixels = px(1.0);
+pub(crate) const CHIP_GAP: Pixels = px(1.0);
 /// What a selected line break looks like.
 const BREAK: Pixels = px(5.0);
 

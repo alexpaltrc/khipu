@@ -227,7 +227,7 @@ fn scaled(area: Bounds<Pixels>, share: f32) -> Bounds<Pixels> {
 }
 
 /// The chip of a pill. A contrast theme draws its edge, thicker the more it is lit.
-fn paint_chip(chip: Bounds<Pixels>, lit: f32, there: f32, disabled: bool, window: &mut Window, cx: &App) {
+pub(crate) fn paint_chip(chip: Bounds<Pixels>, lit: f32, there: f32, disabled: bool, window: &mut Window, cx: &App) {
     let p = Theme::of(cx).palette;
     let ink = if disabled { p.disabled } else { p.accent };
     let wash = if disabled && !p.contrast { p.hover } else { p.pill() };

@@ -134,8 +134,8 @@ impl Item {
     }
 
     /// The whole of a line, or half of one.
-    fn draw(&mut self, half: bool, window: &Window, cx: &App) -> Div {
-        let keys = self.action.as_deref().and_then(|action| shortcut(action, window, cx));
+    fn draw(&mut self, half: bool, cx: &App) -> Div {
+        let keys = self.action.as_deref().and_then(|action| shortcut(action, cx));
         let line = div().relative().h(CONTROL).flex().items_center().px(ROW_GAP).text_color(self.ink().color(cx));
         let mark = self.mark();
         if half {
@@ -310,10 +310,10 @@ impl Menu {
         let count = stops.len();
         let (whole, part) = if self.choices { (Role::ListBox, Role::ListBoxOption) } else { (Role::Menu, Role::MenuItem) };
         let mut key = 0;
-        let mut line = |mut item: Item, half: bool, window: &mut Window, cx: &mut App| {
+        let mut line = |mut item: Item, half: bool, cx: &App| {
             let (i, stop) = (key, stops.get(key));
             key += 1;
-            let look = item.draw(half, window, cx);
+            let look = item.draw(half, cx);
             let line = look
                 .children(stop.filter(|stop| stop.enabled).map(|_| glide.target(i)))
                 .id(("line", i))
@@ -331,9 +331,9 @@ impl Menu {
         let mut drawn: Vec<AnyElement> = Vec::new();
         for entry in self.entries {
             drawn.push(match entry {
-                Entry::Item(item) => line(item, false, window, cx),
+                Entry::Item(item) => line(item, false, cx),
                 Entry::Pair(left, right) => {
-                    let (left, right) = (line(left, true, window, cx), line(right, true, window, cx));
+                    let (left, right) = (line(left, true, cx), line(right, true, cx));
                     div().flex().gap(TIGHT).child(left).child(right).into_any_element()
                 }
                 Entry::Line => div().py(TIGHT).px(px(2.0)).child(div().h(px(1.0)).bg(hairline)).into_any_element(),
@@ -516,7 +516,7 @@ impl RenderOnce for Line {
             self.tabbed.then(|| window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone().tab_stop(!self.item.disabled));
         let keyed = focus.as_ref().is_some_and(|focus| is_keyed(focus, window));
         let beside = self.lit && !focus.as_ref().is_some_and(|focus| focus.is_focused(window));
-        let look = self.item.draw(false, window, cx);
+        let look = self.item.draw(false, cx);
         let role = if self.item.checked.is_some() { Role::CheckBox } else { Role::ListBoxOption };
         look.children((!self.item.disabled).then(|| glide.target(key)))
             .id(self.id)
