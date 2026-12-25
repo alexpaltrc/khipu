@@ -9,7 +9,8 @@ use gpui::{Role, ScrollDelta, ScrollHandle, point};
 
 use super::*;
 use crate::studio::Page;
-use crate::{Card, CardRow, Dialog, Editor, Expander, Flyout, Item, Line, Menu, Modal, Place, Popup, Scrolling, Segmented, Select, Switch, TextField, Notice, Tone};
+use crate::motion::{Cascade, risen};
+use crate::{Card, CardRow, Count, Dialog, Editor, Expander, Flyout, Item, Line, Menu, Modal, Place, Popup, Scrolling, Segmented, Select, Switch, TextField, Notice, Tone};
 
 /// A page of 400 by 300 with a menu open near its corner, its first line from 20 to 52 down.
 fn menu(cx: &mut TestAppContext, lines: impl Fn(Menu) -> Menu + 'static) -> (Stage<Page>, Popup) {
@@ -477,4 +478,49 @@ fn a_choice_says_what_is_chosen() {
     chosen.set(None);
     stage.draw(&mut cx);
     assert_eq!(stage.focused_name(&mut cx), "Tamaño", "with none chosen");
+}
+
+/// A number on its way to the next is between the two, and there it is only a label; what comes one
+/// after another ends as what was always there. Neither asks for anything once it has arrived.
+#[test]
+fn what_rolls_and_what_comes_in_turn_end_as_they_are() {
+    for (name, palette) in themes() {
+        let mut cx = studio();
+        cx.update(|cx| put_on(palette, cx));
+        let (number, plain) = (Rc::new(Cell::new(9)), Rc::new(Cell::new(false)));
+        let turns = Rc::new(RefCell::new(Cascade::new(Duration::from_millis(35))));
+        let (n, still, items) = (number.clone(), plain.clone(), turns.clone());
+        let stage = page(&mut cx, (260.0, 44.0), 2.0, move |window, cx| {
+            let glyphs = [glyph::MULTI_SELECT, glyph::FOLDER, glyph::DELETE, glyph::CLOSE];
+            let shares = if still.get() { vec![1.0; 4] } else { items.borrow_mut().frame(4, window, cx) };
+            let icons = shares.into_iter().zip(glyphs).map(|(share, icon)| risen(div().child(Icon::new(icon)), share));
+            let count = if still.get() { Label::strong(n.get().to_string()).into_any_element() } else { Count::new("n", n.get()).face(Face::STRONG).into_any_element() };
+            let words = div().flex().child(count).child(Label::new(" elegidas"));
+            div().child(div().size_full().px(px(16.0)).flex().items_center().gap(px(16.0)).bg(palette.card).text_color(palette.text).child(words).children(icons))
+        });
+        let film = |cx: &mut TestAppContext, what: &str| save(&stage.film(cx, [0.0, 0.0, 260.0, 44.0], 10, 2), &format!("turns-{name}-{what}"));
+        let nothing = stage.shoot(&mut cx);
+        turns.borrow_mut().show(Duration::ZERO);
+        stage.draw(&mut cx);
+        film(&mut cx, "in");
+        number.set(12);
+        stage.draw(&mut cx);
+        stage.play(&mut cx, FRAME * 6);
+        let halfway = stage.shoot(&mut cx);
+        number.set(11);
+        stage.draw(&mut cx);
+        film(&mut cx, "roll");
+        let arrived = stage.shoot(&mut cx);
+        plain.set(true);
+        stage.draw(&mut cx);
+        assert!(stage.shoot(&mut cx) == arrived, "{name}");
+        assert!(halfway != arrived);
+        plain.set(false);
+        number.set(9);
+        turns.borrow_mut().hide();
+        stage.draw(&mut cx);
+        film(&mut cx, "out");
+        assert!(stage.shoot(&mut cx) == nothing, "{name}");
+        assert!(stage.settle(&mut cx).is_zero());
+    }
 }

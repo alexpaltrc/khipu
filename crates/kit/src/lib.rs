@@ -2,7 +2,8 @@
 //!
 //! - [`Theme`] and [`Palette`]: every colour, by role. No colour is written anywhere else.
 //! - [`Label`] and [`Icon`]: letters and icons, placed by the font's own measurements.
-//! - [`motion`]: springs that change their mind without a jump, and things that leave.
+//! - [`motion`]: springs that change their mind without a jump, things that leave, and several that
+//!   come one after another. [`Count`] is a number that rolls to the next.
 //! - [`Glide`]: the one highlight that travels between the controls of a group.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
 //! - [`Popup`] and [`Flyout`]: what opens over the page, with a [`Menu`] or anything else in it.
@@ -23,6 +24,7 @@
 mod button;
 mod card;
 mod choice;
+mod count;
 mod dialog;
 pub mod field;
 mod frame;
@@ -52,6 +54,7 @@ mod shots;
 pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
 pub use choice::{Segmented, Select};
+pub use count::Count;
 pub use dialog::{Dialog, Modal, Stage};
 pub use field::{Editor, FieldEvent, Lit, Pill, TextField};
 pub use frame::{CaptionWords, WindowFrame};

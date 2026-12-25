@@ -17,10 +17,8 @@ use gpui::{
     StyledText, UnderlineStyle, Window, point, px, underline_y_offset,
 };
 
-use crate::motion::{ARRIVE, LEAVE, elapsed};
+use crate::motion::{ARRIVE, LEAVE, RISE, elapsed};
 
-/// How far a letter travels.
-const RISE: f32 = 5.0;
 /// Between one letter and the next, and the most that the last may wait.
 const ARRIVING: (f32, f32) = (0.013, 0.45);
 const LEAVING: (f32, f32) = (0.013, 0.17);
