@@ -173,6 +173,38 @@ fn a_row_let_go_on_a_folder_goes_in_it_and_can_be_taken_back() {
 }
 
 #[test]
+fn time_waits_for_the_pointer_and_for_the_keyboard() {
+    let mut desk = desk("island-waits");
+    // Its time is that of the clock, not the one the captures play.
+    let runs = |desk: &Desk| {
+        let left = |desk: &Desk| desk.ask(|model| model.note(false).and_then(|note| note.left));
+        let before = left(desk);
+        std::thread::sleep(Duration::from_millis(30));
+        left(desk) != before
+    };
+    desk.change(|model| {
+        model.assign_folder_to_triggers(&[";hola".into()], Some("Clientes".into()));
+    });
+    desk.settle();
+    assert!(runs(&desk));
+    desk.alone();
+    desk.stage.point_at(&mut desk.cx, 400.0, 546.0);
+    assert!(!runs(&desk), "with the pointer on it");
+    desk.save("held");
+    desk.stage.point_at(&mut desk.cx, 400.0, 300.0);
+    assert!(runs(&desk), "and goes on when the pointer leaves");
+
+    let undo = desk.ask(|model| model.t().undo);
+    desk.stage.tab_to(&mut desk.cx, undo);
+    desk.stage.draw(&mut desk.cx);
+    assert!(!runs(&desk), "with the keyboard on its button");
+    desk.save("held-keyed");
+    desk.stage.with(&mut desk.cx, |window, cx| window.blur(cx));
+    desk.stage.draw(&mut desk.cx);
+    assert!(runs(&desk));
+}
+
+#[test]
 fn a_row_let_go_on_nothing_stays() {
     let mut desk = desk("island-nothing");
     let quiet = desk.alone();

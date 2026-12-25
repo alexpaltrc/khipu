@@ -161,11 +161,13 @@ impl Content for Folders {
             self.laid = true;
             self.lay(most, window, cx);
         }
-        let over = self.over.get().filter(|_| self.shown.is_shown());
         let mut swell = 0.0;
         for (i, chip) in self.chips.iter_mut().enumerate() {
-            let on = over == Some(i) && !chip.full;
-            chip.lit.to(f32::from(on), if on { ARRIVE } else { LEAVE });
+            // The one that took them goes as it is: to be put out as well would lose its words.
+            if self.shown.is_shown() {
+                let on = self.over.get() == Some(i) && !chip.full;
+                chip.lit.to(f32::from(on), if on { ARRIVE } else { LEAVE });
+            }
             swell += SWELL * chip.lit.frame(window, cx);
         }
         let chips: f32 = self.chips.iter().map(|chip| chip.width + APART).sum();
