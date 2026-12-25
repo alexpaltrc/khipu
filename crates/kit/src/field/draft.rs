@@ -385,7 +385,7 @@ impl Draft {
     // ---- Places ----
 
     /// The pill that `at` is inside of, not beside.
-    pub fn pill_round(&self, at: usize) -> Option<Range<usize>> {
+    fn pill_round(&self, at: usize) -> Option<Range<usize>> {
         self.pills.iter().map(|pill| &pill.range).find(|pill| pill.start < at && at < pill.end).cloned()
     }
 

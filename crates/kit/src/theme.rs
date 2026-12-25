@@ -109,7 +109,7 @@ pub fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
 }
 
 /// The ink that reads on `fill`: near black on a light one, white on a dark one.
-pub fn ink_on(fill: Hsla) -> Hsla {
+fn ink_on(fill: Hsla) -> Hsla {
     let c = fill.to_rgb();
     if 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 140.0 / 255.0 { hex(0x101014) } else { white() }
 }

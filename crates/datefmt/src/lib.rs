@@ -92,7 +92,7 @@ pub fn needs_locale(format: &str) -> bool {
     false
 }
 
-/// True if [`format`] knows every code in `format`. A date is inserted only then; anything else is
+/// True if [`fn@format`] knows every code in `format`. A date is inserted only then; anything else is
 /// kept in the library and reported, never guessed at.
 pub fn understands(format: &str) -> bool {
     let mut chars = format.chars().peekable();

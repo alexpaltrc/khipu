@@ -46,7 +46,7 @@ const TALLEST: Pixels = px(300.0);
 const OLD: Pixels = px(150.0);
 const ARROW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M1.5 6h9M7 2.5 10.5 6 7 9.5" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
-/// One trigger and what it becomes. `old` is how wide the first column is: [`column`].
+/// One trigger and what it becomes. `old` is how wide the first column is: [`fn@column`].
 pub fn renamed(old: &str, new: &str, column: Pixels) -> Div {
     let code = |text: &str| Label::new(text.to_owned()).face(Face::CODE).truncate();
     div()

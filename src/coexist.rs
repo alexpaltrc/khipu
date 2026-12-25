@@ -21,13 +21,13 @@
 //! nothing and leaves the launcher's shortcut free — and it comes back on its own when Dev closes.
 //!
 //! Each copy holds its own instance mutex ([`INSTANCE`] and [`DEV_INSTANCE`]). Everything else is
-//! named objects in the session, so no copy needs to know where the other is installed:
+//! named objects in the session ([`NAMES`]), so no copy needs to know where the other is installed:
 //!
-//! - The everyday copy creates [`STEPS_ASIDE`], which says it knows how to step aside. 0.0.11 did
+//! - The everyday copy creates `steps_aside`, which says it knows how to step aside. 0.0.11 did
 //!   not, so Dev still refuses to open beside it: two engines would expand every trigger twice.
-//! - Dev owns its mutex for its whole life and, once it holds it, sets [`DEV_STARTED`].
+//! - Dev owns its mutex for its whole life and, once it holds it, sets `dev_started`.
 //! - The everyday copy waits on that event in one thread. When Dev's mutex exists it steps aside,
-//!   sets [`ASIDE`] so Dev knows the shortcut is free, and waits on Dev's mutex: Windows hands it
+//!   sets `aside` so Dev knows the shortcut is free, and waits on Dev's mutex: Windows hands it
 //!   over the moment Dev's process ends, however it ends. Then it lets go of it and comes back.
 //!
 //! Nothing here reads or sends anything typed; the two copies never share data. What does **not**

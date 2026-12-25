@@ -18,7 +18,7 @@
  */
 
 //! Consejos: how each thing is done, to be read once and gone back to. What an expansion is comes
-//! first, with a way to make one, and under it the [`topics`], closed: the page is as long as its
+//! first, with a way to make one, and under it the [`mod@topics`], closed: the page is as long as its
 //! titles, and whoever comes looks for theirs. One that opens past the foot of the window is gone to.
 //!
 //! The arrows pressed here can lead to the hidden theme. Nothing says so.

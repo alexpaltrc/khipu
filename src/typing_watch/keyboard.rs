@@ -100,7 +100,7 @@ pub(super) fn focus_heard() {
 static EVENTS: OnceLock<SyncSender<Event>> = OnceLock::new();
 static STROKES: AtomicUsize = AtomicUsize::new(0);
 static MUTED: AtomicBool = AtomicBool::new(false);
-/// Modifiers a person is holding down, by position in [`MODIFIERS`]. Windows' own state cannot
+/// Modifiers a person is holding down, by position in [`const@MODIFIERS`]. Windows' own state cannot
 /// tell once Khipu releases them to press Ctrl + V.
 static HELD: AtomicU32 = AtomicU32::new(0);
 

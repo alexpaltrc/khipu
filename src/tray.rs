@@ -363,7 +363,7 @@ impl Tray {
         }
     }
 
-    /// Whether `id` is the Quit item. Asked separately from [`handle_menu_id`] because quitting is
+    /// Whether `id` is the Quit item. Asked separately from [`Self::handle_menu_id`] because quitting is
     /// not a state change on the tray — it is the end of the program, and the app has to own that.
     pub fn is_quit(&self, id: &MenuId) -> bool {
         *id == self.quit_id

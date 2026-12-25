@@ -21,7 +21,7 @@
 //! them all, in their same coordinates, is drawn by [`Library::over_rows`]: the rows on their way and
 //! the box dragged to choose several.
 //!
-//! The press on a row is followed here and in [`super::carry`] instead of being a click of GPUI's: it
+//! The press on a row is followed here and in [`super::drag`] instead of being a click of GPUI's: it
 //! stays a click however long it is held, until it has gone far enough to pull the row out.
 
 use std::ops::Range;
@@ -79,7 +79,6 @@ impl Library {
             .min_h_0()
             .relative()
             .mx(-WIDE)
-
             .child(
                 div()
                     .size_full()
@@ -89,7 +88,6 @@ impl Library {
                     .id("expansions")
                     .role(Role::ListBox)
                     .aria_label(name)
-
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::pressed_beside)),
             )
             .children(fades.into_iter().flatten())

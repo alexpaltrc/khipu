@@ -334,7 +334,7 @@ impl Library {
         let why = self.dialogs.why.frame(window, cx).map(|(why, share)| (why.clone(), share));
         let model = self.khipu.model.read(cx);
         let (t, text) = (model.t(), |es, en, fil, hi| words::text(model, es, en, fil, hi));
-                let (title, hint, accept) = match &naming {
+        let (title, hint, accept) = match &naming {
             Naming::Folder => (text("Nueva carpeta", "New folder", "Bagong folder", "नया फ़ोल्डर"), t.new_folder, text("Crear", "Create", "Gumawa", "बनाएँ")),
             Naming::Trigger(_) => {
                 let title = text("Cambiar activador", "Change trigger", "Palitan ang trigger", "ट्रिगर बदलें");

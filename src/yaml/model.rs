@@ -184,7 +184,7 @@ impl MatchEntry {
         label.map(str::trim).filter(|name| !name.is_empty())
     }
 
-    /// Owned form of [`trigger_str`], for the places that need to keep it past the borrow.
+    /// Owned form of [`Self::trigger_str`], for the places that need to keep it past the borrow.
     pub fn trigger_label(&self) -> String {
         self.trigger_str().to_string()
     }

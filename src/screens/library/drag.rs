@@ -20,7 +20,7 @@
 //! A row in the hand: what it takes to pull one out of its place, the cards that follow the pointer
 //! and their way back when they are let go on nothing.
 //!
-//! The model says what is held (`AppState::dragging`): [`AppState::grab`] starts it here, and it ends
+//! The model says what is held (`AppState::dragging`): [`crate::app::AppState::grab`] starts it here, and it ends
 //! when somebody takes it, or here. Each card has one spring, from its place in the list to its place
 //! in the hand, so it turns round wherever it is. The places they leave stay empty until they are back.
 //! Only what is in sight flies: the number says how many go.

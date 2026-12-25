@@ -190,7 +190,7 @@ pub fn prepare_native(existing: &[MatchEntry], export: &mut Export) -> Vec<(usiz
 
 /// What went wrong, in terms the caller can turn into a sentence for the user.
 pub enum TransferError {
-    /// The file could not be read or written at all.
+    /// The file could not be read at all.
     Io(std::io::Error),
     /// The file is not YAML, or not our shape.
     NotOurs,
@@ -338,8 +338,8 @@ pub fn retain_folders(mut export: Export, keep: &[Option<String>]) -> Export {
     export
 }
 
-pub fn write(path: &Path, export: &Export) -> Result<(), TransferError> {
-    let body = serde_norway::to_string(export).map_err(|e| TransferError::Io(std::io::Error::other(e)))?;
+pub fn write(path: &Path, export: &Export) -> std::io::Result<()> {
+    let body = serde_norway::to_string(export).map_err(std::io::Error::other)?;
     let text = format!(
         // English on purpose: this file is made to be sent to someone else, whose copy of the app
         // may well be running in another language.
@@ -347,7 +347,7 @@ pub fn write(path: &Path, export: &Export) -> Result<(), TransferError> {
          # Import them from Settings -> Export and import. They are added to whatever is\n\
          # already there; nothing you have is replaced.\n\n{body}"
     );
-    crate::disk::replace(path, text.as_bytes()).map(|_| ()).map_err(TransferError::Io)
+    crate::disk::replace(path, text.as_bytes()).map(|_| ())
 }
 
 pub fn read(path: &Path) -> Result<Export, TransferError> {
