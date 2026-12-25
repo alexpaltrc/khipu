@@ -114,6 +114,11 @@ impl Spring {
         self.state.position
     }
 
+    /// How fast it goes, in its own unit a second.
+    pub fn velocity(&self) -> f32 {
+        self.state.velocity
+    }
+
     pub fn at_rest(&self) -> bool {
         self.state.position == self.target && self.state.velocity == 0.0
     }

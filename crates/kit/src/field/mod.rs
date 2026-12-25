@@ -51,6 +51,7 @@ pub struct TextField {
     error: Option<SharedString>,
     look: Look,
     quiet: bool,
+    bare: bool,
     rows: (usize, usize),
     page: Option<ScrollHandle>,
     leading: Option<Icon>,
@@ -68,6 +69,7 @@ impl TextField {
             error: None,
             look: Look { face: Face::BODY, disabled: false, read_only: false },
             quiet: false,
+            bare: false,
             rows: (1, usize::MAX),
             page: None,
             leading: None,
@@ -113,6 +115,12 @@ impl TextField {
     /// No box until the pointer or the keyboard is on it.
     pub fn quiet(mut self) -> Self {
         self.quiet = true;
+        self
+    }
+
+    /// Never a box, nor the room of one: only the words, on something that is their box. For one line.
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
         self
     }
 
@@ -184,7 +192,11 @@ impl View for TextField {
         // Put together only while something is there to read it.
         let spoken = window.is_a11y_active().then(|| field.draft.spoken());
 
-        let shown = if self.quiet { hover.max(lit) } else { 1.0 };
+        let shown = match () {
+            () if self.bare => 0.0,
+            () if self.quiet => hover.max(lit),
+            () => 1.0,
+        };
         let fill = match () {
             () if p.contrast => p.paper,
             () if disabled => p.control_pressed,
@@ -203,11 +215,11 @@ impl View for TextField {
         let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
         let (wheel, bar) = bar.unzip();
         // In a contrast theme hover and focus are the whole edge.
-        let outline = p.ring().filter(|_| !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
+        let outline = p.ring().filter(|_| !self.bare && !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
             let share = if invalid { 1.0 } else { hover.max(lit) };
             layer().border_2().border_color(mix(ring, p.accent_fill, lit).opacity(share))
         });
-        let underline = (!p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
+        let underline = (!self.bare && !p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
 
         let room = div()
             .relative()
@@ -248,9 +260,9 @@ impl View for TextField {
             .w_full()
             .flex()
             .gap(GAP)
-            .pl(WIDE)
+            .pl(if self.bare { px(0.0) } else { WIDE })
             // A button at the end is the end of the box.
-            .pr(if self.trailing.is_some() { px(0.0) } else { WIDE })
+            .pr(if self.bare || self.trailing.is_some() { px(0.0) } else { WIDE })
             .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
             .children(wheel)
             .child(surface.when(!disabled, |el| el.on_scroll(window.listener_for(&editor, Editor::scroll_by))))

@@ -62,6 +62,8 @@ pub struct Button {
     value: Option<SharedString>,
     /// How much of its words is out of its icon, and how wide they may be.
     words: Option<(f32, Pixels)>,
+    round: bool,
+    erases: bool,
 }
 
 impl Button {
@@ -82,6 +84,8 @@ impl Button {
             expanded: None,
             value: None,
             words: None,
+            round: false,
+            erases: false,
         }
     }
 
@@ -113,6 +117,18 @@ impl Button {
     /// Words in the accent, among other words.
     pub fn link(self) -> Self {
         self.kind(Kind::Link)
+    }
+
+    /// With round ends, inside something that has them.
+    pub fn round(mut self) -> Self {
+        self.round = true;
+        self
+    }
+
+    /// For an icon that erases something: it turns red under the pointer.
+    pub fn erases(mut self) -> Self {
+        self.erases = true;
+        self
     }
 
     pub fn leading(mut self, icon: Icon) -> Self {
@@ -280,6 +296,12 @@ impl RenderOnce for Button {
         let own = self.glide.is_none() && self.kind != Kind::Link;
         let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
         let ink = paint.ink.color(cx);
+        let ink = if self.erases && enabled { p.melt(ink, p.danger, hover) } else { ink };
+        let radius = match self.kind {
+            _ if self.round => CONTROL / 2.0,
+            Kind::Link => px(2.0),
+            _ => RADIUS,
+        };
         let ink = if boxed { p.on_control(ink) } else { ink };
         // In a contrast theme, what is in the box is in the only ink that can be read there.
         let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
@@ -287,12 +309,12 @@ impl RenderOnce for Button {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(RADIUS)
+                .rounded(radius)
                 .when_some(paint.fill, |el, fill| el.bg(fill))
                 .when_some(paint.edge, |el, edge| el.border_1().border_color(edge))
         });
         // There or not, and never halfway: that would be a colour the user did not choose.
-        let outline = (p.contrast && own && hover >= 0.5).then(|| div().absolute().inset_0().rounded(RADIUS).border_2().border_color(ink));
+        let outline = (p.contrast && own && hover >= 0.5).then(|| div().absolute().inset_0().rounded(radius).border_2().border_color(ink));
 
         let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
         let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
@@ -327,7 +349,6 @@ impl RenderOnce for Button {
             }
         };
         let (run, action) = (self.on_click, self.action);
-        let radius = if self.kind == Kind::Link { px(2.0) } else { RADIUS };
         let role = match self.kind {
             Kind::Link => Role::Link,
             _ if self.value.is_some() => Role::ComboBox,
