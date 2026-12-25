@@ -207,7 +207,7 @@ impl MatchEntry {
                     // The text with its blanks showing, so a form reads as the message it writes.
                     form.template.chars().map(|c| if c == '\n' { ' ' } else { c }).collect()
                 } else if m.text_vars().is_none() {
-                    t.preview_advanced_vars.to_string()
+                    t.preview_advanced.to_string()
                 } else {
                     m.replace
                         .chars()

@@ -69,11 +69,11 @@ pub fn lead(model: &AppState) -> Lead {
     let note = say(
         "Lo que escribes es el activador, y lo que aparece en su lugar es el texto: juntos forman una expansión. El «{prefix}» del principio es el prefijo, y evita que una palabra corriente dispare una expansión. Se cambia en {settings}.",
         "What you type is the trigger, and what appears in its place is the text: together they make an expansion. The “{prefix}” at the start is the prefix, and it keeps an ordinary word from firing an expansion. You change it in {settings}.",
-        "Ang tinitipa mo ang trigger, at ang lumalabas kapalit nito ang teksto: magkasama silang bumubuo ng isang expansion. Ang “{prefix}” sa simula ang prefix, at pinipigilan nitong ma-trigger ng karaniwang salita ang isang expansion. Mababago ito sa {settings}.",
+        "Ang tine-type mo ang trigger, at ang lumalabas kapalit nito ang teksto: magkasama silang bumubuo ng isang expansion. Ang “{prefix}” sa simula ang prefix, at pinipigilan nitong ma-trigger ng karaniwang salita ang isang expansion. Mababago ito sa {settings}.",
         "आप जो लिखते हैं वह ट्रिगर है, और उसकी जगह जो दिखता है वह टेक्स्ट: दोनों मिलकर एक विस्तार बनाते हैं। शुरुआत का “{prefix}” उपसर्ग है, जो किसी आम शब्द को विस्तार चलाने से रोकता है। इसे {settings} में बदला जाता है।",
     );
     Lead {
-        title: say("Escribe menos, di lo mismo", "Type less, say the same", "Mas kaunting tipa, parehong sinasabi", "कम लिखें, वही कहें"),
+        title: say("Escribe menos, di lo mismo", "Type less, say the same", "Mas kaunting type, parehong sinasabi", "कम लिखें, वही कहें"),
         text: say(
             "Eliges un activador corto, escribes el texto una sola vez y, a partir de ahí, Khipu lo completa por ti en cualquier programa.",
             "You pick a short trigger, write the text once, and from then on Khipu completes it for you in any program.",

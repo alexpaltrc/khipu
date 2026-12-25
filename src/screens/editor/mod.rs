@@ -280,9 +280,9 @@ impl Editor {
 /// nothing is written yet, and the note that it will wait for a space.
 fn trouble(model: &AppState, draft: &EditState) -> (Option<(bool, String)>, Option<String>) {
     let t = model.t();
-    // A list with no options is said in its bubble, where it can be put right.
+    // A list with no options and a date with no pieces are put right in their bubbles.
     let problem = problem_with(model, draft)
-        .filter(|problem| !matches!(problem, Problem::EmptyList(_)))
+        .filter(|problem| !matches!(problem, Problem::EmptyList(_) | Problem::EmptyDate))
         .map(|problem| (matches!(problem, Problem::Empty), problem_text(model, t, &problem)));
     let shadow = shadowing_pair(&model.match_file.entries, draft.editing_index, &draft.trigger())
         .map(|(short, long)| fill(t.trigger_shadow, &[("short", &short), ("long", &long)]));

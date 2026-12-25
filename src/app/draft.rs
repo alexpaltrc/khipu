@@ -537,6 +537,8 @@ pub enum Problem {
     Duplicate(String),
     /// A blank set to be a list, with nothing in the list. The window would offer no choice at all.
     EmptyList(String),
+    /// A date to be built with no block in it yet: it would write nothing.
+    EmptyDate,
 }
 
 pub fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
@@ -552,11 +554,13 @@ pub fn problem_with(state: &AppState, edit: &EditState) -> Option<Problem> {
     if state.trigger_taken(&trigger, edit.editing_index) {
         return Some(Problem::Duplicate(trigger));
     }
-    edit.form(&edit.replace)?
-        .fields
-        .into_iter()
-        .find(|f| f.kind == FieldKind::Choice && f.options.iter().all(|o| o.trim().is_empty()))
-        .map(|f| Problem::EmptyList(f.name))
+    let spec = edit.as_spec(&edit.replace);
+    let empty = spec.fields.into_iter().find(|f| f.kind == FieldKind::Choice && f.options.iter().all(|o| o.trim().is_empty()));
+    if let Some(list) = empty {
+        return Some(Problem::EmptyList(list.name));
+    }
+    let nothing = edit.date.preset.is_none() && edit.date.custom_format.trim().is_empty();
+    (spec.date.is_some() && nothing).then_some(Problem::EmptyDate)
 }
 
 pub fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) -> String {
@@ -588,6 +592,14 @@ pub fn problem_text(state: &AppState, t: &'static Strings, problem: &Problem) ->
             ),
             &[("name", name)],
         ),
+        Problem::EmptyDate => words::text(
+            state,
+            "A la fecha le falta al menos una pieza.",
+            "The date needs at least one piece.",
+            "Kailangan ng petsa ng kahit isang bahagi.",
+            "तारीख़ में कम से कम एक हिस्सा चाहिए।",
+        )
+        .to_string(),
     }
 }
 
@@ -963,5 +975,25 @@ mod tests {
         assert_eq!(date.custom_format, "%H:%M");
         date.custom_tz = "Europe/Madrid".into();
         assert_eq!(date.blocks(), None);
+    }
+
+    /// Either would leave a hole where it goes. A date that is only in the draft leaves none.
+    #[test]
+    fn a_list_and_a_date_with_nothing_in_them_are_not_saved() {
+        let state = crate::app::sample("holes", &[]);
+        let mut edit = EditState::new_for_create(":");
+        edit.word = "cita".into();
+        edit.date.choose(None);
+        edit.replace = "Hoy".into();
+        assert!(problem_with(&state, &edit).is_none());
+        for text in ["{{fecha}}", "Hoy es {{fecha}}, [[nombre]]"] {
+            edit.replace = text.into();
+            assert!(matches!(problem_with(&state, &edit), Some(Problem::EmptyDate)));
+        }
+        edit.field_mut("nombre").kind = FieldKind::Choice;
+        assert!(matches!(problem_with(&state, &edit), Some(Problem::EmptyList(_))));
+        edit.field_mut("nombre").options = vec!["Ana".into()];
+        edit.date.build_from(&[Block::Year]);
+        assert!(problem_with(&state, &edit).is_none());
     }
 }

@@ -168,7 +168,8 @@ fn the_bubbles_of_the_text() {
     page.press("Personalizado");
     page.shoot("blocks-empty");
     // The preview has a «Día» too: the question.
-    page.click(673.0, 624.0);
+    let (x, y) = page.middle_of("Hora (local)");
+    page.click(x - 74.0, y);
     for piece in ["/", "Mes (nombre)", "Año"] {
         page.press(piece);
     }
