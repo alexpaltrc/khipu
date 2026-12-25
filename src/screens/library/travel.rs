@@ -36,7 +36,7 @@ use super::{Entry, Shown};
 /// How much a row that goes for good draws in towards the middle of those that go with it.
 const DRAW_IN: f32 = 0.08;
 /// How far along it is when a row that comes in among others on their way starts to be seen.
-const LATE: f32 = 0.7;
+const LATE: f32 = 0.93;
 
 #[derive(Default)]
 pub struct Travel(HashMap<String, Trip>);

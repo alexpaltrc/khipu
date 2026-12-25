@@ -31,8 +31,10 @@ was published.
   animations off. Nothing asks for a frame at rest.
 - **One rule for shortcuts** (`screens/main_window.rs`, `screens/keys.rs`): a page hears them from anywhere in
   the window, and none while Ajustes or a dialog is over it.
-- What goes on beyond the edge of a page or a dialog melts into it (`Scrolling::melting`), and
-  a message that can be undone stands over the foot of the form, not on it.
+- What goes on beyond the edge of a page or a dialog melts into it (`Scrolling::melting`).
+- **A message that can be undone waits for the list while a form is open**: undoing goes back to where it
+  happened, which closed the form with what was written in it. `undo` and `redo` do nothing there.
+- The launcher searches once for each query (`Session::look`), not on every read.
 - The text of a form with its answers is cut in one place (`FormSpec::shown`), for the preview of the editor,
   the launcher and the questions.
 - **A dead graphics device ends in a new start** (`shell/graphics.rs`). GPUI panics when it cannot make
@@ -55,6 +57,9 @@ was published.
 - Leaving the editor asks whether to discard what was written, also when the window was closed and
   opened meanwhile, and not for a folder that only Khipu chose.
 - The word proposed for a pasted text is no other expansion's, even with a search in the list.
+- A half-written name in the list's dialogs or on a folder's page, and the question owed about a new prefix,
+  outlive the window.
+- A change to «No expandir en» no longer empties what can be undone.
 
 ## 0.0.12 — 2026-12-23
 
