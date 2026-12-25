@@ -27,15 +27,20 @@
 //! than [`CALM`]; after that it says what happened and stays closed. **Nothing is written anywhere**:
 //! a panic's message can quote what somebody was typing, so it is only ever shown, and only then.
 //!
+//! What the person chose and no file keeps, the pause, goes along in another argument. Once Khipu is on
+//! its way out ([`disarm`]) or Windows is shutting down, nothing starts it again.
+//!
 //! Not here: a window that stops drawing while the program goes on (`crate::shell::graphics`), which
 //! ends here only when nothing else worked.
 
 use std::process::Command;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
 use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
 
 const ARGUMENT: &str = "--after-crash=";
 const MOST: u32 = 3;
@@ -60,15 +65,30 @@ fn next(count: u32, lasted: Duration) -> Option<u32> {
 struct Relaunch(Sender<Sender<bool>>);
 
 static RELAUNCH: OnceLock<Relaunch> = OnceLock::new();
+static LEAVING: AtomicBool = AtomicBool::new(false);
 
-/// From here on nothing ends Khipu without starting it again. `count` is what [`count`] said, and
-/// `say` shows a panic to the person when it has to stay closed.
-pub fn arm(count: Option<u32>, say: impl Fn(&std::panic::PanicHookInfo) + Send + Sync + 'static) {
+/// Khipu was told to go: from here on nothing brings it back, however it ends.
+pub fn disarm() {
+    LEAVING.store(true, Ordering::Release);
+}
+
+fn is_leaving() -> bool {
+    LEAVING.load(Ordering::Acquire) || unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0
+}
+
+/// From here on nothing ends Khipu without starting it again. `count` is what [`count`] said,
+/// `carry` is what the next one has to be told besides, and `say` shows a panic to the person when
+/// it has to stay closed.
+pub fn arm(
+    count: Option<u32>,
+    carry: impl Fn() -> Option<String> + Send + 'static,
+    say: impl Fn(&std::panic::PanicHookInfo) + Send + Sync + 'static,
+) {
     let count = count.unwrap_or(0);
     let Ok(exe) = std::env::current_exe() else { return };
     arm_with(count, say, move |n| {
         let mut again = Command::new(&exe);
-        again.arg("--tray").arg(format!("{ARGUMENT}{n}"));
+        again.arg("--tray").arg(format!("{ARGUMENT}{n}")).args(carry());
         again
     });
 }
@@ -79,27 +99,37 @@ fn arm_with(
     command: impl Fn(u32) -> Command + Send + 'static,
 ) {
     // A thread of its own does it: the one that is dying may have no stack left to do it with.
-    let (ask, asked): (_, Receiver<Sender<bool>>) = channel();
+    let (ask, asked) = channel();
     let born = Instant::now();
-    let waiting = std::thread::Builder::new().name("after-crash".into()).spawn(move || {
-        if let Ok(answer) = asked.recv() {
-            let started = next(count, born.elapsed()).is_some_and(|n| command(n).spawn().is_ok());
-            let _ = answer.send(started);
-        }
-    });
+    let waiting = std::thread::Builder::new()
+        .name("after-crash".into())
+        .spawn(move || answer(&asked, || next(count, born.elapsed()).is_some_and(|n| command(n).spawn().is_ok())));
     if waiting.is_err() || RELAUNCH.set(Relaunch(ask)).is_err() {
         return;
     }
     std::panic::set_hook(Box::new(move |panic| {
         end_and_return();
-        say(panic);
+        if !is_leaving() {
+            say(panic);
+        }
     }));
     unsafe { SetUnhandledExceptionFilter(Some(fault)) };
 }
 
+/// Every time it is asked, and not only the first: one that was refused for coming too soon after the
+/// last is followed by the rest of the day.
+fn answer(asked: &Receiver<Sender<bool>>, start: impl Fn() -> bool) {
+    while let Ok(answer) = asked.recv() {
+        let _ = answer.send(start());
+    }
+}
+
 /// Ends Khipu here and now and starts it again in the tray. Comes back only if it has done so too
-/// many times already.
+/// many times already, or if Khipu was going anyway.
 pub fn end_and_return() {
+    if is_leaving() {
+        return;
+    }
     let Some(Relaunch(ask)) = RELAUNCH.get() else { return };
     let (answer, answered) = channel();
     if ask.send(answer).is_ok() && answered.recv_timeout(PATIENCE).unwrap_or(false) {
@@ -142,6 +172,23 @@ mod tests {
         assert_eq!(next(count, CALM), Some(1), "but a crash the next day is a first one");
     }
 
+    #[test]
+    fn refused_for_coming_too_soon_it_still_comes_back_from_the_next_one() {
+        let (ask, asked) = channel();
+        let lasted = std::sync::Arc::new(std::sync::Mutex::new(Duration::ZERO));
+        let clock = lasted.clone();
+        std::thread::spawn(move || answer(&asked, || next(MOST, clock.lock().map_or(Duration::ZERO, |lasted| *lasted)).is_some()));
+        let again = || {
+            let (answer, answered) = channel();
+            ask.send(answer).is_ok() && answered.recv_timeout(PATIENCE).unwrap_or(false)
+        };
+        assert!(!again());
+        if let Ok(mut lasted) = lasted.lock() {
+            *lasted = CALM;
+        }
+        assert!(again());
+    }
+
     const NO_WINDOW: u32 = 0x0800_0000;
     const MARK: &str = "KHIPU_TEST_AFTER_CRASH";
 
@@ -180,6 +227,21 @@ mod tests {
             again
         });
         true
+    }
+
+    #[test]
+    fn told_to_go_it_goes() {
+        let status = run("goes", "").status().unwrap_or_else(|e| panic!("{e}"));
+        assert!(status.success(), "ended to be started again");
+    }
+
+    #[test]
+    #[ignore = "run by told_to_go_it_goes"]
+    fn goes() {
+        if armed() {
+            disarm();
+            end_and_return();
+        }
     }
 
     #[test]

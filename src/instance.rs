@@ -24,7 +24,8 @@
 //! Khipu Dev has a place of its own (`crate::coexist`), and owns it, so that the everyday copy
 //! learns the moment it closes.
 //!
-//! Invariant: whoever is refused the place writes nothing and starts nothing.
+//! Invariant: whoever is refused the place writes nothing and starts nothing. And whoever has it can be
+//! asked from that moment, long before it is ready to answer: the event waits, already set.
 //!
 //! Not here: what the two copies do about each other (`crate::coexist`), and what showing itself
 //! means (`crate::shell`).
@@ -58,16 +59,18 @@ const HANDOVER: Duration = Duration::from_secs(10);
 pub fn claim(after_crash: bool) -> Claim {
     let dev = install::is_dev();
     let name = if dev { coexist::DEV_INSTANCE } else { coexist::INSTANCE };
-    claim_as(name, dev, if after_crash { HANDOVER } else { Duration::ZERO })
+    claim_as(name, signal_name(), dev, if after_crash { HANDOVER } else { Duration::ZERO })
 }
 
-fn claim_as(name: &str, owned: bool, patience: Duration) -> Claim {
+fn claim_as(name: &str, signal: &str, owned: bool, patience: Duration) -> Claim {
     let name = wide(name);
     let until = Instant::now() + patience;
     loop {
         // Nothing comes between the two calls: the thread's last error is still this one's.
         let Ok(place) = (unsafe { CreateMutexW(None, owned, PCWSTR(name.as_ptr())) }) else { return Claim::Unknown };
         if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+            // Kept open for as long as the program runs, for [`listen`] to find what was asked.
+            let _ = signal_as(signal);
             return Claim::Ours;
         }
         let _ = unsafe { CloseHandle(place) };
@@ -115,10 +118,15 @@ pub fn listen(wake: Wake) -> Asked {
     listen_as(signal_name(), wake)
 }
 
+/// The event by which it is asked, made or found. It stays set until somebody waits for it.
+fn signal_as(name: &str) -> windows::core::Result<HANDLE> {
+    let name = wide(name);
+    unsafe { CreateEventW(None, false, false, PCWSTR(name.as_ptr())) }
+}
+
 fn listen_as(name: &str, wake: Wake) -> Asked {
     let asked = Asked::default();
-    let name = wide(name);
-    let Ok(signal) = (unsafe { CreateEventW(None, false, false, PCWSTR(name.as_ptr())) }) else { return asked };
+    let Ok(signal) = signal_as(name) else { return asked };
     let (signal, told) = (signal.0 as usize, asked.0.clone());
     let _ = std::thread::Builder::new().name("show-yourself".into()).spawn(move || {
         while unsafe { WaitForSingleObject(HANDLE(signal as _), INFINITE) } == WAIT_OBJECT_0 {
@@ -138,7 +146,7 @@ mod tests {
         const PLACE: &str = "Local\\Khipu-Test-Instance-claim";
         let name = wide(PLACE);
         let first = unsafe { CreateMutexW(None, true, PCWSTR(name.as_ptr())) }.unwrap_or_else(|e| panic!("{e}"));
-        assert!(matches!(claim_as(PLACE, false, Duration::ZERO), Claim::Taken));
+        assert!(matches!(claim_as(PLACE, "Local\\Khipu-Test-Instance-signal", false, Duration::ZERO), Claim::Taken));
         let first = first.0 as usize;
         std::thread::scope(|scope| {
             scope.spawn(move || {
@@ -146,8 +154,18 @@ mod tests {
                 // What the end of a process does.
                 let _ = unsafe { CloseHandle(HANDLE(first as _)) };
             });
-            assert!(matches!(claim_as(PLACE, false, Duration::from_secs(10)), Claim::Ours));
+            assert!(matches!(claim_as(PLACE, "Local\\Khipu-Test-Instance-signal", false, Duration::from_secs(10)), Claim::Ours));
         });
+    }
+
+    #[test]
+    fn a_copy_still_starting_hears_who_came_meanwhile() {
+        const SIGNAL: &str = "Local\\Khipu-Test-StillStarting";
+        assert!(matches!(claim_as("Local\\Khipu-Test-Instance-starting", SIGNAL, false, Duration::ZERO), Claim::Ours));
+        assert!(ask(SIGNAL), "it has the place, so it can be asked");
+        let (send, woken) = std::sync::mpsc::channel();
+        let asked = listen_as(SIGNAL, Wake::new(move || { let _ = send.send(()); }));
+        assert!(woken.recv_timeout(Duration::from_secs(10)).is_ok() && asked.take());
     }
 
     #[test]

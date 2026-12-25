@@ -50,7 +50,7 @@ use keyboard::{Event, Typed};
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
@@ -330,17 +330,28 @@ pub fn set_paused(paused: bool) {
 /// While Khipu Dev is open this copy types nothing, without touching the tray's own pause.
 pub fn set_yielded(yielded: bool) {
     hold(|held| held.1 = yielded);
+    if let Some(wake) = LISTENER.get() {
+        wake.wake();
+    }
 }
 
-pub fn yielded() -> bool {
-    HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).1
-}
 static FAILED: AtomicBool = AtomicBool::new(false);
+/// Whoever shows whether expansions work, from [`start`] on.
+static LISTENER: OnceLock<Wake> = OnceLock::new();
 
-/// Both workers live for the entire process. A stopped worker cannot be
-/// revived by toggling pause, and must not disable the independent launcher.
-pub fn failed() -> bool {
-    FAILED.load(Ordering::Acquire)
+/// What keeps expansions from working that nobody chose. Every change is announced with the [`Wake`]
+/// of [`start`].
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Health {
+    /// A worker stopped. Both live for the entire process: one that stops cannot be revived by toggling
+    /// pause, and must not disable the independent launcher.
+    pub failed: bool,
+    /// Stepped aside for Khipu Dev.
+    pub yielded: bool,
+}
+
+pub fn health() -> Health {
+    Health { failed: FAILED.load(Ordering::Acquire), yielded: HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).1 }
 }
 
 fn start_worker(name: &str, wake: &Wake, run: impl FnOnce() + Send + 'static) {
@@ -366,6 +377,7 @@ pub fn publish(file: &crate::yaml::model::MatchFile, excluded: &[crate::exclusio
 /// Starts the watch: one thread parked in `GetMessageW` for the keyboard, one parked on its
 /// channel for the fields. Both cost nothing while nobody types.
 pub fn start(wake: Wake) -> Receiver<Questions> {
+    let _ = LISTENER.set(wake.clone());
     let (requests, inbox) = channel();
     let (send, receive) = sync_channel(64);
     if !keyboard::connect(send) {

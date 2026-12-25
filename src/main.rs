@@ -36,6 +36,7 @@
 //! start over, so they are carried in `Loaded` and put on screen together once there is
 //! somewhere to put them.
 
+#[allow(dead_code, reason = "until the last screen is written")]
 mod app;
 mod autostart;
 mod coexist;
@@ -43,8 +44,11 @@ mod crash;
 use khipu_datefmt as datefmt;
 mod disk;
 mod display;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod exclusions;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod folders;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod hotkey;
 use khipu_i18n as i18n;
 mod icons;
@@ -52,18 +56,22 @@ mod install;
 mod instance;
 mod legacy;
 mod native_insert;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod paste;
 mod screens;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod settings;
 mod shell;
 mod support;
 mod sysevents;
 mod textdrop;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod theme;
 mod transfer;
 mod tray;
 mod typing_watch;
 mod wake;
+#[allow(dead_code, reason = "until the last screen is written")]
 mod yaml;
 
 use settings::SettingsStore;
@@ -83,15 +91,19 @@ fn say(level: rfd::MessageLevel, text: &str) {
         .show();
 }
 
-/// A panic, said to whoever has seen it happen too often for Khipu to start again by itself.
+/// A panic, said to whoever has seen it happen too often for Khipu to start again by itself. From a
+/// thread of its own: a dialog hands out the messages of the thread it is on, and those of the
+/// interface must not run in the middle of what panicked.
 fn say_panic(t: &i18n::Strings, panic: &std::panic::PanicHookInfo) {
     let location = panic.location().map(|at| format!("{}:{}", at.file(), at.line())).unwrap_or_default();
     let message = panic.payload_as_str().unwrap_or("unknown error");
-    rfd::MessageDialog::new()
+    let dialog = rfd::MessageDialog::new()
         .set_title(t.panic_title)
         .set_description(i18n::fill(t.panic_body, &[("location", &location), ("message", message)]))
-        .set_level(rfd::MessageLevel::Error)
-        .show();
+        .set_level(rfd::MessageLevel::Error);
+    if let Ok(shown) = std::thread::Builder::new().spawn(move || dialog.show()) {
+        let _ = shown.join();
+    }
 }
 
 fn report_startup_failure(err: &std::io::Error) {
@@ -119,7 +131,7 @@ fn main() {
     let t = settings.t();
 
     let after_crash = crash::count(std::env::args());
-    crash::arm(after_crash, move |panic| say_panic(t, panic));
+    crash::arm(after_crash, tray::pause_argument, move |panic| say_panic(t, panic));
 
     // Warnings gathered before the window exists, shown together once it does. Nothing here is
     // worth refusing to start over, and nothing here should be lost either.
@@ -143,8 +155,15 @@ fn main() {
         None => {}
     }
 
-    match instance::claim(after_crash.is_some()) {
+    // The portable copy's Run entry says `--tray`; the installed copy's startup task cannot carry
+    // arguments, so it is asked how it was started instead.
+    let start_hidden = std::env::args().any(|a| a == "--tray") || install::launched_at_login();
+
+    let claim = instance::claim(after_crash.is_some());
+    match claim {
         instance::Claim::Ours => {}
+        // Nobody opened this one, so nobody is waiting to see anything.
+        instance::Claim::Taken if start_hidden => return,
         // The other one shows itself, which is what whoever opened this wanted.
         instance::Claim::Taken if instance::ask_to_show() => return,
         instance::Claim::Taken => return say(rfd::MessageLevel::Info, t.already_running),
@@ -169,10 +188,6 @@ fn main() {
             RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT,
         );
     }
-
-    // The portable copy's Run entry says `--tray`; the installed copy's startup task cannot carry
-    // arguments, so it is asked how it was started instead.
-    let start_hidden = std::env::args().any(|a| a == "--tray") || install::launched_at_login();
 
     // Before the settings switch first reads it, so that an entry written before the name had a
     // space shows as what it is: this copy starting at login. The installed copy never wrote one.
@@ -232,7 +247,7 @@ fn main() {
     if load_error.is_none() && yaml::form::upgrade_questions(&mut match_file) > 0 {
         let _ = yaml::io::save(&match_file_path, &match_file, &backups_dir);
     }
-    let tray = match tray::Tray::new(t) {
+    let tray = match tray::Tray::new(t, tray::PauseState::of(std::env::args()), matches!(claim, instance::Claim::Ours)) {
         Ok(tray) => tray,
         Err(e) => {
             say(rfd::MessageLevel::Error, &i18n::fill(t.native_tray_error, &[("err", &i18n::without_code(&e))]));

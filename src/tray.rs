@@ -27,10 +27,12 @@
 //! Quitting is finished here too, in `finish_quit`, and not by the interface: ending the process
 //! has to happen whether or not another frame ever runs.
 //!
-//! The timed pause is the only state here with a deadline, and `tick` is what ends it.
+//! The timed pause is the only state here with a deadline, and `tick` is what ends it. A pause outlives
+//! a crash: the copy that comes back is told of it ([`pause_argument`]). Nothing writes it down.
 use crate::i18n::Strings;
 use crate::wake::Wake;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -93,6 +95,9 @@ pub fn spawn_event_pumps(wake: &Wake, quit: MenuId) -> TrayEvents {
     std::thread::spawn(move || {
         while let Ok(event) = MenuEvent::receiver().recv() {
             let is_quit = event.id == quit;
+            if is_quit {
+                crate::crash::disarm();
+            }
             // Forwarded first either way, so the window can close itself properly if it is in a
             // position to. `finish_quit` is what guarantees the program ends if it is not.
             if menu_tx.send(event).is_err() {
@@ -113,6 +118,43 @@ pub enum PauseState {
     Active,
     PausedIndefinite,
     PausedTimed(Instant),
+}
+
+const PAUSED_ARGUMENT: &str = "--paused-until=";
+/// Until when, in milliseconds since 1970, which means the same to the next process: 0 is no pause, and
+/// the maximum one without an end. Whoever reads it may be dying, so there is no lock to wait for.
+static PAUSED_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+}
+
+/// What the copy that takes this one's place is started with, if expansions are paused.
+pub fn pause_argument() -> Option<String> {
+    let until = PAUSED_UNTIL.load(Ordering::Acquire);
+    (until > 0).then(|| format!("{PAUSED_ARGUMENT}{until}"))
+}
+
+impl PauseState {
+    /// The pause [`pause_argument`] told of, if it is not over.
+    pub fn of(arguments: impl IntoIterator<Item = String>) -> Self {
+        let until = arguments.into_iter().find_map(|a| a.strip_prefix(PAUSED_ARGUMENT)?.parse().ok()).unwrap_or(0);
+        match until {
+            u64::MAX => Self::PausedIndefinite,
+            until => match Duration::from_millis(until.saturating_sub(now())).min(PAUSE_DURATION) {
+                Duration::ZERO => Self::Active,
+                left => Self::PausedTimed(Instant::now() + left),
+            },
+        }
+    }
+
+    fn until(self) -> u64 {
+        match self {
+            Self::Active => 0,
+            Self::PausedIndefinite => u64::MAX,
+            Self::PausedTimed(until) => now() + until.saturating_duration_since(Instant::now()).as_millis() as u64,
+        }
+    }
 }
 
 pub struct Tray {
@@ -147,7 +189,7 @@ fn tray_guid() -> Option<u128> {
 }
 
 /// Takes away the icon a copy that crashed left behind, which would keep its identity from being
-/// used again. There is no other to take: the place is ours before the tray is made.
+/// used again. Only for the copy whose place this is: any other would take a living one's.
 fn clear_ghost(guid: u128) {
     use windows::Win32::UI::Shell::{NIF_GUID, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
     let ghost = NOTIFYICONDATAW {
@@ -166,7 +208,9 @@ fn taskbar_is_up() -> bool {
 }
 
 impl Tray {
-    pub fn new(t: &'static Strings) -> Result<Self, String> {
+    /// `ours` is whether no other copy can be running. When one may, its icon and the identity the two
+    /// would share are left alone.
+    pub fn new(t: &'static Strings, state: PauseState, ours: bool) -> Result<Self, String> {
         let appearance = crate::icons::Appearance::current();
         let icon_active = appearance.tray_icon(false, false)?;
         let icon_paused = appearance.tray_icon(true, false)?;
@@ -200,17 +244,18 @@ impl Tray {
             .build()
             .map_err(|e| e.to_string())
         };
-        if let Some(guid) = tray_guid() {
+        let guid = tray_guid().filter(|_| ours);
+        if let Some(guid) = guid {
             clear_ghost(guid);
         }
-        let mut icon = build(tray_guid())?;
+        let mut icon = build(guid)?;
         // Should the shell ever refuse the fixed identity, an icon without it beats no icon. Only
         // when the taskbar is up: before it is, every icon fails and waits for it alike.
-        if tray_guid().is_some() && icon.rect().is_none() && taskbar_is_up() {
+        if guid.is_some() && icon.rect().is_none() && taskbar_is_up() {
             icon = build(None)?;
         }
 
-        Ok(Self {
+        let tray = Self {
             icon,
             icon_active,
             icon_paused,
@@ -221,9 +266,13 @@ impl Tray {
             toggle_id,
             pause10_id,
             quit_id,
-            state: PauseState::Active,
+            state,
             news: std::cell::Cell::new(false),
-        })
+        };
+        if tray.is_paused() {
+            tray.sync_visuals(t);
+        }
+        Ok(tray)
     }
 
     /// Re-labels the menu and tooltip after the user picks a different interface language, so the
@@ -251,6 +300,7 @@ impl Tray {
     fn sync_visuals(&self, t: &'static Strings) {
         let paused = self.state != PauseState::Active;
         crate::typing_watch::set_paused(paused);
+        PAUSED_UNTIL.store(self.state.until(), Ordering::Release);
         let (label, icon) = if paused { (t.tray_resume, &self.icon_paused) } else { (t.tray_pause, &self.icon_active) };
         self.toggle_item.set_text(label);
         // The dot is drawn only while there is news, once per update and for as long as the window
@@ -331,6 +381,25 @@ impl Tray {
             self.pause_timed(t);
         } else if *id == self.toggle_id {
             self.toggle(t);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pause_goes_on_in_the_copy_that_comes_back() {
+        let told = |state: PauseState| PauseState::of([format!("{PAUSED_ARGUMENT}{}", state.until())]);
+        assert_eq!(told(PauseState::Active), PauseState::Active);
+        assert_eq!(told(PauseState::PausedIndefinite), PauseState::PausedIndefinite);
+        let soon = Instant::now() + Duration::from_secs(60);
+        let PauseState::PausedTimed(until) = told(PauseState::PausedTimed(soon)) else { panic!("It was paused") };
+        assert!(until <= soon + Duration::from_millis(5) && until + Duration::from_secs(1) > soon);
+        assert_eq!(told(PauseState::PausedTimed(Instant::now())), PauseState::Active, "over while it was away");
+        for broken in ["--paused-until=", "--paused-until=-1", "--tray"] {
+            assert_eq!(PauseState::of([broken.to_owned()]), PauseState::Active, "{broken}");
         }
     }
 }

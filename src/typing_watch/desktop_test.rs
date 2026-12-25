@@ -181,17 +181,17 @@ fn fixture() {
                     match op.as_str() {
                         "worker-exit" => {
                             // Isolate the process-lifetime failure flag in this child.
-                            assert!(!failed());
+                            assert!(!health().failed);
                             start_worker("test-exit", &Wake::default(), || {});
                             let until = Instant::now() + Duration::from_secs(2);
-                            while !failed() {
+                            while !health().failed {
                                 assert!(Instant::now() < until);
                                 std::thread::sleep(Duration::from_millis(5));
                             }
                             set_paused(true);
                             assert!(launcher_revision(None).is_none());
                             set_paused(false);
-                            assert!(failed() && launcher_revision(None).is_some());
+                            assert!(health().failed && launcher_revision(None).is_some());
                         }
                         "save" => {
                             std::thread::spawn(|| {

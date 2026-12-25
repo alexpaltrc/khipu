@@ -61,7 +61,7 @@ use crate::screens::{Khipu, keys};
 use crate::sysevents::ThemeWatch;
 use crate::textdrop::Landing;
 use crate::tray::{Tray, TrayEvents};
-use crate::typing_watch::{self, Questions};
+use crate::typing_watch::{self, Health, Questions};
 use crate::wake::Wake;
 use crate::{crash, instance};
 
@@ -87,13 +87,15 @@ struct Signals {
     landing: Landing,
 }
 
-/// The two things that reach past this process, which the tests do not do.
+/// What reaches past this process, or is the same for all of it, which the tests do not do.
 struct Outside {
     /// Ends a Khipu that cannot draw, for another to come back in the tray. Returns only when that has
     /// happened too many times already.
     start_again: Box<dyn Fn()>,
     /// Says something without a window of Khipu's own.
     say: Box<dyn Fn(&'static str)>,
+    /// How the typing watch is doing.
+    health: Box<dyn Fn() -> Health>,
 }
 
 pub struct Shell {
@@ -150,6 +152,7 @@ pub fn run(start: Start) {
         let outside = Outside {
             start_again: Box::new(crash::end_and_return),
             say: Box::new(|text| drop(std::thread::spawn(move || crate::say(rfd::MessageLevel::Error, text)))),
+            health: Box::new(typing_watch::health),
         };
         let shell = cx.new(|cx| Shell::new(state, signals, Some(tray), lease, folder, outside, cx));
         if !hidden {
@@ -219,15 +222,18 @@ impl Shell {
             pause: None,
         };
         shell.dress(cx);
+        shell.pause_changed(cx);
+        shell.collect_health(cx);
         shell
     }
 
-    /// Takes what every thread has left, in this order: how Khipu looks, what the person asked of
-    /// the tray, and then the windows that open.
+    /// Takes what every thread has left, in this order: how Khipu looks and how it is, what the person
+    /// asked of the tray, and then the windows that open.
     fn collect(&mut self, cx: &mut Context<Self>) {
         if self.signals.theme.as_ref().is_some_and(ThemeWatch::take_changed) {
             self.dress_as_it_settles(cx);
         }
+        self.collect_health(cx);
         self.collect_tray(cx);
         self.collect_shortcut(cx);
         while let Ok(asked) = self.signals.questions.try_recv() {
@@ -238,6 +244,14 @@ impl Shell {
             self.show(cx);
         }
         self.hear_failures(cx);
+    }
+
+    /// The typing watch stopped, or stepped aside for Khipu Dev, or came back.
+    fn collect_health(&mut self, cx: &mut Context<Self>) {
+        let health = (self.outside.health)();
+        if self.khipu.model.read(cx).watch != health {
+            self.khipu.change(cx, |model| model.watch = health);
+        }
     }
 
     fn collect_tray(&mut self, cx: &mut Context<Self>) {
@@ -358,6 +372,7 @@ impl Shell {
     /// The last things: where the window was is written, and the icon goes at once instead of
     /// staying until the pointer passes over it.
     fn leave(&mut self) {
+        crash::disarm();
         self.main.save();
         self.tray = None;
     }

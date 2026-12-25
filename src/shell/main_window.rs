@@ -51,7 +51,7 @@ pub(super) struct Main {
 enum State {
     Closed,
     Opening(#[expect(dead_code, reason = "dropping it would cancel the opening")] Task<()>),
-    Open { handle: WindowHandle<MainWindow>, icons: Option<WindowIcons>, _watching: [Subscription; 2] },
+    Open { handle: WindowHandle<MainWindow>, icons: Option<WindowIcons>, _watching: Subscription },
 }
 
 impl Main {
@@ -165,16 +165,7 @@ impl Shell {
         self.main.window = State::Open {
             handle,
             icons: hwnd.map(WindowIcons::put_on),
-            _watching: [
-                cx.observe_window_bounds(window, Self::main_window_moved),
-                // Coming back to it is when what no thread announces is looked at again: whether
-                // Khipu Dev is open, and the keyboard still answers.
-                cx.observe_window_activation(window, |shell, window, cx| {
-                    if window.is_window_active() {
-                        shell.khipu.change(cx, |_| ());
-                    }
-                }),
-            ],
+            _watching: cx.observe_window_bounds(window, Self::main_window_moved),
         };
     }
 

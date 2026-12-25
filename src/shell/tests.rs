@@ -31,7 +31,7 @@ use windows::Win32::Foundation::HWND;
 
 use super::*;
 use crate::app::launcher::{Outcome, Session};
-use crate::app::sample;
+use crate::app::{Status, sample};
 use crate::theme::ThemeMode;
 use crate::typing_watch::Hold;
 
@@ -48,6 +48,7 @@ struct Bench {
     cx: TestAppContext,
     shell: gpui::Entity<Shell>,
     gave_up: Rc<Cell<bool>>,
+    health: Rc<Cell<Health>>,
     _senders: (Sender<TrayIconEvent>, Sender<tray_icon::menu::MenuEvent>, Sender<Questions>),
 }
 
@@ -65,13 +66,15 @@ impl Bench {
         let signals = signals(tray_events, menu_events, questions);
         let gave_up = Rc::new(Cell::new(false));
         let end = gave_up.clone();
-        let outside = Outside { start_again: Box::new(move || end.set(true)), say: Box::new(|_| ()) };
+        let health = Rc::new(Cell::new(Health::default()));
+        let told = health.clone();
+        let outside = Outside { start_again: Box::new(move || end.set(true)), say: Box::new(|_| ()), health: Box::new(move || told.get()) };
         let lease = graphics::Lease::new(|_, request| {
             ASKED.with_borrow_mut(|asked| asked.push(matches!(request, WindowingRequest::Windowed(_))));
             Task::ready(Ok(()))
         });
         let shell = cx.update(|cx| cx.new(|cx| Shell::new(sample(name, &[";a", ";b"]), signals, None, lease, folder, outside, cx)));
-        Self { cx, shell, gave_up, _senders: (tray, menu, ask) }
+        Self { cx, shell, gave_up, health, _senders: (tray, menu, ask) }
     }
 
     fn shell<R>(&self, with: impl FnOnce(&mut Shell, &mut Context<Shell>) -> R) -> R {
@@ -180,6 +183,24 @@ fn the_graphics_device_is_let_go_ten_minutes_after_the_last_window() {
     assert_eq!(ASKED.take(), [true, false, true]);
     assert_eq!(bench.windows(), 1);
     assert!(!bench.gave_up.get());
+}
+
+/// With no other reason to draw anything: only the watch changed.
+#[test]
+fn a_window_that_is_open_hears_that_typing_stopped() {
+    let bench = Bench::new("health");
+    bench.shell(|shell, cx| shell.show(cx));
+    let told = Rc::new(Cell::new(0));
+    let (count, model) = (told.clone(), bench.shell(|shell, _| shell.khipu.model.clone()));
+    let _watching = bench.cx.update(|cx| cx.observe(&model, move |_, _| count.set(count.get() + 1)));
+    let after = |health| {
+        bench.health.set(health);
+        bench.shell(|shell, cx| shell.collect(cx));
+        (told.take(), bench.shell(|shell, cx| shell.khipu.model.read(cx).status()))
+    };
+    assert_eq!(after(Health { failed: false, yielded: true }), (1, Status::Paused));
+    assert_eq!(after(Health { failed: false, yielded: true }), (0, Status::Paused), "nothing new, nothing said");
+    assert_eq!(after(Health { failed: true, yielded: false }), (1, Status::Failed));
 }
 
 #[test]
@@ -296,7 +317,7 @@ fn on_the_real_windows_the_window_is_ready_before_it_is_seen() {
     gpui_platform::application().with_windowing(WindowingRequest::Headless).with_quit_mode(QuitMode::Explicit).run(move |cx| {
         let state = sample("real", &[";a"]);
         let folder = state.backups_dir.clone();
-        let outside = Outside { start_again: Box::new(|| panic!("no frames")), say: Box::new(|text| panic!("{text}")) };
+        let outside = Outside { start_again: Box::new(|| panic!("no frames")), say: Box::new(|text| panic!("{text}")), health: Box::new(Health::default) };
         let signals = signals(channel().1, channel().1, channel().1);
         let shell = cx.new(|cx| Shell::new(state, signals, None, graphics::Lease::new(App::request_windowing), folder, outside, cx));
         cx.spawn(async move |cx| {
