@@ -296,11 +296,8 @@ fn unfold(id: &'static str, phase: f32, said: impl IntoElement) -> Unfold {
 
 /// One question of the form: its number, what it asks, and what answers it.
 fn step(number: &'static str, asks: &'static str, body: impl IntoElement, cx: &App) -> Div {
-    let line = Face::STRONG.line_height(cx);
     let disc = div()
         .flex_none()
-        // Level with the first line, for whoever has Windows write larger.
-        .mt(((line - DISC) / 2.0).max(px(0.0)))
         .size(DISC)
         .rounded_full()
         .bg(Theme::of(cx).palette.accent_fill)

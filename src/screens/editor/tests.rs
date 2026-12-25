@@ -519,3 +519,65 @@ fn what_moves_moves_cleanly() {
     page.stage.let_go(&mut page.cx, x, y);
     film(&mut page, "option", [60.0, 230.0, 420.0, 400.0]);
 }
+
+/// Everything is where it ends at once, and nothing asks for another frame.
+#[test]
+fn nothing_moves_with_animations_off() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_creating(None));
+    page.cx.update(|cx| cx.set_reduce_motion(true));
+    page.stage.settle(&mut page.cx);
+    page.stage.write(&mut page.cx, "hola");
+    assert!(page.stage.settle(&mut page.cx) <= FRAME * 2);
+}
+
+/// A long text has the page scroll, and the preview by itself: always whole lines of it.
+#[test]
+fn a_long_text_stays_in_its_place() {
+    let long = |state: &mut AppState| {
+        full(state);
+        let View::Edit(draft) = &mut state.view else { return };
+        draft.replace = (1..60).map(|line| format!("Línea {line} del texto\n")).collect::<String>() + TEXT;
+    };
+    open((1240.0, 700.0), 1.0, long).shoot("long");
+    let mut page = open((700.0, 700.0), 1.0, full);
+    page.stage.wheel(&mut page.cx, 300.0, 300.0, gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-600.0))));
+    page.stage.settle(&mut page.cx);
+    page.shoot("inline");
+    let mut page = open(DEFAULT, 1.0, full);
+    page.cx.update(|cx| Theme { text_scale: 0.9, ..Theme::of(cx) }.install(cx));
+    page.stage.settle(&mut page.cx);
+    page.shoot("small-text");
+}
+
+/// The window may be closed and opened again halfway: what was written and what was tried are there.
+#[test]
+fn a_draft_outlives_its_window() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_from_trigger(None, ";nueva"));
+    page.press("Ver un ejemplo");
+    page.shoot("example");
+    let written = page.draft();
+    assert!(!form::names(&written.replace).is_empty());
+    let khipu = page.khipu.clone();
+    page.stage = Stage::open(&mut page.cx, DEFAULT, 1.0, move |window, cx| MainWindow::new(&khipu, window, cx));
+    page.stage.settle(&mut page.cx);
+    assert_eq!(page.draft(), written);
+    page.keys("escape");
+    assert!(page.is_heard("Descartar"), "it still has something to lose");
+}
+
+#[test]
+fn the_menu_of_the_text_asks_too() {
+    let mut page = open(DEFAULT, 1.0, |state| state.start_from_trigger(None, ";nueva"));
+    page.write("Nos vemos el lunes");
+    page.keys("ctrl-shift-left");
+    page.stage.press_with(&mut page.cx, gpui::MouseButton::Right, (178.0, 248.0), 1, gpui::Modifiers::default());
+    page.stage.let_go_of(&mut page.cx, gpui::MouseButton::Right, 178.0, 248.0);
+    page.stage.settle(&mut page.cx);
+    page.shoot("menu");
+    page.press("Preguntar esto");
+    assert!(page.draft().replace.contains("[["));
+    page.keys("escape");
+    page.press("Fecha");
+    assert!(page.is_heard("Personalizado"));
+    assert!(page.draft().replace.contains("{{"));
+}
