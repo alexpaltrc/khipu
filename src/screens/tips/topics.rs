@@ -126,24 +126,24 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
 
     // Letters and not a prefix, which can only be signs: what is searched for is what a word starts with.
     let list = say(
-        "Para lo que consultas a menudo —medicamentos, clientes, direcciones—, empieza todos sus activadores con las mismas letras: ddd y el nombre, como en {example}. Escribe ddd en el buscador de la biblioteca o en el de {keys} y aparecen todos; sigue con las primeras letras del nombre y queda solo el que buscas.",
-        "For things you look up often — medicines, clients, addresses — start all their triggers with the same letters: ddd and the name, as in {example}. Type ddd in the library's search box or in the {keys} one and they all appear; go on with the first letters of the name and only the one you want is left.",
-        "Para sa mga madalas mong hanapin — gamot, kliyente, address — simulan ang lahat ng trigger nila sa parehong mga letra: ddd at ang pangalan, gaya ng {example}. I-type ang ddd sa paghahanap ng aklatan o sa {keys} at lalabas silang lahat; ituloy ang unang mga letra ng pangalan at matitira na lang ang hinahanap mo.",
-        "जो चीज़ें आप अक्सर देखते हैं — दवाइयाँ, ग्राहक, पते — उनके सभी ट्रिगर एक जैसे अक्षरों से शुरू करें: ddd और फिर नाम, जैसे {example}। लाइब्रेरी की खोज में या {keys} वाली खोज में ddd लिखें और सभी दिख जाएँगे; नाम के शुरुआती अक्षर लिखते जाएँ और केवल वही बचेगा जो आप चाहते हैं।",
+        "Para lo que consultas a menudo —medicamentos, clientes, direcciones—, empieza todos sus activadores con las mismas letras: ddd y el nombre, como en {example}. Escribe ddd en el buscador de la lista o en el de {keys} y aparecen todos; sigue con las primeras letras del nombre y queda solo el que buscas.",
+        "For things you look up often — medicines, clients, addresses — start all their triggers with the same letters: ddd and the name, as in {example}. Type ddd in the list's search box or in the {keys} one and they all appear; go on with the first letters of the name and only the one you want is left.",
+        "Para sa mga madalas mong hanapin — gamot, kliyente, address — simulan ang lahat ng trigger nila sa parehong mga letra: ddd at ang pangalan, gaya ng {example}. I-type ang ddd sa paghahanap ng listahan o sa {keys} at lalabas silang lahat; ituloy ang unang mga letra ng pangalan at matitira na lang ang hinahanap mo.",
+        "जो चीज़ें आप अक्सर देखते हैं — दवाइयाँ, ग्राहक, पते — उनके सभी ट्रिगर एक जैसे अक्षरों से शुरू करें: ddd और फिर नाम, जैसे {example}। सूची की खोज में या {keys} वाली खोज में ddd लिखें और सभी दिख जाएँगे; नाम के शुरुआती अक्षर लिखते जाएँ और केवल वही बचेगा जो आप चाहते हैं।",
     );
     let list = fill(list, &[("example", &format!("{}dddparacetamol", model.settings.prefix)), ("keys", &to_search)]);
 
     let pause = say(
-        "El botón {pause} de la biblioteca detiene las expansiones sin cerrar nada, y el mismo botón las vuelve a activar. El punto de estado, a la izquierda del título, dice si las expansiones están activas, en pausa o sin responder.",
-        "The {pause} button in the library stops expansions without closing anything, and the same button turns them back on. The status dot to the left of the title says whether expansions are on, paused or not responding.",
-        "Pinapatigil ng {pause} na button sa aklatan ang mga expansion nang walang isinasara, at ibinabalik din ito ng parehong button. Sinasabi ng status dot sa kaliwa ng pamagat kung aktibo, naka-pause o hindi tumutugon ang mga expansion.",
-        "लाइब्रेरी का {pause} बटन बिना कुछ बंद किए विस्तार रोक देता है, और वही बटन उन्हें फिर चालू करता है। शीर्षक के बाईं ओर का स्थिति बिंदु बताता है कि विस्तार सक्रिय हैं, रुके हुए हैं या जवाब नहीं दे रहे।",
+        "El botón {pause}, encima de la lista, detiene las expansiones sin cerrar nada, y el mismo botón las vuelve a activar. El punto de estado, a la izquierda del título, dice si las expansiones están activas, en pausa o sin responder.",
+        "The {pause} button above the list stops expansions without closing anything, and the same button turns them back on. The status dot to the left of the title says whether expansions are on, paused or not responding.",
+        "Pinapatigil ng {pause} na button sa itaas ng listahan ang mga expansion nang walang isinasara, at ibinabalik din ito ng parehong button. Sinasabi ng status dot sa kaliwa ng pamagat kung aktibo, naka-pause o hindi tumutugon ang mga expansion.",
+        "सूची के ऊपर का {pause} बटन बिना कुछ बंद किए विस्तार रोक देता है, और वही बटन उन्हें फिर चालू करता है। शीर्षक के बाईं ओर का स्थिति बिंदु बताता है कि विस्तार सक्रिय हैं, रुके हुए हैं या जवाब नहीं दे रहे।",
     );
     let share = say(
-        "En {settings} → {transfer} eliges qué carpetas exportar a un archivo; también puedes exportar una sola desde {options}. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
-        "In {settings} → {transfer} you choose which folders to export to a file; you can also export just one from {options}. Whoever receives it imports it from {settings}: folders are kept, and triggers they already have are skipped, never replaced.",
-        "Sa {settings} → {transfer}, pipiliin mo kung aling mga folder ang ie-export sa isang file; puwede ring isa lang mula sa {options}. Ini-import ito ng tatanggap mula sa {settings}: mananatili ang mga folder, at lalaktawan ang mga trigger na mayroon na siya — hindi pinapalitan.",
-        "{settings} → {transfer} में आप चुनते हैं कि कौन-से फ़ोल्डर फ़ाइल में निर्यात करने हैं; {options} से केवल एक भी निर्यात कर सकते हैं। पाने वाला उसे {settings} से आयात करता है: फ़ोल्डर बने रहते हैं, और जो ट्रिगर उसके पास पहले से हैं वे छोड़ दिए जाते हैं, बदले नहीं जाते।",
+        "En {settings} › {transfer} eliges qué carpetas exportar a un archivo; también puedes exportar una sola desde {options}. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
+        "In {settings} › {transfer} you choose which folders to export to a file; you can also export just one from {options}. Whoever receives it imports it from {settings}: folders are kept, and triggers they already have are skipped, never replaced.",
+        "Sa {settings} › {transfer}, pipiliin mo kung aling mga folder ang ie-export sa isang file; puwede ring isa lang mula sa {options}. Ini-import ito ng tatanggap mula sa {settings}: mananatili ang mga folder, at lalaktawan ang mga trigger na mayroon na siya — hindi pinapalitan.",
+        "{settings} › {transfer} में आप चुनते हैं कि कौन-से फ़ोल्डर फ़ाइल में निर्यात करने हैं; {options} से केवल एक भी निर्यात कर सकते हैं। पाने वाला उसे {settings} से आयात करता है: फ़ोल्डर बने रहते हैं, और जो ट्रिगर उसके पास पहले से हैं वे छोड़ दिए जाते हैं, बदले नहीं जाते।",
     );
     let share = fill(share, &[("settings", t.settings_title), ("transfer", t.transfer_section), ("options", options)]);
 
@@ -182,12 +182,12 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
                     "Kusang bumubukas ang Khipu pag-sign in mo, sa tabi ng orasan at walang window, para gumana ang mga expansion mo mula sa unang sandali nang hindi mo kailangang tandaang buksan ito.",
                     "साइन इन करते ही Khipu अपने आप घड़ी के पास, बिना विंडो के खुल जाता है, ताकि आपके विस्तार पहले पल से काम करें और आपको इसे खोलना याद न रखना पड़े।",
                 ).into()),
-                // Why Ajustes has no switch for it: Windows has the one that counts.
+                // Ajustes has no switch for it: Windows has the one that counts.
                 Text(say(
-                    "Para eso usa la lista de inicio del propio Windows, la misma de tus demás programas, en vez de un interruptor más en Ajustes. Para apagarlo, ve a Configuración de Windows › Aplicaciones › Inicio y apaga Khipu; también está en el Administrador de tareas, en Aplicaciones de inicio.",
-                    "It uses Windows' own startup list for this, the same one as your other programs, instead of one more switch in Settings. To turn it off, go to Windows Settings › Apps › Startup and turn Khipu off; it is also in Task Manager, under Startup apps.",
-                    "Ginagamit nito ang sariling startup list ng Windows, ang pareho sa iba mong program, sa halip na isa pang switch sa Settings. Para i-off ito, pumunta sa Windows Settings › Apps › Startup at i-off ang Khipu; nasa Task Manager din ito, sa Startup apps.",
-                    "इसके लिए यह Windows की अपनी स्टार्टअप सूची इस्तेमाल करता है, वही जो आपके बाकी प्रोग्रामों की है, सेटिंग्स में एक और स्विच की जगह। इसे बंद करने के लिए Windows सेटिंग्स › ऐप्स › स्टार्टअप में जाकर Khipu बंद करें; यह टास्क मैनेजर में स्टार्टअप ऐप्स के अंदर भी है।",
+                    "Para que no se abra solo, ve a Configuración de Windows › Aplicaciones › Inicio y apaga Khipu; también está en el Administrador de tareas, en Aplicaciones de inicio.",
+                    "To keep it from opening by itself, go to Windows Settings › Apps › Startup and turn Khipu off; it is also in Task Manager, under Startup apps.",
+                    "Para hindi ito kusang bumukas, pumunta sa Windows Settings › Apps › Startup at i-off ang Khipu; nasa Task Manager din ito, sa Startup apps.",
+                    "इसे अपने आप खुलने से रोकने के लिए Windows सेटिंग्स › ऐप्स › स्टार्टअप में जाकर Khipu बंद करें; यह टास्क मैनेजर में स्टार्टअप ऐप्स के अंदर भी है।",
                 ).into()),
             ],
         ),

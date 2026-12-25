@@ -240,14 +240,8 @@ impl EditState {
         }
     }
 
-    /// The form the text makes, if it has any `[[name]]` in it: one field per name, in the order the
-    /// names first appear, each as set here or a short text if nothing was.
-    pub fn form(&self, text: &str) -> Option<FormSpec> {
-        let spec = self.as_spec(text);
-        (!spec.fields.is_empty()).then_some(spec)
-    }
-
-    /// The text as a form would see it, blanks or not: what the preview shows.
+    /// The text as a form sees it: a field for each `[[name]]` in it, in the order the names first appear,
+    /// as set here or a short text if nothing was.
     pub fn as_spec(&self, text: &str) -> FormSpec {
         FormSpec {
             template: text.to_string(),
@@ -843,12 +837,12 @@ mod tests {
         edit.field_mut("campo 1").kind = FieldKind::Choice;
         edit.field_mut("campo 1").options = vec!["a".into(), "b".into()];
         let text = edit.new_blank("campo 1".into());
-        let spec = edit.form(&text).unwrap();
+        let spec = edit.as_spec(&text);
         assert_eq!(spec.fields, vec![FormField { name: "campo 1".into(), ..Default::default() }]);
 
         // Cut and pasted back without a new field in between, it is still what it was.
         edit.field_mut("campo 2").kind = FieldKind::Long;
-        assert_eq!(edit.form("[[campo 2]]").unwrap().fields[0].kind, FieldKind::Long);
+        assert_eq!(edit.as_spec("[[campo 2]]").fields[0].kind, FieldKind::Long);
     }
 
     /// Editing used to write `label: None` whatever the file said, so saving any change to an

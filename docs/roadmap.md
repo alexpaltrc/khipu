@@ -1,9 +1,9 @@
 # Khipu · Roadmap
 
-Puesto al día el 23 de diciembre de 2026, con la 0.0.12. La propuesta original (7 de octubre,
-sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a veces por otro camino. Aquí queda
-qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo que falta se construye hasta que
-se elija.
+Puesto al día el 25 de diciembre de 2026, con la 0.0.12 publicada y la 0.0.13 en marcha. La
+propuesta original (7 de octubre, sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a
+veces por otro camino. Aquí queda qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo
+que falta se construye hasta que se elija.
 
 ## Motor propio (0.0.12)
 
@@ -17,9 +17,9 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
   Guardar como, el Outlook nuevo y Teams, también mientras se abre. **Faltan** los programas
   abiertos como administrador.
-- **Consumo en reposo.** Oculta en la bandeja: unos 60 MB y 0,05 s de CPU por minuto (antes, 174 MB
-  y 0,75 s), sin dibujar ningún cuadro; lo poco que queda es del controlador de la tarjeta gráfica.
-  Mientras alguien usa el equipo, entre 0,05 y 0,25 s.
+- **Consumo en reposo.** Desde la interfaz en GPUI (0.0.13, sin publicar), oculta en la bandeja usa unos
+  3 MB propios y nada de CPU; tras abrir y cerrar la ventana, unos 18 MB, y suelta la tarjeta gráfica a
+  los diez minutos. La 0.0.12 usaba unos 60 MB. Con la ventana abierta y quieta no dibuja ningún cuadro.
 - **Limpieza para la 0.0.13.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
   después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
@@ -34,7 +34,7 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 | 3 | Nombres, favoritas y búsqueda | Casi todo | Nombre opcional, favoritas y búsqueda por disparador, nombre y texto. Falta que la búsqueda ignore acentos («reunion» encuentra «Reunión») y acepte palabras en otro orden. |
 | 4 | Refinar la biblioteca | Hecho, por otro camino | Sin panel de detalle: un clic abre el editor (0.0.10); el «+» se quedó, con la isla. |
 | 5 | Campos rellenables | Hecho | Preguntas en el editor (0.0.9) y la ventana propia de Khipu para responderlas. |
-| 6 | Fecha dentro del texto y cursor | En parte | La fecha va dentro del texto como píldora. Pendiente cómo se elige su forma (ver «Pendiente: elementos»). No hay «Dejar el cursor aquí». |
+| 6 | Fecha dentro del texto y cursor | En parte | La fecha va dentro del texto como píldora. Pendiente cómo se elige su forma (ver «Pendiente: elementos»). «Dejar el cursor aquí» se descartó. |
 | 7 | Crear desde texto copiado | Hecho | Ctrl+V en la lista crea una expansión con lo copiado, y soltar texto de otro programa también (0.0.11). |
 | 8 | Buscador global más rico | En parte | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). Falta la búsqueda que perdona (ver 3). |
 | 9 | Importar con revisión de cambios | No | Importar sigue saltándose los disparadores que ya existen. |
@@ -47,13 +47,9 @@ De más a menos útil para quien usa Khipu cada día:
 1. **Búsqueda que perdona** (de 3). «reunion» encuentra «Reunión», y «propuesta seguimiento»
    encuentra «Seguimiento de propuesta». Es pequeño, no añade nada a la pantalla y se nota cada
    día: es magia de la buena, de la que no se ve. **Recomendado.**
-2. **Dejar el cursor aquí** (de 6). Que la expansión deje el cursor en medio del texto, donde se
-   sigue escribiendo («Hola |, te escribo por…»). Encaja como un elemento más, junto a la pregunta y
-   la fecha, así que conviene decidirlo con los elementos. Riesgo: en algunos editores con sangría
-   automática puede fallar; hay que probarlo en Brave, Outlook y Teams antes de prometerlo.
-3. **Pasada con Narrador** (de 1). Recorrer crear, buscar, editar, pausar y usar con el lector de
+2. **Pasada con Narrador** (de 1). Recorrer crear, buscar, editar, pausar y usar con el lector de
    pantalla. No es una función nueva, pero lo que encuentre suele mejorar la app para todos.
-4. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
+3. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
    un equipo comparte plantillas o si alguien pierde mucho de golpe; con Deshacer de 50 pasos
    y los respaldos automáticos, hoy casi nadie lo necesita. Esperaría a que alguien lo pida.
 

@@ -312,7 +312,7 @@ impl Folder {
                 "Iba-iba ang gamit: {list}. Pag-iisahin sila ng bago.",
                 "कई उपयोग में हैं: {list}। नया सबको एक कर देगा।",
             );
-            fill(several, &[("list", &each.join(" "))])
+            fill(several, &[("list", &each.join(", "))])
         } else {
             text("Lo que va antes de cada activador.", "What comes before each trigger.", "Ang nauuna sa bawat trigger.", "हर ट्रिगर से पहले आने वाला।").to_owned()
         };
