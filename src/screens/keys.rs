@@ -66,6 +66,8 @@ actions!(
 
 /// On any page. A dialog or anything else that opens has the keyboard for itself.
 const PAGE: Option<&str> = Some("!Dialog && !Popup");
+/// Guardar: from a bubble or a menu of the page too.
+const SAVE: Option<&str> = Some("!Dialog");
 /// Over the list, with the keyboard anywhere but in a text field.
 const LIST: Option<&str> = Some("Library && !Field && !Dialog && !Popup");
 /// The same, and where Enter is not already the button's.
@@ -94,7 +96,7 @@ fn table() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-n", New, PAGE),
         KeyBinding::new("ctrl-f", Find, PAGE),
         KeyBinding::new("ctrl-l", Find, PAGE),
-        KeyBinding::new("ctrl-s", Save, PAGE),
+        KeyBinding::new("ctrl-s", Save, SAVE),
         KeyBinding::new("escape", Back, PAGE),
         KeyBinding::new("ctrl-z", Undo, LIST),
         KeyBinding::new("ctrl-y", Redo, LIST),
