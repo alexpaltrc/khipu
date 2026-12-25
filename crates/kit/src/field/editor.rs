@@ -22,6 +22,7 @@ use super::ime;
 use super::lines::{Ink, Lines};
 use crate::label::Face;
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, SETTLE, Spring, elapsed};
+use crate::scroll::Reel;
 use crate::theme::Theme;
 
 actions!(
@@ -220,10 +221,13 @@ pub struct Editor {
     lines: Option<(Shaped, Rc<Lines>)>,
     /// The width its rows were counted for.
     measured: Pixels,
-    /// Where the text was drawn last, how far it is scrolled and how far it can be.
+    /// Where the text was drawn last.
     pub(super) view: Bounds<Pixels>,
-    pub(super) scroll: Point<Pixels>,
-    room: Point<Pixels>,
+    /// How far a single line is scrolled, and how far it can be.
+    across: Pixels,
+    most_across: Pixels,
+    /// The same of several, which their bar moves too.
+    pub(super) reel: Reel,
     /// The caret has moved, and has to be seen.
     reveal: bool,
     /// The window went away with the keyboard in here.
@@ -318,8 +322,9 @@ impl Editor {
             lines: None,
             measured: px(0.0),
             view: Bounds::default(),
-            scroll: Point::default(),
-            room: Point::default(),
+            across: px(0.0),
+            most_across: px(0.0),
+            reel: Reel::default(),
             reveal: false,
             away: false,
             hand: Hand::Empty,
@@ -700,7 +705,19 @@ impl Editor {
 
     /// The top left of the text in the window, wherever it is scrolled to.
     pub(super) fn origin(&self) -> Point<Pixels> {
-        self.view.origin - self.scroll
+        self.view.origin - self.scroll()
+    }
+
+    pub(super) fn scroll(&self) -> Point<Pixels> {
+        point(self.across, self.reel.top())
+    }
+
+    /// As far as there is text, and whether it was any way at all.
+    fn scroll_to(&mut self, to: Point<Pixels>) -> bool {
+        let from = self.scroll();
+        self.across = to.x.clamp(px(0.0), self.most_across);
+        self.reel.go(to.y);
+        self.scroll() != from
     }
 
     /// The caret, from the top left of the text. Past the edge, where spaces hang, it waits at it.
@@ -722,27 +739,20 @@ impl Editor {
         self.view = view;
         let lines = self.lines(window, cx);
         let held = self.is_held(window);
-        self.room = point((lines.width + CARET - view.size.width).max(px(0.0)), (lines.height() - view.size.height).max(px(0.0)));
-        if self.several {
-            self.room.x = px(0.0);
-        } else if !held {
-            // A line nobody is writing in is read from its beginning.
-            self.scroll = Point::default();
-        }
+        self.reel.fit(lines.height(), view.size.height, lines.ink.row);
+        self.most_across = if self.several { px(0.0) } else { (lines.width + CARET - view.size.width).max(px(0.0)) };
+        // A line nobody is writing in is read from its beginning.
+        self.across = if held { self.across.min(self.most_across) } else { px(0.0) };
         self.run_on(window, cx);
         if std::mem::take(&mut self.reveal) && held {
             let caret = self.caret_box(&lines);
-            self.scroll.x = self.scroll.x.min(caret.left() - FADE).max(caret.right() + FADE - view.size.width);
-            self.scroll.y = self.scroll.y.min(caret.top()).max(caret.bottom() - view.size.height);
-            self.scroll = window.pixel_snap_point(self.within_room(self.scroll));
+            let from = self.scroll();
+            let x = from.x.min(caret.left() - FADE).max(caret.right() + FADE - view.size.width);
+            let y = from.y.min(caret.top()).max(caret.bottom() - view.size.height);
+            self.scroll_to(window.pixel_snap_point(point(x, y)));
             self.show_on_page(caret + self.origin(), window);
         }
-        self.scroll = self.within_room(self.scroll);
         lines
-    }
-
-    fn within_room(&self, scroll: Point<Pixels>) -> Point<Pixels> {
-        point(scroll.x.clamp(px(0.0), self.room.x), scroll.y.clamp(px(0.0), self.room.y))
     }
 
     fn show_on_page(&self, caret: Bounds<Pixels>, window: &Window) {
@@ -899,7 +909,7 @@ impl Editor {
     /// While the pointer is held past an edge the text runs under it, faster the further it is. Where
     /// the whole field is in sight, it is the page that runs.
     fn run_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = self.page.clone().filter(|_| self.room.y == px(0.0));
+        let page = self.page.clone().filter(|_| self.reel.most() == px(0.0));
         let seen = page.as_ref().map_or(self.view, ScrollHandle::bounds);
         let past = |p: Pixels, from: Pixels, to: Pixels| if p < from { p - from } else { (p - to).max(px(0.0)) };
         let off = if !matches!(self.hand, Hand::Selecting { .. } | Hand::Carrying { .. }) {
@@ -921,8 +931,7 @@ impl Editor {
             page.set_offset(point(from.x, (from.y - run.y).clamp(-most, px(0.0))));
             page.offset() != from
         } else {
-            let to = self.within_room(self.scroll + run);
-            std::mem::replace(&mut self.scroll, to) != to
+            self.scroll_to(self.scroll() + run)
         };
         if moved {
             self.reach(window, cx);
@@ -964,12 +973,14 @@ impl Editor {
         self.landing = Some(Landing { pill, from, way });
     }
 
+    /// Goes at once where the wheel says. The way there, and where it stops, are the bar's.
     pub(super) fn scroll_by(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let row = self.lines(window, cx).ink.row;
-        let to = self.within_room(self.scroll - event.delta.pixel_delta(row, self.view.size));
-        if to != self.scroll {
-            self.scroll = window.pixel_snap_point(to);
-            cx.stop_propagation();
+        if self.scroll_to(self.scroll() - event.delta.pixel_delta(row, self.view.size)) {
+            // What is only a line has no bar to stop it from going on to the page.
+            if !self.several {
+                cx.stop_propagation();
+            }
             cx.notify();
         }
     }
@@ -993,8 +1004,8 @@ impl Editor {
 
     /// Whether a line goes on past its left edge, and past its right one.
     pub(super) fn goes_on(&self) -> (bool, bool) {
-        // The scroll is in whole device pixels, and what is left by rounding is not text.
-        (self.scroll.x >= px(1.0), self.room.x - self.scroll.x >= px(1.0))
+        // What is left by rounding to device pixels is not text.
+        (self.across >= px(1.0), self.most_across - self.across >= px(1.0))
     }
 
     /// The pill that is out of its place, and whether it is in the hand still.

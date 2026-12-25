@@ -31,6 +31,7 @@ pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
 use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
+use crate::scroll::{Scroll, rail};
 use crate::theme::{Theme, faint, mix};
 use crate::voice;
 use editor::Look;
@@ -149,7 +150,7 @@ impl View for TextField {
             (hover, lit, field.flying(window, cx))
         });
         let field = editor.read(cx);
-        let (several, focus) = (field.several, field.focus.clone().tab_stop(!disabled));
+        let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(!disabled), field.reel.clone());
         let context = format!("Field{}{}", if several { " lines" } else { "" }, if field.is_carrying() { " carrying" } else { "" });
         let cursor = if disabled {
             CursorStyle::Arrow
@@ -185,6 +186,9 @@ impl View for TextField {
         let line = if invalid { p.danger } else { p.accent_fill };
         let layer = || div().absolute().inset_0().rounded(RADIUS);
         let surface = layer().bg(fill.opacity(shown)).border_1().border_color(edge.opacity(shown));
+        // Whole rows are seen, and nothing else would say that there are more.
+        let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
+        let (wheel, bar) = bar.unzip();
         // In a contrast theme hover and focus are the whole edge.
         let outline = p.ring().filter(|_| !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
             let share = if invalid { 1.0 } else { hover.max(lit) };
@@ -235,12 +239,14 @@ impl View for TextField {
             // A button at the end is the end of the box.
             .pr(if self.trailing.is_some() { px(0.0) } else { WIDE })
             .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
-            .child(surface)
+            .children(wheel)
+            .child(surface.when(!disabled, |el| el.on_scroll(window.listener_for(&editor, Editor::scroll_by))))
             .children(self.leading.map(|icon| icon.ink(if disabled { Ink::Disabled } else { Ink::Secondary })))
             .child(room)
             .children(self.trailing)
             .children(outline)
             .children(underline)
+            .children(bar)
             .cursor(cursor)
             .role(if several { Role::MultilineTextInput } else { Role::TextInput })
             .aria_label(self.name)
@@ -265,7 +271,6 @@ impl View for TextField {
                     .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
                     .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
                     .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
-                    .on_scroll(window.listener_for(&editor, Editor::scroll_by))
                     .on_action(window.listener_for(&editor, Editor::go))
                     .on_action(window.listener_for(&editor, Editor::erase))
                     .on_action(window.listener_for(&editor, Editor::enter))

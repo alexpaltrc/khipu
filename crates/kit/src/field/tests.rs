@@ -605,7 +605,7 @@ fn the_window_coming_back_does_not_scroll() {
     let text = stage.text(cx);
     stage.focus(cx, &text);
     stage.keys(cx, "ctrl-end");
-    let scroll = |cx: &TestAppContext| text.read_with(cx, |field, _| field.scroll.y);
+    let scroll = |cx: &TestAppContext| text.read_with(cx, |field, _| field.scroll().y);
     let end = scroll(cx);
     stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, 3.0)));
     stage.settle(cx);
@@ -703,7 +703,7 @@ fn the_caret_is_kept_in_sight() {
     let text = stage.text(cx);
     stage.focus(cx, &text);
     // The wheel may take it out of sight, and the next key brings it back.
-    let scroll = |cx: &TestAppContext| cx.read(|cx| text.read(cx).scroll.y);
+    let scroll = |cx: &TestAppContext| cx.read(|cx| text.read(cx).scroll().y);
     stage.keys(cx, "ctrl-end");
     let end = scroll(cx);
     assert_eq!(end, px(ROW * 5.0));
@@ -713,7 +713,49 @@ fn the_caret_is_kept_in_sight() {
     stage.keys(cx, "a");
     assert_eq!(scroll(cx), end);
     // Left alone, a line is read from its beginning.
-    assert_eq!(stage.name(cx).read_with(cx, |field, _| field.scroll.x), px(0.0));
+    assert_eq!(stage.name(cx).read_with(cx, |field, _| field.scroll().x), px(0.0));
+}
+
+/// However the wheel is turned, what is seen when it stops is whole rows, and where there are no more
+/// the page goes on.
+#[test]
+fn the_wheel_leaves_whole_rows() {
+    for scale in [1.0, 1.25, 1.5] {
+        let cx = &mut studio();
+        let stage = form(cx, "", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl", (2, 4));
+        stage.rescale(cx, scale);
+        stage.draw(cx);
+        let text = stage.text(cx);
+        let rows = |cx: &mut TestAppContext, lines: f32| {
+            stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, lines)));
+            stage.play(cx, FRAME * 3);
+            stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, lines)));
+            stage.settle(cx);
+            text.read_with(cx, |field, _| field.scroll().y / field.reel.most() * 8.0)
+        };
+        let seen = [-1.0, -0.3, -9.0, -9.0, 1.0, 0.7, 30.0].map(|lines| rows(cx, lines));
+        for (seen, wanted) in seen.into_iter().zip([2.0, 4.0, 8.0, 8.0, 6.0, 4.0, 0.0]) {
+            assert!((seen - wanted).abs() < 0.001, "{seen} rows and not {wanted} at {scale}");
+        }
+    }
+}
+
+/// The bar is the field's, and taking it moves neither the caret nor the keyboard.
+#[test]
+fn a_field_with_more_than_its_rows_has_a_bar() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl", (2, 4));
+    let text = stage.text(cx);
+    let edge = f32::from(text.read_with(cx, |field, _| field.view.right())) + 6.0;
+    stage.point_at(cx, edge, FIRST);
+    stage.settle(cx);
+    stage.press(cx, edge, FIRST);
+    stage.drag(cx, edge, FIRST + 200.0);
+    stage.let_go(cx, edge, FIRST + 200.0);
+    stage.settle(cx);
+    let (down, most, caret) = text.read_with(cx, |field, _| (field.scroll().y, field.reel.most(), field.selection()));
+    assert_eq!((down, caret), (most, 23..23));
+    assert!(most > px(0.0) && stage.focused_name(cx) != "Texto");
 }
 
 #[test]
@@ -937,6 +979,7 @@ impl Album {
         ];
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(6, 12)));
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text("Para [[nombre]]")), |field| field.rows(2, 4).disabled(true)));
+        all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(2, 3)));
         Self(all)
     }
 }
