@@ -202,8 +202,11 @@ impl Shell {
         }
         self.main.window = State::Closed;
         self.main.save();
-        // Nobody is left to finish it: the keys go back to their owners.
-        self.khipu.change(cx, |model| model.cancel_shortcut_capture());
+        // Nobody is left to finish these: the keys go back to their owners, and what was held stays.
+        self.khipu.change(cx, |model| {
+            model.cancel_shortcut_capture();
+            model.let_go();
+        });
     }
 }
 

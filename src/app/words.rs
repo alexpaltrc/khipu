@@ -58,7 +58,7 @@ pub fn without_stop(sentence: &str) -> &str {
     sentence.trim_end_matches(['.', '।'])
 }
 
-/// The button that writes the answers, in the launcher and in «Probar».
+/// The button that writes the answers, in the launcher and in the preview of the editor.
 pub fn insert_label(lang: Lang) -> &'static str {
     in_lang(lang, "Insertar", "Insert", "Ilagay", "डालें")
 }

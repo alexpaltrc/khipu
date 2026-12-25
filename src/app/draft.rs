@@ -603,9 +603,33 @@ impl Tried {
 // --- The ways into the form ---------------------------------------------------------------------
 
 impl AppState {
+    /// Puts the form in front, and keeps how it was: the one way into it.
+    fn open_draft(&mut self, edit: EditState) {
+        self.opened = Some(edit.clone());
+        self.view = View::Edit(edit);
+    }
+
+    /// Whether leaving the form would lose anything written in it since it opened, however many times
+    /// the window was closed meanwhile. A folder that is still Khipu's guess is nobody's work.
+    pub fn draft_changed(&self) -> bool {
+        let (View::Edit(now), Some(opened)) = (&self.view, &self.opened) else {
+            return false;
+        };
+        let mut opened = opened.clone();
+        if now.guessing {
+            opened.folder.clone_from(&now.folder);
+        }
+        opened != *now
+    }
+
     /// Opens the form empty, from the list showing `folder` (empty is «Sin carpeta»). What is made
     /// there goes in that folder, with the prefix its triggers share, if they share one.
     pub fn start_creating(&mut self, folder: Option<String>) {
+        let edit = self.new_draft(folder);
+        self.open_draft(edit);
+    }
+
+    fn new_draft(&mut self, folder: Option<String>) -> EditState {
         let folder = folder.filter(|f| !f.is_empty());
         let list = self.list();
         let prefix = folder.as_ref().and_then(|f| list.folders.get(f))
@@ -615,30 +639,31 @@ impl AppState {
         // Opened from a folder, it is that folder's; from all of them, the trigger picks one.
         edit.guessing = folder.is_none();
         edit.folder = folder;
-        self.view = View::Edit(edit);
+        edit
     }
 
     /// Opens it already saying `text`, with a word guessed from it to type it.
     pub fn start_from_text(&mut self, folder: Option<String>, text: &str) {
-        self.start_creating(folder);
-        let taken: Vec<String> = self.list().rows.iter().map(|row| row.trigger.clone()).collect();
-        if let View::Edit(edit) = &mut self.view {
-            edit.replace = text.trim_end().to_owned();
-            edit.word = guess::suggest_word(text, &edit.prefix, &taken);
-        }
+        let mut edit = self.new_draft(folder);
+        // Of the whole file: the list may be showing what a search left.
+        let taken: Vec<String> = self.match_file.entries.iter().map(MatchEntry::trigger_label).collect();
+        edit.replace = text.trim_end().to_owned();
+        edit.word = guess::suggest_word(text, &edit.prefix, &taken);
+        self.open_draft(edit);
     }
 
     /// Opens it already answering to `trigger`: a search that found nothing, left with Enter. An
-    /// expansion already being written, or the welcome, stays as it is: nothing is ever lost to
-    /// something done in the launcher.
+    /// expansion already being written, the welcome, or a dialog that asks something stays as it is:
+    /// nothing is ever lost to something done in the launcher. Ajustes, which keeps every change as it
+    /// is made, closes, so that the form is not under it.
     pub fn start_from_trigger(&mut self, folder: Option<String>, trigger: &str) {
-        if matches!(self.view, View::Edit(_) | View::Onboarding) {
+        if matches!(self.view, View::Edit(_) | View::Onboarding) || self.asking() {
             return;
         }
-        self.start_creating(folder);
-        if let View::Edit(edit) = &mut self.view {
-            (edit.prefix, edit.word) = split_trigger(trigger);
-        }
+        self.close_settings();
+        let mut edit = self.new_draft(folder);
+        (edit.prefix, edit.word) = split_trigger(trigger);
+        self.open_draft(edit);
     }
 
     /// Opens an expansion of the list, by its trigger.
@@ -648,10 +673,8 @@ impl AppState {
         };
         if let MatchEntry::Simple(m) = &self.match_file.entries[index] {
             let folder = self.settings.folder_of(&m.trigger).map(str::to_string);
-            self.view = View::Edit(EditState {
-                favorite: self.settings.is_favorite(&m.trigger),
-                ..EditState::new_for_edit(index, m, folder)
-            });
+            let edit = EditState { favorite: self.settings.is_favorite(&m.trigger), ..EditState::new_for_edit(index, m, folder) };
+            self.open_draft(edit);
         }
     }
 
@@ -866,6 +889,39 @@ mod tests {
         assert!(edit.name_new_folder(&folders));
         assert_eq!(edit.folder.as_deref(), Some("Ventas"));
         assert!(!edit.guessing);
+    }
+
+    #[test]
+    fn leaving_the_form_asks_only_when_something_was_written() {
+        let mut state = crate::app::sample("draft-changed", &[";a"]);
+        let written = |state: &mut AppState, write: &dyn Fn(&mut EditState)| {
+            let View::Edit(edit) = &mut state.view else { panic!("The form is open") };
+            write(edit);
+            state.draft_changed()
+        };
+        state.start_creating(None);
+        assert!(!state.draft_changed());
+        assert!(!written(&mut state, &|edit| edit.folder = Some("Casa".into())), "Khipu guessed it");
+        assert!(written(&mut state, &|edit| edit.choose_folder(None)));
+        assert!(!written(&mut state, &|edit| edit.guessing = true));
+        assert!(written(&mut state, &|edit| edit.word = "a".into()));
+        // What it opened saying is no change, and neither is what was there.
+        state.start_from_text(None, "Hola, ¿cómo estás?");
+        assert!(!state.draft_changed());
+        state.start_editing(";a");
+        assert!(!state.draft_changed());
+        assert!(written(&mut state, &|edit| edit.favorite = true));
+        state.view = View::List;
+        assert!(!state.draft_changed());
+    }
+
+    #[test]
+    fn a_word_is_proposed_that_no_expansion_has_even_out_of_sight() {
+        let mut state = crate::app::sample("proposed", &[";reunion"]);
+        state.search = "nada que ver".into();
+        state.start_from_text(None, "Reunion");
+        let View::Edit(edit) = &state.view else { panic!("The form is open") };
+        assert!(!state.trigger_taken(&edit.trigger(), None), "{}", edit.trigger());
     }
 
     #[test]

@@ -40,11 +40,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// Drag-and-drop payload: the triggers of the expansions being dragged (identifying entries by
-/// trigger, not index, so nothing gets confused if the list re-filters mid-drag). A single-item
-/// drag of something not currently selected, or the whole selection if you drag a selected row.
-pub type DragPayload = Vec<String>;
-
 /// Far more characters than any row can display, so the width-aware trim the label does afterwards
 /// still has plenty to work with.
 const PREVIEW_MAX_CHARS: usize = 200;
@@ -448,11 +443,25 @@ pub struct AppState {
     /// Whether Windows will start this copy at login, for the welcome's last tip.
     pub autostart_enabled: bool,
     pub exe_path: PathBuf,
+    /// Whether several are being chosen: every row has a box, a click ticks it, and the island has
+    /// the actions on what is ticked.
+    pub picking: bool,
     /// Triggers of the expansions currently checked in the list, for bulk actions.
     pub selected: BTreeSet<String>,
     /// Where a Shift-click range starts, following the same rule as a file list: the last row that
     /// was clicked on its own.
     pub selection_anchor: Option<String>,
+    /// The expansions held by the pointer, on their way to a folder of the island. By trigger, as
+    /// everything here: a place in the list may be another's before they are let go.
+    pub dragging: Option<Vec<String>>,
+    /// The expansions the dialog of the list asks a folder for.
+    pub moving: Option<Vec<String>>,
+    /// The folders something was moved to lately, the last first: the ones offered first.
+    pub recent_folders: Vec<String>,
+    /// The trigger that was just saved. The list takes it, to go to its row and say which it is.
+    pub saved: Option<String>,
+    /// The form as it was opened. See [`AppState::draft_changed`].
+    pub(super) opened: Option<EditState>,
     /// Whether expansions are paused right now.
     ///
     /// A *copy*, which the shell keeps true. The pause belongs to [`crate::tray::Tray`]: it owns the
@@ -540,8 +549,14 @@ impl AppState {
             // Asked with the path: a Run entry naming a different copy starts that one, not this one.
             autostart_enabled: autostart::is_enabled(&exe_path),
             exe_path,
+            picking: false,
             selected: BTreeSet::new(),
             selection_anchor: None,
+            dragging: None,
+            moving: None,
+            recent_folders: Vec::new(),
+            saved: None,
+            opened: None,
             paused: false,
             watch: Health::default(),
             renaming_folder: None,
@@ -588,12 +603,22 @@ impl AppState {
 
     /// Whether a dialog of the model's stands over the page.
     pub fn covered(&self) -> bool {
-        self.settings_open
-            || self.whats_new_open
-            || self.review_open
+        self.settings_open || self.news_in_front() || self.asking()
+    }
+
+    /// Whether a dialog waits for an answer, which nothing done elsewhere may take away.
+    pub(super) fn asking(&self) -> bool {
+        self.review_open
             || self.renaming_folder.is_some()
             || self.prefix_rename.is_some()
             || self.pending_transfer.is_some()
+            || self.moving.is_some()
+    }
+
+    /// Whether «Novedades» is in sight: over the list only. If the launcher or a file opened something
+    /// else, the card waits for the list to be back.
+    pub fn news_in_front(&self) -> bool {
+        self.whats_new_open && matches!(self.view, View::List)
     }
 
     pub fn set_info_banner(&mut self, message: impl Into<String>) {
@@ -695,9 +720,9 @@ impl AppState {
     /// Every expansion this app manages, as trigger, name and one-line preview, for the search window.
     /// The ones switched off are left out: the launcher fires expansions, and these do not fire.
     ///
-    /// Starred ones come first unless that is switched off in Ajustes. The launcher ranks by what
-    /// the query matched and keeps this order inside each rank, so a star lifts an expansion among
-    /// its equals without beating a trigger typed out in full.
+    /// Starred ones come first. The launcher ranks by what the query matched and keeps this order
+    /// inside each rank, so a star lifts an expansion among its equals without beating a trigger typed
+    /// out in full.
     pub fn list_all(&self) -> Vec<super::search::Hit> {
         let t = self.t();
         let mut hits: Vec<_> = self
@@ -719,7 +744,7 @@ impl AppState {
                 _ => None,
             })
             .collect();
-        // Starred ones first, always. Stable, so each half keeps the file's order.
+        // Stable, so each half keeps the file's order.
         hits.sort_by_key(|hit| !self.settings.is_favorite(&hit.trigger));
         hits
     }
@@ -808,11 +833,15 @@ impl AppState {
 
     /// Marks the list as out of date.
     ///
-    /// Call this from anywhere that changes an expansion or a folder assignment. The search box and
-    /// the interface language are watched by the cache key itself and need no call.
+    /// Call this from anywhere that changes an expansion or a folder assignment, once it is changed.
+    /// The search box and the interface language are watched by the cache key itself and need no call.
     fn touch_list(&mut self) {
         self.typing_trial.invalidate();
         self.list_revision = self.list_revision.wrapping_add(1);
+        // A folder that is gone, deleted or taken back, would show nothing and give no way out.
+        if self.folder.as_ref().is_some_and(|folder| !folder.is_empty() && !self.settings.all_folder_names().contains(folder)) {
+            self.folder = None;
+        }
     }
 
     /// Hands the typing watch the expansions, once per change to them. The shell calls it after
@@ -826,6 +855,8 @@ impl AppState {
     }
 
     /// The list as it should be drawn, rebuilding it only if something it depends on has changed.
+    /// Nothing but the copy it keeps is touched, so asking for it is no change of the model: a screen
+    /// asks through [`crate::screens::Khipu::list`].
     ///
     /// Handed out behind an [`Rc`] so a caller can hold on to it while still mutating the rest of
     /// the state — selecting a row, opening the editor, deleting something — without the borrow
@@ -846,10 +877,6 @@ impl AppState {
             return Rc::clone(list);
         }
         let list = Rc::new(self.build_list());
-        // A folder that is gone, deleted or taken back, would show nothing and give no way out.
-        if self.folder.as_ref().is_some_and(|folder| !folder.is_empty() && !list.folder_names.contains(folder)) {
-            self.folder = None;
-        }
         self.list_cache = Some(Rc::clone(&list));
         self.list_cache_key = Some(key);
         list
@@ -885,10 +912,9 @@ impl AppState {
         }
 
         // Starred ones go to the top and what is switched off to the bottom: of the whole list, and
-        // so of every folder too, since the buckets below are filled in this order. Always, unlike
-        // the launcher, where Ajustes can turn the star's lift off. Off outranks the star: an
-        // expansion that does not fire is not one to keep at hand. The sort is stable, so each band
-        // keeps the file's order.
+        // so of every folder too, since the buckets below are filled in this order. Off outranks the
+        // star: an expansion that does not fire is not one to keep at hand. The sort is stable, so
+        // each band keeps the file's order.
         rows.sort_by_key(|row| (row.off, !row.favorite));
 
         // Grouped in one pass (O(n)) rather than re-scanning the rows once per folder name
@@ -1144,9 +1170,9 @@ impl AppState {
         self.selection_anchor = Some(trigger.to_string());
     }
 
-    /// Handles a click on a row using the conventions of a Windows file list: a plain click selects
-    /// just that row, Ctrl adds or removes one, and Shift extends from the last plainly-clicked row
-    /// to this one.
+    /// A click that ticks a row, by the conventions of a Windows file list: Ctrl adds or removes one,
+    /// and Shift extends from the last one clicked to this. Either starts choosing several, and while
+    /// that goes on a plain click is a Ctrl-click.
     ///
     /// `visible_order` is the list exactly as drawn, so a Shift range covers what the user actually
     /// sees between the two rows rather than some hidden underlying order.
@@ -1157,6 +1183,8 @@ impl AppState {
         shift: bool,
         visible_order: &[String],
     ) {
+        let ctrl = ctrl || self.picking;
+        self.picking = true;
         if shift
             && let Some(anchor) = self.selection_anchor.clone()
         {
@@ -1198,10 +1226,33 @@ impl AppState {
     /// filter cannot be seen under the next.
     pub fn show_folder(&mut self, folder: Option<String>) {
         self.folder = folder;
-        self.clear_selection();
+        self.drop_selection();
+        self.picking = false;
         self.cancel_rename_folder();
         self.search.clear();
         self.view = View::List;
+    }
+
+    /// Looks for `text` in the folder being shown.
+    pub fn search_for(&mut self, text: &str) {
+        if self.search != text {
+            self.search = text.to_owned();
+            self.drop_selection();
+        }
+    }
+
+    /// What was ticked goes out of sight, and choosing ends with it: it is said, since nobody asked.
+    fn drop_selection(&mut self) {
+        if !self.selected.is_empty() {
+            self.stop_picking();
+            self.set_info_banner(words::text(
+                self,
+                "Se quitó la selección al cambiar de carpeta o de búsqueda.",
+                "The selection was cleared when the folder or search changed.",
+                "Inalis ang pinili nang magbago ang folder o paghahanap.",
+                "फ़ोल्डर या खोज बदलने पर चयन हटा दिया गया।",
+            ));
+        }
     }
 
     pub fn show_favorites(&mut self, only: bool) {
@@ -1209,13 +1260,54 @@ impl AppState {
         self.clear_selection();
     }
 
+    /// Every row gets its box. Deleting, moving or taking back what is ticked does not end it.
+    pub fn start_picking(&mut self) {
+        self.picking = true;
+    }
+
+    pub fn stop_picking(&mut self) {
+        self.picking = false;
+        self.clear_selection();
+    }
+
+    /// Picks an expansion up from the list, with everything ticked if it is.
+    pub fn grab(&mut self, trigger: &str) {
+        self.dragging = Some(if self.selected.contains(trigger) {
+            self.triggers_where(|state, trigger| state.selected.contains(trigger))
+        } else {
+            vec![trigger.to_owned()]
+        });
+    }
+
+    /// Lets go of what is held on a folder, or on «Sin carpeta».
+    pub fn drop_in(&mut self, folder: Option<String>) {
+        if let Some(triggers) = self.dragging.take() {
+            self.assign_folder_to_triggers(&triggers, folder);
+        }
+    }
+
+    /// Lets go of it anywhere else: everything stays where it was.
+    pub fn let_go(&mut self) {
+        self.dragging = None;
+    }
+
+    /// Asks which folder `triggers` go to. [`AppState::assign_folder_to_triggers`] answers.
+    pub fn start_moving(&mut self, triggers: Vec<String>) {
+        self.moving = Some(triggers);
+    }
+
+    pub fn cancel_moving(&mut self) {
+        self.moving = None;
+    }
+
     pub fn clear_selection(&mut self) {
         self.selected.clear();
         self.selection_anchor = None;
     }
 
-    /// What a box dragged across the list picked. The anchor goes: a Shift-click after it starts a
-    /// fresh range, there being no one row the box was started from.
+    /// What a box dragged across the list picked, so far. Choosing several starts when it is let go
+    /// ([`AppState::start_picking`]): the rows do not move under it. The anchor goes: a Shift-click
+    /// after it starts a fresh range, there being no one row the box was started from.
     pub fn set_selection(&mut self, selected: BTreeSet<String>) {
         self.selected = selected;
         self.selection_anchor = None;
@@ -1417,10 +1509,10 @@ impl AppState {
             self.put_back(before);
             return;
         }
-        self.touch_list();
-        if self.folder.as_deref() == Some(&*old) {
-            self.folder = Some(new.clone());
+        for folder in self.folder.iter_mut().chain(&mut self.recent_folders).filter(|folder| **folder == old) {
+            folder.clone_from(&new);
         }
+        self.touch_list();
         if matches!(self.view, View::FolderOptions(ref f) if f == &old) {
             self.view = View::FolderOptions(new.clone());
         }
@@ -1456,9 +1548,10 @@ impl AppState {
         }
     }
 
-    /// Moves a group of expansions into `folder`, or clears their folder if `None` — used by the
-    /// "sin carpeta" drop zone as well as regular assignment from the edit form.
+    /// Moves a group of expansions into `folder`, or clears their folder if `None`, wherever that was
+    /// chosen: the dialog, the island, what an expansion was dropped on.
     pub fn assign_folder_to_triggers(&mut self, triggers: &[String], folder: Option<String>) {
+        self.moving = None;
         // Where each of these lived a moment ago, so the message can offer to put them back — and,
         // first, so anything already where it is being sent can be dropped from the operation.
         //
@@ -1504,6 +1597,11 @@ impl AppState {
         if !self.persist_assignments() {
             self.put_back(before);
             return;
+        }
+        // By the name it was filed under, which has no spaces around it.
+        if let Some(folder) = self.settings.folder_of(&triggers[0]).map(str::to_owned) {
+            self.recent_folders.retain(|recent| *recent != folder);
+            self.recent_folders.insert(0, folder);
         }
         self.touch_list();
         self.clear_selection();
@@ -2056,6 +2154,7 @@ impl AppState {
 
         if self.persist_assignments() && self.save_and_announce(t.expansion_saved) {
             self.view = View::List;
+            self.saved = Some(new_match.trigger);
             self.record(before, true);
         } else {
             // The red banner `save_and_announce` raised says why; the draft is still on screen,
@@ -2271,6 +2370,74 @@ mod tests {
         state.view = View::Onboarding;
         state.start_from_trigger(None, ";otra");
         assert!(matches!(state.view, View::Onboarding));
+    }
+
+    #[test]
+    fn a_search_that_found_nothing_closes_ajustes_but_never_a_question() {
+        let mut state = sample("in-front", &[";a"]);
+        state.whats_new_open = true;
+        state.open_settings();
+        state.start_moving(vec![";a".into()]);
+        state.start_from_trigger(None, ";nueva");
+        assert!(matches!(state.view, View::List) && state.settings_open && state.moving.is_some());
+        state.cancel_moving();
+        state.start_from_trigger(None, ";nueva");
+        assert!(matches!(state.view, View::Edit(_)) && !state.covered(), "nothing stands over the form");
+        state.view = View::List;
+        assert!(state.covered(), "the card waited for the list");
+    }
+
+    #[test]
+    fn what_is_ticked_goes_with_the_folder_and_the_search_and_says_so() {
+        let mut state = sample("picking", &[";a", ";b"]);
+        let seen = [";a", ";b"].map(str::to_owned);
+        state.click_select(";a", true, false, &seen);
+        assert!(state.picking && state.selected.contains(";a"));
+        // Once choosing, a plain click ticks too.
+        state.click_select(";b", false, false, &seen);
+        assert_eq!(state.selected.len(), 2);
+        state.show_favorites(true);
+        assert!(state.picking && state.selected.is_empty() && state.banner.is_none());
+        state.search_for("text");
+        assert!(state.picking && state.banner.is_none(), "nothing was lost");
+        state.toggle_selected(";a");
+        state.search_for("tex");
+        assert!(!state.picking && state.selected.is_empty() && state.banner.is_some());
+        state.start_picking();
+        state.show_folder(None);
+        assert!(!state.picking);
+    }
+
+    #[test]
+    fn what_is_dropped_on_a_folder_goes_there_and_the_folder_is_the_first_offered() {
+        let mut state = sample("carry", &[";a", ";b", ";c"]);
+        let folder = |state: &AppState, trigger| state.settings.folder_of(trigger).map(str::to_owned);
+        state.toggle_selected(";a");
+        state.toggle_selected(";c");
+        state.grab(";b");
+        assert_eq!(state.dragging.as_deref(), Some(&[";b".to_owned()][..]), "it is not one of the ticked");
+        state.let_go();
+        state.grab(";c");
+        state.drop_in(Some("Casa".into()));
+        assert_eq!([";a", ";b", ";c"].map(|t| folder(&state, t)), [Some("Casa".into()), None, Some("Casa".into())]);
+        state.start_moving(vec![";b".into()]);
+        assert!(state.covered());
+        state.assign_folder_to_triggers(&[";b".into()], Some("Banco".into()));
+        assert!(!state.covered());
+        assert_eq!(state.recent_folders, ["Banco", "Casa"]);
+        state.folder = Some("Banco".into());
+        state.undo(true);
+        assert_eq!(state.folder, None, "a folder taken back is not one to be left in");
+    }
+
+    #[test]
+    fn a_folder_renamed_is_still_the_one_being_shown() {
+        let mut state = sample("renamed", &[";a"]);
+        state.assign_folder_to_triggers(&[";a".into()], Some("Casa".into()));
+        state.show_folder(Some("Casa".into()));
+        state.renaming_folder = Some(("Casa".into(), "Hogar".into()));
+        state.commit_rename_folder();
+        assert_eq!((state.folder.as_deref(), &state.recent_folders[..]), (Some("Hogar"), &["Hogar".to_owned()][..]));
     }
 
     #[test]
