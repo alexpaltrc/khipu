@@ -58,6 +58,12 @@ impl Icon {
         self
     }
 
+    /// In the ink of whatever holds it after all.
+    pub(crate) fn plain(mut self) -> Self {
+        self.ink = None;
+        self
+    }
+
     /// Turns an SVG by this many turns, clockwise.
     pub fn turned(mut self, turns: f32) -> Self {
         self.turns = turns;

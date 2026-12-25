@@ -5,15 +5,16 @@
 use std::time::Duration;
 
 use gpui::{
-    ClipboardItem, ClipboardKind, Context, Entity, EntityInputHandler, FocusHandle, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, Render, ScrollDelta, ScrollEvent, ScrollHandle, TestAppContext, Window, div, point, prelude::*, px,
+    ClipboardItem, ClipboardKind, Context, Entity, EntityInputHandler, FocusHandle, Modifiers, MouseButton, Render, ScrollDelta, ScrollHandle, TestAppContext,
+    Window, div, point, prelude::*, px,
 };
 
+use super::lines::Lines;
 use super::*;
 use crate::glyph;
 use crate::keys::{NextControl, PreviousControl};
 use crate::metrics::SECTION_GAP;
-use crate::shots::{FRAME, Stage, at, put_on, save, studio, themes};
+use crate::studio::{FRAME, Stage, app as studio, at, put_on, save, themes};
 use crate::{Button, Palette};
 
 /// `[[name]]`, as the app has them.
@@ -72,7 +73,11 @@ impl Render for Form {
 }
 
 fn form(cx: &mut TestAppContext, name: &'static str, text: &'static str, rows: (usize, usize)) -> Stage<Form> {
-    Stage::open(cx, (400.0, 300.0), 1.0, move |window, cx: &mut Context<Form>| {
+    form_in(cx, 400.0, name, text, rows)
+}
+
+fn form_in(cx: &mut TestAppContext, width: f32, name: &'static str, text: &'static str, rows: (usize, usize)) -> Stage<Form> {
+    Stage::open(cx, (width, 300.0), 1.0, move |window, cx: &mut Context<Form>| {
         let (name, text) = (cx.new(|cx| Editor::line(window, cx).with_text(name)), cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(text)));
         for (of, field) in [("name", &name), ("text", &text)] {
             cx.subscribe(field, move |form, _, event, _| form.told.push((of, event.clone()))).detach();
@@ -92,7 +97,7 @@ impl Stage<Form> {
     }
 
     /// What the fields have told since the last time.
-    fn told(&self, cx: &mut TestAppContext) -> Vec<(&'static str, FieldEvent)> {
+    fn events(&self, cx: &mut TestAppContext) -> Vec<(&'static str, FieldEvent)> {
         self.view.update(cx, |form, _| std::mem::take(&mut form.told))
     }
 
@@ -110,21 +115,16 @@ impl Stage<Form> {
         self.draw(cx);
     }
 
-    fn click(&self, cx: &mut TestAppContext, x: f32, y: f32, times: usize) {
-        for click_count in 1..=times {
-            self.button(cx, MouseButton::Left, (x, y), click_count, Modifiers::default());
+    fn clicks(&self, cx: &mut TestAppContext, x: f32, y: f32, times: usize) {
+        for click in 1..=times {
+            self.button(cx, MouseButton::Left, (x, y), click, Modifiers::default());
             self.let_go(cx, x, y);
         }
         self.draw(cx);
     }
 
-    fn button(&self, cx: &mut TestAppContext, button: MouseButton, (x, y): (f32, f32), click_count: usize, modifiers: Modifiers) {
-        self.send(cx, PlatformInput::MouseDown(MouseDownEvent { button, position: at(x, y), modifiers, click_count, first_mouse: false }));
-        self.draw(cx);
-    }
-
-    fn drag(&self, cx: &mut TestAppContext, x: f32, y: f32) {
-        self.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: at(x, y), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }));
+    fn button(&self, cx: &mut TestAppContext, button: MouseButton, at: (f32, f32), clicks: usize, modifiers: Modifiers) {
+        self.press_with(cx, button, at, clicks, modifiers);
         self.draw(cx);
     }
 }
@@ -201,7 +201,7 @@ fn enter_breaks_a_line_or_is_told() {
     let (name, text) = (stage.name(cx), stage.text(cx));
     let enters = |keys: &str, cx: &mut TestAppContext| {
         stage.keys(cx, keys);
-        let enters = stage.told(cx).into_iter().filter_map(|(of, event)| if let FieldEvent::Enter { shift, ctrl } = event { Some((of, shift, ctrl)) } else { None });
+        let enters = stage.events(cx).into_iter().filter_map(|(of, event)| if let FieldEvent::Enter { shift, ctrl } = event { Some((of, shift, ctrl)) } else { None });
         enters.collect::<Vec<_>>()
     };
     stage.focus(cx, &name);
@@ -252,6 +252,54 @@ fn rows_are_walked_by_what_is_seen() {
     assert_eq!(cx.read(|cx| text.read(cx).selection()), end..long.len());
 }
 
+/// Two signs make a flag, and no key stops between them.
+#[test]
+fn rows_are_walked_by_whole_letters() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "i\n🇪🇸🇲🇽🇪🇸🇲🇽\nil", (3, 6));
+    let text = stage.text(cx);
+    stage.focus(cx, &text);
+    for from in [1, 35, 36] {
+        for key in ["down", "up", "home", "end", "pagedown", "pageup"] {
+            stage.select(cx, &text, from..from);
+            stage.keys(cx, key);
+            let at = text.read_with(cx, |field, _| field.selection().start);
+            assert!(!(2..34).contains(&at) || (at - 2).is_multiple_of(8), "{key} from {from} stops at {at}");
+        }
+    }
+}
+
+/// A soft line break of any kind is a line break, not nothing.
+#[test]
+fn words_on_both_sides_of_a_break_stay_apart() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "", (3, 9));
+    for (field, wanted) in [(stage.text(cx), "a\nb\nc\nd\ne\nf|"), (stage.name(cx), "a b c d e f|")] {
+        stage.focus(cx, &field);
+        put_on_clipboard(cx, "a\u{b}b\u{c}c\u{85}d\u{2028}e\u{2029}f");
+        stage.keys(cx, "ctrl-v");
+        assert_eq!(state(cx, &field), wanted);
+    }
+}
+
+/// Who saves on every change is not told of one that was none.
+#[test]
+fn only_a_change_is_told() {
+    let cx = &mut studio();
+    let stage = form(cx, "uno", "", (3, 6));
+    let name = stage.name(cx);
+    stage.events(cx);
+    stage.with(cx, |window, cx| {
+        name.update(cx, |field, cx| {
+            field.insert("", window, cx);
+            field.follow(&[], window, cx);
+        })
+    });
+    assert_eq!(stage.events(cx), []);
+    stage.with(cx, |window, cx| name.update(cx, |field, cx| field.insert("a", window, cx)));
+    assert_eq!(stage.events(cx), [("name", FieldEvent::Changed)]);
+}
+
 #[test]
 fn the_clipboard_takes_and_brings_plain_text() {
     let cx = &mut studio();
@@ -286,7 +334,7 @@ fn a_field_that_is_only_read_is_copied_and_not_changed() {
     put_on_clipboard(cx, "x");
     stage.view.update(cx, |form, _| form.read_only = true);
     stage.draw(cx);
-    stage.click(cx, X + 3.0, LINE, 2);
+    stage.clicks(cx, X + 3.0, LINE, 2);
     stage.keys(cx, "a backspace ctrl-v ctrl-x delete");
     assert_eq!((state(cx, &name).as_str(), clipboard(cx).as_deref()), ("<uno >dos".replace(" >", "> ").as_str(), Some("x")));
     stage.keys(cx, "ctrl-c");
@@ -341,29 +389,139 @@ fn an_ime_composes_in_its_place() {
     assert_eq!(state(cx, &name), "<año >");
 }
 
+/// With nothing marked an IME has nothing to say, whatever way it says it: what is selected stays,
+/// and so does what there is to undo.
+#[test]
+fn an_ime_with_nothing_in_hand_changes_nothing() {
+    let cx = &mut studio();
+    let stage = form(cx, "uno dos", "", (3, 6));
+    let name = stage.name(cx);
+    stage.focus(cx, &name);
+    let nothing = |cx: &mut TestAppContext| stage.with(cx, |window, cx| name.update(cx, |field, cx| field.replace_and_mark_text_in_range(None, "", None, window, cx)));
+    stage.write(cx, "a");
+    nothing(cx);
+    stage.keys(cx, "ctrl-z");
+    assert_eq!(state(cx, &name), "uno dos|");
+    nothing(cx);
+    stage.keys(cx, "ctrl-y ctrl-a");
+    nothing(cx);
+    assert_eq!(state(cx, &name), "<uno dosa>");
+}
+
+/// What was being composed stays where it was, and the IME, told to forget it, writes nothing in the
+/// field that has the keyboard now.
+#[test]
+fn a_composition_ends_with_its_field() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "dos", (3, 6));
+    let (name, text) = (stage.name(cx), stage.text(cx));
+    stage.focus(cx, &name);
+    let compose = |cx: &mut TestAppContext, field: &Entity<Editor>, text: &str| {
+        stage.with(cx, |window, cx| field.update(cx, |field, cx| field.replace_and_mark_text_in_range(None, text, None, window, cx)));
+        stage.draw(cx);
+    };
+    compose(cx, &name, "にほ");
+    stage.focus(cx, &text);
+    stage.keys(cx, "ctrl-a");
+    // What Windows answers to that.
+    compose(cx, &text, "");
+    assert_eq!((state(cx, &name).as_str(), state(cx, &text).as_str()), ("にほ|", "<dos>"));
+    assert_eq!(name.read_with(cx, |field, _| field.draft.marked().cloned()), None);
+}
+
+/// A field and the list it filters: the keyboard stays in the one while the arrows go down the other.
+#[test]
+fn narrator_follows_the_line_that_is_lit() {
+    let cx = &mut studio();
+    let editor = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let (lit, made) = (std::rc::Rc::new(std::cell::Cell::new(0)), editor.clone());
+    let key = lit.clone();
+    let stage = crate::studio::page(cx, (300.0, 200.0), 1.0, move |window, cx| {
+        let editor = made.borrow_mut().get_or_insert_with(|| cx.new(|cx| Editor::line(window, cx))).clone();
+        let written = editor.read(cx).text().to_owned();
+        let found: Vec<&str> = ["Firma", "Factura", "Saludo"].into_iter().filter(|name| name.contains(&written)).collect();
+        let line = found.get(key.get()).map(|name| Lit::new(*name, key.get(), found.len()).about(";f"));
+        div().child(TextField::new(&editor, "Buscar").lit(line))
+    });
+    stage.keys(cx, "tab");
+    let heard = |cx: &mut TestAppContext| {
+        stage.draw(cx);
+        let node = stage.focused(cx).unwrap_or_else(|| panic!("nothing has the keyboard"));
+        (node.role(), node.label().unwrap_or_default().to_owned(), node.position_in_set().map(|at| at + 1).zip(node.size_of_set()))
+    };
+    let option = |name: &str, at, of| (gpui::Role::ListBoxOption, name.to_owned(), Some((at, of)));
+    assert_eq!(heard(cx).1, "Buscar", "first of all, where one is");
+    lit.set(1);
+    assert_eq!(heard(cx), option("Factura", 2, 3));
+    lit.set(0);
+    assert_eq!(heard(cx), option("Firma", 1, 3));
+    stage.write(cx, "S");
+    assert_eq!(heard(cx), option("Saludo", 1, 1));
+    stage.write(cx, "x");
+    assert_eq!(heard(cx).1, "Buscar", "there is no line to hear");
+    // What is written goes where it always went.
+    let editor = editor.borrow().clone().unwrap_or_else(|| panic!("no field"));
+    assert_eq!(state(cx, &editor), "Sx|");
+}
+
 // ---- The pointer ----
+
+/// The text may become another while the button is held: what was selected of the old one is over.
+#[test]
+fn a_drag_ends_with_the_text_it_was_over() {
+    let changes: [fn(&Stage<Form>, &mut TestAppContext); 3] = [
+        |stage, cx| stage.keys(cx, "backspace"),
+        |stage, cx| stage.keys(cx, "ctrl-z"),
+        |stage, cx| {
+            let name = stage.name(cx);
+            stage.with(cx, |_, cx| name.update(cx, |field, cx| field.set_text("a", cx)));
+        },
+    ];
+    for change in changes {
+        let cx = &mut studio();
+        let stage = form(cx, "", "", (3, 6));
+        let name = stage.name(cx);
+        stage.focus(cx, &name);
+        stage.write(cx, "holamundo");
+        stage.press(cx, 200.0, LINE);
+        stage.drag(cx, X, LINE);
+        change(&stage, cx);
+        stage.drag(cx, X + 1.0, LINE);
+        stage.drag(cx, 200.0, LINE);
+        let (selected, length) = name.read_with(cx, |field, _| (field.selection(), field.text().len()));
+        assert!(selected.end <= length, "{selected:?} of {length}");
+        stage.keys(cx, "ctrl-c");
+        stage.with(cx, |window, cx| name.update(cx, |field, cx| field.selected_text_range(false, window, cx)));
+        stage.let_go(cx, 200.0, LINE);
+    }
+    let cx = &mut studio();
+    let stage = form(cx, "año", "", (3, 6));
+    let name = stage.name(cx);
+    stage.select(cx, &name, 2..90);
+    assert_eq!(state(cx, &name), "a<ño>");
+}
 
 #[test]
 fn clicks_take_a_letter_a_word_and_a_paragraph() {
     let cx = &mut studio();
     let stage = form(cx, "", "uno dos tres\ncuatro cinco", (3, 6));
     let text = stage.text(cx);
-    stage.click(cx, X, FIRST, 1);
+    stage.clicks(cx, X, FIRST, 1);
     assert_eq!(state(cx, &text), "|uno dos tres\ncuatro cinco");
-    stage.click(cx, X + 36.0, FIRST, 2);
+    stage.clicks(cx, X + 36.0, FIRST, 2);
     assert_eq!(state(cx, &text), "uno <dos> tres\ncuatro cinco");
-    stage.click(cx, X + 36.0, FIRST, 3);
+    stage.clicks(cx, X + 36.0, FIRST, 3);
     assert_eq!(state(cx, &text), "<uno dos tres>\ncuatro cinco");
     // Past the end of a row, and under the last one.
-    stage.click(cx, 300.0, FIRST, 1);
+    stage.clicks(cx, 300.0, FIRST, 1);
     assert_eq!(state(cx, &text), "uno dos tres|\ncuatro cinco");
-    stage.click(cx, 300.0, FIRST + ROW * 2.0, 1);
+    stage.clicks(cx, 300.0, FIRST + ROW * 2.0, 1);
     assert_eq!(state(cx, &text), "uno dos tres\ncuatro cinco|");
     stage.button(cx, MouseButton::Left, (X, FIRST + ROW), 1, Modifiers::shift());
     stage.let_go(cx, X, FIRST + ROW);
     assert_eq!(state(cx, &text), "uno dos tres\n<cuatro cinco>");
     // Dragged after a double click, whole words, both ways.
-    stage.click(cx, X + 36.0, FIRST, 1);
+    stage.clicks(cx, X + 36.0, FIRST, 1);
     stage.button(cx, MouseButton::Left, (X + 36.0, FIRST), 2, Modifiers::default());
     stage.drag(cx, X + 10.0, FIRST + ROW);
     assert_eq!(state(cx, &text), "uno <dos tres\ncuatro> cinco");
@@ -400,13 +558,13 @@ fn the_right_button_and_the_menu_key_ask_for_a_menu() {
     let cx = &mut studio();
     let stage = form(cx, "uno dos", "", (3, 6));
     let name = stage.name(cx);
-    let menu = |cx: &mut TestAppContext| stage.told(cx).into_iter().find_map(|(_, event)| if let FieldEvent::Menu { at } = event { Some(at) } else { None });
+    let menu = |cx: &mut TestAppContext| stage.events(cx).into_iter().find_map(|(_, event)| if let FieldEvent::Menu { at } = event { Some(at) } else { None });
     let right = |cx: &mut TestAppContext, x: f32| {
         stage.button(cx, MouseButton::Right, (x, LINE), 1, Modifiers::default());
-        stage.send(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Right, position: at(x, LINE), modifiers: Modifiers::default(), click_count: 1 }));
+        stage.let_go_of(cx, MouseButton::Right, x, LINE);
         stage.draw(cx);
     };
-    stage.click(cx, X + 3.0, LINE, 2);
+    stage.clicks(cx, X + 3.0, LINE, 2);
     right(cx, X + 6.0);
     assert_eq!((menu(cx), state(cx, &name).as_str()), (Some(at(X + 6.0, LINE)), "<uno> dos"), "on what is selected, it stays");
     // The menu has the keyboard: what it is about is still to be seen, and not the caret.
@@ -464,15 +622,88 @@ fn the_caret_blinks_for_a_while_and_rests() {
     assert_eq!(stage.drawn(cx), drawn, "at rest it asks for nothing");
     // Of another window: no caret, no blinking.
     stage.keys(cx, "a");
-    gpui::VisualTestContext::from_window(stage.window, cx).deactivate_window();
-    cx.run_until_parked();
-    stage.draw(cx);
+    stage.deactivate(cx);
     assert!(!lit(cx));
     stage.settle(cx);
     let drawn = stage.drawn(cx);
     cx.advance_clock(blink * 20);
     cx.run_until_parked();
     assert_eq!(stage.drawn(cx), drawn);
+}
+
+/// Coming back to the window is not moving the caret: what was being read is still there. Coming
+/// from another field is.
+#[test]
+fn the_window_coming_back_does_not_scroll() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "a\nb\nc\nd\ne\nf\ng\nh", (2, 3));
+    let text = stage.text(cx);
+    stage.focus(cx, &text);
+    stage.keys(cx, "ctrl-end");
+    let scroll = |cx: &TestAppContext| text.read_with(cx, |field, _| field.scroll().y);
+    let end = scroll(cx);
+    stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, 3.0)));
+    stage.settle(cx);
+    let left = scroll(cx);
+    assert!(left < end);
+    stage.deactivate(cx);
+    stage.with(cx, |window, _| window.activate_window());
+    // What a frame finds out is seen in a later one.
+    let frames = |cx: &mut TestAppContext| (0..4).for_each(|_| stage.draw(cx));
+    frames(cx);
+    assert!(stage.with(cx, |window, cx| text.read(cx).shows_caret(window)));
+    assert_eq!(scroll(cx), left);
+    stage.keys(cx, "shift-tab tab");
+    frames(cx);
+    assert_eq!(scroll(cx), end);
+}
+
+/// At a width that is not of whole pixels the text is shaped once too, as wide as it is drawn, and
+/// the box is as high as its rows.
+#[test]
+fn a_width_between_two_pixels_is_one_width() {
+    let words = "palabras que siguen una detrás de otra hasta que no caben en una sola fila del campo ni en dos";
+    for step in 0..12 {
+        for scale in [1.0, 1.25, 1.5] {
+            let cx = &mut studio();
+            let stage = form_in(cx, 300.0 + 4.3 * step as f32, "", words, (1, 9));
+            stage.rescale(cx, scale);
+            stage.draw(cx);
+            let text = stage.text(cx);
+            let shaped = |cx: &mut TestAppContext| {
+                stage.draw(cx);
+                stage.with(cx, |window, cx| text.update(cx, |field, cx| (field.lines(window, cx), field.view.size.height)))
+            };
+            let ((before, height), (after, _)) = (shaped(cx), shaped(cx));
+            assert!(std::rc::Rc::ptr_eq(&before, &after), "shaped again at {step}, {scale}");
+            assert!((height - before.height()).abs() < px(0.01), "{height:?} for {:?} at {step}, {scale}", before.height());
+        }
+    }
+}
+
+/// A key lays out the paragraph it is in, and no other.
+#[test]
+fn only_the_paragraph_that_changes_is_laid_out() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "uno\n\n[[b]] dos\ntres [[a]]", (3, 9));
+    let text = stage.text(cx);
+    stage.focus(cx, &text);
+    let lines = |cx: &mut TestAppContext| stage.with(cx, |window, cx| text.update(cx, |field, cx| field.lines(window, cx)));
+    let before = lines(cx);
+    stage.keys(cx, "ctrl-home a enter");
+    let after = lines(cx);
+    let kept = after.paragraphs.iter().filter(|(text, rows)| before.paragraphs.get(*text).is_some_and(|own| std::rc::Rc::ptr_eq(own, rows)));
+    assert_eq!((kept.count(), after.paragraphs.len()), (3, 5));
+    // What was kept is where the text is by now.
+    let fresh = stage.with(cx, |window, cx| {
+        text.update(cx, |field, cx| {
+            let (ink, wrap) = (field.lines(window, cx).ink.clone(), field.view.size.width - px(2.0));
+            Lines::shape(field.text(), field.pills(), ink, Some(wrap), None, window)
+        })
+    });
+    let places = |lines: &Lines| (0..=fresh.rows.last().map_or(0, |row| row.range.end)).map(|at| lines.point_of(at, false)).collect::<Vec<_>>();
+    assert_eq!(places(&after), places(&fresh));
+    assert_eq!(after.chips().collect::<Vec<_>>(), fresh.chips().collect::<Vec<_>>());
 }
 
 #[test]
@@ -507,17 +738,59 @@ fn the_caret_is_kept_in_sight() {
     let text = stage.text(cx);
     stage.focus(cx, &text);
     // The wheel may take it out of sight, and the next key brings it back.
-    let scroll = |cx: &TestAppContext| cx.read(|cx| text.read(cx).scroll.y);
+    let scroll = |cx: &TestAppContext| cx.read(|cx| text.read(cx).scroll().y);
     stage.keys(cx, "ctrl-end");
     let end = scroll(cx);
     assert_eq!(end, px(ROW * 5.0));
-    stage.send(cx, PlatformInput::Scroll(ScrollEvent { position: at(X, FIRST), delta: ScrollDelta::Lines(point(0.0, 3.0)), ..Default::default() }));
+    stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, 3.0)));
     stage.draw(cx);
     assert!(scroll(cx) < end);
     stage.keys(cx, "a");
     assert_eq!(scroll(cx), end);
     // Left alone, a line is read from its beginning.
-    assert_eq!(stage.name(cx).read_with(cx, |field, _| field.scroll.x), px(0.0));
+    assert_eq!(stage.name(cx).read_with(cx, |field, _| field.scroll().x), px(0.0));
+}
+
+/// However the wheel is turned, what is seen when it stops is whole rows, and where there are no more
+/// the page goes on.
+#[test]
+fn the_wheel_leaves_whole_rows() {
+    for scale in [1.0, 1.25, 1.5] {
+        let cx = &mut studio();
+        let stage = form(cx, "", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl", (2, 4));
+        stage.rescale(cx, scale);
+        stage.draw(cx);
+        let text = stage.text(cx);
+        let rows = |cx: &mut TestAppContext, lines: f32| {
+            stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, lines)));
+            stage.play(cx, FRAME * 3);
+            stage.wheel(cx, X, FIRST, ScrollDelta::Lines(point(0.0, lines)));
+            stage.settle(cx);
+            text.read_with(cx, |field, _| field.scroll().y / field.reel.most() * 8.0)
+        };
+        let seen = [-1.0, -0.3, -9.0, -9.0, 1.0, 0.7, 30.0].map(|lines| rows(cx, lines));
+        for (seen, wanted) in seen.into_iter().zip([2.0, 4.0, 8.0, 8.0, 6.0, 4.0, 0.0]) {
+            assert!((seen - wanted).abs() < 0.001, "{seen} rows and not {wanted} at {scale}");
+        }
+    }
+}
+
+/// The bar is the field's, and taking it moves neither the caret nor the keyboard.
+#[test]
+fn a_field_with_more_than_its_rows_has_a_bar() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl", (2, 4));
+    let text = stage.text(cx);
+    let edge = f32::from(text.read_with(cx, |field, _| field.view.right())) + 6.0;
+    stage.point_at(cx, edge, FIRST);
+    stage.settle(cx);
+    stage.press(cx, edge, FIRST);
+    stage.drag(cx, edge, FIRST + 200.0);
+    stage.let_go(cx, edge, FIRST + 200.0);
+    stage.settle(cx);
+    let (down, most, caret) = text.read_with(cx, |field, _| (field.scroll().y, field.reel.most(), field.selection()));
+    assert_eq!((down, caret), (most, 23..23));
+    assert!(most > px(0.0) && stage.focused_name(cx) != "Texto");
 }
 
 #[test]
@@ -567,10 +840,10 @@ fn a_pill_is_pressed_with_the_pointer_or_with_enter() {
     let text = stage.text(cx);
     let pressed = |cx: &mut TestAppContext| {
         let press = |(_, event)| if let FieldEvent::PillPressed { range, bounds } = event { Some((range, bounds)) } else { None };
-        stage.told(cx).into_iter().filter_map(press).collect::<Vec<_>>()
+        stage.events(cx).into_iter().filter_map(press).collect::<Vec<_>>()
     };
     let (x, y) = chip(&stage, cx, 5);
-    stage.click(cx, x + 1.0, y, 1);
+    stage.clicks(cx, x + 1.0, y, 1);
     let presses = pressed(cx);
     let [(range, bounds)] = &presses[..] else { panic!("{presses:?}") };
     assert_eq!((range, bounds.contains(&at(x, y)), bounds.size.height), (&(5..15), true, px(ROW - 2.0)));
@@ -645,7 +918,7 @@ fn every_place_is_found_again_where_it_is() {
     let cx = &mut studio();
     let stage = form(cx, "", "", (3, 9));
     let text = stage.text(cx);
-    let words = "¡Qué tal! [[nombre]] विस्तार के लिए प्रश्न जोड़ें [[día]] 👨‍👩‍👧 office — AV Te. 日本語のテキスト\n\nMagdagdag ng tanong";
+    let words = "¡Qué tal! [[nombre]] विस्तार के लिए प्रश्न जोड़ें [[día]] 👨‍👩‍👧 🇪🇸🇲🇽 office — AV Te. 日本語のテキスト\n\nMagdagdag ng tanong";
     stage.with(cx, |window, cx| {
         text.update(cx, |field, cx| {
             field.set_text(words, cx);
@@ -701,9 +974,7 @@ fn the_letters_do_not_move_when_the_keyboard_comes() {
     for scale in [1.0, 1.25, 1.5, 2.0] {
         let cx = &mut studio();
         let stage = form(cx, "Agua, prójimo y ñandú", "Hola", (3, 6));
-        if let Some(window) = cx.platform().window(stage.window) {
-            window.simulate_scale_factor_change(scale);
-        }
+        stage.rescale(cx, scale);
         stage.draw(cx);
         let letters = |cx: &mut TestAppContext| {
             let shot = stage.shoot(cx);
@@ -743,6 +1014,7 @@ impl Album {
         ];
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(6, 12)));
         all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text("Para [[nombre]]")), |field| field.rows(2, 4).disabled(true)));
+        all.push((cx.new(|cx| Editor::area(window, cx).with_pills(markers).with_text(MESSAGE)), |field| field.rows(2, 3)));
         Self(all)
     }
 }
@@ -814,7 +1086,7 @@ fn album(theme: &str, palette: Palette, scale: f32) {
     stage.press(cx, chip.x.into(), chip.y.into());
     stage.draw(cx);
     let to = chip - point(px(60.0), px(47.0));
-    stage.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }));
+    stage.drag(cx, to.x.into(), to.y.into());
     shoot(cx, "carrying");
     stage.let_go(cx, to.x.into(), to.y.into());
     stage.play(cx, FRAME * 8);

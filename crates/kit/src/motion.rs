@@ -8,7 +8,9 @@
 //! One element with one value can use GPUI's own `with_spring` with these same constants. Keep a
 //! [`Spring`] when several things read the value, or when something has to happen at the end.
 
-use gpui::{App, Instant, SpringConfig, SpringState, Window};
+use std::time::Duration;
+
+use gpui::{App, Instant, SpringConfig, SpringState, Styled, Window, px};
 
 /// Critically damped, with everything closed in about four times `1 / omega` seconds.
 const fn critical(omega: f32) -> SpringConfig {
@@ -45,6 +47,14 @@ pub fn ease_out_back(p: f32, s: f32) -> f32 {
 /// The part of `p` between two moments, as its own 0 to 1: what a choreography is made of.
 pub fn span(p: f32, from: f32, to: f32) -> f32 {
     ((p - from) / (to - from)).clamp(0.0, 1.0)
+}
+
+/// How far words and small things travel as they come.
+pub(crate) const RISE: f32 = 5.0;
+
+/// The way in of a small thing, of which `share` is there: up from just under its place.
+pub fn risen<E: Styled>(el: E, share: f32) -> E {
+    el.relative().top(px(RISE * (1.0 - share))).opacity(share.clamp(0.0, 1.0))
 }
 
 /// What counts as gone by in the first frame, so the first picture already shows it moving.
@@ -177,10 +187,85 @@ impl<T> Presence<T> {
     }
 }
 
+/// After the tenth, all come together: nobody waits for a long list.
+const TURNS: usize = 10;
+/// What is left of the wait between two of them when they go.
+const HASTE: f32 = 0.4;
+
+/// Several things that come one after another, and go from the last: the lines of a card, the
+/// buttons of a pill. Any of them turns round wherever it is.
+pub struct Cascade {
+    items: Vec<Spring>,
+    step: f32,
+    shown: bool,
+    /// What the first one waits, and since when. Not known until the first frame.
+    delay: f32,
+    since: Option<Instant>,
+}
+
+impl Cascade {
+    /// With nothing there yet, and this long between each and the next.
+    pub fn new(step: Duration) -> Self {
+        Self { items: Vec::new(), step: step.as_secs_f32(), shown: false, delay: 0.0, since: None }
+    }
+
+    /// Brings them, the first once `delay` has gone by.
+    pub fn show(&mut self, delay: Duration) {
+        if !self.shown {
+            (self.shown, self.delay, self.since) = (true, delay.as_secs_f32(), None);
+        }
+    }
+
+    pub fn hide(&mut self) {
+        if self.shown {
+            (self.shown, self.delay, self.since) = (false, 0.0, None);
+        }
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.shown
+    }
+
+    /// Moves `count` of them on to `now`. True while there is more to come.
+    pub fn step(&mut self, count: usize, now: Instant) -> bool {
+        self.items.resize(count, Spring::phase(0.0));
+        let waited = now.duration_since(*self.since.get_or_insert(now)).as_secs_f32();
+        let (goal, config, step) = if self.shown { (1.0, ARRIVE, self.step) } else { (0.0, LEAVE, self.step * HASTE) };
+        // Those that share the last turn are at the end of the list, and go first together.
+        let last = count.saturating_sub(1).min(TURNS);
+        let mut more = false;
+        for (i, item) in self.items.iter_mut().enumerate() {
+            let turn = i.min(TURNS);
+            let turn = if self.shown { turn } else { last - turn };
+            if item.target() != goal {
+                if waited < self.delay + turn as f32 * step {
+                    more = true;
+                    item.step(now);
+                    continue;
+                }
+                item.to(goal, config);
+            }
+            more |= item.step(now);
+        }
+        more
+    }
+
+    /// How much there is of each of `count` in this frame, from 0 to 1. Called while drawing; asks for
+    /// the next frame if there is more.
+    pub fn frame(&mut self, count: usize, window: &Window, cx: &App) -> Vec<f32> {
+        if cx.reduce_motion() {
+            self.items.resize(count, Spring::phase(0.0));
+            self.items.iter_mut().for_each(|item| item.jump(f32::from(self.shown)));
+        } else if self.step(count, cx.background_executor().now()) {
+            window.request_animation_frame();
+        }
+        self.items.iter().map(|item| item.value().clamp(0.0, 1.0)).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     const NAMED: [SpringConfig; 8] = [GLIDE, ARRIVE, LEAVE, STRETCH, SETTLE, MELT, MORPH, BOUNCE];
 
@@ -218,6 +303,41 @@ mod tests {
             now += Duration::from_millis(1);
             spring.step(now);
             assert!((spring.value() - at).abs() < 0.02, "{config:?} jumped");
+        }
+    }
+
+    /// They come in order and go in the other, sooner; told to go before they have come, those that
+    /// were still waiting never appear.
+    #[test]
+    fn a_cascade_comes_in_order_and_goes_from_the_last() {
+        let mut now = Instant::now();
+        let mut play = |cascade: &mut Cascade, frames: usize| {
+            let ran = (0..frames).take_while(|_| {
+                now += Duration::from_millis(8);
+                cascade.step(4, now)
+            });
+            (ran.count(), cascade.items.iter().map(Spring::value).collect::<Vec<_>>())
+        };
+        let mut cascade = Cascade::new(Duration::from_millis(35));
+        assert_eq!(play(&mut cascade, 9), (0, vec![0.0; 4]));
+        cascade.show(Duration::from_millis(50));
+        assert_eq!(play(&mut cascade, 5).1, [0.0; 4]);
+        let (_, halfway) = play(&mut cascade, 12);
+        assert!(halfway.is_sorted_by(|a, b| a > b), "{halfway:?}");
+        let (arriving, there) = play(&mut cascade, 200);
+        assert_eq!((there, play(&mut cascade, 1).0), (vec![1.0; 4], 0));
+        cascade.hide();
+        let (_, halfway) = play(&mut cascade, 5);
+        assert!(halfway.is_sorted_by(|a, b| a > b), "{halfway:?}");
+        let (leaving, gone) = play(&mut cascade, 200);
+        assert_eq!(gone, [0.0; 4]);
+        assert!(leaving + 5 < arriving + 17);
+        // Turned round before the last ones had their turn.
+        cascade.show(Duration::ZERO);
+        play(&mut cascade, 6);
+        cascade.hide();
+        for _ in 0..30 {
+            assert_eq!(play(&mut cascade, 1).1[3], 0.0);
         }
     }
 

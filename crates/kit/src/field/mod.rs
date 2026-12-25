@@ -13,7 +13,9 @@ mod caret;
 mod draft;
 mod editor;
 mod element;
+mod ime;
 mod lines;
+mod lit;
 
 #[cfg(test)]
 mod tests;
@@ -26,11 +28,14 @@ use gpui::{
 pub use draft::Pill;
 pub(crate) use editor::bind;
 pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
+pub use lit::Lit;
 
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
 use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
-use crate::theme::{Theme, mix};
+use crate::scroll::{Scroll, rail};
+use crate::theme::{Theme, faint, mix};
+use crate::voice;
 use editor::Look;
 use element::Letters;
 use lines::CHIP_PAD;
@@ -48,6 +53,7 @@ pub struct TextField {
     page: Option<ScrollHandle>,
     leading: Option<Icon>,
     trailing: Option<AnyElement>,
+    lit: Option<Lit>,
 }
 
 impl TextField {
@@ -64,6 +70,7 @@ impl TextField {
             page: None,
             leading: None,
             trailing: None,
+            lit: None,
         }
     }
 
@@ -120,6 +127,13 @@ impl TextField {
         self
     }
 
+    /// The line that is lit in the list this field filters, for Narrator to follow the arrows while
+    /// the keyboard stays here.
+    pub fn lit(mut self, line: Option<Lit>) -> Self {
+        self.lit = line;
+        self
+    }
+
     pub fn leading(mut self, icon: Icon) -> Self {
         self.leading = Some(icon);
         self
@@ -141,13 +155,13 @@ impl View for TextField {
         let p = Theme::of(cx).palette;
         let Look { face, disabled, read_only } = self.look;
         let editor = self.editor;
-        let (hover, lit, flying) = editor.update(cx, |field, cx| {
+        let (hover, lit, flying, told) = editor.update(cx, |field, cx| {
             field.wear(self.look, self.page);
             let (hover, lit) = field.melt(window, cx);
-            (hover, lit, field.flying(window, cx))
+            (hover, lit, field.flying(window, cx), self.lit.filter(|line| field.leads(line)))
         });
         let field = editor.read(cx);
-        let (several, focus) = (field.several, field.focus.clone().tab_stop(!disabled));
+        let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(!disabled), field.reel.clone());
         let context = format!("Field{}{}", if several { " lines" } else { "" }, if field.is_carrying() { " carrying" } else { "" });
         let cursor = if disabled {
             CursorStyle::Arrow
@@ -161,23 +175,31 @@ impl View for TextField {
         let resting = (!several && !field.is_held(window) && field.pills().is_empty()).then(|| SharedString::from(field.text()));
         let ink = if disabled { Ink::Disabled } else { Ink::Text };
         let words = match resting.clone().filter(|text| !text.is_empty()) {
-            Some(text) => Some(Label::new(text).ink(ink)),
-            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
+            Some(text) => Some(Label::new(text).silent().ink(ink)),
+            None if field.text().is_empty() => Some(Label::new(self.placeholder.clone()).silent().ink(if disabled { Ink::Disabled } else { Ink::Tertiary })),
             None => None,
         };
         // Put together only while something is there to read it.
         let spoken = window.is_a11y_active().then(|| field.draft.spoken());
 
         let shown = if self.quiet { hover.max(lit) } else { 1.0 };
-        let fill = if disabled { p.control_pressed } else { mix(p.control, p.control_hover, hover * (1.0 - lit)) };
+        let fill = match () {
+            () if p.contrast => p.paper,
+            () if disabled => p.control_pressed,
+            () => mix(p.paper, p.control_hover, hover * (1.0 - lit)),
+        };
         let edge = match () {
             () if disabled => if p.contrast { p.disabled } else { p.hairline },
             () if invalid => p.danger,
+            () if p.contrast => p.text,
             () => p.line_strong,
         };
         let line = if invalid { p.danger } else { p.accent_fill };
         let layer = || div().absolute().inset_0().rounded(RADIUS);
         let surface = layer().bg(fill.opacity(shown)).border_1().border_color(edge.opacity(shown));
+        // Whole rows are seen, and nothing else would say that there are more.
+        let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
+        let (wheel, bar) = bar.unzip();
         // In a contrast theme hover and focus are the whole edge.
         let outline = p.ring().filter(|_| !disabled && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
             let share = if invalid { 1.0 } else { hover.max(lit) };
@@ -197,7 +219,7 @@ impl View for TextField {
                 behind: (!several && !p.contrast && resting.is_none()).then(|| fill.opacity(shown)),
             })
             .children(flying.map(|(words, chip, lift)| {
-                let wash = if p.contrast { p.window } else { mix(p.control, p.accent, p.pill().a) };
+                let wash = if p.contrast { p.paper } else { mix(p.paper, p.accent, p.pill().a) };
                 deferred(
                     div()
                         .absolute()
@@ -211,8 +233,8 @@ impl View for TextField {
                         .rounded_full()
                         .bg(wash)
                         .when(p.contrast, |el| el.border_2().px(CHIP_PAD - px(2.0)).border_color(p.accent))
-                        .shadow(p.popup_shadow().into_iter().map(|shadow| gpui::BoxShadow { color: shadow.color.opacity(lift), ..shadow }).collect())
-                        .child(Label::new(words).face(face).ink(Ink::Accent)),
+                        .shadow(faint(p.popup_shadow(), lift))
+                        .child(Label::new(words).silent().face(face).ink(Ink::Accent)),
                 )
                 .with_priority(1)
             }));
@@ -228,19 +250,22 @@ impl View for TextField {
             // A button at the end is the end of the box.
             .pr(if self.trailing.is_some() { px(0.0) } else { WIDE })
             .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
-            .child(surface)
+            .children(wheel)
+            .child(surface.when(!disabled, |el| el.on_scroll(window.listener_for(&editor, Editor::scroll_by))))
             .children(self.leading.map(|icon| icon.ink(if disabled { Ink::Disabled } else { Ink::Secondary })))
             .child(room)
             .children(self.trailing)
             .children(outline)
             .children(underline)
+            .children(bar)
+            .children(told)
             .cursor(cursor)
             .role(if several { Role::MultilineTextInput } else { Role::TextInput })
             .aria_label(self.name)
             .when_some(spoken, |el, spoken| el.aria_value(spoken))
             .aria_disabled(disabled)
             .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
-            .when_some(self.error, |el, error| el.aria_description(error))
+            .when_some(self.error.or(voice::explained(cx)), |el, about| el.aria_description(about))
             .a11y_synthetic_children(move |node| {
                 let node = node.parent_node();
                 if read_only {
@@ -258,7 +283,6 @@ impl View for TextField {
                     .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
                     .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
                     .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
-                    .on_scroll(window.listener_for(&editor, Editor::scroll_by))
                     .on_action(window.listener_for(&editor, Editor::go))
                     .on_action(window.listener_for(&editor, Editor::erase))
                     .on_action(window.listener_for(&editor, Editor::enter))

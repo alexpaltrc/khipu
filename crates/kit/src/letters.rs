@@ -13,14 +13,12 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, Instant, LayoutId, Pixels, SharedString, SpringState,
-    StyledText, Window, point, px,
+    App, Bounds, Element, ElementId, GlobalElementId, HighlightStyle, InspectorElementId, Instant, LayoutId, Pixels, SharedString, SpringState,
+    StyledText, UnderlineStyle, Window, point, px, underline_y_offset,
 };
 
-use crate::motion::{ARRIVE, LEAVE, elapsed};
+use crate::motion::{ARRIVE, LEAVE, RISE, elapsed};
 
-/// How far a letter travels.
-const RISE: f32 = 5.0;
 /// Between one letter and the next, and the most that the last may wait.
 const ARRIVING: (f32, f32) = (0.013, 0.45);
 const LEAVING: (f32, f32) = (0.013, 0.17);
@@ -95,12 +93,12 @@ pub(crate) struct Spelled {
     key: SharedString,
     text: StyledText,
     mode: Letters,
-    /// The parts in another ink, which a glyph does not know by itself.
-    marks: (Vec<Range<usize>>, Hsla),
+    /// The parts that look otherwise, which a glyph does not know by itself.
+    marks: (Vec<Range<usize>>, HighlightStyle),
 }
 
 impl Spelled {
-    pub fn new(id: ElementId, key: SharedString, text: StyledText, mode: Letters, marks: (Vec<Range<usize>>, Hsla)) -> Self {
+    pub fn new(id: ElementId, key: SharedString, text: StyledText, mode: Letters, marks: (Vec<Range<usize>>, HighlightStyle)) -> Self {
         Self { id, key, text, mode, marks }
     }
 
@@ -113,6 +111,7 @@ impl Spelled {
         for line in layout.line_layouts() {
             let shaped = &line.unwrapped_layout;
             let baseline = (height - shaped.ascent - shaped.descent) / 2.0 + shaped.ascent;
+            let under = underline_y_offset(height, shaped.ascent, shaped.descent) - baseline;
             let (mut start, mut last) = (px(0.0), None);
             for (run_ix, run) in shaped.runs.iter().enumerate() {
                 for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
@@ -131,7 +130,16 @@ impl Spelled {
                     }
                     let origin = point(bounds.left() + glyph.position.x - start, y + baseline + glyph.position.y + px(RISE * (1.0 - at)));
                     let marked = self.marks.0.iter().any(|mark| mark.contains(&(before + glyph.index)));
-                    let ink = if marked { self.marks.1 } else { ink };
+                    let mark = if marked { self.marks.1 } else { HighlightStyle::default() };
+                    let ink = mark.color.unwrap_or(ink);
+                    if let Some(line) = mark.underline {
+                        // Each letter brings its own stretch, to where the next begins.
+                        let next = run.glyphs.get(glyph_ix + 1).or_else(|| shaped.runs.get(run_ix + 1)?.glyphs.first());
+                        let to = bounds.left() + next.map_or(shaped.width, |next| next.position.x) - start;
+                        let [from, to] = [origin.x, to].map(|x| window.pixel_snap(x));
+                        let color = Some(line.color.unwrap_or(ink).opacity(seen));
+                        window.paint_underline(point(from, origin.y + under), to - from, &UnderlineStyle { color, ..line });
+                    }
                     // A glyph that cannot be drawn is missing here as it is from the finished line.
                     let _ = if glyph.is_emoji {
                         window.paint_emoji(origin, run.font_id, glyph.id, shaped.font_size)

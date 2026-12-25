@@ -20,6 +20,7 @@ use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, WIDE};
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring};
 use crate::theme::{Palette, Theme, mix};
 use crate::tip::Tip;
+use crate::voice;
 
 /// How much smaller an icon is drawn while it is held: 14 in place of 16.
 const SINK: f32 = 0.125;
@@ -163,6 +164,10 @@ impl Button {
         &self.id
     }
 
+    pub(crate) fn name(&self) -> &SharedString {
+        &self.name
+    }
+
     pub(crate) fn expanded(mut self, open: bool) -> Self {
         self.expanded = Some(open);
         self
@@ -211,7 +216,8 @@ impl Kind {
         };
         let (fill, edge) = match self {
             Self::Accent if !disabled => {
-                (melt(p.accent_fill, mix(p.accent_fill, p.window, 0.1), mix(p.accent_fill, p.window, 0.2)), None)
+                let toward = |share: f32| if p.contrast { p.accent_fill } else { mix(p.accent_fill, p.window, share) };
+                (melt(p.accent_fill, toward(0.1), toward(0.2)), None)
             }
             Self::Standard | Self::Danger | Self::Accent if disabled => (Some(p.control_pressed), Some(if p.contrast { p.disabled } else { p.hairline })),
             Self::Standard | Self::Danger | Self::Accent => (melt(p.control, p.control_hover, p.control_pressed), Some(p.line_strong)),
@@ -242,6 +248,10 @@ impl RenderOnce for Button {
             // Behind another window, a tooltip that nobody can send away would stay.
             let keyed = is_keyed(&control.focus, window) && window.is_window_active();
             control.hover.to(f32::from(control.over && enabled), if control.over { ARRIVE } else { LEAVE });
+            // Turned off while it was held, nobody will say that it was let go.
+            if !enabled && control.press.target() != 0.0 {
+                control.press.to(0.0, LEAVE);
+            }
             let (hover, press) = (control.hover.frame(window, cx), control.press.frame(window, cx));
             control.tip.want(tip.is_some() && (control.over || keyed), |control: &mut Control| &mut control.tip, cx);
             let layer = tip.map(|tip| control.tip.layer(&tip, keys.as_ref(), window, cx));
@@ -255,6 +265,11 @@ impl RenderOnce for Button {
 
         let paint = self.kind.paint(&p, hover.clamp(0.0, 1.0), press.clamp(0.0, 1.0), self.disabled, on);
         let own = self.glide.is_none() && self.kind != Kind::Link;
+        let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
+        let ink = paint.ink.color(cx);
+        let ink = if boxed { p.on_control(ink) } else { ink };
+        // In a contrast theme, what is in the box is in the only ink that can be read there.
+        let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
         let surface = own.then(|| {
             div()
                 .absolute()
@@ -263,24 +278,23 @@ impl RenderOnce for Button {
                 .when_some(paint.fill, |el, fill| el.bg(fill))
                 .when_some(paint.edge, |el, edge| el.border_1().border_color(edge))
         });
-        let outline = p.ring().filter(|_| own && hover > 0.0).map(|ring| {
-            div().absolute().inset_0().rounded(RADIUS).border_2().border_color(ring.opacity(hover.clamp(0.0, 1.0)))
-        });
+        // There or not, and never halfway: that would be a colour the user did not choose.
+        let outline = (p.contrast && own && hover >= 0.5).then(|| div().absolute().inset_0().rounded(RADIUS).border_2().border_color(ink));
 
         let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
         let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
         let button = match self.kind {
             Kind::Icon(glyph) => button.size(CONTROL).child(Icon::new(glyph).drawn(1.0 - SINK * press)),
-            Kind::Link => button.child(Label::new(self.name.clone())).when(hover > 0.5, |el| el.underline()),
+            Kind::Link => button.child(Label::new(self.name.clone()).silent()).when(hover > 0.5, |el| el.underline()),
             kind => button
                 .h(CONTROL)
                 .px(if kind == Kind::Subtle { ROW_GAP } else { WIDE })
-                .children(self.leading)
+                .children(self.leading.map(inside))
                 .map(|el| match &self.value {
-                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).truncate())),
-                    None => el.child(Label::new(self.name.clone()).face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
+                    Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
+                    None => el.child(Label::new(self.name.clone()).silent().face(if kind == Kind::Accent { Face::STRONG } else { Face::BODY })),
                 })
-                .children(self.trailing),
+                .children(self.trailing.map(inside)),
         };
         let (run, action) = (self.on_click, self.action);
         let radius = if self.kind == Kind::Link { px(2.0) } else { RADIUS };
@@ -294,12 +308,13 @@ impl RenderOnce for Button {
             .key_context("Button")
             .role(role)
             .aria_label(self.name)
+            .when_some(voice::explained(cx), |el, about| el.aria_description(about))
             .when_some(self.value, |el, value| el.aria_value(value))
             .when_some(self.expanded, |el, open| el.aria_expanded(open))
             .aria_disabled(self.disabled)
             .when_some(self.on, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when_some(keys, |el, keys| el.aria_keyshortcuts(keys))
-            .text_color(paint.ink.color(cx))
+            .text_color(ink)
             .children(outline)
             .children(keyed.then(|| focus_ring(radius, cx)))
             .children(layer)

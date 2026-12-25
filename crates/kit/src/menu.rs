@@ -1,9 +1,10 @@
 //! Menus: the lines of one, and the keyboard in it.
 //!
 //! The keyboard is on the menu as a whole, and one line is the lit one. The pointer and the keys move
-//! the same light, so going on with either starts from where the other left it. Lines that cannot
-//! be chosen are seen and passed over. A menu opened with the keyboard starts on its first line;
-//! one opened with the pointer waits for it.
+//! the same light, so going on with either starts from where the other left it, and what is lit is
+//! what Enter does: when the pointer goes, its light goes with it. Lines that cannot be chosen are
+//! seen and passed over. A menu opened with the keyboard starts on its first line; one opened with
+//! the pointer waits for it.
 //!
 //! [`Line`] is the same line outside a menu, for the lists inside a dialog.
 
@@ -17,9 +18,9 @@ use gpui::{
 use crate::glide::{Glide, Look};
 use crate::glyph;
 use crate::icon::Icon;
-use crate::keys::{Down, First, Last, Left, NextControl, Pick, PreviousControl, Right, Up, is_keyed, shortcut};
+use crate::keys::{Down, First, Last, Left, NextControl, Pick, PreviousControl, Right, Up, inner_ring, is_keyed, shortcut};
 use crate::label::{Ink, Label};
-use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, TIGHT};
+use crate::metrics::{CONTROL, GAP, ROW_GAP, TIGHT};
 use crate::popover::Popup;
 use crate::scroll::Scrolling;
 use crate::theme::Theme;
@@ -138,15 +139,15 @@ impl Item {
         let line = div().relative().h(CONTROL).flex().items_center().px(ROW_GAP).text_color(self.ink().color(cx));
         let mark = self.mark();
         if half {
-            return line.flex_1().justify_center().gap(GAP).children(mark).child(Label::new(self.name.clone()));
+            return line.flex_1().justify_center().gap(GAP).children(mark).child(Label::new(self.name.clone()).silent());
         }
-        let detail = self.detail.take().or(keys).map(|detail| {
+        let detail = self.detail.clone().or(keys).map(|detail| {
             let ink = if self.disabled { Ink::Disabled } else { Ink::Tertiary };
-            div().flex_none().child(Label::caption(detail).ink(ink))
+            div().flex_none().child(Label::caption(detail).silent().ink(ink))
         });
         let words = div().flex_1().min_w_0().flex().items_baseline().gap(APART);
         line.child(div().flex_none().w(ICONS).children(mark))
-            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).truncate())).children(detail))
+            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).silent().truncate())).children(detail))
     }
 }
 
@@ -154,6 +155,8 @@ impl Item {
 #[derive(Default)]
 pub(crate) struct Lines {
     lit: Option<usize>,
+    /// It is the pointer that lit it, and it is still there.
+    pointed: bool,
     /// The keyboard has opened it, and it has not been drawn yet.
     keyed: bool,
     drawn: bool,
@@ -182,6 +185,9 @@ enum Entry {
 /// The lines of a menu, in the order they are said.
 pub struct Menu {
     popup: Popup,
+    name: Option<SharedString>,
+    /// One of its lines is the chosen one: it is the list of a drop-down.
+    choices: bool,
     entries: Vec<Entry>,
     /// How many of the first ones scroll, and up to what height.
     scrolls: Option<(usize, Pixels)>,
@@ -201,7 +207,18 @@ struct Stop {
 
 impl Menu {
     pub(crate) fn new(popup: &Popup) -> Self {
-        Self { popup: popup.clone(), entries: Vec::new(), scrolls: None, start: None }
+        Self { popup: popup.clone(), name: None, choices: false, entries: Vec::new(), scrolls: None, start: None }
+    }
+
+    /// What Narrator calls it. One that a button opens is already called like its button.
+    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub(crate) fn choices(mut self) -> Self {
+        self.choices = true;
+        self
     }
 
     pub fn item(mut self, item: Item) -> Self {
@@ -271,7 +288,7 @@ impl Menu {
 
     /// Puts it all in `root`, which is what has the keyboard.
     pub(crate) fn fill(self, root: Div, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let (popup, stops) = (self.popup.clone(), Rc::new(self.stops()));
+        let (popup, left, stops) = (self.popup.clone(), self.popup.clone(), Rc::new(self.stops()));
         let (lit, glide, scroll) = popup.0.update(cx, |state, _| {
             let lines = &mut state.lines;
             if !std::mem::replace(&mut lines.drawn, true) {
@@ -281,11 +298,17 @@ impl Menu {
                     lines.scroll.scroll_to_item(child);
                 }
             }
+            if lines.pointed && !window.last_input_was_keyboard() {
+                lines.lit = lines.glide.at(window.mouse_position());
+            }
+            // The menu is made anew in every frame: the line may no longer be there.
+            lines.lit = lines.lit.filter(|lit| *lit < stops.len());
             (lines.lit, lines.glide.clone(), lines.scroll.clone())
         });
-        glide.set_keyed(lit);
+        glide.tell(lit);
 
         let count = stops.len();
+        let (whole, part) = if self.choices { (Role::ListBox, Role::ListBoxOption) } else { (Role::Menu, Role::MenuItem) };
         let mut key = 0;
         let mut line = |mut item: Item, half: bool, window: &mut Window, cx: &mut App| {
             let (i, stop) = (key, stops.get(key));
@@ -294,7 +317,7 @@ impl Menu {
             let line = look
                 .children(stop.filter(|stop| stop.enabled).map(|_| glide.target(i)))
                 .id(("line", i))
-                .map(|el| describe(el, &item, Role::MenuItem))
+                .map(|el| describe(el, &item, part))
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(count)
                 .when(lit == Some(i), |el| el.aria_active_descendant())
@@ -325,9 +348,13 @@ impl Menu {
         keyboard(root, &popup, &stops)
             .p(TIGHT)
             .id("menu")
-            .role(Role::Menu)
-            .on_mouse_move(move |event, _, cx| {
-                popup.0.update(cx, |state, _| state.lines.lit = state.lines.glide.at(event.position));
+            .role(whole)
+            .when_some(self.name, |el, name| el.aria_label(name))
+            .on_mouse_move(move |_, _, cx| point(&popup, true, cx))
+            .on_hover(move |over, _, cx| {
+                if !over {
+                    point(&left, false, cx);
+                }
             })
             .child(glide.under(Look::controls(&Theme::of(cx).palette), group))
     }
@@ -349,16 +376,30 @@ fn run(popup: &Popup, item: &Item) -> Run {
     })
 }
 
+/// The pointer has come over the menu, or gone. What the keyboard lit stays when it goes.
+fn point(popup: &Popup, on: bool, cx: &mut App) {
+    popup.0.update(cx, |state, cx| {
+        if std::mem::replace(&mut state.lines.pointed, on) != on {
+            state.lines.lit = None;
+            cx.notify();
+        }
+    });
+}
+
 /// What Narrator says of a line.
 fn describe(el: Stateful<Div>, item: &Item, role: Role) -> Stateful<Div> {
-    let role = match (role, item.checked) {
-        (Role::MenuItem, Some(_)) => Role::MenuItemCheckBox,
-        (role, _) => role,
-    };
-    el.role(role)
+    let el = el
         .aria_label(item.tip.clone().unwrap_or_else(|| item.name.clone()))
-        .aria_disabled(item.disabled)
-        .when_some(item.checked, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+        .when_some(item.detail.clone(), |el, detail| el.aria_description(detail))
+        .aria_disabled(item.disabled);
+    match (role, item.checked) {
+        (Role::ListBoxOption, checked) => el.role(role).aria_selected(checked.unwrap_or_default()),
+        (role, None) => el.role(role),
+        (role, Some(on)) => {
+            let role = if role == Role::MenuItem { Role::MenuItemCheckBox } else { role };
+            el.role(role).aria_toggled(if on { Toggled::True } else { Toggled::False })
+        }
+    }
 }
 
 /// The next line that can be chosen, coming round again. `None` if there is none.
@@ -421,7 +462,7 @@ fn keyboard(root: Div, popup: &Popup, stops: &Rc<Vec<Stop>>) -> Div {
 
 /// The other one of a pair. Anywhere else, left and right say nothing.
 fn across(stops: &[Stop], lit: Option<usize>, step: isize) -> Option<usize> {
-    let to = lit.filter(|lit| stops[*lit].paired).and_then(|lit| lit.checked_add_signed(step));
+    let to = lit.filter(|lit| stops.get(*lit).is_some_and(|stop| stop.paired)).and_then(|lit| lit.checked_add_signed(step));
     to.filter(|to| stops.get(*to).is_some_and(|stop| stop.paired && stop.enabled)).or(lit)
 }
 
@@ -429,7 +470,8 @@ fn light(popup: &Popup, stops: &[Stop], to: impl FnOnce(Option<usize>) -> Option
     popup.0.update(cx, |state, cx| {
         let lines = &mut state.lines;
         lines.lit = to(lines.lit);
-        if let Some(child) = lines.lit.and_then(|lit| stops[lit].child) {
+        lines.pointed = false;
+        if let Some(child) = lines.lit.and_then(|lit| stops.get(lit)?.child) {
             lines.scroll.scroll_to_item(child);
         }
         cx.notify();
@@ -453,7 +495,8 @@ impl Line {
     }
 
     /// The one the arrows are on while the keyboard is on what holds the list, or in the field that
-    /// filters it. Light it with [`Glide::set_keyed`]. Narrator goes with it in the first case.
+    /// filters it. Light it with [`Glide::set_keyed`]. Narrator goes with it in the first case, and
+    /// in the second with what [`crate::TextField::lit`] says.
     pub fn lit(mut self, lit: bool) -> Self {
         self.lit = lit;
         self
@@ -474,15 +517,15 @@ impl RenderOnce for Line {
         let keyed = focus.as_ref().is_some_and(|focus| is_keyed(focus, window));
         let beside = self.lit && !focus.as_ref().is_some_and(|focus| focus.is_focused(window));
         let look = self.item.draw(false, window, cx);
-        let ring = keyed.then(|| div().absolute().inset_0().rounded(RADIUS).border_2().border_color(Theme::of(cx).palette.text));
         let role = if self.item.checked.is_some() { Role::CheckBox } else { Role::ListBoxOption };
         look.children((!self.item.disabled).then(|| glide.target(key)))
-            .children(ring)
             .id(self.id)
+            .children(keyed.then(|| inner_ring(cx)))
             .map(|el| describe(el, &self.item, role))
             .aria_selected(self.lit)
             .when(beside, |el| el.aria_active_descendant())
-            .when_some(focus, |el, focus| el.track_focus(&focus))
+            // So that Enter is this line's, and not the dialog's.
+            .when_some(focus, |el, focus| el.track_focus(&focus).key_context("Button"))
             .when_some(self.item.run.filter(|_| !self.item.disabled), |el, run| el.on_click(move |_, window, cx| run(window, cx)))
     }
 }

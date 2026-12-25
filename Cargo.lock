@@ -3028,6 +3028,7 @@ dependencies = [
  "gpui_platform",
  "icu_segmenter",
  "image",
+ "raw-window-handle",
  "unicode-segmentation",
  "windows",
 ]

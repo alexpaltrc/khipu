@@ -4,13 +4,14 @@
 //! A row is made of pieces side by side, letters or a pill, and a pill is one piece: that is why a row
 //! is never broken inside one, and why it has the room of a chip without any sign standing in for it.
 //! Rows are broken where GPUI breaks them, by the same rules, but by what the letters measure once
-//! shaped.
+//! shaped. A paragraph that is the same as before keeps its rows, so a key costs what its own does.
 //!
 //! Everything here is from the top left of the text, before any scrolling, in whole rows. A place at
 //! which a paragraph goes on in the next row is two points: `up` says it is the end of the row above.
 
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{App, Bounds, Font, Hsla, Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun, TruncateFrom, Window, point, px, size};
 use icu_segmenter::LineSegmenter;
@@ -54,6 +55,7 @@ impl Ink {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Piece {
     range: Range<usize>,
     x: Pixels,
@@ -89,6 +91,13 @@ impl Row {
     fn end(&self) -> Pixels {
         self.pieces.last().map_or(px(0.0), |piece| piece.x + piece.width)
     }
+
+    /// The same row, of a paragraph that starts at `by` and comes after so many pills.
+    fn moved(&self, by: usize, pills: usize) -> Self {
+        let moved = |range: &Range<usize>| range.start + by..range.end + by;
+        let piece = |piece: &Piece| Piece { range: moved(&piece.range), pill: piece.pill.map(|pill| pill + pills), ..piece.clone() };
+        Self { range: moved(&self.range), pieces: self.pieces.iter().map(piece).collect(), wraps: self.wraps }
+    }
 }
 
 fn x_of(pieces: &[Piece], at: usize) -> Pixels {
@@ -96,26 +105,41 @@ fn x_of(pieces: &[Piece], at: usize) -> Pixels {
     pieces.get(i).or(pieces.last()).map_or(px(0.0), |piece| piece.x + piece.x_of(at))
 }
 
+/// What is laid out by itself: the text between two line breaks and the pills in it, counted from
+/// its own start.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct Paragraph {
+    text: String,
+    pills: Vec<Pill>,
+}
+
 pub(super) struct Lines {
     pub rows: Vec<Row>,
+    /// The rows of each paragraph, counted from its start too.
+    pub paragraphs: HashMap<Paragraph, Rc<[Row]>>,
     pub ink: Ink,
     /// How wide the widest row is.
     pub width: Pixels,
 }
 
 impl Lines {
-    pub fn shape(text: &str, pills: &[Pill], ink: Ink, wrap: Option<Pixels>, window: &Window) -> Self {
-        let mut rows = Vec::new();
-        let mut start = 0;
-        for paragraph in text.split('\n') {
-            let range = start..start + paragraph.len();
-            let pieces = pieces(text, range.clone(), pills, &ink, wrap, window);
-            let cuts = wrap.map(|wrap| cuts(text, range.clone(), &pieces, wrap)).unwrap_or_default();
-            break_at(&cuts, range.clone(), pieces, &mut rows);
-            start = range.end + 1;
+    /// `before` is another text of the same field, laid out for the same room and ink.
+    pub fn shape(text: &str, pills: &[Pill], ink: Ink, wrap: Option<Pixels>, before: Option<&Self>, window: &Window) -> Self {
+        let (mut rows, mut paragraphs) = (Vec::new(), HashMap::new());
+        let (mut start, mut before_it) = (0, 0);
+        for text in text.split('\n') {
+            let end = start + text.len();
+            let own = pills[before_it..].iter().take_while(|pill| pill.range.end <= end);
+            let own = own.map(|pill| Pill { range: pill.range.start - start..pill.range.end - start, face: pill.face.clone() }).collect();
+            let paragraph = Paragraph { text: text.to_owned(), pills: own };
+            let known = paragraphs.get(&paragraph).or_else(|| before?.paragraphs.get(&paragraph)).cloned();
+            let own: Rc<[Row]> = known.unwrap_or_else(|| paragraph.rows(&ink, wrap, window).into());
+            rows.extend(own.iter().map(|row| row.moved(start, before_it)));
+            (start, before_it) = (end + 1, before_it + paragraph.pills.len());
+            paragraphs.insert(paragraph, own);
         }
         let width = rows.iter().map(Row::end).fold(px(0.0), Pixels::max);
-        Self { rows, ink, width }
+        Self { rows, paragraphs, ink, width }
     }
 
     pub fn height(&self) -> Pixels {
@@ -201,89 +225,88 @@ impl Lines {
     }
 }
 
-/// A paragraph as one long row.
-fn pieces(text: &str, range: Range<usize>, pills: &[Pill], ink: &Ink, wrap: Option<Pixels>, window: &Window) -> Vec<Piece> {
-    let (mut out, mut at, mut x) = (Vec::new(), range.start, px(0.0));
-    let mut push = |range: Range<usize>, line: ShapedLine, around: Pixels, pill| {
-        let width = line.width() + around;
-        out.push(Piece { range, x, width, line, pill });
-        x += width;
-    };
-    let letters = |range: Range<usize>| ink.shape(text[range].to_owned().into(), ink.text, window);
-    for (i, pill) in pills.iter().enumerate().filter(|(_, pill)| range.start <= pill.range.start && pill.range.end <= range.end) {
-        if at < pill.range.start {
-            push(at..pill.range.start, letters(at..pill.range.start), px(0.0), None);
-        }
-        let around = (CHIP_GAP + CHIP_PAD) * 2.0;
-        push(pill.range.clone(), ink.face(pill, wrap.map(|wrap| wrap - around), window), around, Some(i));
-        at = pill.range.end;
+impl Paragraph {
+    fn rows(&self, ink: &Ink, wrap: Option<Pixels>, window: &Window) -> Vec<Row> {
+        let pieces = self.pieces(ink, wrap, window);
+        let cuts = wrap.map(|wrap| self.cuts(&pieces, wrap)).unwrap_or_default();
+        self.broken_at(cuts, pieces)
     }
-    if at < range.end {
-        push(at..range.end, letters(at..range.end), px(0.0), None);
-    }
-    out
-}
 
-/// Where a paragraph goes on in another row. The spaces at the end of one hang past the edge, and a
-/// word too long for a whole row is broken between letters.
-fn cuts(text: &str, range: Range<usize>, pieces: &[Piece], wrap: Pixels) -> Vec<usize> {
-    if pieces.last().is_none_or(|last| last.x + last.width <= wrap) {
-        return Vec::new();
-    }
-    // To whatever breaks lines, a pill is a word of as many letters as its marker has.
-    let mut words = text[range.clone()].to_owned();
-    for pill in pieces.iter().filter(|piece| piece.pill.is_some()) {
-        words.replace_range(pill.range.start - range.start..pill.range.end - range.start, &"a".repeat(pill.range.len()));
-    }
-    let in_pill = |at: &usize| pieces.iter().any(|piece| piece.pill.is_some() && piece.range.start < *at && *at < piece.range.end);
-    let after_words: Vec<usize> =
-        LineSegmenter::new_for_non_complex_scripts(Default::default()).segment_str(&words).map(|i| range.start + i).filter(|at| *at > range.start).collect();
-    let after_letters = |from: usize| words[from - range.start..].grapheme_indices(true).map(move |(i, letter)| from + i + letter.len()).filter(|at| !in_pill(at));
-    let mut out = Vec::new();
-    let mut start = range.start;
-    loop {
-        let left = x_of(pieces, start);
-        let fits = |at: &usize| x_of(pieces, start + words[start - range.start..at - range.start].trim_end_matches(' ').len()) - left <= wrap;
-        if fits(&range.end) {
-            return out;
-        }
-        let ahead = after_words.partition_point(|at| *at <= start);
-        let word = after_words[ahead..].iter().copied().take_while(fits).last();
-        let cut = word.or_else(|| after_letters(start).take_while(fits).last()).or_else(|| after_letters(start).next());
-        match cut.filter(|cut| *cut < range.end) {
-            Some(cut) => out.push(cut),
-            None => return out,
-        }
-        start = out.last().copied().unwrap_or(range.end);
-    }
-}
-
-fn break_at(cuts: &[usize], range: Range<usize>, pieces: Vec<Piece>, rows: &mut Vec<Row>) {
-    let mut left = VecDeque::from(pieces);
-    let mut start = range.start;
-    for (i, end) in cuts.iter().copied().chain([range.end]).enumerate() {
-        let (mut row, mut x) = (Vec::new(), px(0.0));
-        while left.front().is_some_and(|piece| piece.range.start < end)
-            && let Some(piece) = left.pop_front()
-        {
-            let (piece, rest) = split(piece, end);
-            if let Some(rest) = rest {
-                left.push_front(rest);
-            }
-            let width = piece.width;
-            row.push(Piece { x, ..piece });
+    /// All of it as one long row.
+    fn pieces(&self, ink: &Ink, wrap: Option<Pixels>, window: &Window) -> Vec<Piece> {
+        let (mut out, mut at, mut x) = (Vec::new(), 0, px(0.0));
+        let mut push = |range: Range<usize>, line: ShapedLine, around: Pixels, pill| {
+            let width = line.width() + around;
+            out.push(Piece { range, x, width, line, pill });
             x += width;
+        };
+        let letters = |range: Range<usize>| ink.shape(self.text[range].to_owned().into(), ink.text, window);
+        for (i, pill) in self.pills.iter().enumerate() {
+            if at < pill.range.start {
+                push(at..pill.range.start, letters(at..pill.range.start), px(0.0), None);
+            }
+            let around = (CHIP_GAP + CHIP_PAD) * 2.0;
+            push(pill.range.clone(), ink.face(pill, wrap.map(|wrap| wrap - around), window), around, Some(i));
+            at = pill.range.end;
         }
-        rows.push(Row { range: start..end, pieces: row, wraps: i < cuts.len() });
-        start = end;
+        if at < self.text.len() {
+            push(at..self.text.len(), letters(at..self.text.len()), px(0.0), None);
+        }
+        out
     }
-}
 
-fn split(piece: Piece, at: usize) -> (Piece, Option<Piece>) {
-    if piece.range.end <= at {
-        return (piece, None);
+    /// Where it goes on in another row. The spaces at the end of one hang past the edge, and a word
+    /// too long for a whole row is broken between letters.
+    fn cuts(&self, pieces: &[Piece], wrap: Pixels) -> Vec<usize> {
+        if pieces.last().is_none_or(|last| last.x + last.width <= wrap) {
+            return Vec::new();
+        }
+        // To whatever breaks lines, a pill is a word of as many letters as its marker has.
+        let mut words = self.text.clone();
+        for Pill { range, .. } in &self.pills {
+            words.replace_range(range.clone(), &"a".repeat(range.len()));
+        }
+        let in_pill = |at: &usize| self.pills.iter().any(|pill| pill.range.start < *at && *at < pill.range.end);
+        let after_words: Vec<usize> = LineSegmenter::new_for_non_complex_scripts(Default::default()).segment_str(&words).filter(|at| *at > 0).collect();
+        let after_letters = |from: usize| words[from..].grapheme_indices(true).map(move |(i, letter)| from + i + letter.len()).filter(|at| !in_pill(at));
+        let (mut out, mut start) = (Vec::new(), 0);
+        loop {
+            let left = x_of(pieces, start);
+            let fits = |at: &usize| x_of(pieces, start + words[start..*at].trim_end_matches(' ').len()) - left <= wrap;
+            if fits(&words.len()) {
+                return out;
+            }
+            let ahead = after_words.partition_point(|at| *at <= start);
+            let word = after_words[ahead..].iter().copied().take_while(fits).last();
+            let cut = word.or_else(|| after_letters(start).take_while(fits).last()).or_else(|| after_letters(start).next());
+            let Some(cut) = cut.filter(|cut| *cut < words.len()) else { return out };
+            out.push(cut);
+            start = cut;
+        }
     }
-    let (first, rest) = piece.line.split_at(at - piece.range.start);
-    let part = |range: Range<usize>, line: ShapedLine| Piece { range, x: px(0.0), width: line.width(), line, pill: None };
-    (part(piece.range.start..at, first), Some(part(at..piece.range.end, rest)))
+
+    fn broken_at(&self, cuts: Vec<usize>, pieces: Vec<Piece>) -> Vec<Row> {
+        let (last, mut start) = (cuts.len(), 0);
+        let ends = cuts.into_iter().chain([self.text.len()]).enumerate();
+        let mut rows: Vec<Row> = ends.map(|(i, end)| Row { range: std::mem::replace(&mut start, end)..end, pieces: Vec::new(), wraps: i < last }).collect();
+        let mut row = 0;
+        for piece in pieces {
+            let mut letters = piece.line.cursor();
+            let mut from = piece.range.start;
+            while from < piece.range.end {
+                while rows[row].range.end <= from {
+                    row += 1;
+                }
+                let (x, to) = (rows[row].end(), piece.range.end.min(rows[row].range.end));
+                rows[row].pieces.push(if to - from == piece.range.len() {
+                    Piece { x, ..piece.clone() }
+                } else {
+                    let line = letters.take_until(to - piece.range.start);
+                    Piece { range: from..to, x, width: line.width(), line, pill: None }
+                });
+                from = to;
+            }
+        }
+        rows
+    }
 }

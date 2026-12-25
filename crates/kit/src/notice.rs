@@ -4,6 +4,8 @@
 //! The bar opens by pushing the page down and never covers it. How long it stays is the view's to
 //! say; here it only tells when the pointer is on it, which is when nothing should take it away.
 
+use std::panic::Location;
+
 use gpui::{AnyElement, App, ElementId, Hsla, IntoElement, ParentElement, RenderOnce, Role, SharedString, Window, accesskit, div, prelude::*, px};
 
 use crate::button::Button;
@@ -14,6 +16,7 @@ use crate::metrics::{CONTROL, GAP, SECTION_GAP, TIGHT, WIDE};
 use crate::motion::span;
 use crate::theme::{Palette, Theme};
 use crate::unfold::Unfold;
+use crate::voice::{self, Words};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Tone {
@@ -101,7 +104,7 @@ impl RenderOnce for InfoBar {
             .pr(GAP)
             .py(GAP)
             .child(first().child(Icon::new(self.tone.glyph()).ink(self.tone.ink())))
-            .child(div().flex_1().min_w_0().py(px(6.0)).child(Label::new(self.text.clone()).wrap()))
+            .child(div().flex_1().min_w_0().py(px(6.0)).child(Label::new(self.text.clone()).silent().wrap()))
             .child(first().gap(TIGHT).children(self.action).children(close));
         let bar = div()
             .id(self.id.clone())
@@ -121,13 +124,21 @@ impl RenderOnce for InfoBar {
 /// A block with a bar in its colour, for what has to be read before going on.
 #[derive(IntoElement)]
 pub struct Notice {
+    id: ElementId,
     tone: Tone,
     children: Vec<AnyElement>,
 }
 
 impl Notice {
+    /// Named by where it is written. Several from the same place each need an [`Self::id`].
+    #[track_caller]
     pub fn new(tone: Tone) -> Self {
-        Self { tone, children: Vec::new() }
+        Self { id: ElementId::CodeLocation(*Location::caller()), tone, children: Vec::new() }
+    }
+
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
     }
 }
 
@@ -141,7 +152,16 @@ impl RenderOnce for Notice {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = Theme::of(cx).palette;
         let color = self.tone.color(&p);
+        let said = Words::default();
+        let words = voice::read(&said, div().flex().flex_col().gap(TIGHT).children(self.children));
         div()
+            .id(self.id)
+            .role(if self.tone == Tone::Error { Role::Alert } else { Role::Status })
+            .a11y_synthetic_children(move |b| {
+                if let Some(said) = said.whole() {
+                    b.parent_node().set_label(said);
+                }
+            })
             .relative()
             .pl(px(17.0))
             .pr(px(14.0))
@@ -149,9 +169,6 @@ impl RenderOnce for Notice {
             .rounded_r(crate::metrics::RADIUS)
             .bg(p.tint(color))
             .child(div().absolute().left_0().top_0().bottom_0().w(px(3.0)).bg(color))
-            .flex()
-            .flex_col()
-            .gap(TIGHT)
-            .children(self.children)
+            .child(words)
     }
 }

@@ -2,7 +2,8 @@
 //!
 //! - [`Theme`] and [`Palette`]: every colour, by role. No colour is written anywhere else.
 //! - [`Label`] and [`Icon`]: letters and icons, placed by the font's own measurements.
-//! - [`motion`]: springs that change their mind without a jump, and things that leave.
+//! - [`motion`]: springs that change their mind without a jump, things that leave, and several that
+//!   come one after another. [`Count`] is a number that rolls to the next.
 //! - [`Glide`]: the one highlight that travels between the controls of a group.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
 //! - [`Popup`] and [`Flyout`]: what opens over the page, with a [`Menu`] or anything else in it.
@@ -13,6 +14,7 @@
 //! - [`field`]: where text is written, a line or several, with pills in it.
 //! - [`WindowFrame`]: the window's surface and title bar.
 //! - [`keys`]: Tab, the focus trap of a dialog, and how a shortcut is written.
+//! - `studio`, with the feature of that name: all of it drawn and used without a window, for tests.
 //!
 //! What a control tells, it tells by reference and with the window: `cx.listener(..)` goes straight
 //! into any `on_…`. What is on, chosen or open is the view's, and a control draws what it is told.
@@ -22,6 +24,7 @@
 mod button;
 mod card;
 mod choice;
+mod count;
 mod dialog;
 pub mod field;
 mod frame;
@@ -37,10 +40,13 @@ pub mod motion;
 mod notice;
 mod popover;
 mod scroll;
+#[cfg(any(test, feature = "studio"))]
+pub mod studio;
 mod theme;
 mod tip;
 mod toggle;
 mod unfold;
+mod voice;
 
 #[cfg(test)]
 mod shots;
@@ -48,8 +54,9 @@ mod shots;
 pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
 pub use choice::{Segmented, Select};
+pub use count::Count;
 pub use dialog::{Dialog, Modal, Stage};
-pub use field::{Editor, FieldEvent, Pill, TextField};
+pub use field::{Editor, FieldEvent, Lit, Pill, TextField};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;

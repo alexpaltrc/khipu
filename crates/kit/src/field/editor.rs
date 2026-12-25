@@ -18,9 +18,12 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::caret;
 use super::draft::{Draft, Kind, Pill, Selection};
+use super::ime;
 use super::lines::{Ink, Lines};
+use super::lit::Lit;
 use crate::label::Face;
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, SETTLE, Spring, elapsed};
+use crate::scroll::Reel;
 use crate::theme::Theme;
 
 actions!(
@@ -161,6 +164,16 @@ enum Hand {
     Carrying { pill: usize, grip: Point<Pixels>, to: Option<usize> },
 }
 
+/// Whether it is the field Narrator is told of, or the line that is lit in the list under it.
+#[derive(Clone, PartialEq)]
+enum Lead {
+    /// The keyboard has just come: first of all it hears where it is.
+    Fresh,
+    /// With this text and this line, and not until either is another.
+    Field(usize, Lit),
+    Line,
+}
+
 /// A pill let go, on its way from the pointer to its place.
 struct Landing {
     pill: usize,
@@ -190,7 +203,7 @@ pub(super) struct Look {
 }
 
 /// What the lines were shaped for.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Shaped {
     revision: usize,
     wrap: Option<Pixels>,
@@ -217,12 +230,20 @@ pub struct Editor {
 
     revision: usize,
     lines: Option<(Shaped, Rc<Lines>)>,
-    /// Where the text was drawn last, how far it is scrolled and how far it can be.
+    /// The width its rows were counted for.
+    measured: Pixels,
+    /// Where the text was drawn last.
     pub(super) view: Bounds<Pixels>,
-    pub(super) scroll: Point<Pixels>,
-    room: Point<Pixels>,
+    /// How far a single line is scrolled, and how far it can be.
+    across: Pixels,
+    most_across: Pixels,
+    /// The same of several, which their bar moves too.
+    pub(super) reel: Reel,
     /// The caret has moved, and has to be seen.
     reveal: bool,
+    /// The window went away with the keyboard in here.
+    away: bool,
+    lead: Lead,
 
     hand: Hand,
     pointer: Point<Pixels>,
@@ -281,14 +302,22 @@ impl Editor {
 
     fn new(several: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle().tab_stop(true);
-        let gained = cx.on_focus(&focus, window, |field, window, cx| field.wake(window, cx));
+        // Back from another window or from its own menu, the text is where it was left.
+        let gained = cx.on_focus(&focus, window, |field, window, cx| {
+            if !std::mem::take(&mut field.away) && !field.menu {
+                (field.reveal, field.lead) = (true, Lead::Fresh);
+            }
+            field.wake(window, cx);
+        });
         // Of the window too: a caret that nobody can type at does not blink.
         let lost = cx.on_blur(&focus, window, |field, window, cx| {
             field.blink = None;
             field.put_back(cx);
-            if !field.focus.is_focused(window) && field.draft.marked().is_some() {
+            field.away = field.focus.is_focused(window);
+            if !field.away && field.draft.marked().is_some() {
                 field.draft.unmark();
                 field.revision += 1;
+                ime::forget(window, cx);
             }
             cx.notify();
         });
@@ -305,10 +334,14 @@ impl Editor {
             blink: None,
             revision: 0,
             lines: None,
+            measured: px(0.0),
             view: Bounds::default(),
-            scroll: Point::default(),
-            room: Point::default(),
+            across: px(0.0),
+            most_across: px(0.0),
+            reel: Reel::default(),
             reveal: false,
+            away: false,
+            lead: Lead::Fresh,
             hand: Hand::Empty,
             pointer: Point::default(),
             ran: None,
@@ -330,10 +363,9 @@ impl Editor {
     /// Another text altogether: nothing to undo, the caret at its end, and nobody is told.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.draft.reset(self.clean(text));
-        self.revision += 1;
-        (self.up, self.column, self.reveal, self.landing) = (false, None, true, None);
         self.pop.jump(1.0);
         self.over.hide();
+        self.is_another();
         cx.notify();
     }
 
@@ -348,8 +380,7 @@ impl Editor {
 
     /// Selects from the start of `range` to its end, where the caret goes.
     pub fn select(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let [anchor, caret] = [range.start, range.end].map(|at| self.draft.letter(at.min(self.text().len())));
-        self.select_to(Selection { anchor, caret }, false, window, cx);
+        self.select_to(Selection { anchor: range.start, caret: range.end }, false, window, cx);
     }
 
     pub fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -363,15 +394,15 @@ impl Editor {
 
     /// Puts `text` in the place of a range, with the caret after it. One step to undo.
     pub fn replace(&mut self, range: Range<usize>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.draft.replace(range, &self.clean(text), Kind::Whole);
-        self.changed(window, cx);
+        let changed = self.draft.replace(range, &self.clean(text), Kind::Whole);
+        self.changed(changed, window, cx);
     }
 
     /// Changes several ranges, first to last, while the user writes somewhere else: a question
     /// renamed. The caret stays where it was, and one after another they are a single step to undo.
     pub fn follow(&mut self, changes: &[(Range<usize>, String)], window: &mut Window, cx: &mut Context<Self>) {
-        self.draft.rewrite(changes, Kind::Following);
-        self.changed(window, cx);
+        let changed = self.draft.rewrite(changes, Kind::Following);
+        self.changed(changed, window, cx);
     }
 
     pub fn pills(&self) -> &[Pill] {
@@ -446,15 +477,13 @@ impl Editor {
     }
 
     pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_undo() && self.draft.undo() {
-            self.changed(window, cx);
-        }
+        let changed = self.can_undo() && self.draft.undo();
+        self.changed(changed, window, cx);
     }
 
     pub fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_redo() && self.draft.redo() {
-            self.changed(window, cx);
-        }
+        let changed = self.can_redo() && self.draft.redo();
+        self.changed(changed, window, cx);
     }
 }
 
@@ -462,7 +491,7 @@ impl Editor {
 impl Editor {
     /// The keyboard is here: the caret is lit, and blinks from now on for as long as Windows has it.
     fn wake(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.caret_on, self.reveal, self.blink) = (true, true, None);
+        (self.caret_on, self.blink) = (true, None);
         cx.notify();
         if !self.focus.is_focused(window) {
             return;
@@ -488,15 +517,25 @@ impl Editor {
 
     fn select_to(&mut self, selection: Selection, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.draft.select(selection);
-        (self.up, self.column) = (up, None);
+        (self.up, self.column, self.reveal) = (up, None, true);
         window.notify_text_selection_changed(&self.focus);
         self.wake(window, cx);
     }
 
-    /// After every change of the text.
-    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The text is another: whatever was known of the places in the old one is over, and so is what
+    /// the pointer was doing to it.
+    fn is_another(&mut self) {
         self.revision += 1;
-        (self.up, self.column, self.landing) = (false, None, None);
+        (self.up, self.column, self.reveal) = (false, None, true);
+        (self.hand, self.landing) = (Hand::Empty, None);
+    }
+
+    /// After whatever may have changed the text.
+    fn changed(&mut self, changed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !changed {
+            return;
+        }
+        self.is_another();
         if self.draft.arrived().is_empty() {
             self.pop.jump(1.0);
         } else {
@@ -510,16 +549,14 @@ impl Editor {
 
     /// A change by whoever is at the keyboard, which a field that is only read does not take.
     fn put(&mut self, range: Range<usize>, text: &str, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_writable() {
-            self.draft.replace(range, text, kind);
-            self.changed(window, cx);
-        }
+        let changed = self.is_writable() && self.draft.replace(range, text, kind);
+        self.changed(changed, window, cx);
     }
 
     /// What a text from outside is here: line breaks of one kind, or none in a single line, and no
     /// signs that cannot be seen.
     fn clean(&self, text: &str) -> String {
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = text.replace("\r\n", "\n").replace(['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
         let text = if self.several {
             text
         } else {
@@ -562,7 +599,13 @@ impl Editor {
             _ => row + page,
         };
         let target = target.min(lines.rows.len() - 1);
-        if target == row { (caret, self.up) } else { lines.nearest_in(target, column) }
+        if target == row { (caret, self.up) } else { self.nearest_in(lines, target, column) }
+    }
+
+    /// The place in a row nearest to `x`, between two letters.
+    fn nearest_in(&self, lines: &Lines, row: usize, x: Pixels) -> (usize, bool) {
+        let (at, up) = lines.nearest_in(row, x);
+        (self.draft.letter(at), up)
     }
 
     /// Where a key takes the caret.
@@ -583,7 +626,7 @@ impl Editor {
             To::RowStart | To::RowEnd | To::Up | To::Down | To::PageUp | To::PageDown => {
                 let lines = self.lines(window, cx);
                 let row = lines.row_of(caret, self.up);
-                return lines.nearest_in(row, if to == To::RowEnd { Pixels::MAX } else { px(0.0) });
+                return self.nearest_in(&lines, row, if to == To::RowEnd { Pixels::MAX } else { px(0.0) });
             }
         };
         (at, false)
@@ -652,23 +695,44 @@ impl Editor {
         self.lines_within(self.view.size.width, window, cx)
     }
 
+    /// How many rows there are for a width that is not settled yet.
+    pub(super) fn measure(&mut self, width: Pixels, window: &Window, cx: &App) -> Rc<Lines> {
+        let scale = window.scale_factor();
+        self.measured = px((f32::from(width) * scale + 0.01).floor() / scale);
+        self.lines_within(self.measured, window, cx)
+    }
+
     /// The text for a width, shaped again only if anything of it has changed.
-    pub(super) fn lines_within(&mut self, width: Pixels, window: &Window, cx: &App) -> Rc<Lines> {
+    fn lines_within(&mut self, width: Pixels, window: &Window, cx: &App) -> Rc<Lines> {
         let wrap = (self.several && width > px(0.0)).then_some(width - CARET);
         let wanted = Shaped { revision: self.revision, wrap, ink: self.ink(window, cx), scale: window.scale_factor() };
-        if let Some((shaped, lines)) = &self.lines
-            && *shaped == wanted
-        {
+        let before = self.lines.as_ref();
+        if let Some((_, lines)) = before.filter(|(shaped, _)| *shaped == wanted) {
             return lines.clone();
         }
-        let lines = Rc::new(Lines::shape(self.draft.text(), self.draft.pills(), wanted.ink.clone(), wrap, window));
+        // Of another text for the same room, some of it is the same.
+        let same = |shaped: &Shaped| Shaped { revision: shaped.revision, ..wanted.clone() } == *shaped;
+        let before = before.filter(|(shaped, _)| same(shaped)).map(|(_, lines)| &**lines);
+        let lines = Rc::new(Lines::shape(self.draft.text(), self.draft.pills(), wanted.ink.clone(), wrap, before, window));
         self.lines = Some((wanted, lines.clone()));
         lines
     }
 
     /// The top left of the text in the window, wherever it is scrolled to.
     pub(super) fn origin(&self) -> Point<Pixels> {
-        self.view.origin - self.scroll
+        self.view.origin - self.scroll()
+    }
+
+    pub(super) fn scroll(&self) -> Point<Pixels> {
+        point(self.across, self.reel.top())
+    }
+
+    /// As far as there is text, and whether it was any way at all.
+    fn scroll_to(&mut self, to: Point<Pixels>) -> bool {
+        let from = self.scroll();
+        self.across = to.x.clamp(px(0.0), self.most_across);
+        self.reel.go(to.y);
+        self.scroll() != from
     }
 
     /// The caret, from the top left of the text. Past the edge, where spaces hang, it waits at it.
@@ -681,32 +745,29 @@ impl Editor {
     }
 
     /// Takes note of where the text is drawn, and leaves the caret in sight.
-    pub(super) fn settle_in(&mut self, view: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Rc<Lines> {
+    pub(super) fn settle_in(&mut self, mut view: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Rc<Lines> {
+        // Where the edges fall makes it a device pixel wider at times, and the rows are counted already.
+        if f32::from((view.size.width - self.measured).abs()) * window.scale_factor() < 1.5 {
+            view.size.width = self.measured;
+        }
         self.reveal |= view.size.width != self.view.size.width;
         self.view = view;
         let lines = self.lines(window, cx);
         let held = self.is_held(window);
-        self.room = point((lines.width + CARET - view.size.width).max(px(0.0)), (lines.height() - view.size.height).max(px(0.0)));
-        if self.several {
-            self.room.x = px(0.0);
-        } else if !held {
-            // A line nobody is writing in is read from its beginning.
-            self.scroll = Point::default();
-        }
+        self.reel.fit(lines.height(), view.size.height, lines.ink.row);
+        self.most_across = if self.several { px(0.0) } else { (lines.width + CARET - view.size.width).max(px(0.0)) };
+        // A line nobody is writing in is read from its beginning.
+        self.across = if held { self.across.min(self.most_across) } else { px(0.0) };
         self.run_on(window, cx);
         if std::mem::take(&mut self.reveal) && held {
             let caret = self.caret_box(&lines);
-            self.scroll.x = self.scroll.x.min(caret.left() - FADE).max(caret.right() + FADE - view.size.width);
-            self.scroll.y = self.scroll.y.min(caret.top()).max(caret.bottom() - view.size.height);
-            self.scroll = window.pixel_snap_point(self.within_room(self.scroll));
+            let from = self.scroll();
+            let x = from.x.min(caret.left() - FADE).max(caret.right() + FADE - view.size.width);
+            let y = from.y.min(caret.top()).max(caret.bottom() - view.size.height);
+            self.scroll_to(window.pixel_snap_point(point(x, y)));
             self.show_on_page(caret + self.origin(), window);
         }
-        self.scroll = self.within_room(self.scroll);
         lines
-    }
-
-    fn within_room(&self, scroll: Point<Pixels>) -> Point<Pixels> {
-        point(scroll.x.clamp(px(0.0), self.room.x), scroll.y.clamp(px(0.0), self.room.y))
     }
 
     fn show_on_page(&self, caret: Bounds<Pixels>, window: &Window) {
@@ -863,7 +924,7 @@ impl Editor {
     /// While the pointer is held past an edge the text runs under it, faster the further it is. Where
     /// the whole field is in sight, it is the page that runs.
     fn run_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = self.page.clone().filter(|_| self.room.y == px(0.0));
+        let page = self.page.clone().filter(|_| self.reel.most() == px(0.0));
         let seen = page.as_ref().map_or(self.view, ScrollHandle::bounds);
         let past = |p: Pixels, from: Pixels, to: Pixels| if p < from { p - from } else { (p - to).max(px(0.0)) };
         let off = if !matches!(self.hand, Hand::Selecting { .. } | Hand::Carrying { .. }) {
@@ -885,8 +946,7 @@ impl Editor {
             page.set_offset(point(from.x, (from.y - run.y).clamp(-most, px(0.0))));
             page.offset() != from
         } else {
-            let to = self.within_room(self.scroll + run);
-            std::mem::replace(&mut self.scroll, to) != to
+            self.scroll_to(self.scroll() + run)
         };
         if moved {
             self.reach(window, cx);
@@ -903,8 +963,8 @@ impl Editor {
                 let mut place = pill;
                 if let (Some(to), Some(carried)) = (to, carried) {
                     let length = carried.len();
-                    self.draft.carry(carried, to);
-                    self.changed(window, cx);
+                    let changed = self.draft.carry(carried, to);
+                    self.changed(changed, window, cx);
                     place = self.draft.selection().caret - length;
                 }
                 self.land(place, from);
@@ -928,12 +988,14 @@ impl Editor {
         self.landing = Some(Landing { pill, from, way });
     }
 
+    /// Goes at once where the wheel says. The way there, and where it stops, are the bar's.
     pub(super) fn scroll_by(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let row = self.lines(window, cx).ink.row;
-        let to = self.within_room(self.scroll - event.delta.pixel_delta(row, self.view.size));
-        if to != self.scroll {
-            self.scroll = window.pixel_snap_point(to);
-            cx.stop_propagation();
+        if self.scroll_to(self.scroll() - event.delta.pixel_delta(row, self.view.size)) {
+            // What is only a line has no bar to stop it from going on to the page.
+            if !self.several {
+                cx.stop_propagation();
+            }
             cx.notify();
         }
     }
@@ -957,8 +1019,8 @@ impl Editor {
 
     /// Whether a line goes on past its left edge, and past its right one.
     pub(super) fn goes_on(&self) -> (bool, bool) {
-        // The scroll is in whole device pixels, and what is left by rounding is not text.
-        (self.scroll.x >= px(1.0), self.room.x - self.scroll.x >= px(1.0))
+        // What is left by rounding to device pixels is not text.
+        (self.across >= px(1.0), self.most_across - self.across >= px(1.0))
     }
 
     /// The pill that is out of its place, and whether it is in the hand still.
@@ -1000,6 +1062,16 @@ impl Editor {
         (self.look, self.page) = (look, page);
     }
 
+    /// Whether it is this line that Narrator is told of by now.
+    pub(super) fn leads(&mut self, line: &Lit) -> bool {
+        self.lead = match std::mem::replace(&mut self.lead, Lead::Line) {
+            Lead::Fresh => Lead::Field(self.revision, line.clone()),
+            Lead::Field(revision, first) if revision == self.revision && first == *line => Lead::Field(revision, first),
+            _ => Lead::Line,
+        };
+        self.lead == Lead::Line
+    }
+
     /// The pointer comes over the box, or leaves it.
     pub(super) fn point_at(&mut self, over: bool, cx: &mut Context<Self>) {
         self.hover.to(f32::from(over), if over { ARRIVE } else { LEAVE });
@@ -1022,6 +1094,10 @@ impl Editor {
     }
 }
 
+/// An IME with nothing in hand says so with an empty text: what is selected is not its own.
+fn says_nothing(text: &str, range: &Option<Range<usize>>, marked: &Option<Range<usize>>) -> bool {
+    text.is_empty() && range.is_none() && marked.is_none()
+}
 
 impl EntityInputHandler for Editor {
     fn text_for_range(&mut self, range: Range<usize>, actual: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
@@ -1047,8 +1123,7 @@ impl EntityInputHandler for Editor {
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let marked = self.draft.marked().cloned();
-        // An IME with nothing in hand says so with an empty text: what is selected is not its own.
-        if text.is_empty() && range.is_none() && marked.is_none() {
+        if says_nothing(text, &range, &marked) {
             return;
         }
         let kind = match &marked {
@@ -1070,12 +1145,13 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_writable() {
+        let marked = self.draft.marked().cloned();
+        if !self.is_writable() || says_nothing(text, &range, &marked) {
             return;
         }
-        let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(self.draft.marked().cloned()).unwrap_or(self.selection());
-        self.draft.compose(range, text, selected.map(|selected| Draft::bytes_of(text, &selected)));
-        self.changed(window, cx);
+        let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(marked).unwrap_or(self.selection());
+        let changed = self.draft.compose(range, text, selected.map(|selected| Draft::bytes_of(text, &selected)));
+        self.changed(changed, window, cx);
     }
 
     fn bounds_for_range(&mut self, range: Range<usize>, _: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Option<Bounds<Pixels>> {

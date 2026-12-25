@@ -2,210 +2,38 @@
 //! a gallery of everything in it, and its promises measured on the pixels.
 //!
 //! With `SHOTS` set to a folder, the gallery's pictures are left there: every theme at every scale,
-//! and the entrances frame by frame.
+//! and the entrances frame by frame. How it is done without a window is [`crate::studio`]'s.
 
 mod controls;
+mod corners;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{
-    AnyWindowHandle, App, Context, Div, Entity, FocusHandle, Image, ImageFormat, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    PlatformInput, Point, Render, TestAppContext, Window, actions, black, div, img, point, prelude::*, px, size, white,
-};
+use gpui::{App, Context, Div, FocusHandle, Image, ImageFormat, Pixels, Render, TestAppContext, Window, actions, black, div, img, prelude::*, px};
 use image::RgbaImage;
 
 use crate::keys::{self, KeyNames};
 use crate::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, WIDE};
 use crate::motion::Presence;
-use crate::{Button, CaptionWords, Contrast, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, Trap, WindowFrame, glyph};
+use crate::studio::{self, FRAME, SCALES, Stage, at, extent, ink, middle, page, put_on, save, themes};
+use crate::{Button, CaptionWords, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, Trap, WindowFrame, glyph};
 
-const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
-pub(crate) const FRAME: Duration = Duration::from_millis(8);
 const BIRD: &[u8] = include_bytes!("../../../assets/khipu/fuentes/khipu-aplicacion.svg");
 
 actions!(shots, [New, Erase, Close]);
 
-pub(crate) fn studio() -> TestAppContext {
-    let cx = TestAppContext::builder()
-        .with_text_system(gpui_platform::current_text_system())
-        .with_renderer_factory(gpui_platform::current_headless_renderer)
-        .build();
+fn studio() -> TestAppContext {
+    let cx = studio::app();
     cx.update(|cx| {
-        keys::bind(cx);
         cx.bind_keys([
             gpui::KeyBinding::new("ctrl-n", New, None),
             gpui::KeyBinding::new("shift-delete", Erase, None),
             gpui::KeyBinding::new("escape", Close, None),
         ]);
         cx.set_global(KeyNames { shift: "Mayús".into(), delete: "Supr".into(), enter: "Entrar".into(), space: "Espacio".into() });
-        put_on(Palette::light([0x00, 0x67, 0xC0]), cx);
     });
     cx
-}
-
-pub(crate) fn put_on(palette: Palette, cx: &mut App) {
-    Theme { palette, ..Theme::default() }.install(cx);
-}
-
-pub(crate) fn themes() -> [(&'static str, Palette); 5] {
-    let night = Contrast {
-        window: [0x20, 0x20, 0x20],
-        text: [0xFF, 0xFF, 0xFF],
-        highlight: [0x8E, 0xE3, 0xF0],
-        highlight_text: [0x26, 0x3B, 0x50],
-        hotlight: [0x75, 0xE9, 0xFC],
-        gray: [0xA6, 0xA6, 0xA6],
-        button_face: [0x20, 0x20, 0x20],
-        button_text: [0xFF, 0xFF, 0xFF],
-    };
-    [
-        ("light", Palette::light([0x00, 0x67, 0xC0])),
-        ("dark", Palette::dark([0x4C, 0xC2, 0xFF])),
-        ("ultra", Palette::ultra_dark([0x4C, 0xC2, 0xFF])),
-        ("khipu", Palette::khipu()),
-        ("contrast", Palette::contrast(night)),
-    ]
-}
-
-/// A window of the tests: the view, and the few things done to it.
-pub(crate) struct Stage<V> {
-    pub window: AnyWindowHandle,
-    pub view: Entity<V>,
-}
-
-impl<V: Render> Stage<V> {
-    pub fn open(cx: &mut TestAppContext, (w, h): (f32, f32), scale: f32, build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static) -> Self {
-        let window = cx
-            .open_headless_window(size(px(w), px(h)), |window, cx| cx.new(|cx| build(window, cx)))
-            .unwrap_or_else(|e| panic!("{e}"));
-        let view = window.root(cx).unwrap_or_else(|e| panic!("{e}"));
-        let stage = Self { window: window.into(), view };
-        if let Some(window) = cx.platform().window(stage.window) {
-            window.simulate_scale_factor_change(scale);
-        }
-        stage.with(cx, |window, _| window.activate_window());
-        cx.run_until_parked();
-        stage.draw(cx);
-        stage
-    }
-
-    pub fn with<R>(&self, cx: &mut TestAppContext, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
-        cx.update_window(self.window, |_, window, cx| f(window, cx)).unwrap_or_else(|e| panic!("{e}"))
-    }
-
-    pub fn draw(&self, cx: &mut TestAppContext) {
-        self.with(cx, |window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        });
-        cx.run_until_parked();
-    }
-
-    /// Lets time go by, a frame at a time.
-    pub fn play(&self, cx: &mut TestAppContext, time: Duration) {
-        let mut left = time;
-        while !left.is_zero() {
-            let step = left.min(FRAME);
-            cx.advance_clock(step);
-            cx.run_until_parked_with_frame();
-            left -= step;
-        }
-    }
-
-    /// Plays until nothing asks for a frame, and says how long that took.
-    pub fn settle(&self, cx: &mut TestAppContext) -> Duration {
-        cx.run_until_parked();
-        for frames in 0..250 {
-            if !cx.run_frame() {
-                return FRAME * frames;
-            }
-            cx.advance_clock(FRAME);
-            cx.run_until_parked();
-        }
-        panic!("still asking for frames after two seconds");
-    }
-
-    pub fn point_at(&self, cx: &mut TestAppContext, x: f32, y: f32) {
-        self.send(cx, PlatformInput::MouseMove(MouseMoveEvent { position: at(x, y), pressed_button: None, modifiers: Modifiers::default() }));
-    }
-
-    pub fn press(&self, cx: &mut TestAppContext, x: f32, y: f32) {
-        self.send(
-            cx,
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position: at(x, y),
-                modifiers: Modifiers::default(),
-                click_count: 1,
-                first_mouse: false,
-            }),
-        );
-    }
-
-    pub fn let_go(&self, cx: &mut TestAppContext, x: f32, y: f32) {
-        self.send(
-            cx,
-            PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: at(x, y), modifiers: Modifiers::default(), click_count: 1 }),
-        );
-    }
-
-    pub fn send(&self, cx: &mut TestAppContext, input: PlatformInput) {
-        self.with(cx, |window, cx| window.dispatch_event(input, cx));
-        cx.run_until_parked();
-    }
-
-    pub fn keys(&self, cx: &mut TestAppContext, keys: &str) {
-        for key in keys.split(' ') {
-            cx.simulate_keystrokes(self.window, key);
-            cx.run_until_parked();
-            self.draw(cx);
-        }
-    }
-
-    pub fn shoot(&self, cx: &mut TestAppContext) -> RgbaImage {
-        let shot = cx.capture_screenshot(self.window).unwrap_or_else(|e| panic!("{e}"));
-        let size = shot.size();
-        let mut image = RgbaImage::from_raw(size.width.into(), size.height.into(), shot.into_bytes()).unwrap_or_default();
-        image.pixels_mut().for_each(|p| p.0.swap(0, 2));
-        image
-    }
-}
-
-pub(crate) fn at(x: f32, y: f32) -> Point<Pixels> {
-    point(px(x), px(y))
-}
-
-pub(crate) fn save(image: &RgbaImage, name: &str) {
-    if let Some(folder) = std::env::var_os("SHOTS") {
-        image.save(PathBuf::from(folder).join(format!("{name}.png"))).unwrap_or_else(|e| panic!("{e}"));
-    }
-}
-
-/// The rows and columns darker than `below` in a part of a picture, given in logical pixels: first
-/// column, first row, and the ones after the last.
-fn extent(image: &RgbaImage, area: [f32; 4], scale: f32, below: u8) -> [f32; 4] {
-    let [x0, y0, x1, y1] = area.map(|edge| (edge * scale).round() as u32);
-    let mut found = [f32::MAX, f32::MAX, 0.0_f32, 0.0_f32];
-    for y in y0..y1 {
-        for x in x0..x1 {
-            if image.get_pixel(x, y).0[0] < below {
-                let (x, y) = (x as f32, y as f32);
-                found = [found[0].min(x), found[1].min(y), found[2].max(x + 1.0), found[3].max(y + 1.0)];
-            }
-        }
-    }
-    assert!(found[2] > found[0], "nothing drawn in {area:?}");
-    found
-}
-
-fn ink(image: &RgbaImage, area: [f32; 4], scale: f32) -> [f32; 4] {
-    extent(image, area, scale, 128)
-}
-
-fn middle([left, top, right, bottom]: [f32; 4]) -> (f32, f32) {
-    ((left + right) / 2.0, (top + bottom) / 2.0)
 }
 
 // ---- The gallery ----
@@ -376,21 +204,6 @@ fn the_gallery_draws_in_every_theme_at_every_scale() {
 }
 
 // ---- What is measured ----
-
-type Draw = dyn FnMut(&mut Window, &mut App) -> Div;
-
-/// A view that is only what a closure draws.
-struct Page(Box<Draw>);
-
-impl Render for Page {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        Face::BODY.on((self.0)(window, cx).size_full().bg(white()).text_color(black()), cx)
-    }
-}
-
-fn page(cx: &mut TestAppContext, size: (f32, f32), scale: f32, draw: impl FnMut(&mut Window, &mut App) -> Div + 'static) -> Stage<Page> {
-    Stage::open(cx, size, scale, |_, _| Page(Box::new(draw)))
-}
 
 const FACES: [Face; 6] = [Face::CAPTION, Face::BODY, Face::STRONG, Face::SUBTITLE, Face::TITLE, Face::CODE];
 const HEIGHTS: [f32; 5] = [32.0, 34.0, 36.0, 40.0, 56.0];
@@ -568,12 +381,32 @@ fn without_animations_everything_is_there_at_once() {
     assert!(stage.shoot(&mut cx) == lit);
 }
 
+/// What was searched for stands out in every theme, those whose accent is the ink of the words too,
+/// and a contrast theme does it with nothing but that ink.
+#[test]
+fn what_is_marked_can_be_told() {
+    let mut cx = studio();
+    for (name, palette) in themes() {
+        cx.update(|cx| put_on(palette, cx));
+        let shot = |cx: &mut TestAppContext, marks: Option<std::ops::Range<usize>>| {
+            let words = move || Label::new("Saludo").ink(Ink::Text).marked(marks.clone());
+            let stage = page(cx, (120.0, 40.0), 1.5, move |_, _| div().child(div().size_full().bg(palette.window).p(px(10.0)).child(words())));
+            stage.shoot(cx)
+        };
+        let (plain, marked) = (shot(&mut cx, None), shot(&mut cx, Some(1..4)));
+        let differ = plain.pixels().zip(marked.pixels()).filter(|(a, b)| a != b).count();
+        save(&marked, &format!("marked-{name}"));
+        assert!(differ >= 20, "{name}: only {differ} pixels say it");
+    }
+}
+
 /// Letters that have arrived are the plain line, pixel for pixel; on the way they are not, and a
 /// line that has left is gone. Hindi, whose letters join, included.
 #[test]
 fn letters_end_as_the_line_itself() {
     let mut cx = studio();
-    for scale in [1.0, 1.25] {
+    for (scale, palette) in [(1.0, Palette::light([0x00, 0x5F, 0xB8])), (1.25, Palette::khipu())] {
+        cx.update(|cx| put_on(palette, cx));
         for text in WORDS {
             let mode = std::rc::Rc::new(std::cell::Cell::new(Some(Letters::Arrive(Duration::ZERO))));
             let shown = mode.clone();
