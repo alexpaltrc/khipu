@@ -47,6 +47,12 @@ was published.
 - The rules that lived in the screens moved out with their tests: `app/draft.rs`, `guess.rs`,
   `markers.rs`, `search.rs`, `trial.rs`, `secret.rs`, `words.rs`, `launcher.rs`, `welcome.rs`, `news.rs` and
   `yaml/date_blocks.rs`. Deleting no longer asks: it is done at once and Ctrl+Z takes it back.
+- `app/state.rs` is split by subject into `app/state/`, and every setting is saved in one place
+  (`AppState::save_settings`), with one message when it cannot be.
+- Words nobody has to know are gone from the screens in the four languages: `ISO 8601`, `strftime` and `YAML`.
+- Dependencies brought up to date, 13 stale entries out of `Cargo.lock`; none has an open advisory for Windows.
+- CI builds with the static C runtime the package ships with (its `RUSTFLAGS` replaced the ones of
+  `.cargo/config.toml`), and fails if the exe names a networking library of Windows.
 
 ### Fixed
 
@@ -60,6 +66,8 @@ was published.
 - A half-written name in the list's dialogs or on a folder's page, and the question owed about a new prefix,
   outlive the window.
 - A change to «No expandir en» no longer empties what can be undone.
+- An export that cannot be written always says why.
+- A date with no pieces in it, which would write nothing, is not saved, and «Guardar» says what is missing.
 
 ## 0.0.12 — 2026-12-23
 

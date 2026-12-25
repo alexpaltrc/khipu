@@ -178,7 +178,8 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `shell/graphics.rs` | La tarjeta gráfica: se toma para las ventanas, se suelta a los diez minutos, y si deja de dibujar se vuelve a empezar |
 | `shell/appearance.rs` · `files.rs` | Qué tema se lleva puesto, leyendo Windows; los diálogos de archivos de Windows |
 | `shell/tests.rs` | La vida del proceso probada sin ventanas ni motor, con un reloj que se mueve a mano |
-| `app/state.rs` | `AppState`: toda mutación y todo guardado |
+| `app/state.rs` | `AppState`: lo que Khipu sabe mientras está abierto, y cómo se guarda. Todo cambio pasa por él |
+| `app/state/` | Esos cambios, por tema: `library.rs` las expansiones y sus carpetas, `history.rs` deshacer y rehacer, `list.rs` la lista ya hecha, `selection.rs` lo que se ve y lo elegido, `prefix.rs` los prefijos, `preferences.rs` los ajustes, `transfer.rs` exportar, importar y los registros, `notes.rs` los mensajes |
 | `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
 | `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos, qué impide guardarla y las formas de abrir el editor; qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
 | `app/launcher.rs` · `app/search.rs` | Una apertura del launcher de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
@@ -199,7 +200,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa |
 | `typing_watch/bench.rs` · `desktop_test.rs` | Las pruebas con teclas de verdad, un programa de cada clase (se corren a mano, con el equipo libre) |
 | `native_insert.rs` | Dónde va el texto: el destino capturado, la edición directa en controles EDIT y la vuelta tras las preguntas |
-| `support.rs` | El archivo de soporte de Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |
+| `support.rs` | El archivo de «Registros», en Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |
 | `exclusions.rs` | «No expandir en»: los programas abiertos para elegir |
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |

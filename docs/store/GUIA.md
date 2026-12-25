@@ -1,6 +1,6 @@
 # Khipu en la Microsoft Store
 
-*Actualizada el 2026-12-23 para la actualización a la 0.0.12. Las pantallas son las que se comprobaron el 2026-10-07.*
+*Sirve para cada versión: donde dice «<versión>» va la que se publica. Las pantallas son las que se comprobaron el 2026-10-07.*
 
 *Esta guía y las fichas son solo estas, las de `docs/store/` del repo.*
 
@@ -12,7 +12,7 @@ Khipu está en la Store, **pública**, desde que se aprobó el envío 2 (0.0.6):
 `9NXXV15RJ94T`, `https://apps.microsoft.com/detail/9NXXV15RJ94T`. Todo lo que se hace en Partner
 Center lo haces tú; aquí va casilla por casilla.
 
-## Ahora: actualización a la 0.0.12
+## Cada actualización
 
 Un envío nuevo con el paquete nuevo y sus novedades. Las capturas, sus leyendas, la descripción,
 las características y el video se quedan como están.
@@ -24,18 +24,18 @@ las características y el video se quedan como están.
 
 ### «Paquetes»
 
-- [ ] «Browse your files» (o arrastra el archivo) y sube `Khipu 0.0.12.0.msix` (lo deja
+- [ ] «Browse your files» (o arrastra el archivo) y sube `Khipu <versión>.0.msix` (lo deja
       `packaging/build-msix.ps1` en `target\msix\out\`).
-- [ ] En la tabla debe salir «Khipu 0.0.12.0.msix · v0.0.12.0, X64» con «Windows 10/11 Desktop»
-      marcado.
-- [ ] Partner Center tacha «Khipu 0.0.11.msix» y avisa de que lo quitará al guardar. Así tiene que
-      ser: no pulses «Don’t remove this package». Quien tiene la 0.0.11 recibe la 0.0.12.
+- [ ] En la tabla debe salir «Khipu <versión>.0.msix · v<versión>.0, X64» con
+      «Windows 10/11 Desktop» marcado.
+- [ ] Partner Center tacha el paquete anterior y avisa de que lo quitará al guardar. Así tiene que
+      ser: no pulses «Don’t remove this package». Quien tiene la anterior recibe la nueva.
 - [ ] «Roll out update gradually…» y «Make this update mandatory»: sin marcar.
 - [ ] «Guardar».
 
 ### «Descripciones de Store», en cada uno de los cuatro idiomas
 
-- [ ] «Novedades de esta versión»: copia la sección **«Novedades de esta versión (0.0.12)»** del
+- [ ] «Novedades de esta versión»: copia la sección **«Novedades de esta versión»** del
       final de la `ficha-<idioma>.md` (`es-MX`, `en-US`, `fil-PH`, `hi-IN`). Todas miden
       menos de 1500 caracteres.
 - [ ] Lo demás (capturas y sus leyendas, descripción, características, descripción corta,
@@ -52,16 +52,16 @@ las características y el video se quedan como están.
 ### Lo demás
 
 - [ ] La política de privacidad no se toca aquí: la URL de «Propiedades» apunta a `PRIVACY.md` de
-      `main`, que debe traer ya la de la 0.0.12 (se une antes de enviar).
+      `main`, que debe estar al día antes de enviar.
 - [ ] «Precios y disponibilidad», «Propiedades», «Clasificación por edades» y las notas para el
       revisor: no cambian.
 
 ### Enviar
 
-- [ ] «Enviar para certificación». Mientras se revisa, la 0.0.11 sigue publicada. Tarda hasta 3
+- [ ] «Enviar para certificación». Mientras se revisa, la anterior sigue publicada. Tarda hasta 3
       días hábiles.
 - [ ] Al publicarse, en `https://apps.microsoft.com/detail/9NXXV15RJ94T` debe salir la versión
-      0.0.12 y sus novedades. Quien ya la tiene instalada la recibe solo.
+      nueva y sus novedades. Quien ya la tiene instalada la recibe solo.
 
 ## El envío 2 (0.0.6, lanzamiento público)
 
