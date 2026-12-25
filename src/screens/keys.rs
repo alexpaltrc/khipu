@@ -61,6 +61,10 @@ actions!(
         Save,
         /// Out of the screen. What is open over it answers Esc first, by itself.
         Back,
+        /// Write the answers, from any of them.
+        Insert,
+        /// On from a choice, as Enter goes on from what is written.
+        Next,
     ]
 );
 
@@ -73,7 +77,19 @@ const LIST_ENTER: Option<&str> = Some("Library && !Field && !Dialog && !Popup &&
 
 pub fn bind(cx: &mut App) {
     khipu_kit::keys::bind(cx);
+    cx.bind_keys(launcher());
     cx.bind_keys(table());
+}
+
+/// What the search of the launcher takes, which keeps the keyboard in its field, and what questions
+/// do wherever they are asked. Not in the table: they are no command of the window.
+fn launcher() -> [KeyBinding; 4] {
+    [
+        KeyBinding::new("up", Up, Some("Search")),
+        KeyBinding::new("down", Down, Some("Search")),
+        KeyBinding::new("ctrl-enter", Insert, Some("Questions")),
+        KeyBinding::new("enter", Next, Some("Questions && Choices")),
+    ]
 }
 
 /// Every action of the table, once.

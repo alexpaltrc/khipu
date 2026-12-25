@@ -177,7 +177,7 @@ impl Shell {
     /// As tall as what it shows. Its top never moves.
     fn fit_launcher(&mut self, cx: &mut Context<Self>) {
         let Some(up) = self.launcher.as_ref().and_then(|launch| launch.up.as_ref()) else { return };
-        let mut wanted = view::size(up.session.read(cx));
+        let mut wanted = view::size(up.session.read(cx), cx);
         wanted.height = wanted.height.min(up.room);
         let _ = up.handle.update(cx, |_, window, _| {
             if window.viewport_size() != wanted {
@@ -252,7 +252,7 @@ async fn open(shell: &WeakEntity<Shell>, number: u64, session: Session, over: HW
             return None;
         }
         shell.dress(cx);
-        let (options, room) = options(view::size(&session), over, cx);
+        let (options, room) = options(view::size(&session, cx), over, cx);
         let session = cx.new(|_| session);
         let shown = session.clone();
         let opening = cx.open_window(options, move |window, cx| {
@@ -277,6 +277,8 @@ async fn open(shell: &WeakEntity<Shell>, number: u64, session: Session, over: HW
     if !wanted {
         return Ok(());
     }
+    // It has been drawn, and it is known how tall it is.
+    shell.update(cx, |shell, cx| shell.fit_launcher(cx))?;
     cx.update(|cx| raise(handle, cx)).await;
     shell.update(cx, |shell, cx| shell.look_at_launcher(cx))?;
     cx.background_executor().timer(LOOK_AGAIN).await;
