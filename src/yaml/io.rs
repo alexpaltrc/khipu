@@ -214,22 +214,19 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     let mut warnings = SaveWarnings::default();
     // One backup for the whole save, taken before either file is touched — see [`backup`].
     // No backup, no save: the copy is what makes every save recoverable.
-    backup(&[path, &off_path], backups_dir, &mut warnings).map_err(SaveError::Io)?;
-    if let Some(e) = warnings.flush.take() {
-        return Err(SaveError::Io(e));
-    }
+    backup(&[path, &off_path], backups_dir).map_err(SaveError::Io)?;
     if off_rendered == off_on_disk {
         write_one(path, &rendered, &mut warnings)?;
         return Ok(warnings);
     }
     // Does the switched-off file lose anything it has on disk now? Then something is being
     // switched on, and `expansions.yml` goes first.
-    let losing = previous_off
-        .is_some_and(|old| {
-            old.entries.iter().any(|e| {
-                matches!(e, MatchEntry::Simple(m) if !off.entries.iter().any(|n| n.trigger_str() == m.trigger))
-            })
-        });
+    let losing = previous_off.is_some_and(|old| {
+        let remaining: HashSet<_> = off.entries.iter().map(MatchEntry::trigger_str).collect();
+        old.entries.iter().any(|e| {
+            matches!(e, MatchEntry::Simple(m) if !remaining.contains(m.trigger.as_str()))
+        })
+    });
     if losing {
         write_one(path, &rendered, &mut warnings)?;
     }
@@ -263,7 +260,7 @@ const BACKUPS_KEPT: usize = 20;
 /// left whoever was restoring to work out which `expansions-off.yml` went with which `expansions.yml`. Both
 /// files go in even when only one is about to change, so every backup is the whole library on its
 /// own.
-fn backup(files: &[&Path], backups_dir: &Path, warnings: &mut SaveWarnings) -> std::io::Result<()> {
+fn backup(files: &[&Path], backups_dir: &Path) -> std::io::Result<()> {
     let mut present = Vec::new();
     for &path in files {
         if path.try_exists()? {
@@ -281,54 +278,99 @@ fn backup(files: &[&Path], backups_dir: &Path, warnings: &mut SaveWarnings) -> s
         .unwrap_or(0);
     // Two saves within the same second each get their own folder; reusing the name would let the
     // second overwrite the only copy of what the first replaced.
-    let mut folder: PathBuf = backups_dir.join(ts.to_string());
-    let mut n = 2;
-    while folder.exists() {
-        folder = backups_dir.join(format!("{ts}-{n}"));
-        n += 1;
-    }
-    std::fs::create_dir(&folder)?;
-    for path in present {
-        let Some(name) = path.file_name() else { continue };
-        let copy = folder.join(name);
+    let mut n = 1_u64;
+    let (folder, staging) = loop {
+        let folder = if n == 1 { backups_dir.join(ts.to_string()) } else { backups_dir.join(format!("{ts}-{n}")) };
+        let staging = folder.with_extension("partial");
+        if folder.try_exists()? {
+            n += 1;
+            continue;
+        }
+        match std::fs::create_dir(&staging) {
+            Ok(()) => break (folder, staging),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e),
+        }
+    };
+    // Publish both files together. An interrupted copy cannot count towards
+    // retention or be mistaken for a complete library on the next save.
+    let copied = present.iter().try_for_each(|path| {
+        let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?;
+        let copy = staging.join(name);
         std::fs::copy(path, &copy)?;
         // The backup is the only remaining copy of the previous file the moment the rename in
         // `write_one` lands, so it gets the same flush — and reopened for writing, because
         // FlushFileBuffers needs GENERIC_WRITE and a read handle would be refused outright.
-        // Recorded rather than returned: failing here must not skip the pruning below, or the cap
-        // quietly stops holding.
-        //
-        // It goes into `flush` and not into `backup`, because the backup exists — `copy` above
-        // succeeded. What is unconfirmed is whether it reached the disk, which is word for word
-        // what that warning says. `get_or_insert` so the live file's own flush, a few lines later
-        // on the same drive and for the same reason, is the one the user is told about if both
-        // fail.
-        if let Err(e) = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&copy)
-            .and_then(|f| f.sync_all())
-        {
-            warnings.flush.get_or_insert(e);
+        // A failed backup must not age out a good one.
+        std::fs::OpenOptions::new().write(true).open(&copy)?.sync_all()
+    });
+    if let Err(error) = copied.and_then(|()| std::fs::rename(&staging, &folder)) {
+        for name in present.iter().filter_map(|path| path.file_name()) {
+            let _ = std::fs::remove_file(staging.join(name));
         }
+        let _ = std::fs::remove_dir(staging);
+        return Err(error);
     }
-    prune_old_backups(backups_dir, BACKUPS_KEPT)
+    prune_old_backups(backups_dir, &folder, BACKUPS_KEPT)
 }
 
-/// Keeps the newest `keep` backups. Each folder is one; so is each loose `.bak` file left by
-/// builds before 0.0.5, which age out under the same cap instead of lingering forever.
-fn prune_old_backups(backups_dir: &Path, keep: usize) -> std::io::Result<()> {
+/// Only recognise the names Khipu wrote. Never follow a junction or descend
+/// into a subfolder someone has put in a backup.
+fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>> {
+    use std::os::windows::fs::MetadataExt;
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    let ordinary = |e: &std::fs::DirEntry| {
+        e.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
+    };
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let name = entry.file_name().into_string().ok()?;
+    if !ordinary(entry) {
+        return None;
+    }
+    if entry.file_type().ok()?.is_file() {
+        let (file, stamp) = name.strip_suffix(".bak")?.rsplit_once('.')?;
+        return (matches!(file, "base.yml" | "_disabled.yml") && number(stamp)).then(Vec::new);
+    }
+    let (stamp, suffix) = name.split_once('-').unwrap_or((&name, "1"));
+    if !number(stamp) || !number(suffix) {
+        return None;
+    }
+    let mut files = Vec::new();
+    for child in std::fs::read_dir(entry.path()).ok()? {
+        let child = child.ok()?;
+        if !ordinary(&child) || !child.file_type().ok()?.is_file()
+            || !matches!(child.file_name().to_str()?, "base.yml" | "_disabled.yml" | "expansions.yml" | super::model::OFF_FILE)
+        {
+            return None;
+        }
+        files.push(child.path());
+    }
+    (!files.is_empty()).then_some(files)
+}
+
+/// Reserve one slot for the new copy even when clocks move backwards.
+fn prune_old_backups(backups_dir: &Path, newest: &Path, keep: usize) -> std::io::Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(backups_dir)?
-        .filter_map(|e| e.ok())
+        .flatten()
+        .filter(|e| e.path() != newest)
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e)))
         .collect();
-    entries.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
-    if entries.len() > keep {
-        for e in &entries[..entries.len() - keep] {
-            let path = e.path();
-            let _ = if path.is_dir() {
-                std::fs::remove_dir_all(&path)
-            } else {
-                std::fs::remove_file(&path)
-            };
+    let older = keep.saturating_sub(1);
+    if entries.len() <= older {
+        return Ok(());
+    }
+    entries.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+    for (path, files) in entries.into_iter()
+        .filter_map(|(_, e)| Some((e.path(), backup_contents(&e)?)))
+        .skip(older)
+    {
+        if files.is_empty() {
+            let _ = std::fs::remove_file(path);
+        } else {
+            for file in files {
+                let _ = std::fs::remove_file(file);
+            }
+            let _ = std::fs::remove_dir(path);
         }
     }
     Ok(())
@@ -507,7 +549,42 @@ expansions:
         assert_eq!(kept, 2, "the two saves that replaced something each kept a backup");
     }
 
-    /// The cap counts saves, and the loose `.bak` files of older builds age out under it.
+    #[test]
+    fn an_incomplete_backup_never_joins_the_rotation() {
+        let dir = scratch("partial-backup");
+        let backups = dir.join("backups");
+        let first = dir.join("expansions.yml");
+        let second = dir.join(super::super::model::OFF_FILE);
+        std::fs::write(&first, "first").unwrap();
+        std::fs::create_dir(&second).unwrap();
+        assert!(backup(&[&first, &second], &backups).is_err());
+        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 0);
+        assert_eq!(std::fs::read_to_string(first).unwrap(), "first");
+    }
+
+    #[test]
+    fn rotation_leaves_unrelated_files_and_mixed_folders_alone() {
+        let dir = scratch("rotation-boundaries");
+        let mixed = dir.join("100-2");
+        std::fs::create_dir(&mixed).unwrap();
+        let foreign = [dir.join("notes.txt"), dir.join("project.1.bak"), mixed.join("base.yml"), mixed.join("notes.txt")];
+        for path in &foreign {
+            std::fs::write(path, "keep").unwrap();
+        }
+        for n in 101..=123 {
+            let folder = dir.join(n.to_string());
+            std::fs::create_dir(&folder).unwrap();
+            std::fs::write(folder.join("expansions.yml"), "matches: []").unwrap();
+        }
+        let newest = dir.join("101");
+        prune_old_backups(&dir, &newest, BACKUPS_KEPT).unwrap();
+        assert!(newest.join("expansions.yml").exists());
+        for file in foreign {
+            assert_eq!(std::fs::read_to_string(file).unwrap(), "keep");
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), BACKUPS_KEPT + 3);
+    }
+
     #[test]
     fn pruning_counts_folders_and_old_loose_files_alike() {
         let dir = scratch("prune");
@@ -521,7 +598,7 @@ expansions:
             std::fs::write(folder.join("base.yml"), "x").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
-        prune_old_backups(&backups, 2).unwrap();
+        prune_old_backups(&backups, &backups.join("102"), 2).unwrap();
         let mut left: Vec<String> = std::fs::read_dir(&backups)
             .unwrap()
             .flatten()

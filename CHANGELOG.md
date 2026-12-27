@@ -7,6 +7,9 @@ was published.
 
 ### Fixed
 
+- Publish a backup directory only after all copies have been flushed. Keep the current
+  backup even after clock changes. Restrict rotation to known library snapshots and
+  legacy backup files, skipping reparse points and mixed folders without recursive deletion.
 - Reserve a separate file with exclusive creation for each atomic save. A neighbouring
   `.tmp` file survives both a successful save and a failed rename.
 - Highlight matching date text in the launcher and library, and use the same contextual
@@ -14,6 +17,7 @@ was published.
 
 ### Performance
 
+- Index disabled triggers once when deciding which library file to save first.
 - Limit launcher results during ranking, skip lower-priority fields once their slots are
   filled and look up only the rows requested by GPUI. Skip the byte offset table when
   lowercasing preserves character widths.

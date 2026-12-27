@@ -44,3 +44,11 @@ Revisé la elección de fuentes de Windows y sus alternativas, la alineación de
 Khipu Dev 0.0.14.5 quedó instalada y Windows la volvió a abrir. La revisión de código y la compilación terminaron sin avisos. La tanda general terminó con 510 pruebas superadas y 13 omitidas. De esas 13 ejecuté tres por separado y pasaron las tres. Probé la inserción en campos de prueba, el cuadro «Guardar como» y dos aperturas y cierres de una ventana oculta con los gráficos de Windows. Las otras diez incluyen procesos auxiliares, pruebas con teclado real y un ejemplo de documentación.
 
 En la bandeja, Windows registró 0 milisegundos de procesador en ocho segundos tanto en la 0.0.14.4 como en la 0.0.14.5. La memoria observada fue de 31,9 y 32,0 MB, respectivamente. La muestra es breve y no demuestra un ahorro en reposo.
+
+## Segunda revisión · Copias de seguridad
+
+Reproduje una pérdida de archivos con una biblioteca ficticia. En una carpeta con 23 copias puse además dos archivos sueltos y una carpeta con dos archivos de prueba. Al conservar las últimas 20 copias, la versión anterior borró los cuatro archivos de prueba. Tras el cambio, los cuatro conservaron su contenido y quedaron 20 copias. No usé la biblioteca personal.
+
+La limpieza reconoce las copias por su nombre y contenido. Deja en paz las carpetas con otros archivos y evita recorrer enlaces a otras carpetas. La copia recién hecha siempre conserva su sitio, aunque el reloj del equipo se atrase. Una copia nueva solo aparece como terminada cuando se han guardado todos sus archivos. Simulé el fallo del segundo y comprobé que el primero seguía intacto y que no quedó una copia a medias en la lista.
+
+En Khipu Dev 0.0.14.6 pasaron 512 pruebas y se omitieron 13. La compilación y el análisis terminaron sin avisos. Windows volvió a abrir la aplicación.
