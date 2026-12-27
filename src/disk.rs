@@ -26,8 +26,9 @@
 //! against whatever opens the file mid-write (an editor, a sync client, an antivirus); the flush,
 //! against the power, since NTFS journals the directory entry and not the contents.
 
-use std::io::{Error, Result, Write};
+use std::io::{Error, ErrorKind, Result, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Puts `contents` in `path`, replacing what was there.
 ///
@@ -36,19 +37,32 @@ use std::path::Path;
 /// caller decides whether it is worth saying. When anything else fails, a full disk included, the
 /// file is as it was and nothing stays beside it.
 pub fn replace(path: &Path, contents: &[u8]) -> Result<Option<Error>> {
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(".tmp");
-    let beside = path.with_file_name(name);
-    let done = std::fs::File::create(&beside)
-        .and_then(|mut file| {
+    // A neighbour called "export.yml.tmp" may belong to the user. Reserve our own
+    // short name beside the destination, even for two simultaneous saves.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..64 {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let beside = path.with_file_name(format!(".khipu-{}-{id}.tmp", std::process::id()));
+        if beside.as_os_str().eq_ignore_ascii_case(path.as_os_str()) {
+            continue;
+        }
+        let mut file = match std::fs::File::create_new(&beside) {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let written = (|| {
             file.write_all(contents)?;
             Ok(file.sync_all().err())
-        }) // Closed here: renaming a file still open can fail with a sharing violation.
-        .and_then(|unflushed| std::fs::rename(&beside, path).map(|()| unflushed));
-    if done.is_err() {
-        let _ = std::fs::remove_file(&beside);
+        })();
+        drop(file);
+        let done = written.and_then(|unflushed| std::fs::rename(&beside, path).map(|()| unflushed));
+        if done.is_err() {
+            let _ = std::fs::remove_file(&beside);
+        }
+        return done;
     }
-    done
+    Err(ErrorKind::AlreadyExists.into())
 }
 
 #[cfg(test)]
@@ -61,6 +75,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("library.yml");
+        let neighbour = dir.join("library.yml.tmp");
+        std::fs::write(&neighbour, b"unrelated").unwrap();
         assert!(replace(&path, b"one").unwrap().is_none());
         assert!(replace(&path, b"two").unwrap().is_none());
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
@@ -71,7 +87,8 @@ mod tests {
         assert!(replace(&path, b"three").is_err());
         drop(held);
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(std::fs::read(&neighbour).unwrap(), b"unrelated");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

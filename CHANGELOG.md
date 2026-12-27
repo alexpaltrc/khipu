@@ -5,6 +5,11 @@ was published.
 
 ## Unreleased
 
+### Fixed
+
+- Reserve a separate file with exclusive creation for each atomic save. A neighbouring
+  `.tmp` file survives both a successful save and a failed rename.
+
 ## 0.0.13 — 2026-12-25
 
 ### Added
