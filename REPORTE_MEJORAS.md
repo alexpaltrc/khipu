@@ -52,3 +52,13 @@ Reproduje una pérdida de archivos con una biblioteca ficticia. En una carpeta c
 La limpieza reconoce las copias por su nombre y contenido. Deja en paz las carpetas con otros archivos y evita recorrer enlaces a otras carpetas. La copia recién hecha siempre conserva su sitio, aunque el reloj del equipo se atrase. Una copia nueva solo aparece como terminada cuando se han guardado todos sus archivos. Simulé el fallo del segundo y comprobé que el primero seguía intacto y que no quedó una copia a medias en la lista.
 
 En Khipu Dev 0.0.14.6 pasaron 512 pruebas y se omitieron 13. La compilación y el análisis terminaron sin avisos. Windows volvió a abrir la aplicación.
+
+## Segunda revisión · Importar y exportar
+
+Los nombres largos de carpeta podían parecer iguales si solo se diferenciaban al final. Ahora se ve el nombre completo al dejar el puntero sobre el texto recortado. También se pueden leer así los activadores largos de la lista de expansiones que no se importarán. Verifiqué que Windows sigue recibiendo el nombre completo para Narrador. No escuché la lectura en voz alta.
+
+Comparé 58 capturas en reposo con las anteriores. En 46 no cambió ningún píxel y en las 12 de hindi cambiaron dos o tres píxeles por captura, sin desplazamiento apreciable. Comprobé la aparición de la ayuda al 100 %, 125 %, 150 % y 200 %.
+
+Con 10.000 expansiones ficticias distribuidas entre 1.000 carpetas, elegir la mitad de las carpetas dejó exactamente 5.000 expansiones en el mismo orden. El filtrado pasó de 79,3 a 4,4 milisegundos en la primera comparación y tardó 5,1 en la repetición. La medición excluye la escritura en disco.
+
+Khipu Dev 0.0.14.7 quedó instalada y abierta. Pasaron las 514 pruebas generales y tres adicionales de Windows, sin fallos. Las otras diez quedaron fuera por los motivos indicados antes. La compilación y el análisis terminaron sin avisos.

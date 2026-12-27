@@ -332,9 +332,14 @@ fn accepted(trigger: &str, entry: &ExportEntry) -> bool {
 /// nothing and a `keep` without `None` in it leaves the unfiled expansions behind. That is the
 /// point: "everything except the ones I never sorted" has to be expressible.
 pub fn retain_folders(mut export: Export, keep: &[Option<String>]) -> Export {
-    export
-        .expansions
-        .retain(|e| keep.iter().any(|k| k.as_deref() == e.folder.as_deref()));
+    // A single folder is common. For a selection, index the borrowed names once
+    // instead of scanning every selected folder for every expansion.
+    if let [only] = keep {
+        export.expansions.retain(|e| &e.folder == only);
+    } else {
+        let chosen: HashSet<_> = keep.iter().map(Option::as_deref).collect();
+        export.expansions.retain(|e| chosen.contains(&e.folder.as_deref()));
+    }
     export
 }
 
@@ -741,6 +746,18 @@ mod tests {
     fn no_unfiled_group_when_everything_has_a_folder() {
         let export = doc(vec![filed("a", Some("Trabajo"))]);
         assert_eq!(groups(&export), vec![(Some("Trabajo".to_string()), 1)]);
+    }
+
+    #[test]
+    fn a_large_folder_selection_keeps_file_order() {
+        let folders: Vec<_> = (0..1000).map(|i| format!("Folder {i}")).collect();
+        let chosen: Vec<_> = folders.iter().step_by(2).cloned().map(Some).collect();
+        let export = doc((0..10_000).map(|i| filed(&format!(";t{i}"), Some(&folders[i % folders.len()]))).collect());
+        let start = std::time::Instant::now();
+        let kept = retain_folders(export, &chosen);
+        eprintln!("10,000 entries in 1,000 folders: {:?}", start.elapsed());
+        assert_eq!(kept.expansions.len(), 5000);
+        assert!(kept.expansions.iter().enumerate().all(|(i, entry)| entry.trigger == format!(";t{}", i * 2)));
     }
 
     #[test]

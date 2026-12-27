@@ -7,6 +7,8 @@ was published.
 
 ### Fixed
 
+- Keep both the accessible name and the overflow tooltip on a GPUI label. Reveal
+  truncated menu and folder names on hover without adding another visible control.
 - Publish a backup directory only after all copies have been flushed. Keep the current
   backup even after clock changes. Restrict rotation to known library snapshots and
   legacy backup files, skipping reparse points and mixed folders without recursive deletion.
@@ -17,6 +19,8 @@ was published.
 
 ### Performance
 
+- Index selected folder names once for multi-folder transfers, retaining file order
+  and the separate unfiled selection.
 - Index disabled triggers once when deciding which library file to save first.
 - Limit launcher results during ranking, skip lower-priority fields once their slots are
   filled and look up only the rows requested by GPUI. Skip the byte offset table when

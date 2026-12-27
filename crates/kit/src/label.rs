@@ -392,10 +392,14 @@ impl RenderOnce for Label {
             .when_some(self.ink, |el, ink| el.text_color(ink.color(cx)))
             .children(behind)
             .child(line);
-        match (spoken, whole) {
-            (Some(id), _) => label.id(id).role(Role::Label).aria_label(chips::read(&self.text, &self.pills)).into_any_element(),
-            (None, Some((tip, look))) => tip.flex().min_w_0().child(label.child(look)).into_any_element(),
-            (None, None) => label.into_any_element(),
+        // A spoken name and a tooltip can both be needed on the same line.
+        let describe = |label: Div| match spoken {
+            Some(id) => label.id(id).role(Role::Label).aria_label(chips::read(&self.text, &self.pills)).into_any_element(),
+            None => label.into_any_element(),
+        };
+        match whole {
+            Some((tip, look)) => tip.flex().min_w_0().child(describe(label.child(look))).into_any_element(),
+            None => describe(label),
         }
     }
 }
