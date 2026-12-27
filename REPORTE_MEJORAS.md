@@ -28,3 +28,19 @@ Medí la parte que ordena los resultados con 10.000 expansiones ficticias, cada 
 En la biblioteca y el buscador, la fecha distingue ahora la parte que se buscó. El resaltado también reconoce la sigma al final de una palabra griega. Una prueba compara la misma fecha al escribir «dic» y «diciembre». Comprobé las capturas al 100 %, 125 %, 150 % y 200 %, el subrayado en alto contraste y una línea con hindi, acentos y un emoji en color. Las 22 capturas previas del buscador coincidieron con las nuevas en los casos sin cambios visuales.
 
 Segunda comprobación completada con 507 pruebas superadas, 13 omitidas y ningún fallo. Compilación y análisis sin avisos. Windows volvió a abrir Khipu Dev 0.0.14.4.
+
+## Selección y listas grandes
+
+Al elegir varias expansiones, la biblioteca aprovecha las posiciones que ya conoce. Cambiar de carpeta, buscar o filtrar por favoritos sigue actualizando la lista. En una biblioteca de 2.000 expansiones, 100 cambios seguidos de selección pasaron de 55 a 1,4 milisegundos. Esta prueba mide el trabajo de la lista sin incluir el tiempo entre clics.
+
+Mostrar u ocultar la última fecha ya no obliga a preparar la lista dos veces. Probé la misma consulta dentro de un minuto y al pasar al siguiente, con fechas y sin ellas. Para acortar las vistas previas largas, Khipu deja de contar al llegar al límite. Comprobé ese corte justo después de un emoji.
+
+## Alcance de las comprobaciones
+
+Revisé la elección de fuentes de Windows y sus alternativas, la alineación de las mayúsculas y los iconos, el fondo Mica, los temas opacos, la barra de título y el ajuste al espacio disponible. Conservé los efectos y los bordes de Windows. Queda por observar el traslado entre monitores físicos con escalas distintas. Tampoco se simuló una interrupción eléctrica ni se escribieron expansiones con el teclado real en programas de uso diario.
+
+## Resultado final en el equipo
+
+Khipu Dev 0.0.14.5 quedó instalada y Windows la volvió a abrir. La revisión de código y la compilación terminaron sin avisos. La tanda general terminó con 510 pruebas superadas y 13 omitidas. De esas 13 ejecuté tres por separado y pasaron las tres. Probé la inserción en campos de prueba, el cuadro «Guardar como» y dos aperturas y cierres de una ventana oculta con los gráficos de Windows. Las otras diez incluyen procesos auxiliares, pruebas con teclado real y un ejemplo de documentación.
+
+En la bandeja, Windows registró 0 milisegundos de procesador en ocho segundos tanto en la 0.0.14.4 como en la 0.0.14.5. La memoria observada fue de 31,9 y 32,0 MB, respectivamente. La muestra es breve y no demuestra un ahorro en reposo.

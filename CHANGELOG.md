@@ -17,6 +17,8 @@ was published.
 - Limit launcher results during ranking, skip lower-priority fields once their slots are
   filled and look up only the rows requested by GPUI. Skip the byte offset table when
   lowercasing preserves character widths.
+- Reuse library row positions on selection changes, stamp the cache according to the
+  newly filtered date rows and stop scanning previews at the character limit.
 
 ## 0.0.13 — 2026-12-25
 

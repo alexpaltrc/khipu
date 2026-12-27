@@ -113,9 +113,7 @@ struct Shown {
 }
 
 impl Shown {
-    fn now(khipu: &Khipu, cx: &mut App) -> Self {
-        let list = khipu.list(cx);
-        let model = khipu.model.read(cx);
+    fn new(list: Rc<ListCache>, model: &crate::app::AppState) -> Self {
         let rows: Rc<[usize]> = list.shown(model.folder.as_deref(), model.favorites_only).into();
         // The first of two with the same trigger, as everywhere.
         let places = rows.iter().enumerate().rev().map(|(place, &row)| (list.rows[row].trigger.clone(), place)).collect();
@@ -212,7 +210,7 @@ impl Library {
     pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = khipu.model.read(cx).search.clone();
         let search = cx.new(|cx| Editor::line(window, cx).with_text(&search));
-        let shown = Shown::now(khipu, cx);
+        let shown = Shown::new(khipu.list(cx), khipu.model.read(cx));
         let entered = khipu.memory.library.update(cx, |memory, _| std::mem::replace(&mut memory.entered, true));
         let entrance = (!entered).then(|| {
             let mut entrance = Cascade::new(TURN);
@@ -316,6 +314,9 @@ impl Library {
             self.carry_home(cx);
         }
         self.follow_list(cx);
+        if self.current(cx).is_some_and(|trigger| self.shown.place_of(&trigger).is_none()) {
+            self.set_current(None, cx);
+        }
         self.follow_dialogs(window, cx);
         if let Some(trigger) = self.khipu.model.update(cx, |model, _| model.saved.take()) {
             self.light(trigger, cx);
@@ -329,7 +330,16 @@ impl Library {
     }
 
     fn follow_list(&mut self, cx: &mut Context<Self>) {
-        let now = Shown::now(&self.khipu, cx);
+        let list = self.khipu.list(cx);
+        let model = self.khipu.model.read(cx);
+        // A tick or a dialog changes the model without moving a single row.
+        if Rc::ptr_eq(&list, &self.shown.list)
+            && model.folder == self.shown.folder
+            && model.favorites_only == self.shown.favorites
+        {
+            return;
+        }
+        let now = Shown::new(list, model);
         let before = std::mem::replace(&mut self.shown, now);
         if before.folder != self.shown.folder || before.favorites != self.shown.favorites {
             self.scroll = self.scroll_of_folder(cx);
@@ -339,12 +349,9 @@ impl Library {
         } else if before.search != self.shown.search {
             self.travel = Default::default();
             self.scroll.0.borrow().base_handle.set_offset(Point::default());
-        } else if !Rc::ptr_eq(&before.list, &self.shown.list) {
+        } else {
             let carried = |trigger: &str| self.carry.as_ref().is_some_and(|carry| carry.has(trigger));
             self.travel.set_off(&before, &self.shown, &self.plan, self.area.get(), carried);
-        }
-        if self.current(cx).is_some_and(|trigger| self.shown.place_of(&trigger).is_none()) {
-            self.set_current(None, cx);
         }
     }
 
