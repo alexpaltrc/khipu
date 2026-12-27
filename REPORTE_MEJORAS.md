@@ -11,3 +11,20 @@ Al guardar una biblioteca o exportar a un archivo, Khipu podía vaciar otro arch
 La migración a GPUI ya se completó. Revisé el historial, el código y las dependencias sin encontrar egui activo. También revisé el cierre de ventanas, la espera del portapapeles, el aviso entre hilos, los diálogos de archivos y las solicitudes de dibujo en reposo. El guardado sigue esperando a que el disco confirme la escritura. Queda por medir esa espera en unidades lentas.
 
 Primera comprobación completada con 506 pruebas superadas, 13 omitidas y ningún fallo. Compilación y análisis sin avisos. Windows volvió a abrir Khipu Dev 0.0.14.3.
+
+## Búsqueda y lectura
+
+El buscador deja de revisar textos que ya no pueden aparecer entre los primeros 200 resultados. Si hay una coincidencia mejor al final de la biblioteca, conserva su prioridad. Para dibujar cinco filas ya no prepara todas las coincidencias una y otra vez.
+
+Medí la parte que ordena los resultados con 10.000 expansiones ficticias, cada una con «Saludos cordiales» repetido veinte veces y un activador que comienza por «;firma». Usé la mediana de nueve rondas de cien búsquedas, con la versión anterior y la nueva seguidas. Los tiempos no incluyen abrir ni dibujar la ventana.
+
+| Consulta | Antes | Después |
+| --- | ---: | ---: |
+| Sin escribir | 9,05 µs | 0,15 µs |
+| firma | 529 µs | 9,93 µs |
+| saludos | 1.424 µs | 580 µs |
+| zzz | 2.494 µs | 2.197 µs |
+
+En la biblioteca y el buscador, la fecha distingue ahora la parte que se buscó. El resaltado también reconoce la sigma al final de una palabra griega. Una prueba compara la misma fecha al escribir «dic» y «diciembre». Comprobé las capturas al 100 %, 125 %, 150 % y 200 %, el subrayado en alto contraste y una línea con hindi, acentos y un emoji en color. Las 22 capturas previas del buscador coincidieron con las nuevas en los casos sin cambios visuales.
+
+Segunda comprobación completada con 507 pruebas superadas, 13 omitidas y ningún fallo. Compilación y análisis sin avisos. Windows volvió a abrir Khipu Dev 0.0.14.4.

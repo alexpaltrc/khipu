@@ -9,6 +9,14 @@ was published.
 
 - Reserve a separate file with exclusive creation for each atomic save. A neighbouring
   `.tmp` file survives both a successful save and a failed rename.
+- Highlight matching date text in the launcher and library, and use the same contextual
+  lowercase conversion for filtering and highlighting (including Greek final sigma).
+
+### Performance
+
+- Limit launcher results during ranking, skip lower-priority fields once their slots are
+  filled and look up only the rows requested by GPUI. Skip the byte offset table when
+  lowercasing preserves character widths.
 
 ## 0.0.13 — 2026-12-25
 

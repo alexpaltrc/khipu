@@ -123,7 +123,9 @@ impl Khipu {
 
 /// What a date writes today, on a pill led by a clock. The words are the only thing in the line, which
 /// so has their baseline.
-fn live(words: Label, ink: Ink, cx: &App) -> Div {
+fn live(words: Label, ink: Ink, matches: Vec<std::ops::Range<usize>>, cx: &App) -> Div {
+    // Keep the clock in its usual colour. The matched part needs the accent to itself.
+    let text = if ink == Ink::Accent && !matches.is_empty() { Ink::Text } else { ink };
     const CLOCK: Pixels = px(12.0);
     let p = Theme::of(cx).palette;
     // As tall as the pills in a text, which are inside of its line.
@@ -138,7 +140,7 @@ fn live(words: Label, ink: Ink, cx: &App) -> Div {
         .pr(GAP)
         .child(pill.when(p.contrast, |el| el.border_1().border_color(p.accent)))
         .child(clock)
-        .child(words.ink(ink))
+        .child(words.ink(text).marked(matches))
 }
 
 /// One of Khipu's own icons (`crate::icons`), for `gpui::img`: drawn at the size in pixels it will

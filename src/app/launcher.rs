@@ -132,8 +132,12 @@ impl Session {
         (session, asked.hold)
     }
 
-    pub fn hits(&self) -> Vec<&Hit> {
-        self.found.iter().filter_map(|&at| self.entries.get(at)).collect()
+    pub fn hit_count(&self) -> usize {
+        self.found.len()
+    }
+
+    pub fn hit(&self, row: usize) -> Option<&Hit> {
+        self.entries.get(*self.found.get(row)?)
     }
 
     fn look(&mut self) {
@@ -172,7 +176,7 @@ impl Session {
             Outcome::Dismiss
         } else if let Some(form) = &self.form {
             Outcome::Insert(form.spec.answered(&form.answers))
-        } else if let Some(hit) = self.hits().get(self.selected) {
+        } else if let Some(hit) = self.hit(self.selected) {
             Outcome::Pick(hit.trigger.clone())
         } else {
             self.new_trigger().map_or(Outcome::Stay, Outcome::Create)
