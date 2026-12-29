@@ -125,6 +125,10 @@ impl Shown {
         self.rows.len()
     }
 
+    fn is_searched(&self) -> bool {
+        !self.search.trim().is_empty()
+    }
+
     fn entry(&self, place: usize) -> Entry {
         Entry(self.list.clone(), self.rows[place])
     }
@@ -173,6 +177,10 @@ pub struct Library {
     /// The list is one stop for Tab. The arrows walk it from there.
     list: FocusHandle,
     search: Entity<Editor>,
+    /// How much there is of the cross that empties the search.
+    crossed: Spring,
+    /// The button after the last that was found, and whether the keyboard was on it.
+    clear: (FocusHandle, bool),
     shown: Shown,
     plan: Plan,
     /// Where the list was drawn last.
@@ -261,6 +269,8 @@ impl Library {
                 }),
             ],
             khipu: khipu.clone(),
+            crossed: Spring::phase(f32::from(!shown.search.is_empty())),
+            clear: (cx.focus_handle(), false),
             search,
             shown,
         };

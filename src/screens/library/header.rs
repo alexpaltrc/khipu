@@ -20,8 +20,9 @@
 //! The bars at the top: whether Khipu is working and what can be done with the list, and under them
 //! the search, the folder and the star.
 
-use gpui::{AnyElement, Context, Pixels, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, MouseButton, Pixels, Window, div, prelude::*, px};
 use khipu_kit::metrics::{GAP, TIGHT, control_height, grown, page_margin};
+use khipu_kit::motion::{ARRIVE, LEAVE};
 use khipu_kit::{Badge, Button, Face, Flyout, Icon, Ink, Item, Label, Place, TextField, Tipped, glyph};
 
 use super::Library;
@@ -142,12 +143,40 @@ impl Library {
         })
     }
 
-    pub(super) fn search_row(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Empties the search and leaves the keyboard in it, ready for another.
+    pub(super) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.khipu.change(cx, |model| model.search_for(""));
+        self.search.update(cx, |search, cx| search.focus(window, cx));
+    }
+
+    pub(super) fn clear_name(&self, cx: &Context<Self>) -> &'static str {
+        words::text(self.khipu.model.read(cx), "Borrar búsqueda", "Clear search", "I-clear ang paghahanap", "खोज साफ़ करें")
+    }
+
+    /// The cross at the end of the field, there while something is written in it.
+    fn cross(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let written = !self.search.read(cx).text().is_empty();
+        self.crossed.to(f32::from(written), if written { ARRIVE } else { LEAVE });
+        let share = self.crossed.frame(window, cx).clamp(0.0, 1.0);
+        let cross = Button::icon("clear", glyph::CLOSE, self.clear_name(cx))
+            .disabled(!written)
+            .on_click(cx.listener(|library, _, window, cx| library.clear_search(window, cx)));
+        // Its press is not one on the letters.
+        (share > 0.0).then(|| div().flex_none().opacity(share).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(cross))
+    }
+
+    pub(super) fn search_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let cross = self.cross(window, cx);
+        let empty = self.search.read(cx).text().is_empty();
         let model = self.khipu.model.read(cx);
         let hint = words::text(model, "Buscar", "Search", "Maghanap", "खोजें");
         let tip = khipu_kit::keys::shortcut(&keys::Find, cx).map_or(model.t().search_label.to_owned(), |keys| format!("{} ({keys})", model.t().search_label));
         let glass = Icon::new(glyph::SEARCH).size(px(14.0)).ink(Ink::Secondary);
         let field = TextField::new(&self.search, model.t().search_label).placeholder(hint).leading(glass);
+        let field = match cross {
+            Some(cross) => field.trailing(cross),
+            None => field,
+        };
         // As wide as it would be for the longest name it could show, so that the search stays where it
         // is whatever the folder.
         let names = self.shown.list.folder_names.iter().map(|name| truncate(name, NAME)).chain([None, Some("")].map(|folder| self.folder_name(folder, cx)));
@@ -156,7 +185,7 @@ impl Library {
         let widest = names.map(move |name| div().h_0().max_w(under + room).overflow_hidden().pl(under).child(Label::new(name).silent()));
         let most = grown(px(SEARCH.1), cx);
         div().flex_none().flex().justify_center().gap(GAP).child(
-            Tipped::new("find", tip).flex_1().min_w(px(SEARCH.0)).max_w(most).child(field),
+            Tipped::new("find", tip).only(move || empty).flex_1().min_w(px(SEARCH.0)).max_w(most).child(field),
         ).child(
             div().flex_none().flex().flex_col().child(div().flex().gap(TIGHT).child(self.folder_button(window, cx)).child(self.star_button(cx))).children(widest),
         )

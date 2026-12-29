@@ -9,6 +9,9 @@ was published.
 
 - Settings says, next to Export and only in the installed edition, that uninstalling Khipu
   deletes them.
+- A search can be emptied from the list: with a cross at the end of the field while something is written in
+  it, and with «Clear search» after the last expansion found, or under the message when there is none.
+  Both leave the keyboard in the field, and Tab brings the second into sight.
 
 ### Changed
 

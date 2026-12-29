@@ -97,9 +97,15 @@ impl Plan {
         count.div_ceil(self.columns.max(1))
     }
 
-    /// The empty lines after the last, so that it scrolls clear of what floats over the foot.
-    pub fn spare(&self) -> usize {
-        ((self.foot - px(12.0)) / self.pitch).ceil() as usize
+    /// The empty lines after the last, so that it scrolls clear of what floats over the foot, and so
+    /// does whatever comes after it, `more` high.
+    pub fn spare(&self, more: Pixels) -> usize {
+        ((self.foot - px(12.0) + more) / self.pitch).ceil() as usize
+    }
+
+    /// Where whatever comes after `count` of them starts.
+    pub fn end(&self, count: usize) -> Pixels {
+        self.pitch * self.lines(count) as f32
     }
 
     /// The line that is `y` down the list.

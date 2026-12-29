@@ -177,7 +177,7 @@ impl Tipped {
     }
 
     /// Not shown unless `needed` says so once the pointer is on it.
-    pub(crate) fn only(mut self, needed: impl Fn() -> bool + 'static) -> Self {
+    pub fn only(mut self, needed: impl Fn() -> bool + 'static) -> Self {
         self.only = Some(Box::new(needed));
         self
     }
