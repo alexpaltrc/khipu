@@ -34,7 +34,7 @@ mod tests;
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{CONTROL, GAP, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
 use khipu_kit::motion::{Presence, span};
-use khipu_kit::{Button, Card, CardRow, Editor, FieldEvent, Icon, Ink, Label, Notice, Scrolling, Switch, TextField, Theme, Tone, Unfold, glyph, inset};
+use khipu_kit::{Button, Card, CardRow, Editor, Face, FieldEvent, Icon, Ink, Label, Notice, Scrolling, Switch, TextField, Theme, Tone, Unfold, glyph, inset};
 
 use super::settings::question::{column, renamed};
 use super::{Khipu, keys};
@@ -344,7 +344,9 @@ impl Render for Folder {
         let margin = page_margin(window.viewport_size().width);
 
         let back = Button::new("back", t.back).subtle().leading(Icon::new(glyph::BACK)).action(keys::Back).on_click(cx.listener(|page, _, _, cx| page.leave(cx)));
-        let side = || div().flex_1().flex();
+        // Level with the first line, which is the title.
+        let line = Face::TITLE.line_height(cx);
+        let side = || div().flex_1().h(line).flex().items_center();
         let title = div()
             .min_w_0()
             .flex()

@@ -234,7 +234,8 @@ fn cell(column: usize, row: usize) -> [f32; 4] {
 }
 
 /// A capital stands in the middle of whatever box its label is centred in, to within the pixel that
-/// cannot be halved, in every face, at every scale and at both sizes of text.
+/// cannot be halved, in every face, at every scale and at both sizes of text. A box is never lower than
+/// the line in it: it asks for a height and grows, as whatever holds a title does.
 #[test]
 fn capitals_stand_in_the_middle() {
     let mut cx = studio();
@@ -242,7 +243,7 @@ fn capitals_stand_in_the_middle() {
         cx.update(|cx| Theme { text_scale, ..Theme::default() }.install(cx));
         for scale in SCALES {
             let stage = page(&mut cx, (360.0, 300.0), scale, |_, _| {
-                let boxes = |h: f32| FACES.map(|face| div().size(px(CELL)).child(div().h(px(h)).bg(gpui::rgb(0xC0C0C0)).flex().items_center().child(Label::new("H").face(face))));
+                let boxes = |h: f32| FACES.map(|face| div().size(px(CELL)).child(div().min_h(px(h)).bg(gpui::rgb(0xC0C0C0)).flex().items_center().child(Label::new("H").face(face))));
                 div().flex().flex_col().children(HEIGHTS.map(|h| div().flex().children(boxes(h))))
             });
             let image = stage.shoot(&mut cx);
@@ -265,7 +266,7 @@ fn every_face_shares_the_baseline() {
         let stage = page(&mut cx, (360.0, 300.0), scale, |_, _| {
             div().children(HEIGHTS.map(|h| {
                 let words = div().flex().items_baseline().children(FACES.map(|face| div().w(px(CELL)).child(Label::new("H").face(face))));
-                div().h(px(CELL)).child(div().h(px(h)).flex().items_center().child(words))
+                div().h(px(CELL)).child(div().min_h(px(h)).flex().items_center().child(words))
             }))
         });
         let image = stage.shoot(&mut cx);

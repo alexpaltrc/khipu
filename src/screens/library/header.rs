@@ -44,7 +44,7 @@ impl Library {
         let side = || div().flex_1().flex().items_center().gap(TIGHT);
         div()
             .flex_none()
-            .h(CONTROL)
+            .min_h(CONTROL)
             .flex()
             .items_center()
             .child(side().child(self.status(cx)))

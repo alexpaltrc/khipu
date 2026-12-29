@@ -7,6 +7,7 @@ was published.
 
 ### Changed
 
+- Page titles, and the name on the welcome screen, are 28/36, the size Windows gives a title.
 - Words and icons in the accent take the shade Windows means for text (Dark2 on light, Light3 on dark),
   and go further from the page if that one is still under 4.5:1; fills keep theirs. An accent that is
   almost grey gives way to Windows' own blue.

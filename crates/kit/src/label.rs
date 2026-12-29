@@ -102,9 +102,7 @@ impl Face {
     pub const CAPTION: Self = Self::new(Cut::Small, 12.0, 16.0, FontWeight::NORMAL);
     pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
     pub const STRONG: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::SEMIBOLD);
-    /// The app's own name, on the screen it says hello from.
-    pub const HELLO: Self = Self::new(Cut::Display, 30.0, 40.0, FontWeight::SEMIBOLD);
-    pub const TITLE: Self = Self::new(Cut::Display, 24.0, 32.0, FontWeight::SEMIBOLD);
+    pub const TITLE: Self = Self::new(Cut::Display, 28.0, 36.0, FontWeight::SEMIBOLD);
     pub const CODE: Self = Self::new(Cut::Code, 13.0, 20.0, FontWeight::NORMAL);
 
     const fn new(cut: Cut, size: f32, line: f32, weight: FontWeight) -> Self {
@@ -139,8 +137,10 @@ impl Face {
         let text = window.text_system();
         let id = text.resolve_font(&font);
         let device = |length: Pixels| (f32::from(length) * window.scale_factor()).round();
+        // Windows draws the letter at a whole number of pixels to the em, and so tall are its capitals.
+        let drawn = px(device(size) / window.scale_factor());
         // A half goes down: whatever centres the line rounds its own half up, and they cancel out.
-        let wanted = ((device(line) + device(text.cap_height(id, size))) / 2.0).round();
+        let wanted = ((device(line) + device(text.cap_height(id, drawn))) / 2.0).round();
         window.pixel_snap(text.baseline_offset(id, size, line)) - px(wanted / window.scale_factor())
     }
 

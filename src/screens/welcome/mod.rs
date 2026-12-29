@@ -232,7 +232,7 @@ impl Welcome {
         let version = fill(self.khipu.model.read(cx).t().onboarding_version, &[("version", env!("CARGO_PKG_VERSION"))]);
         let logo = self.logo(window, cx);
         page.child(self.piece(share[0], logo))
-            .child(self.piece(share[1], title("Khipu", Face::HELLO)).pt(px(26.0)))
+            .child(self.piece(share[1], title("Khipu")).pt(px(26.0)))
             .child(self.piece(share[2], Label::new(version).ink(Ink::Secondary).spoken("version")).pt(TIGHT))
     }
 
@@ -264,7 +264,7 @@ impl Welcome {
             let clock = self.reel.frame(|clock| demo::rest(clock, &examples), window, cx);
             demo::playing(&examples, heads, clock, cx)
         };
-        page.child(self.piece(share[0], title(t.onboarding_what_title, Face::TITLE)))
+        page.child(self.piece(share[0], title(t.onboarding_what_title)))
             .child(self.piece(share[1], paragraph("what", t.onboarding_what_body, self.width(window), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[2], demo.max_w(PICTURE)).pt(APART))
     }
@@ -290,7 +290,7 @@ impl Welcome {
             .grid_cols(1)
             .child(place(said, div().text_center().child(success).into_any_element()))
             .child(place(hint, sentence("astray", t.onboarding_try_hint, hint > 0.0, self.width(window), window, cx).into_any_element()));
-        page.child(self.piece(share[0], title(t.onboarding_try_title, Face::TITLE)))
+        page.child(self.piece(share[0], title(t.onboarding_try_title)))
             .child(self.piece(share[1], sentence("try", t.onboarding_try_body, true, self.width(window), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[2], self.trial.clone()).pt(APART))
             .child(self.piece(share[2], answers).pt(SECTION_GAP))
@@ -300,7 +300,7 @@ impl Welcome {
         let t = self.khipu.model.read(cx).t();
         let moment = if cx.reduce_motion() { Moment::STILL } else { gesture::moment(self.reel.frame(gesture::rest, window, cx)) };
         let quit = fill(t.onboarding_quit_body, &[("quit", t.tray_quit)]);
-        page.child(self.piece(share[0], title(t.onboarding_close_title, Face::TITLE)))
+        page.child(self.piece(share[0], title(t.onboarding_close_title)))
             .child(self.piece(share[1], paragraph("where", t.onboarding_where_body, self.width(window), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[1], paragraph("quit", &quit, self.width(window), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[2], Tray::new(moment).scale(enlarged(window))).pt(APART))
@@ -361,8 +361,8 @@ impl Welcome {
     }
 }
 
-fn title(words: &'static str, face: Face) -> impl IntoElement {
-    div().id("title").role(Role::Heading).aria_label(words).text_center().child(Label::title(words).face(face).wrap().silent())
+fn title(words: &'static str) -> impl IntoElement {
+    div().id("title").role(Role::Heading).aria_label(words).text_center().child(Label::title(words).wrap().silent())
 }
 
 /// With no word left alone in its last line.

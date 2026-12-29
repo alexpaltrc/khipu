@@ -231,7 +231,9 @@ impl RenderOnce for Dialog {
             .child(Label::new(self.title.clone()).silent().face(self.face).wrap())
             .children(self.about.map(|about| voice::read(&said, Label::new(about).ink(Ink::Secondary).wrap())));
         let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
-        let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().flex().gap(TIGHT).children(self.header)));
+        // Level with the first line of the title.
+        let line = self.face.line_height(cx).max(CONTROL);
+        let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().h(line).flex().items_center().gap(TIGHT).children(self.header)));
         // The bar goes in the margin of the card, not over what it scrolls.
         let body = (!self.body.is_empty()).then(|| {
             let page = div().px(PAD).flex().flex_col().children(self.body);
