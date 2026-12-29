@@ -31,7 +31,7 @@ use windows::Win32::Foundation::HWND;
 
 use super::*;
 use crate::app::launcher::{Outcome, Session};
-use crate::app::{Status, sample};
+use crate::app::sample;
 use crate::theme::ThemeMode;
 use crate::typing_watch::Hold;
 
@@ -196,11 +196,11 @@ fn a_window_that_is_open_hears_that_typing_stopped() {
     let after = |health| {
         bench.health.set(health);
         bench.shell(|shell, cx| shell.collect(cx));
-        (told.take(), bench.shell(|shell, cx| shell.khipu.model.read(cx).status()))
+        (told.take(), bench.shell(|shell, cx| shell.khipu.model.read(cx).watch.failed))
     };
-    assert_eq!(after(Health { failed: false, yielded: true }), (1, Status::Paused));
-    assert_eq!(after(Health { failed: false, yielded: true }), (0, Status::Paused), "nothing new, nothing said");
-    assert_eq!(after(Health { failed: true, yielded: false }), (1, Status::Failed));
+    assert_eq!(after(Health { failed: false, yielded: true }), (1, false));
+    assert_eq!(after(Health { failed: false, yielded: true }), (0, false), "nothing new, nothing said");
+    assert_eq!(after(Health { failed: true, yielded: false }), (1, true));
 }
 
 #[test]

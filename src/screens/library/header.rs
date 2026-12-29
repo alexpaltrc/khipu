@@ -17,17 +17,17 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The bars at the top: whether Khipu is working and what can be done with the list, and under them
+//! The bars at the top: what can be done with the list, a warning if Khipu stopped, and under them
 //! the search, the folder and the star.
 
-use gpui::{AnyElement, Context, MouseButton, Pixels, Window, div, prelude::*, px};
+use gpui::{Context, MouseButton, Pixels, Window, div, prelude::*, px};
 use khipu_kit::metrics::{GAP, TIGHT, control_height, grown, page_margin};
 use khipu_kit::motion::{ARRIVE, LEAVE};
 use khipu_kit::{Badge, Button, Face, Flyout, Icon, Ink, Item, Label, Place, TextField, Tipped, glyph};
 
 use super::Library;
 use super::plan::Look;
-use crate::app::{Status, View, truncate, words};
+use crate::app::{AppState, View, truncate, words};
 use crate::screens::keys;
 
 pub const MENU: Pixels = px(240.0);
@@ -40,6 +40,10 @@ const ROUND_NAME: Pixels = px(100.0);
 /// The dot of the status, and what is between it and its word.
 const DOT: Pixels = px(16.0);
 
+fn not_responding(model: &AppState) -> &'static str {
+    words::text(model, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं")
+}
+
 /// The page between its margins.
 fn page_width(window: &Window) -> Pixels {
     let whole = window.viewport_size().width;
@@ -51,33 +55,26 @@ impl Library {
         let model = self.khipu.model.read(cx);
         let title = words::text(model, "Expansiones", "Expansions", "Mga expansion", "विस्तार");
         // With large letters in a small window, what can be pressed stays and the title goes.
-        let status = grown(DOT, cx) + Face::BODY.width(model.status().word(model.settings.lang), window, cx);
-        let buttons = (control_height(cx) + TIGHT) * 3.0;
-        let fits = status + Face::TITLE.width(title, window, cx) + buttons + GAP * 2.0 <= page_width(window);
+        let stopped = model.watch.failed.then(|| grown(DOT, cx) + Face::BODY.width(not_responding(model), window, cx));
+        // The title is centred, so the wider side counts twice.
+        let sides = stopped.unwrap_or_default().max((control_height(cx) + TIGHT) * 2.0);
+        let fits = Face::TITLE.width(title, window, cx) + (sides + GAP) * 2.0 <= page_width(window);
         let side = || div().flex_1().flex().items_center().gap(TIGHT);
         div()
             .flex_none()
             .min_h(control_height(cx))
             .flex()
             .items_center()
-            .child(side().child(self.status(cx)))
+            .child(side().when(stopped.is_some(), |el| el.child(self.stopped(cx))))
             .when(fits, |el| el.child(Label::title(title).spoken("title")))
-            .child(side().justify_end().child(self.look_button(cx)).child(self.pause_button(cx)).child(self.more_button(cx)))
+            .child(side().justify_end().child(self.look_button(cx)).child(self.more_button(cx)))
     }
 
-    fn status(&self, cx: &Context<Self>) -> AnyElement {
+    /// Said only when expansions stopped working; being paused is something the user chose.
+    fn stopped(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let model = self.khipu.model.read(cx);
-        let status = model.status();
-        let dot = match status {
-            Status::Active => Badge::dot(Ink::Success),
-            Status::Paused => Badge::dot(Ink::Caution).hollow(),
-            Status::Failed => Badge::dot(Ink::Danger),
-        };
-        let word = Label::new(status.word(model.settings.lang)).ink(Ink::Secondary).spoken("status");
-        let row = div().flex().items_center().gap(GAP).child(dot).child(word);
-        if status != Status::Failed {
-            return row.into_any_element();
-        }
+        let word = Label::new(not_responding(model)).ink(Ink::Secondary).spoken("status");
+        let row = div().flex().items_center().gap(GAP).child(Badge::dot(Ink::Danger)).child(word);
         let why = words::text(
             model,
             "Las expansiones al escribir se detuvieron. Cierra Khipu desde la bandeja y vuelve a abrirlo.",
@@ -85,7 +82,7 @@ impl Library {
             "Huminto ang mga expansion habang nagta-type. Isara ang Khipu mula sa system tray at buksan itong muli.",
             "टाइप करते समय विस्तार काम नहीं कर रहे हैं। सिस्टम ट्रे से Khipu बंद करके दोबारा खोलें।",
         );
-        Tipped::new("why", why).child(row).into_any_element()
+        Tipped::new("why", why).child(row)
     }
 
     fn look_button(&self, cx: &mut Context<Self>) -> Button {
@@ -107,12 +104,6 @@ impl Library {
         }))
     }
 
-    fn pause_button(&self, cx: &mut Context<Self>) -> Button {
-        let model = self.khipu.model.read(cx);
-        let (icon, name) = if model.paused { (glyph::PLAY, model.t().tray_resume) } else { (glyph::PAUSE, model.t().tray_pause) };
-        Button::icon("pause", icon, name).on_click(cx.listener(|library, _, _, cx| library.khipu.change(cx, |model| model.toggle_pause())))
-    }
-
     fn more_button(&self, cx: &mut Context<Self>) -> Flyout {
         let model = self.khipu.model.read(cx);
         let text = |es, en, fil, hi| words::text(model, es, en, fil, hi).to_owned();
@@ -129,13 +120,15 @@ impl Library {
             library.set_current(None, cx);
             library.khipu.change(cx, |model| if picking { model.stop_picking() } else { model.start_picking() });
         });
-        let khipu = [self.khipu.clone(), self.khipu.clone(), self.khipu.clone()];
+        let (pause, pause_icon) = if model.paused { (t.tray_resume, glyph::PLAY) } else { (t.tray_pause, glyph::PAUSE) };
+        let khipu = [self.khipu.clone(), self.khipu.clone(), self.khipu.clone(), self.khipu.clone()];
         Flyout::new(Button::icon("more", glyph::MORE, more)).place(Place::below().end().width(MENU)).menu(move |menu, _, _| {
-            let [tips, whats_new, settings] = khipu;
+            let [paused, tips, whats_new, settings] = khipu;
             menu.item(Item::new(t.undo).icon(glyph::UNDO).action(keys::Undo).disabled(!can_undo))
                 .item(Item::new(t.redo).icon(glyph::REDO).action(keys::Redo).disabled(!can_redo))
                 .separator()
                 .item(Item::new(pick).icon(glyph::MULTI_SELECT).on_pick(toggle))
+                .item(Item::new(pause).icon(pause_icon).on_pick(move |_, _, cx| paused.change(cx, |model| model.toggle_pause())))
                 .separator()
                 .item(Item::new(t.tips_button_tip).icon(glyph::HELP).on_pick(move |_, _, cx| tips.change(cx, |model| model.view = View::Tips)))
                 .item(Item::new(news).icon(glyph::NEWS).on_pick(move |_, _, cx| whats_new.change(cx, |model| model.whats_new_open = true)))

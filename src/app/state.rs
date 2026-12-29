@@ -50,7 +50,6 @@ use history::History;
 
 use super::draft::EditState;
 use super::news::RELEASE;
-use super::words;
 use crate::autostart;
 use crate::i18n::{Lang, Strings, fill};
 use crate::settings::{Settings, SettingsStore};
@@ -75,35 +74,6 @@ pub enum View {
     /// person does to a folder perhaps twice in its life, and a panel that shows them at all times
     /// spends a fifth of the window on them for ever. Reached from the library, one step back.
     FolderOptions(String),
-}
-
-/// Whether expansions are working, as the library says it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Status {
-    Active,
-    Paused,
-    /// The typing watch stopped, and nothing here can start it again.
-    Failed,
-}
-
-impl Status {
-    /// Paused by hand or stepped aside for Khipu Dev is the same to whoever is typing; a watch that
-    /// stopped is not, and says so even while paused.
-    fn of(watch: Health, paused: bool) -> Self {
-        match (watch.failed, paused || watch.yielded) {
-            (true, _) => Self::Failed,
-            (_, true) => Self::Paused,
-            _ => Self::Active,
-        }
-    }
-
-    pub fn word(self, lang: Lang) -> &'static str {
-        match self {
-            Self::Active => words::in_lang(lang, "Activo", "Active", "Aktibo", "सक्रिय"),
-            Self::Paused => words::in_lang(lang, "Pausado", "Paused", "Naka-pause", "रुका हुआ"),
-            Self::Failed => words::in_lang(lang, "Sin respuesta", "Not responding", "Hindi tumutugon", "जवाब नहीं"),
-        }
-    }
 }
 
 /// What the model wants done and only [`crate::shell`] can do. Taken with [`AppState::take_asks`]
@@ -190,8 +160,8 @@ pub struct AppState {
     /// Whether expansions are paused right now.
     ///
     /// A *copy*, which the shell keeps true. The pause belongs to [`crate::tray::Tray`]: it owns the
-    /// timed one, the icon and the menu's words. The copy is what lets the library show
-    /// "Activo"/"Pausado" without a screen ever being handed the tray.
+    /// timed one, the icon and the menu's words. The copy is what lets «Más
+    /// opciones» offer to pause or to go on without a screen ever being handed the tray.
     pub paused: bool,
     /// How the typing watch is doing: a copy too, and kept true the same way.
     pub watch: Health,
@@ -348,10 +318,6 @@ impl AppState {
         self.whats_new_open && matches!(self.view, View::List)
     }
 
-    pub fn status(&self) -> Status {
-        Status::of(self.watch, self.paused)
-    }
-
     /// Shorthand for the active language's string table.
     pub fn t(&self) -> &'static Strings {
         self.settings.t()
@@ -421,15 +387,6 @@ pub fn sample(name: &str, triggers: &[&str]) -> AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_watch_that_stopped_says_so_even_while_paused() {
-        let (well, stopped) = (Health::default(), Health { failed: true, yielded: false });
-        assert_eq!(Status::of(well, false), Status::Active);
-        assert_eq!(Status::of(well, true), Status::Paused);
-        assert_eq!(Status::of(Health { yielded: true, ..well }, false), Status::Paused, "stepped aside for Khipu Dev");
-        assert_eq!(Status::of(stopped, true), Status::Failed);
-    }
 
     #[test]
     fn the_first_run_gets_the_welcome_and_an_update_gets_the_news() {

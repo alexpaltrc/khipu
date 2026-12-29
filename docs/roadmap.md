@@ -101,7 +101,7 @@ piezas nuevas (C: saludo según la hora, día y año en palabras, otro día). Y 
 
 No construir nada de esto hasta que se decida.
 
-## Pendiente: carpetas, tipos y pausa
+## Pendiente: carpetas y tipos
 
 Cómo se elige una carpeta en la ventana principal y cómo se filtra por tipo (con fecha u hora, con
 preguntas, solo texto). En `docs/disenos/carpetas-y-pausa.html` hay cuatro caminos (2026-12-29) para
@@ -111,6 +111,3 @@ probar en la propia página, junto al de hoy:
 2. **Cuerdas**: cada carpeta es una cuerda y cada nudo, una expansión.
 3. **Alejar**: la lista va por carpetas y, al tocar un título, se aleja hasta verlas todas.
 4. **Adelanto**: carpetas y tipos a la vista; al pasar el puntero, sus expansiones suben.
-
-En la misma página, el estado y el botón de pausa en un solo elemento. Recomendado: **el estado es
-el botón**.

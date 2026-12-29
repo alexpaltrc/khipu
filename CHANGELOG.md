@@ -15,6 +15,8 @@ was published.
 
 ### Changed
 
+- Pausing and resuming moved from above the list to «More options»; the tray keeps its own. The word and
+  the dot for on and paused are gone from the page: only a watch that stopped is said there, with what to do.
 - Khipu is built with one exact version of Rust everywhere (`rust-toolchain.toml`).
 - A text dropped, pasted or sent by the system that is over 1 MiB is turned away whole, and Khipu says so: in a
   bubble under the field, or as a message on the list. A file to import can be up to 32 MiB, looked at before

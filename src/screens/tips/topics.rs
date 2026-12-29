@@ -96,6 +96,8 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     let to_search = model.search_shortcut.label(lang);
     let options = say("Opciones de carpeta", "Folder options", "Mga opsyon ng folder", "फ़ोल्डर विकल्प");
 
+    let more = say("Más opciones", "More options", "Iba pang opsyon", "और विकल्प");
+
     let mut search = fill(t.tip_search_body, &[("keys", &to_search)]);
     if model.hotkey.is_some() {
         let change = say(
@@ -134,10 +136,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     let list = fill(list, &[("example", &format!("{}dddparacetamol", model.settings.prefix)), ("keys", &to_search)]);
 
     let pause = say(
-        "El botón {pause}, encima de la lista, detiene las expansiones sin cerrar nada, y el mismo botón las reanuda. El punto de estado, a la izquierda del título, dice si las expansiones están activas, en pausa o sin responder.",
-        "The {pause} button above the list stops expansions without closing anything, and the same button resumes them. The status dot to the left of the title says whether expansions are on, paused or not responding.",
-        "Pinapatigil ng {pause} na button sa itaas ng listahan ang mga expansion nang walang isinasara, at ipinagpapatuloy ang mga ito ng parehong button. Sinasabi ng status dot sa kaliwa ng pamagat kung aktibo, naka-pause o hindi tumutugon ang mga expansion.",
-        "सूची के ऊपर का {pause} बटन बिना कुछ बंद किए विस्तार रोक देता है, और वही बटन उन्हें फिर शुरू करता है। शीर्षक के बाईं ओर का स्थिति बिंदु बताता है कि विस्तार सक्रिय हैं, रुके हुए हैं या जवाब नहीं दे रहे।",
+        "{pause}, en {more}, detiene las expansiones sin cerrar nada; {resume}, en el mismo sitio, las pone otra vez en marcha.",
+        "{pause}, in {more}, stops expansions without closing anything; {resume}, in the same place, gets them going again.",
+        "Pinapatigil ng {pause}, sa {more}, ang mga expansion nang walang isinasara; {resume}, sa parehong lugar, para gumana ulit ang mga ito.",
+        "{more} में {pause} बिना कुछ बंद किए विस्तार रोक देता है; उसी जगह {resume} उन्हें फिर चालू कर देता है।",
     );
     let share = say(
         "En {settings} › {transfer} eliges qué carpetas exportar a un archivo; también puedes exportar una sola desde {options}. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
@@ -259,7 +261,7 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
         topic(
             say("Pausar y usar la bandeja", "Pause and use the tray", "Mag-pause at gamitin ang tray", "रोकें और ट्रे का उपयोग"),
             vec![
-                Text(fill(pause, &[("pause", t.tray_pause)])),
+                Text(fill(pause, &[("pause", t.tray_pause), ("resume", t.tray_resume), ("more", more)])),
                 About(t.tip_pause_title, t.tip_pause_body.into()),
                 About(t.tip_where_title, t.tip_where_body.into()),
                 About(t.tip_pin_title, t.tip_pin_body.into()),

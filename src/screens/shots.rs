@@ -336,12 +336,12 @@ fn a_tour_of_every_page() {
             model.review_open = false;
             model.whats_new_open = true;
         }),
-        ("paused", |model| {
+        ("stopped", |model| {
             model.dismiss_whats_new();
-            model.paused = true;
+            model.watch.failed = true;
         }),
         ("empty-search", |model| {
-            model.paused = false;
+            model.watch.failed = false;
             model.show_favorites(true);
             model.show_folder(Some("Reuniones".into()));
         }),

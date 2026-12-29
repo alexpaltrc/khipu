@@ -229,9 +229,45 @@ fn the_list_is_one_stop() {
         stops.push(stage.focused_name(&mut cx));
     }
     let from = stops.iter().position(|stop| stop.starts_with("Vista")).unwrap_or_default();
-    let names: Vec<_> = stops[from..].iter().take(7).map(|stop| stop.split(['·', ',', '(']).next().unwrap_or_default().trim().to_owned()).collect();
+    let names: Vec<_> = stops[from..].iter().take(6).map(|stop| stop.split(['·', ',', '(']).next().unwrap_or_default().trim().to_owned()).collect();
     let t = khipu.model.read_with(&cx, |model, _| model.t());
-    assert_eq!(names, [t.view_label, t.tray_pause, "Más opciones", t.search_label, "Todas las carpetas", "Mostrar solo favoritos", ";firma"]);
+    assert_eq!(names, [t.view_label, "Más opciones", t.search_label, "Todas las carpetas", "Mostrar solo favoritos", ";firma"]);
+}
+
+/// Whether something in the window is called this.
+fn says(cx: &mut TestAppContext, stage: &Stage<MainWindow>, name: &str) -> bool {
+    stage.told(cx).nodes.iter().any(|(_, node)| node.label() == Some(name) || node.value() == Some(name))
+}
+
+/// Pausing is chosen from «Más opciones», which says how to go on; only a watch that stopped is said
+/// above the list, paused or not.
+#[test]
+fn pausing_is_in_the_menu_and_only_a_failure_is_said() {
+    let (mut cx, khipu, stage) = whole(library("lib-pause"), 1.0);
+    let t = khipu.model.read_with(&cx, |model, _| model.t());
+    let toggle = |cx: &mut TestAppContext, name: &str| {
+        stage.tab_to(cx, "Más opciones");
+        stage.keys(cx, "enter");
+        stage.settle(cx);
+        assert!(says(cx, &stage, name), "{name}");
+        for _ in 0..12 {
+            if stage.focused_name(cx) == name {
+                break;
+            }
+            stage.keys(cx, "down");
+        }
+        stage.keys(cx, "enter");
+        stage.settle(cx);
+        khipu.model.update(cx, |model, _| model.take_asks()).iter().any(|ask| matches!(ask, crate::app::Ask::TogglePause))
+    };
+    assert!(toggle(&mut cx, t.tray_pause));
+    cx.update(|cx| khipu.change(cx, |model| model.paused = true));
+    stage.settle(&mut cx);
+    assert!(!says(&mut cx, &stage, "Sin respuesta"));
+    assert!(toggle(&mut cx, t.tray_resume));
+    cx.update(|cx| khipu.change(cx, |model| model.watch.failed = true));
+    stage.settle(&mut cx);
+    assert!(says(&mut cx, &stage, "Sin respuesta"));
 }
 
 /// Esc takes one thing away at a time.
@@ -480,7 +516,7 @@ fn everything_that_opens() {
             stage.settle(cx);
             save(&stage.shoot(cx), &format!("{name}-{theme}"));
         };
-        stage.keys(&mut cx, "tab tab tab tab tab tab tab down down");
+        stage.keys(&mut cx, "tab tab tab tab tab tab down down");
         shoot(&mut cx, "current");
         stage.keys(&mut cx, "shift-f10");
         shoot(&mut cx, "menu");
@@ -656,10 +692,10 @@ fn with_nothing_to_show() {
         cx.update(|cx| {
             khipu.change(cx, |model| {
                 model.text_over = false;
-                model.paused = true;
+                model.watch.failed = true;
             })
         });
-        shoot(&mut cx, "paused");
+        shoot(&mut cx, "stopped");
         stage.tab_to(&mut cx, "Buscar expansiones");
         stage.write(&mut cx, "gra");
         shoot(&mut cx, "found");
@@ -673,7 +709,7 @@ fn with_nothing_to_show() {
 #[test]
 fn a_name_half_written_waits_for_the_list() {
     let (mut cx, khipu, stage) = whole(library("lib-name-kept"), 1.0);
-    stage.keys(&mut cx, "tab tab tab tab tab tab tab down down shift-f10 down down enter");
+    stage.keys(&mut cx, "tab tab tab tab tab tab down down shift-f10 down down enter");
     stage.settle(&mut cx);
     let trigger = current(&khipu, &cx).unwrap_or_default();
     stage.write(&mut cx, "medio");
