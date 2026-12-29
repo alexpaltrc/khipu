@@ -24,7 +24,7 @@ use crate::Strings;
 pub static ES: Strings = Strings {
     settings_button: "Ajustes",
     tips_button_tip: "Consejos",
-    tip_search_body: "Presiona {keys} en cualquier programa y aparece un buscador. Escribe parte del activador, de su nombre o de su texto, elige con las flechas y Entrar —o con un clic— y se escribe donde estaba tu cursor. Esc lo cierra.",
+    tip_search_body: "Presiona {keys} en cualquier programa y aparece un buscador. Escribe parte del activador, de su nombre o de su texto, elige con las flechas y Entrar —o con un clic— y se escribe donde estaba tu cursor. Para buscar solo en una carpeta, escribe su nombre y presiona Tab. Esc lo cierra.",
     onboarding_version: "Versión {version}",
     onboarding_welcome_tip: "Gratis para siempre y privado: sin cuentas, sin internet, y todo se queda en tu computadora.",
     onboarding_what_title: "¿Qué es una expansión?",

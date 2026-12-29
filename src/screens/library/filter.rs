@@ -50,8 +50,6 @@ const NAME: Pixels = px(48.0);
 const FOLDERS: Pixels = px(196.0);
 /// Over the panel it comes out of.
 const FLYING: usize = 60;
-/// The fewest letters that are looked for among the names of what can be chosen.
-const LETTERS: usize = 2;
 
 /// Something that can be picked under the field.
 #[derive(Clone, PartialEq)]
@@ -166,16 +164,6 @@ impl What {
     }
 }
 
-/// Whether some word of `name` begins as what is `typed`, which may go on into the next ones.
-fn begins(name: &str, typed: &str) -> bool {
-    let (name, typed) = (words::folded(name), words::folded(typed.trim()));
-    let mut inside = false;
-    typed.chars().count() >= LETTERS
-        && name.char_indices().any(|(at, c)| {
-            let first = !std::mem::replace(&mut inside, c.is_alphanumeric());
-            first && name[at..].starts_with(&typed)
-        })
-}
 
 /// What there is of each token, from the room there is: the folder keeps its name the longest.
 fn share_room(room: Pixels, bare: Pixels, names: [Option<Pixels>; 3]) -> [Pixels; 3] {
@@ -234,7 +222,7 @@ impl Library {
         let kinds = [Kind::Dates, Kind::Questions, Kind::Plain].into_iter().filter(|kind| now.kind != Some(*kind)).map(What::Kind);
         let narrower = kinds.chain((!now.favorites).then_some(What::Favorites));
         if !typed.is_empty() {
-            let named = |what: &What| begins(&what.name(model), typed);
+            let named = |what: &What| words::begins(&what.name(model), typed);
             let some = |what: &What| match what {
                 What::Folder(name) => !name.is_empty() || model.has_any(Some(""), None, false),
                 What::Kind(kind) => model.has_any(folder, Some(*kind), now.favorites),
@@ -564,16 +552,6 @@ impl Library {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_name_is_found_by_how_any_of_its_words_begins() {
-        for typed in ["cl", "CLÍNICA", "clinica s", "sur", " nor", "norte 2"] {
-            assert!(begins("Clínica Sur (Norte 2)", typed), "{typed}");
-        }
-        for typed in ["", "c", "linica", "rte", "sur norte", "2"] {
-            assert!(!begins("Clínica Sur (Norte 2)", typed), "{typed}");
-        }
-        assert!(begins("तारीख या समय के साथ", "सम"));
-    }
 
     /// The star gives its name up first, then the kind, and the folder only what is still missing.
     #[test]

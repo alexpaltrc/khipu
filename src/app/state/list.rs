@@ -195,6 +195,7 @@ impl AppState {
                         // the way the editor and the list draw them.
                         preview: entry.preview(t),
                         live: entry.is_live(),
+                        folder: self.settings.folder_of(&m.trigger).map(str::to_owned),
                     })
                 }
                 _ => None,

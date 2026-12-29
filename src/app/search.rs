@@ -23,7 +23,10 @@
 //! **Not here:** gathering what can be searched ([`super::AppState::list_all`]), the list screen's own
 //! filter ([`super::AppState::list`]), and drawing either.
 
+use std::collections::BTreeSet;
+
 use super::draft::split_trigger;
+use super::words::{begins, folded};
 use crate::yaml::model::SimpleMatch;
 
 /// An upper bound on how many matches are held at once. High enough that no real search ever meets
@@ -40,24 +43,27 @@ pub struct Hit {
     pub preview: String,
     /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
     pub live: bool,
+    /// The folder it is in, if any.
+    pub folder: Option<String>,
 }
 
-/// Where the expansions matching the query are among `entries`, best first.
+/// Where the expansions matching the query are among `entries`, or among those of a `folder`, best first.
 ///
 /// Matches on the trigger, on the name *and* on the replacement text, because half the time you
 /// remember what the expansion says or what it is for rather than what you type. A trigger match
 /// sorts first: if you typed something that looks like a trigger, that is almost certainly what you
 /// meant. A name comes next, because you chose it to find this by.
-pub fn hits(entries: &[Hit], query: &str) -> Vec<usize> {
+pub fn hits(entries: &[Hit], folder: Option<&str>, query: &str) -> Vec<usize> {
     let needle = query.trim().to_lowercase();
+    let among = entries.iter().enumerate().filter(|(_, hit)| folder.is_none() || hit.folder.as_deref() == folder);
     if needle.is_empty() {
-        return (0..entries.len().min(MAX_RESULTS)).collect();
+        return among.map(|(at, _)| at).take(MAX_RESULTS).collect();
     }
     let mut by_trigger = Vec::new();
     let mut by_name = Vec::new();
     let mut by_text = Vec::new();
 
-    for (at, hit) in entries.iter().enumerate() {
+    for (at, hit) in among {
         if hit.trigger.to_lowercase().contains(&needle) {
             by_trigger.push(at);
             if by_trigger.len() == MAX_RESULTS {
@@ -76,6 +82,22 @@ pub fn hits(entries: &[Hit], query: &str) -> Vec<usize> {
 
     by_trigger.extend(by_name.into_iter().chain(by_text).take(MAX_RESULTS - by_trigger.len()));
     by_trigger
+}
+
+/// The folder that what is typed names: the one called just that, or else the first in order. Not one
+/// that has everything in it, which would leave the same.
+pub fn folder_named(entries: &[Hit], query: &str) -> Option<String> {
+    let typed = folded(query.trim());
+    let names: BTreeSet<&str> = entries.iter().filter_map(|hit| hit.folder.as_deref()).collect();
+    let named = names.into_iter().filter(|name| begins(name, query)).min_by_key(|name| (folded(name) != typed, folded(name)))?;
+    entries.iter().any(|hit| hit.folder.as_deref() != Some(named)).then(|| named.to_owned())
+}
+
+/// The prefix that all the triggers of a folder have, if it is one.
+pub fn shared_prefix(entries: &[Hit], folder: &str) -> Option<String> {
+    let mut prefixes = entries.iter().filter(|hit| hit.folder.as_deref() == Some(folder)).map(|hit| split_trigger(&hit.trigger).0);
+    let first = prefixes.next()?;
+    prefixes.all(|prefix| prefix == first).then_some(first)
 }
 
 /// The trigger a search that found nothing could become: what was typed, with `prefix` ahead of it
@@ -121,7 +143,27 @@ mod tests {
     use super::*;
 
     fn hit(trigger: &str, name: Option<&str>, preview: &str) -> Hit {
-        Hit { entry: None, trigger: trigger.into(), name: name.map(Into::into), preview: preview.into(), live: false }
+        Hit { entry: None, trigger: trigger.into(), name: name.map(Into::into), preview: preview.into(), live: false, folder: None }
+    }
+
+    fn inside(folder: &str, trigger: &str) -> Hit {
+        Hit { folder: Some(folder.into()), ..hit(trigger, None, "") }
+    }
+
+    #[test]
+    fn a_folder_is_found_by_its_name_and_searched_by_itself() {
+        let mut entries = vec![inside("Clientes nuevos", "/a"), inside("Clientes", ";b"), inside("Clientes nuevos", "/c"), inside("Casa", ";d")];
+        let named = |query| folder_named(&entries, query);
+        assert_eq!(named("cl").as_deref(), Some("Clientes"));
+        assert_eq!(named("NUEV").as_deref(), Some("Clientes nuevos"));
+        assert_eq!(named("clientes ").as_deref(), Some("Clientes"));
+        assert_eq!(named("c"), None);
+        assert_eq!(hits(&entries, Some("Clientes nuevos"), ""), [0, 2]);
+        assert_eq!(hits(&entries, Some("Clientes nuevos"), "c"), [2]);
+        assert_eq!(shared_prefix(&entries, "Clientes nuevos").as_deref(), Some("/"));
+        entries.push(inside("Clientes nuevos", ";e"));
+        assert_eq!(shared_prefix(&entries, "Clientes nuevos"), None);
+        assert_eq!(folder_named(&[inside("Casa", ";d")], "casa"), None, "it would leave the same");
     }
 
     /// What was typed as a trigger comes first, then a name, then the text, and the order given
@@ -135,7 +177,7 @@ mod tests {
             hit(":Firma", None, "firma"),
             hit(":c", None, "otra cosa"),
         ];
-        let found = |query| hits(&entries, query).iter().map(|&at| entries[at].trigger.as_str()).collect::<Vec<_>>();
+        let found = |query| hits(&entries, None, query).iter().map(|&at| entries[at].trigger.as_str()).collect::<Vec<_>>();
         assert_eq!(found(" firma "), [":firma2", ":Firma", ":b", ":a"]);
         assert_eq!(found("").len(), entries.len(), "nothing typed shows everything");
         assert!(found("nada").is_empty());
@@ -156,10 +198,10 @@ mod tests {
         let mut rows: Vec<_> = (0..MAX_RESULTS + 1).map(|_| hit(":a", None, "match")).collect();
         rows.push(hit(":b", Some("Match"), ""));
         rows.push(hit(":match", None, ""));
-        let found = hits(&rows, "match");
+        let found = hits(&rows, None, "match");
         assert_eq!(found.len(), MAX_RESULTS);
         assert_eq!(&found[..3], &[MAX_RESULTS + 2, MAX_RESULTS + 1, 0]);
-        assert_eq!(hits(&rows, " "), (0..MAX_RESULTS).collect::<Vec<_>>());
+        assert_eq!(hits(&rows, None, " "), (0..MAX_RESULTS).collect::<Vec<_>>());
     }
 
     #[test]

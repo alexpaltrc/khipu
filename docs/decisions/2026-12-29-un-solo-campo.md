@@ -34,6 +34,16 @@ Se eligió entre cuatro, probándolas en una página (está en el historial de G
   carpeta lo conserva, recortado.
 - Lo recién guardado se ve siempre: si el filtro lo dejaría fuera, se quita el filtro.
 
+## En el buscador de Alt + Espacio
+
+Al escribir el nombre de una carpeta, el final del campo la ofrece y Tab la toma: queda dentro como la misma
+etiqueta y se busca solo en ella. Retroceso, sin nada escrito, o un clic en la etiqueta la quitan. Lo que se
+crea desde ahí va a esa carpeta, con su prefijo si todos sus activadores lo comparten.
+
+- Se ofrece una sola, la que se llama justo así o la primera por orden: una lista ahí movería los resultados.
+- Intro sigue siendo del resultado marcado, y por eso la carpeta se toma con otra tecla.
+- Los tipos y las favoritas se quedan solo en la ventana principal: aquí se viene a escribir algo ya.
+
 ## La pausa
 
 El mismo día, pausar pasó a «Más opciones» y dejó de decirse encima de la lista: casi nunca se usa. Sigue

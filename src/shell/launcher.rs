@@ -228,8 +228,8 @@ impl Shell {
             Some(After::Write { target, text, launcher, revision }) => {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
-            Some(After::Create(trigger)) => {
-                self.khipu.change(cx, |model| model.start_from_trigger(model.folder.clone(), &trigger));
+            Some(After::Create { trigger, folder }) => {
+                self.khipu.change(cx, |model| model.start_from_trigger(folder.or_else(|| model.folder.clone()), &trigger));
                 self.show(cx);
             }
             None => {}

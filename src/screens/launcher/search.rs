@@ -22,19 +22,25 @@
 //! One line is always lit, and it is the one Enter takes, so pointing at another lights it. Only a
 //! pointer that moves does: the list may open or scroll under one that is still.
 //!
+//! What is typed may name a folder: the end of the field offers it, and Tab takes it. It stays in the
+//! field as a pill, as in the one over the list, and only what is in it is searched.
+//!
 //! **Not here:** what is found and in what order (`crate::app::search`).
 
 use gpui::{
-    AnyElement, App, Context, Entity, MouseMoveEvent, Pixels, Point, Role, SharedString, Subscription, UniformListScrollHandle, Window, div, point,
+    AnyElement, App, Context, Entity, MouseButton, MouseMoveEvent, Pixels, Point, Role, SharedString, Subscription, UniformListScrollHandle, Window, accesskit::Live, div, point,
     prelude::*, px, uniform_list,
 };
-use khipu_kit::metrics::{CARD_X, GAP, WIDE, control_height, grown};
-use khipu_kit::motion::{ARRIVE, Spring};
-use khipu_kit::{Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph, ground};
+use khipu_kit::keys::NextControl;
+use khipu_kit::metrics::{CARD_X, GAP, TIGHT, WIDE, control_height, grown};
+use khipu_kit::motion::{ARRIVE, Presence, Spring};
+use khipu_kit::{Button, Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph, ground};
 
 use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
 use crate::app::search::find_ignoring_case;
+use crate::app::words::in_lang;
+use crate::i18n::fill;
 use crate::screens::{keys, live};
 
 const PAD: Pixels = px(8.0);
@@ -42,6 +48,8 @@ const UNDER_FIELD: Pixels = px(6.0);
 const MOST_ROWS: usize = 5;
 /// The triggers have a column of their own, as wide as the longest within these.
 const COLUMN: (Pixels, Pixels) = (px(92.0), px(174.0));
+/// The most that is seen of the name of a folder.
+const NAME: Pixels = px(140.0);
 
 /// The line that says there is nothing, and the one that offers to create, are as tall as a row.
 pub fn height(session: &Session, cx: &App) -> Pixels {
@@ -77,6 +85,9 @@ pub struct Search {
     way: Spring,
     left_at: Pixels,
     column: Pixels,
+    /// The folder that is searched, and the one that is offered.
+    token: Presence<String>,
+    offer: Presence<String>,
     pointer: Option<Point<Pixels>>,
     /// The words of the lit row are now the title of what comes in place of this.
     handed: bool,
@@ -107,6 +118,8 @@ impl Search {
             way: Spring::length(0.0),
             left_at: px(0.0),
             column,
+            token: Presence::default(),
+            offer: Presence::default(),
             pointer: None,
             handed: false,
             _told: told,
@@ -134,8 +147,103 @@ impl Search {
             session.set_query(&query);
             cx.notify();
         });
+        self.start_over();
+    }
+
+    /// Another list, from its top.
+    fn start_over(&mut self) {
         self.glide.jump();
         self.go_to(px(0.0));
+    }
+
+    fn take_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let taken = self.session.update(cx, |session, cx| {
+            cx.notify();
+            session.take_folder()
+        });
+        if taken {
+            self.editor.update(cx, |editor, cx| {
+                editor.set_text("", cx);
+                editor.focus(window, cx);
+            });
+            self.start_over();
+        }
+        taken
+    }
+
+    fn let_folder_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.update(cx, |session, cx| {
+            session.let_folder_go();
+            cx.notify();
+        });
+        self.editor.update(cx, |editor, cx| editor.focus(window, cx));
+        self.start_over();
+    }
+
+    /// The folder that is searched, ahead of what is typed.
+    fn token(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let session = self.session.read(cx);
+        follow(&mut self.token, session.folder());
+        let lang = session.lang;
+        let (name, share) = self.token.frame(window, cx).map(|(name, share)| (name.clone(), share))?;
+        let staying = self.token.is_shown();
+        let most = Face::BODY.width(&name, window, cx).min(grown(NAME, cx));
+        let let_go = in_lang(lang, "Dejar de filtrar por {name}", "Stop filtering by {name}", "Ihinto ang pag-filter sa {name}", "{name} से फ़िल्टर हटाएँ");
+        let button = Button::new("folder", name.clone())
+            .token()
+            .leading(Icon::new(glyph::FOLDER))
+            .words(1.0, most)
+            .tip(fill(let_go, &[("name", &name)]))
+            .disabled(!staying)
+            .on_click(cx.listener(|search, _, window, cx| search.let_folder_go(window, cx)));
+        let wide = Button::token_width(most, cx);
+        let place = div().flex_none().when(share < 1.0, |el| el.w(window.pixel_snap(wide * share)).overflow_x_hidden());
+        // Its press is not one on the letters, and its gap comes with it.
+        let place = place.mr(-GAP * (1.0 - share)).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        Some(place.flex().opacity(share).child(div().flex_none().child(button)).into_any_element())
+    }
+
+    /// What is done with the folder that is offered, and with what key.
+    fn offered(&self, name: &str, cx: &App) -> SharedString {
+        let only = in_lang(
+            self.session.read(cx).lang,
+            "Buscar solo en {name} ({keys})",
+            "Search only in {name} ({keys})",
+            "Maghanap lang sa {name} ({keys})",
+            "केवल {name} में खोजें ({keys})",
+        );
+        fill(only, &[("name", name), ("keys", &khipu_kit::keys::shortcut(&NextControl, cx).unwrap_or_default())]).into()
+    }
+
+    /// Says it to who does not see it. There from the start, or the first one would not be heard.
+    fn announced(&self, cx: &App) -> impl IntoElement + use<> {
+        let said = self.session.read(cx).offered().map(|name| self.offered(name, cx)).unwrap_or_default();
+        div().id("offered").absolute().role(Role::Status).aria_label(said).a11y_synthetic_children(|b| b.parent_node().set_live(Live::Polite))
+    }
+
+    /// The folder that what is typed names, at the end of the field.
+    fn offer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        follow(&mut self.offer, self.session.read(cx).offered());
+        let (name, share) = self.offer.frame(window, cx).map(|(name, share)| (name.clone(), share))?;
+        let keys = khipu_kit::keys::shortcut(&NextControl, cx).unwrap_or_default();
+        let only = self.offered(&name, cx);
+        let most = Face::BODY.width(&name, window, cx).min(grown(NAME, cx));
+        let button = Button::new("offer", name)
+            .subtle()
+            .leading(Icon::new(glyph::FOLDER))
+            .words(1.0, most)
+            .tip(only)
+            .on_click(cx.listener(|search, _, window, cx| {
+                search.take_folder(window, cx);
+            }));
+        let offer = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(TIGHT)
+            .opacity(share)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        Some(offer.child(Label::new(keys).ink(Ink::Tertiary).silent()).child(button).into_any_element())
     }
 
     fn step(&mut self, down: bool, cx: &mut Context<Self>) {
@@ -262,9 +370,19 @@ impl Search {
     }
 }
 
+/// Brings what there is now, or lets go of what there was.
+fn follow(shown: &mut Presence<String>, now: Option<&str>) {
+    match now {
+        Some(now) if !shown.is_shown() || shown.content().is_none_or(|before| before != now) => shown.show(now.to_owned()),
+        Some(_) => {}
+        None => shown.hide(),
+    }
+}
+
 impl Render for Search {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.travel(window, cx);
+        let (token, offer) = (self.token(window, cx), self.offer(window, cx));
         let p = Theme::of(cx).palette;
         let tall = row_height(cx);
         let session = self.session.read(cx);
@@ -273,11 +391,19 @@ impl Render for Search {
         let count = if session.new_trigger().is_some() { 1 } else { found };
         let lit = Self::said(session, selected..selected + 1).pop().map(|said| Lit::new(said.whole(), selected, count));
         self.glide.tell(lit.is_some().then_some(selected));
+        let narrowed = session.folder().is_some();
+        let hint = if narrowed { in_lang(session.lang, "Buscar aquí", "Search here", "Maghanap dito", "यहाँ खोजें") } else { words.search_window_hint };
+        let context = if narrowed && session.query.is_empty() { "Search Tokens" } else { "Search" };
 
         let field = TextField::new(&self.editor, words.search_window_hint)
-            .placeholder(words.search_window_hint)
+            .placeholder(hint)
             .leading(Icon::new(glyph::SEARCH).size(px(14.0)))
+            .before(token)
             .lit(lit);
+        let field = match offer {
+            Some(offer) => field.trailing(offer),
+            None => field,
+        };
         let rows = if count == 0 {
             let empty = SharedString::from(words.search_window_empty);
             let line = div().id("empty").role(Role::Status).aria_label(empty.clone()).h(tall).flex().items_center().justify_center();
@@ -296,7 +422,13 @@ impl Render for Search {
             self.glide.under(look, list).into_any_element()
         };
         div()
-            .key_context("Search")
+            .key_context(context)
+            .on_action(cx.listener(|search, _: &NextControl, window, cx| {
+                if !search.take_folder(window, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|search, _: &keys::DropToken, window, cx| search.let_folder_go(window, cx)))
             .on_action(cx.listener(|search, _: &keys::Up, _, cx| search.step(false, cx)))
             .on_action(cx.listener(|search, _: &keys::Down, _, cx| search.step(true, cx)))
             .on_mouse_move(cx.listener(|search, event, _, cx| search.point_at(event, cx)))
@@ -305,6 +437,7 @@ impl Render for Search {
             .flex_col()
             .p(PAD)
             .gap(UNDER_FIELD)
+            .child(self.announced(cx))
             .child(field)
             .child(rows)
     }

@@ -201,6 +201,7 @@ fn written(binding: &KeyBinding, names: &KeyNames) -> SharedString {
                 "enter" => out.push_str(&names.enter),
                 "space" => out.push_str(&names.space),
                 "escape" => out.push_str("Esc"),
+                "tab" => out.push_str("Tab"),
                 "up" => out.push('↑'),
                 "down" => out.push('↓'),
                 "left" => out.push('←'),

@@ -24,7 +24,7 @@ use crate::Strings;
 pub static FIL: Strings = Strings {
     settings_button: "Mga setting",
     tips_button_tip: "Mga tip",
-    tip_search_body: "Pindutin ang {keys} sa kahit anong program at lilitaw ang isang search box. I-type ang bahagi ng trigger, ng pangalan nito o ng teksto nito, pumili gamit ang mga arrow at Enter — o isang click — at isusulat ito kung nasaan ang cursor mo. Isinasara ito ng Esc.",
+    tip_search_body: "Pindutin ang {keys} sa kahit anong program at lilitaw ang isang search box. I-type ang bahagi ng trigger, ng pangalan nito o ng teksto nito, pumili gamit ang mga arrow at Enter — o isang click — at isusulat ito kung nasaan ang cursor mo. Para maghanap sa isang folder lang, i-type ang pangalan nito at pindutin ang Tab. Isinasara ito ng Esc.",
     onboarding_version: "Bersyon {version}",
     onboarding_welcome_tip: "Libre magpakailanman at pribado: walang account, walang internet, at nananatili ang lahat sa computer na ito.",
     onboarding_what_title: "Ano ang expansion?",

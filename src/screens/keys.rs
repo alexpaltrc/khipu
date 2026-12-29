@@ -177,6 +177,7 @@ mod tests {
         assert_eq!(written(Lang::En, &Delete), "Del");
         assert_eq!(written(Lang::Es, &Open), "Entrar");
         assert_eq!(written(Lang::Hi, &Rename), "F2");
+        assert_eq!(written(Lang::Es, &khipu_kit::keys::NextControl), "Tab");
     }
 
     #[test]

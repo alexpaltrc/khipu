@@ -9,6 +9,9 @@ was published.
 
 - Settings says, next to Export and only in the installed edition, that uninstalling Khipu
   deletes them.
+- The launcher searches in a single folder (`src/screens/launcher/search.rs`): typing its name offers it at the end
+  of the field, and Tab or a click takes it. It stays in the field as a pill, which Backspace with nothing
+  written or a click lets go of. What is created from there goes into that folder, with its prefix.
 - A search is emptied with a cross at the end of its field, there while there is something in it. It leaves the
   keyboard in the field. Enter on a button inside a field presses it; the field kept it for itself.
 

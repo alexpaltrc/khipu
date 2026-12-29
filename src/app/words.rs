@@ -30,6 +30,20 @@ pub fn text<'a>(state: &AppState, es: &'a str, en: &'a str, fil: &'a str, hi: &'
     in_lang(state.settings.lang, es, en, fil, hi)
 }
 
+/// The fewest letters a name is looked for by.
+const LETTERS: usize = 2;
+
+/// Whether some word of `name` begins as what is `typed`, which may go on into the next ones.
+pub fn begins(name: &str, typed: &str) -> bool {
+    let (name, typed) = (folded(name), folded(typed.trim()));
+    let mut inside = false;
+    typed.chars().count() >= LETTERS
+        && name.char_indices().any(|(at, c)| {
+            let first = !std::mem::replace(&mut inside, c.is_alphanumeric());
+            first && name[at..].starts_with(&typed)
+        })
+}
+
 /// In small letters and without accents, so that two ways of typing the same word are one.
 pub fn folded(text: &str) -> String {
     let plain = |c: char| match c {
@@ -116,6 +130,17 @@ pub fn prefix_error(state: &AppState, error: &PrefixError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_found_by_how_any_of_its_words_begins() {
+        for typed in ["cl", "CLÍNICA", "clinica s", "sur", " nor", "norte 2"] {
+            assert!(begins("Clínica Sur (Norte 2)", typed), "{typed}");
+        }
+        for typed in ["", "c", "linica", "rte", "sur norte", "2"] {
+            assert!(!begins("Clínica Sur (Norte 2)", typed), "{typed}");
+        }
+        assert!(begins("तारीख या समय के साथ", "सम"));
+    }
 
     #[test]
     fn a_restored_library_says_from_when_in_every_language() {

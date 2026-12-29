@@ -133,12 +133,12 @@ impl Bench {
 
 fn plain(trigger: &str, name: Option<&str>, text: &str) -> Hit {
     let entry = SimpleMatch { trigger: trigger.into(), replace: text.into(), vars: vec![], label: name.map(Into::into) };
-    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: text.into(), live: false }
+    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: text.into(), live: false, folder: None }
 }
 
 fn asking(trigger: &str, name: Option<&str>, spec: &FormSpec) -> Hit {
     let entry = SimpleMatch { trigger: trigger.into(), replace: "{{khipu}}".into(), vars: vec![spec.questions()], label: name.map(Into::into) };
-    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: spec.template.replace('\n', " "), live: false }
+    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: spec.template.replace('\n', " "), live: false, folder: None }
 }
 
 fn question(name: &str, options: &[&str]) -> FormField {
@@ -179,6 +179,9 @@ fn library_after(lang: Lang, first: Option<Hit>) -> Session {
         plain(";hindi", None, "नमस्ते, आप कैसे हैं?"),
     ];
     entries[1].live = true;
+    entries[2].folder = Some("Clientes".into());
+    entries[3].folder = Some("Clientes".into());
+    entries[5].folder = Some("Direcciones y teléfonos de todas las oficinas del norte".into());
     Session::search(lang, ";".into(), first.into_iter().chain(entries).collect(), None, None, 0)
 }
 
@@ -372,6 +375,98 @@ fn escape_leaves_and_a_search_that_found_nothing_makes_its_trigger() {
     bench.keys("enter");
     assert!(decided(&bench).is_empty());
     assert_eq!(bench.stage.focused_name(&mut bench.cx), Lang::Es.strings().search_window_hint);
+}
+
+#[test]
+fn a_folder_is_taken_with_tab_and_let_go_with_backspace() {
+    let mut bench = Bench::new(library(Lang::Es), 1.0);
+    let narrowed = |bench: &Bench| bench.session.read_with(&bench.cx, |session, _| (session.folder().map(str::to_owned), session.hit_count(), session.query.clone()));
+    let clients = || Some("Clientes".to_owned());
+    // With nothing to take, Tab is what it was.
+    bench.keys("tab");
+    bench.write("cli");
+    let tall = bench.wanted();
+    assert!(bench.stage.heard(&mut bench.cx, "Buscar solo en Clientes (Tab)").is_some());
+    assert_eq!(bench.wanted(), tall);
+    bench.keys("tab");
+    assert_eq!(narrowed(&bench), (clients(), 2, String::new()));
+    bench.write("much");
+    assert_eq!(narrowed(&bench), (clients(), 1, "much".into()));
+    bench.keys("backspace backspace backspace backspace");
+    assert_eq!(narrowed(&bench).0, clients(), "they were letters");
+    bench.keys("backspace");
+    assert_eq!(narrowed(&bench), (None, 8, String::new()));
+    bench.rest();
+    // With the pointer: what is offered, and then the pill. What is typed meanwhile stays.
+    bench.write("cli");
+    bench.rest();
+    let middle = |bench: &mut Bench, name: &str| {
+        let told = bench.stage.told(&mut bench.cx);
+        let button = told.nodes.iter().find(|(_, node)| node.role() == gpui::accesskit::Role::Button && node.label() == Some(name));
+        let at = button.and_then(|(_, node)| node.bounds()).unwrap_or_else(|| panic!("no {name}"));
+        (((at.x0 + at.x1) / 2.0) as f32, ((at.y0 + at.y1) / 2.0) as f32)
+    };
+    let (x, y) = middle(&mut bench, "Clientes");
+    bench.stage.click(&mut bench.cx, x, y);
+    bench.rest();
+    bench.write("firma");
+    assert_eq!(narrowed(&bench), (clients(), 0, "firma".into()));
+    let (x, y) = middle(&mut bench, "Clientes");
+    bench.stage.click(&mut bench.cx, x, y);
+    bench.fit();
+    assert_eq!(narrowed(&bench), (None, 1, "firma".into()));
+    bench.write("s");
+    assert_eq!(narrowed(&bench).2, "firmas", "the keyboard is still in the field");
+}
+
+#[test]
+fn a_folder_looks_right_in_every_theme_scale_and_language() {
+    let shoot = |bench: &mut Bench, name: &str| {
+        bench.write("cli");
+        bench.shoot(&format!("folder-offered-{name}"));
+        bench.keys("tab");
+        bench.shoot(&format!("folder-taken-{name}"));
+    };
+    for scale in SCALES {
+        shoot(&mut Bench::new(library(Lang::Es), scale), &scale.to_string());
+    }
+    for (name, palette) in themes() {
+        let mut bench = Bench::new(library(Lang::Es), 1.5);
+        bench.cx.update(|cx| put_on(palette, cx));
+        shoot(&mut bench, name);
+    }
+    for lang in LANGS {
+        shoot(&mut Bench::new(library(lang), 1.5), &format!("{lang:?}"));
+    }
+    let mut bench = Bench::new(library(Lang::Es), 1.5);
+    bench.cx.update(|cx| Theme { text_scale: 2.25, ..Theme::of(cx) }.install(cx));
+    shoot(&mut bench, "large");
+    let mut bench = Bench::new(library(Lang::Es), 1.5);
+    bench.write("oficinas");
+    bench.shoot("folder-offered-long");
+    bench.keys("tab");
+    bench.write("calle");
+    bench.shoot("folder-taken-long");
+    bench.write("jón");
+    bench.shoot("folder-create");
+}
+
+#[test]
+fn the_folder_comes_into_the_field_in_one_movement() {
+    let mut bench = Bench::new(library(Lang::Es), 1.0);
+    bench.write("cli");
+    bench.rest();
+    bench.keys("tab");
+    save(&bench.stage.film(&mut bench.cx, [0.0, 0.0, 480.0, 46.0], 8, 2), "film-folder");
+    bench.rest();
+    // Without animations it is there at once.
+    let mut bench = Bench::new(library(Lang::Es), 1.0);
+    bench.cx.update(|cx| cx.set_reduce_motion(true));
+    bench.write("cli");
+    bench.keys("tab");
+    let now = bench.stage.shoot(&mut bench.cx);
+    bench.rest();
+    assert!(now == bench.stage.shoot(&mut bench.cx));
 }
 
 #[test]
