@@ -76,14 +76,16 @@ pub fn validate(mf: &MatchFile) -> Vec<ValidationIssue> {
 #[derive(Debug)]
 pub enum LoadError {
     Io(std::io::Error),
-    Parse(serde_norway::Error),
+    /// It is there and can be read, and is not a library any more. See [`super::recover`].
+    Damaged,
 }
 
 impl LoadError {
-    pub fn friendly_message(&self, t: &'static Strings) -> String {
+    /// `path` is the library that was being loaded.
+    pub fn friendly_message(&self, t: &'static Strings, path: &Path) -> String {
         match self {
             LoadError::Io(e) => fill(t.err_read_file, &[("err", &crate::i18n::explain_io(t, e))]),
-            LoadError::Parse(e) => fill(t.err_parse_yaml, &[("err", &e.to_string())]),
+            LoadError::Damaged => fill(t.err_library_damaged, &[("folder", &path.parent().unwrap_or(path).display().to_string())]),
         }
     }
 }
@@ -101,20 +103,41 @@ pub fn off_path(path: &Path) -> PathBuf {
 /// `expansions.yml` is reported as missing only when there is no file of switched-off expansions either:
 /// with one, the library is simply all switched off.
 pub fn load(path: &Path) -> Result<MatchFile, LoadError> {
-    let off = match std::fs::read_to_string(off_path(path)) {
-        Ok(text) => Some(MatchFile::from_str(&text).map_err(LoadError::Parse)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(LoadError::Io(e)),
+    load_files(path, Some(&off_path(path)), Empty::IsDamage)
+}
+
+/// What a file with nothing in it is. Khipu never writes one, so it is what a write that was cut off
+/// left behind, and there may be a backup; with none, it holds nothing that could be lost.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Empty {
+    IsDamage,
+    IsNoExpansions,
+}
+
+pub(super) fn load_files(path: &Path, off: Option<&Path>, empty: Empty) -> Result<MatchFile, LoadError> {
+    let off = match off.map(|off| read(off, empty)) {
+        Some(Ok(off)) => Some(off),
+        Some(Err(LoadError::Io(e))) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Some(Err(e)) => return Err(e),
+        None => None,
     };
-    let mut mf = match std::fs::read_to_string(path) {
-        Ok(contents) => MatchFile::from_str(&contents).map_err(LoadError::Parse)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && off.is_some() => MatchFile::default(),
-        Err(e) => return Err(LoadError::Io(e)),
+    let mut mf = match read(path, empty) {
+        Err(LoadError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound && off.is_some() => MatchFile::default(),
+        read => read?,
     };
     if let Some(off) = off {
-        mf.take_off_file(off).map_err(LoadError::Parse)?;
+        mf.take_off_file(off).map_err(|_| LoadError::Damaged)?;
     }
     Ok(mf)
+}
+
+/// One of the two files, on its own.
+pub(super) fn read(path: &Path, empty: Empty) -> Result<MatchFile, LoadError> {
+    let contents = String::from_utf8(std::fs::read(path).map_err(LoadError::Io)?).map_err(|_| LoadError::Damaged)?;
+    if empty == Empty::IsDamage && contents.trim().is_empty() {
+        return Err(LoadError::Damaged);
+    }
+    MatchFile::from_str(&contents).map_err(|_| LoadError::Damaged)
 }
 
 #[derive(Debug)]
@@ -316,7 +339,7 @@ fn backup(files: &[&Path], backups_dir: &Path) -> std::io::Result<()> {
 
 /// Only recognise the names Khipu wrote. Never follow a junction or descend
 /// into a subfolder someone has put in a backup.
-fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>> {
+pub(super) fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>> {
     use std::os::windows::fs::MetadataExt;
     use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
     let ordinary = |e: &std::fs::DirEntry| {
@@ -339,7 +362,7 @@ fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>> {
     for child in std::fs::read_dir(entry.path()).ok()? {
         let child = child.ok()?;
         if !ordinary(&child) || !child.file_type().ok()?.is_file()
-            || !matches!(child.file_name().to_str()?, "base.yml" | "_disabled.yml" | "expansions.yml" | super::model::OFF_FILE)
+            || !matches!(child.file_name().to_str()?, "base.yml" | "_disabled.yml" | super::model::LIBRARY_FILE | super::model::OFF_FILE)
         {
             return None;
         }

@@ -15,4 +15,4 @@ workspace = true
 khipu-i18n = { path = "../i18n" }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_Globalization"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Time", "Win32_Globalization"] }

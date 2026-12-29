@@ -329,6 +329,9 @@ pub struct MatchFile {
     pub off_top_level: Mapping,
 }
 
+/// The library: the expansions that are on, and what a person or another program put there.
+pub const LIBRARY_FILE: &str = "expansions.yml";
+
 /// Where the switched-off expansions live, beside `expansions.yml`.
 ///
 /// A name that starts with an underscore, the long-standing way to mark a match file that is not

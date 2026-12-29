@@ -214,6 +214,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `yaml/model.rs` | La forma de `expansions.yml` y la promesa impresa arriba: lo que no se puede mostrar se conserva |
 | `disk.rs` | Reemplazar un archivo entero o no tocarlo: lo usa todo lo que guarda |
 | `yaml/io.rs` | Cargar, validar, respaldar y guardar. **Nada aquí escribe a consola: no hay** |
+| `yaml/recover.rs` | Si al arrancar la biblioteca está dañada, volver a la última copia sana y apartar lo dañado con otro nombre |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
 | `yaml/date_blocks.rs` | Un formato de fecha como bloques, ida y vuelta |
 | `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |

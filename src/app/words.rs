@@ -53,6 +53,13 @@ pub fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     }
 }
 
+/// The library was damaged, and is the one of the backup `taken` then.
+pub fn restored(lang: Lang, taken: std::time::SystemTime) -> String {
+    let format = in_lang(lang, "%-d de %B de %Y, %H:%M", "%B %-d, %Y, %H:%M", "%B %-d, %Y, %H:%M", "%-d %B %Y, %H:%M");
+    let date = crate::datefmt::Now::of(taken).map(|now| crate::datefmt::format(format, now, lang)).unwrap_or_default();
+    fill(lang.strings().library_restored, &[("date", &date)])
+}
+
 /// A sentence as something else goes on after it.
 pub fn without_stop(sentence: &str) -> &str {
     sentence.trim_end_matches(['.', '।'])
@@ -88,5 +95,21 @@ pub fn prefix_error(state: &AppState, error: &PrefixError) -> String {
             "Gumamit ng 1–8 simbolo, walang letra, numero o espasyo. Halimbawa: : o //.",
             "1–8 चिह्न लिखें, अक्षर, अंक या रिक्त स्थान नहीं। जैसे : या //।").into(),
         PrefixError::Collision(trigger) => fill(state.t().prefix_collision, &[("list", trigger)]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restored_library_says_from_when_in_every_language() {
+        // Noon of 15 January 2026 in UTC: the same day almost anywhere.
+        let taken = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_768_478_400);
+        for (lang, month) in [(Lang::Es, "enero"), (Lang::En, "January"), (Lang::Fil, "Enero"), (Lang::Hi, "जनवरी")] {
+            let said = restored(lang, taken);
+            assert!(said.contains(month) && said.contains("2026"), "{said}");
+            assert!(!said.contains(['{', '%']), "{said}");
+        }
     }
 }

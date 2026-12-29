@@ -46,6 +46,7 @@
 //! opens it as it was the moment the library moved. Those paths are named only here
 //! ([`LEGACY_ROOT`]); nothing else in the program knows them.
 
+use crate::yaml::model::LIBRARY_FILE;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use windows::core::PWSTR;
@@ -63,7 +64,6 @@ const LEGACY_OFF: &str = "_disabled.yml";
 
 /// The library's own folder inside `.khipu`, and its file.
 const LIBRARY_DIR: &str = "library";
-const LIBRARY_FILE: &str = "expansions.yml";
 
 /// Where the untouched copy taken before the first run of this engine goes, inside `.khipu`.
 pub const BEFORE_NATIVE: &str = "before-native-v1";

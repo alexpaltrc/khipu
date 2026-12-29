@@ -370,7 +370,10 @@ pub struct Strings {
 
     // --- file / process errors -----------------------------------------------------------
     pub err_read_file: &'static str,
-    pub err_parse_yaml: &'static str,
+    /// `{folder}`: where the damaged file is.
+    pub err_library_damaged: &'static str,
+    /// `{date}`: when the backup that was put back was taken.
+    pub library_restored: &'static str,
     pub err_self_check: &'static str,
     pub err_write_file: &'static str,
     /// The save went through but Windows would not confirm the bytes reached the disk.
@@ -574,7 +577,8 @@ pub static EN: Strings = Strings {
     preview_advanced: "Advanced — edit it in the .yml file",
 
     err_read_file: "Could not read the expansions file. {err}",
-    err_parse_yaml: "The expansions file (expansions.yml) has a mistake in it and could not be read:\n{err}\n\nYour expansions will not work until it is fixed. You can open it with a text editor to correct it by hand.",
+    err_library_damaged: "Your expansions can't be read: their file is damaged, and there is no backup to go back to. Khipu has not changed it and will save nothing over it.\n\nIf you have a copy, put it in this folder in place of the damaged one. To start again with none, move the files in it somewhere else. Then open Khipu again.\n\n{folder}",
+    library_restored: "Your expansions could not be read, so Khipu went back to the last good backup, from {date}. Anything you changed after that has to be done again. The damaged file was kept.",
     err_self_check: "Khipu could not prepare the change and saved nothing: your expansions are exactly as they were. Try again and, if it still fails, let us know.",
     err_write_file: "Could not save the expansions file. {err}",
     save_flush_failed: "Windows would not confirm that the file reached the disk. {err}\n\nThe change is saved and already works. On a USB stick or a network drive this is common; if the machine loses power in the next few seconds, the change could be lost.",
@@ -767,7 +771,8 @@ pub static ES: Strings = Strings {
     preview_advanced: "Avanzado — edítalo en el archivo .yml",
 
     err_read_file: "No se pudo leer el archivo de expansiones. {err}",
-    err_parse_yaml: "El archivo de expansiones (expansions.yml) tiene un error y no se pudo leer:\n{err}\n\nLas expansiones no funcionarán hasta que se corrija. Puedes abrirlo con un editor de texto para corregirlo a mano.",
+    err_library_damaged: "No se pueden leer tus expansiones: su archivo está dañado y no hay una copia de seguridad a la que volver. Khipu no lo cambió ni guardará nada encima.\n\nSi tienes una copia, ponla en esta carpeta en lugar del archivo dañado. Para empezar de nuevo sin ninguna, mueve a otro sitio los archivos que hay en ella. Después, vuelve a abrir Khipu.\n\n{folder}",
+    library_restored: "No se podían leer tus expansiones, así que Khipu volvió a la última copia de seguridad sana, del {date}. Lo que cambiaste después hay que hacerlo otra vez. El archivo dañado se conservó.",
     err_self_check: "Khipu no pudo preparar el cambio y no guardó nada: tus expansiones están como estaban. Vuelve a intentarlo y, si sigue fallando, avísanos.",
     err_write_file: "No se pudo guardar el archivo de expansiones. {err}",
     save_flush_failed: "Windows no confirmó que el archivo llegara al disco. {err}\n\nEl cambio está guardado y ya funciona. En una memoria USB o una unidad de red esto es habitual; si la computadora se apaga en los próximos segundos, el cambio podría perderse.",
@@ -960,7 +965,8 @@ pub static FIL: Strings = Strings {
     preview_advanced: "Advanced — i-edit ito sa .yml file",
 
     err_read_file: "Hindi mabasa ang file ng mga expansion. {err}",
-    err_parse_yaml: "May mali sa file ng mga expansion (expansions.yml) kaya hindi ito mabasa:\n{err}\n\nHindi gagana ang mga expansion hangga't hindi ito naaayos. Maaari mo itong buksan sa isang text editor para ayusin nang manu-mano.",
+    err_library_damaged: "Hindi mabasa ang mga expansion mo: sira ang file ng mga ito at walang backup na mababalikan. Hindi ito binago ng Khipu at walang ise-save sa ibabaw nito.\n\nKung may kopya ka, ilagay ito sa folder na ito kapalit ng sira. Para magsimula ulit nang walang laman, ilipat sa ibang lugar ang mga file na narito. Pagkatapos, buksan ulit ang Khipu.\n\n{folder}",
+    library_restored: "Hindi mabasa ang mga expansion mo, kaya bumalik ang Khipu sa huling maayos na backup, noong {date}. Kailangang ulitin ang anumang binago mo pagkatapos noon. Itinabi ang sirang file.",
     err_self_check: "Hindi naihanda ng Khipu ang pagbabago kaya walang na-save: gaya pa rin ng dati ang mga expansion mo. Subukan ulit at, kung pumalya pa rin, sabihin sa amin.",
     err_write_file: "Hindi ma-save ang file ng mga expansion. {err}",
     save_flush_failed: "Hindi kinumpirma ng Windows na nakarating sa disk ang file. {err}\n\nNa-save ang pagbabago at gumagana na ito. Karaniwan ito sa USB stick o network drive; kung mawalan ng kuryente ang makina sa susunod na ilang segundo, maaaring mawala ang pagbabago.",
@@ -1153,7 +1159,8 @@ pub static HI: Strings = Strings {
     preview_advanced: "उन्नत — इसे .yml फ़ाइल में संपादित करें",
 
     err_read_file: "विस्तार फ़ाइल पढ़ी नहीं जा सकी। {err}",
-    err_parse_yaml: "विस्तार फ़ाइल (expansions.yml) में कोई गलती है और इसे पढ़ा नहीं जा सका:\n{err}\n\nजब तक इसे ठीक नहीं किया जाता, विस्तार काम नहीं करेंगे। आप इसे टेक्स्ट एडिटर में खोलकर स्वयं ठीक कर सकते हैं।",
+    err_library_damaged: "आपके विस्तार पढ़े नहीं जा सकते: उनकी फ़ाइल ख़राब है और लौटने के लिए कोई बैकअप नहीं है। Khipu ने उसे बदला नहीं है और उसके ऊपर कुछ नहीं सहेजेगा।\n\nअगर आपके पास कोई प्रति है, तो उसे इस फ़ोल्डर में ख़राब फ़ाइल की जगह रखें। बिना किसी विस्तार के फिर से शुरू करने के लिए, इसमें मौजूद फ़ाइलें कहीं और ले जाएँ। इसके बाद Khipu फिर से खोलें।\n\n{folder}",
+    library_restored: "आपके विस्तार पढ़े नहीं जा सके, इसलिए Khipu {date} के आख़िरी सही बैकअप पर लौट गया। उसके बाद किए गए बदलाव फिर से करने होंगे। ख़राब फ़ाइल सँभालकर रखी गई है।",
     err_self_check: "Khipu बदलाव तैयार नहीं कर सका और कुछ भी सहेजा नहीं गया: आपके विस्तार पहले जैसे ही हैं। फिर से कोशिश करें और अगर फिर भी न हो, तो हमें बताएँ।",
     err_write_file: "विस्तार फ़ाइल सहेजी नहीं जा सकी। {err}",
     save_flush_failed: "Windows ने पुष्टि नहीं की कि फ़ाइल डिस्क तक पहुँची। {err}\n\nबदलाव सहेजा जा चुका है और काम कर रहा है। USB ड्राइव या नेटवर्क ड्राइव पर यह आम है; अगर अगले कुछ सेकंड में मशीन बंद हो जाए तो बदलाव खो सकता है।",

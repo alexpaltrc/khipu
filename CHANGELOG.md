@@ -39,6 +39,10 @@ was published.
 
 ### Fixed
 
+- A library that is cut short, empty or unreadable at startup goes back whole to the newest healthy backup,
+  and a note says from when it is (`yaml/recover.rs`). The damaged files stay beside it, under another name
+  that no rotation knows. Without a healthy backup nothing is touched or saved over, and the message says
+  what to do. An empty file used to open as a library with nothing in it.
 - Keep both the accessible name and the overflow tooltip on a GPUI label. Reveal
   truncated menu and folder names on hover without adding another visible control.
 - Publish a backup directory only after all copies have been flushed. Keep the current

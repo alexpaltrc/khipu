@@ -233,6 +233,23 @@ impl Now {
         })
     }
 
+    /// A moment that has gone by, on the clock of this computer. `None` if Windows has no date for it.
+    #[cfg(windows)]
+    pub fn of(moment: std::time::SystemTime) -> Option<Self> {
+        use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+        use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+        /// From 1601, where Windows counts from, to 1970.
+        const EPOCH: u64 = 11_644_473_600;
+        let ticks = moment.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs().checked_add(EPOCH)?.checked_mul(10_000_000)?;
+        let file = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+        let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+        unsafe {
+            FileTimeToSystemTime(&file, &mut utc).ok()?;
+            SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).ok()?;
+        }
+        Some(Self::from_systemtime(local))
+    }
+
     #[cfg(windows)]
     pub fn utc() -> Self {
         Self::from_systemtime(unsafe {

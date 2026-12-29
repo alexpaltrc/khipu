@@ -19,10 +19,11 @@
 
 //! `expansions.yml`: its shape (`model`), its reading and writing (`io`), the date variables the
 //! form knows how to build (`presets`) or to assemble (`date_blocks`), and the expansions with
-//! blanks to fill in (`form`).
+//! blanks to fill in (`form`). `recover` goes back to a backup when a file is damaged.
 
 pub mod date_blocks;
 pub mod form;
 pub mod io;
 pub mod model;
 pub mod presets;
+pub mod recover;

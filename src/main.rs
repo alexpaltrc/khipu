@@ -191,10 +191,16 @@ fn main() {
     // replace every expansion the user has with nothing.
     // The dialog says the file could not be read; it must not then be the thing that destroys it.
     let mut load_error: Option<String> = None;
-    let mut match_file = match yaml::io::load(&match_file_path) {
-        Ok(mf) => mf,
+    let backups_dir = manager_dir.join("backups");
+    let mut match_file = match yaml::recover::open(&match_file_path, &backups_dir) {
+        Ok(opened) => {
+            if let Some(taken) = opened.restored {
+                startup_warnings.push(app::words::restored(settings.lang, taken));
+            }
+            opened.library
+        }
         Err(e) => {
-            let message = e.friendly_message(t);
+            let message = e.friendly_message(t, &match_file_path);
             say(rfd::MessageLevel::Error, &message);
             // "There is no file yet" is the one failure where writing a fresh one is exactly
             // right, and saving already does that. Latching on it would leave a folder without a
@@ -223,8 +229,6 @@ fn main() {
         // A copy that cannot record it says it again next time: the better way to fail.
         let _ = settings_store.save(&settings);
     }
-
-    let backups_dir = manager_dir.join("backups");
 
     // Questions written the 0.0.11 way become data the first time this version opens them, with a
     // backup like any save. Should the save fail, both shapes read the same: nothing is lost, and
