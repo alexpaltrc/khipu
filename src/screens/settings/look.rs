@@ -17,15 +17,15 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The theme and the language, as two icons beside the cross of Ajustes. The theme goes on to the next
-//! with each press; the language opens the four, each written in itself, so that whoever cannot read
-//! the one that is on still finds theirs.
+//! The theme and the language, as two icons beside the cross of Ajustes. Each opens its menu, with the
+//! one that is on marked; the languages are each written in itself, so that whoever cannot read the one
+//! that is on still finds theirs.
 //!
 //! The hidden theme that has just been found (`AppState::khipu_spotlight`) is pointed out for a moment:
-//! the button is ringed and has the keyboard, and its next press puts that theme on. It is offered, and
-//! never put on by itself.
+//! the button is ringed and has the keyboard, and from then on its menu has that theme too. It is
+//! offered, and never put on by itself.
 //!
-//! **Not here:** what comes after each theme (`crate::theme`), and what wearing one changes
+//! **Not here:** which themes there are (`crate::theme`), and what wearing one changes
 //! (`crate::shell`).
 
 use std::f32::consts::TAU;
@@ -43,7 +43,7 @@ use crate::theme::ThemeMode;
 pub(super) const SPOTLIGHT: Duration = Duration::from_secs(4);
 /// One beat of its light, in seconds.
 const BEAT: f32 = 1.2;
-const LANGUAGES: gpui::Pixels = px(160.0);
+const MENU: gpui::Pixels = px(160.0);
 
 pub struct Look {
     khipu: Khipu,
@@ -98,16 +98,6 @@ impl Look {
         }
     }
 
-    fn next_theme(&mut self, cx: &mut Context<Self>) {
-        let offered = self.lit.is_some();
-        self.khipu.change(cx, |model| {
-            let settings = &model.settings;
-            let next = if offered { ThemeMode::Khipu } else { settings.theme_mode.next(settings.khipu_theme_found) };
-            model.khipu_spotlight = None;
-            model.set_theme_mode(next);
-        });
-    }
-
     /// The light round the button: its edge, and three rings that fade outwards and beat.
     fn light(&self, window: &Window, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let (since, _) = self.lit.as_ref()?;
@@ -132,13 +122,25 @@ impl Render for Look {
         let light = self.light(window, cx);
         let settings = &self.khipu.model.read(cx).settings;
         let (t, mode, lang) = (settings.t(), settings.theme_mode, settings.lang);
+        let hidden = settings.khipu_theme_found.then_some(ThemeMode::Khipu);
         let theme = Button::icon("theme", theme_icon(mode), format!("{}: {}", t.appearance_section, theme_name(t, mode)))
             .turning()
-            .focus(&self.theme)
-            .on_click(cx.listener(|look, _, _, cx| look.next_theme(cx)));
+            .focus(&self.theme);
+        let khipu = self.khipu.clone();
+        let theme = Flyout::new(theme).place(Place::below().end().width(MENU)).menu(move |menu, _, _| {
+            menu.items(ThemeMode::ALL.into_iter().chain(hidden).map(|one| {
+                let khipu = khipu.clone();
+                Item::new(theme_name(t, one)).checked(one == mode).on_pick(move |_, _, cx| {
+                    khipu.change(cx, |model| {
+                        model.khipu_spotlight = None;
+                        model.set_theme_mode(one);
+                    })
+                })
+            }))
+        });
         let khipu = self.khipu.clone();
         let language = Button::icon("language", glyph::LANGUAGE, format!("{}: {}", t.language_section, lang.native_name()));
-        let language = Flyout::new(language).place(Place::below().end().width(LANGUAGES)).menu(move |menu, _, _| {
+        let language = Flyout::new(language).place(Place::below().end().width(MENU)).menu(move |menu, _, _| {
             menu.items(Lang::ALL.map(|one| {
                 let khipu = khipu.clone();
                 Item::new(one.native_name()).checked(one == lang).on_pick(move |_, _, cx| khipu.change(cx, |model| model.set_language(one)))

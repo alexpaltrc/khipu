@@ -124,6 +124,11 @@ fn what_opens_over_it() {
     for (name, palette) in themes() {
         let (mut cx, khipu, stage) = open(full("settings-over", Lang::Es), WINDOW, 1.5);
         cx.update(|cx| put_on(palette, cx));
+        stage.tab_to(&mut cx, "Apariencia: Sistema");
+        stage.keys(&mut cx, "enter");
+        stage.settle(&mut cx);
+        save(&stage.shoot(&mut cx), &format!("tema-{name}"));
+        stage.keys(&mut cx, "escape");
         stage.tab_to(&mut cx, "Idioma: Español");
         stage.keys(&mut cx, "enter");
         stage.settle(&mut cx);
@@ -196,24 +201,33 @@ fn the_keyboard_goes_through_all_of_it() {
     assert!(!khipu.model.read_with(&cx, |model, _| model.settings_open));
 }
 
-/// The theme goes round with each press; found, the hidden one is the next, once it is pointed out.
+/// The theme is chosen from its menu; the hidden one is in it once found, and pointed out.
 #[test]
-fn a_press_puts_on_the_next_theme() {
+fn a_theme_is_chosen_from_its_menu() {
     let (mut cx, khipu, stage) = open(full("settings-theme", Lang::Es), WINDOW, 1.0);
     let mode = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.settings.theme_mode);
-    stage.keys(&mut cx, "tab enter");
+    let choose = |keys: &str, cx: &mut TestAppContext| {
+        stage.keys(cx, "enter");
+        // Not until it is still: the light may be on.
+        stage.play(cx, std::time::Duration::from_millis(500));
+        stage.keys(cx, keys);
+        stage.settle(cx);
+    };
+    stage.tab_to(&mut cx, "Apariencia: Sistema");
+    choose("home down enter", &mut cx);
     assert_eq!(mode(&cx), ThemeMode::Light);
+    assert_eq!(stage.focused_name(&mut cx), "Apariencia: Tema claro");
+    choose("end enter", &mut cx);
+    assert_eq!(mode(&cx), ThemeMode::UltraDark, "the hidden one is not there yet");
     cx.update(|cx| khipu.change(cx, |model| {
         model.settings.khipu_theme_found = true;
         model.khipu_spotlight = Some(std::time::Instant::now());
     }));
     stage.draw(&mut cx);
-    assert_eq!(stage.focused_name(&mut cx), "Apariencia: Tema claro", "it takes the keyboard");
-    stage.keys(&mut cx, "enter");
+    assert_eq!(stage.focused_name(&mut cx), "Apariencia: Ultra oscuro", "it takes the keyboard");
+    choose("end enter", &mut cx);
     assert_eq!(mode(&cx), ThemeMode::Khipu);
-    stage.settle(&mut cx);
-    stage.keys(&mut cx, "enter");
-    assert_eq!(mode(&cx), ThemeMode::Khipu.next(true));
+    assert!(khipu.model.read_with(&cx, |model, _| model.khipu_spotlight.is_none()));
 }
 
 /// The light goes out by itself, and nothing goes on being drawn. Without animations it is still.
