@@ -57,6 +57,7 @@ pub struct CaptionWords {
 #[derive(IntoElement)]
 pub struct WindowFrame {
     title: SharedString,
+    state: Option<(SharedString, f32)>,
     words: CaptionWords,
     icon: Option<AnyElement>,
     children: Vec<AnyElement>,
@@ -72,7 +73,7 @@ struct Frame {
 
 impl WindowFrame {
     pub fn new(title: impl Into<SharedString>, words: CaptionWords) -> Self {
-        Self { title: title.into(), words, icon: None, children: Vec::new() }
+        Self { title: title.into(), state: None, words, icon: None, children: Vec::new() }
     }
 
     /// What a window that will hold one is opened with.
@@ -83,6 +84,12 @@ impl WindowFrame {
     /// The app's icon, 16 px.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// What is said right after the title, as it is, and how much of it is there, from 0 to 1.
+    pub fn state(mut self, state: Option<(SharedString, f32)>) -> Self {
+        self.state = state;
         self
     }
 }
@@ -117,6 +124,11 @@ impl RenderOnce for WindowFrame {
         });
 
         let ink = if window.is_window_active() { theme.palette.text } else { theme.palette.tertiary };
+        let name = match &self.state {
+            Some((state, _)) => format!("{}{state}", self.title).into(),
+            None => self.title.clone(),
+        };
+        let state = self.state.map(|(state, share)| div().flex_none().opacity(share).child(Label::caption(state)));
         let bar = div()
             .flex_none()
             .h(bar(cx))
@@ -132,7 +144,7 @@ impl RenderOnce for WindowFrame {
                     .pl(SECTION_GAP)
                     .window_control_area(WindowControlArea::Drag)
                     .children(self.icon)
-                    .child(Label::caption(self.title.clone()).truncate()),
+                    .child(div().flex().min_w_0().child(Label::caption(self.title).truncate()).children(state)),
             )
             .children(caption_buttons(self.words, window, cx));
 
@@ -140,7 +152,7 @@ impl RenderOnce for WindowFrame {
             .on(div(), cx)
             .id("window")
             .role(Role::Window)
-            .aria_label(self.title)
+            .aria_label(name)
             .track_focus(&frame.read(cx).focus)
             .on_action(|_: &NextControl, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))

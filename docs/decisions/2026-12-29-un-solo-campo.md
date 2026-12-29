@@ -37,4 +37,5 @@ Se eligió entre cuatro, probándolas en una página (está en el historial de G
 ## La pausa
 
 El mismo día, pausar pasó a «Más opciones» y dejó de decirse encima de la lista: casi nunca se usa. Sigue
-en la bandeja, cuyo icono dice si está en pausa.
+en la bandeja, cuyo icono dice si está en pausa. Mientras lo está, y solo entonces, el título de la ventana
+dice «Khipu · En pausa», también en la barra de tareas.

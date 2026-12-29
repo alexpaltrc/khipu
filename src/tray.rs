@@ -320,7 +320,7 @@ impl Tray {
         }
     }
 
-    /// Whether expansions are paused, for the one screen that shows it.
+    /// Whether expansions are paused, for the window that says so in its title.
     ///
     /// The tray is where this lives — it owns the timed pause, the icon and the menu label — so the
     /// window asks rather than keeping a second copy that could disagree with the icon beside the

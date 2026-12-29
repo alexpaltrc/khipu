@@ -34,7 +34,7 @@ use std::mem::Discriminant;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable, RenderImage, Subscription, Window, div, img, prelude::*, px};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable, RenderImage, SharedString, Subscription, Window, div, img, prelude::*, px};
 use khipu_kit::motion::Presence;
 use khipu_kit::{CaptionWords, InfoBar, Tone, WindowFrame};
 
@@ -65,6 +65,10 @@ pub struct MainWindow {
     /// Drawn in this order, each over the one before.
     over: [AnyView; 3],
     bar: Presence<(Tone, String)>,
+    /// What the title bar says after the name.
+    state: Presence<SharedString>,
+    /// The title the taskbar has.
+    title: String,
     /// The app's icon, at the scale it was drawn for.
     icon: Option<(f32, Arc<RenderImage>)>,
     /// Where the keyboard is on a page that asks for nothing.
@@ -76,6 +80,8 @@ impl MainWindow {
     pub fn new(khipu: &Khipu, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let title = title(khipu.model.read(cx));
+        window.set_window_title(&title);
         Self {
             page: Self::page(khipu, window, cx),
             kind: std::mem::discriminant(&khipu.model.read(cx).view),
@@ -86,6 +92,8 @@ impl MainWindow {
                 cx.new(|cx| transfer::Transfer::new(khipu, window, cx)).into(),
             ],
             bar: Presence::default(),
+            state: state(khipu.model.read(cx)).map_or_else(Presence::default, |state| Presence::of(state.into())),
+            title,
             icon: None,
             focus,
             _watching: cx.observe_in(&khipu.model, window, Self::follow),
@@ -115,6 +123,12 @@ impl MainWindow {
     }
 
     fn follow(&mut self, model: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) {
+        // Here and not when drawing: down in the taskbar nothing is drawn.
+        let title = title(model.read(cx));
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let kind = std::mem::discriminant(&model.read(cx).view);
         if self.kind != kind {
             self.kind = kind;
@@ -140,6 +154,16 @@ impl MainWindow {
         self.icon = Some((scale, icon.clone()));
         icon
     }
+}
+
+/// What the title says after Khipu's name: that expansions are paused, and otherwise nothing.
+fn state(model: &AppState) -> Option<&'static str> {
+    model.paused.then(|| words::text(model, " · En pausa", " · Paused", " · Naka-pause", " · रुका हुआ"))
+}
+
+/// What the window is called, in the taskbar too.
+fn title(model: &AppState) -> String {
+    format!("{}{}", install::app_name(), state(model).unwrap_or_default())
 }
 
 impl Render for MainWindow {
@@ -168,13 +192,18 @@ impl Render for MainWindow {
             }
             None => self.bar.hide(),
         }
+        match state(model) {
+            Some(state) => self.state.show(state.into()),
+            None => self.state.hide(),
+        }
+        let state = self.state.frame(window, cx).map(|(state, share)| (state.clone(), share));
         let bar = self.bar.frame(window, cx).map(|((tone, text), phase)| {
             let (hold, shut) = (self.khipu.clone(), self.khipu.clone());
             InfoBar::new("message", *tone, text.clone(), phase)
                 .on_hold(move |over, _, cx| hold.change(cx, |model| model.hold_note(false, *over)))
                 .on_close(close, move |_, _, cx| shut.change(cx, |model| model.close_note(false)))
         });
-        let frame = WindowFrame::new(install::app_name(), caption).icon(img(icon).size(px(ICON))).child(
+        let frame = WindowFrame::new(install::app_name(), caption).state(state).icon(img(icon).size(px(ICON))).child(
             div()
                 .flex()
                 .flex_col()

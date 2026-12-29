@@ -162,8 +162,8 @@ pub struct AppState {
     /// Whether expansions are paused right now.
     ///
     /// A *copy*, which the shell keeps true. The pause belongs to [`crate::tray::Tray`]: it owns the
-    /// timed one, the icon and the menu's words. The copy is what lets «Más
-    /// opciones» offer to pause or to go on without a screen ever being handed the tray.
+    /// timed one, the icon and the menu's words. The copy is what lets «Más opciones» offer to pause or
+    /// to go on, and the window's title say it, without a screen ever being handed the tray.
     pub paused: bool,
     /// How the typing watch is doing: a copy too, and kept true the same way.
     pub watch: Health,

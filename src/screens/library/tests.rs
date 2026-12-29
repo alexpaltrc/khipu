@@ -274,14 +274,42 @@ fn pausing_is_in_the_menu_and_only_a_failure_is_said() {
         stage.settle(cx);
         khipu.model.update(cx, |model, _| model.take_asks()).iter().any(|ask| matches!(ask, crate::app::Ask::TogglePause))
     };
+    let title = |cx: &mut TestAppContext| stage.with(cx, |window, _| window.window_title());
+    let paused = format!("{} · En pausa", crate::install::app_name());
     assert!(toggle(&mut cx, t.tray_pause));
     cx.update(|cx| khipu.change(cx, |model| model.paused = true));
+    assert_eq!(title(&mut cx), paused, "the taskbar has it at once");
     stage.settle(&mut cx);
+    assert!(says(&mut cx, &stage, &paused));
     assert!(!says(&mut cx, &stage, "Sin respuesta"));
     assert!(toggle(&mut cx, t.tray_resume));
+    cx.update(|cx| khipu.change(cx, |model| model.paused = false));
+    stage.settle(&mut cx);
+    assert_eq!(title(&mut cx), crate::install::app_name());
+    assert!(!says(&mut cx, &stage, &paused));
     cx.update(|cx| khipu.change(cx, |model| model.watch.failed = true));
     stage.settle(&mut cx);
     assert!(says(&mut cx, &stage, "Sin respuesta"));
+}
+
+/// It is said from the first frame of a window that opens paused.
+#[test]
+fn the_title_says_it_is_paused_in_every_theme_scale_and_language() {
+    let paused = |lang| {
+        let mut state = library("lib-paused");
+        (state.paused, state.settings.lang) = (true, lang);
+        state
+    };
+    let (mut cx, _khipu, stage) = whole(paused(Lang::Es), 2.0);
+    for (theme, palette) in themes() {
+        cx.update(|cx| put_on(palette, cx));
+        stage.settle(&mut cx);
+        save(&stage.shoot(&mut cx), &format!("paused-{theme}"));
+    }
+    for (lang, scale) in [(Lang::Es, 1.0), (Lang::En, 1.25), (Lang::Fil, 1.5), (Lang::Hi, 2.0)] {
+        let (mut cx, _khipu, stage) = whole(paused(lang), scale);
+        save(&stage.shoot(&mut cx), &format!("paused-{lang:?}-{scale}"));
+    }
 }
 
 /// Esc takes one thing away at a time.

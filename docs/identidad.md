@@ -29,6 +29,7 @@ texto se mira aquí; si falta una palabra, se añade. Las novedades ya publicada
 | Donde queda al cerrar la ventana | bandeja | tray | tray | ट्रे | |
 | Lo que guarda sola por si algo falla | copia de seguridad | backup | backup | बैकअप | respaldo |
 | Dejar de expandir un rato y volver | pausar, reanudar | pause, resume | i-pause, ipagpatuloy | रोकें, फिर शुरू करें | suspender, detener |
+| Lo que se dice mientras está así | en pausa | paused | naka-pause | रुका हुआ | detenido, inactivo |
 | Que una expansión o un ajuste funcione o no | encender, apagar | turn on, turn off | i-on, i-off | चालू करें, बंद करें | activar, habilitar, desactivar |
 | Quitar una expansión o una carpeta | eliminar | delete | tanggalin | हटाएँ | borrar (vale para vaciar un campo) |
 | La punta que señala o despliega | flecha | arrow | arrow | तीर | |
