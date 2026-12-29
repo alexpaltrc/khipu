@@ -163,6 +163,8 @@ pub struct AppState {
     pub load_error: Option<String>,
     /// Whether Windows will start this copy at login, for the welcome's last tip.
     pub autostart_enabled: bool,
+    /// Installed as a package: Windows deletes the expansions along with it.
+    pub installed: bool,
     pub exe_path: PathBuf,
     /// Whether several are being chosen: every row has a box, a click ticks it, and the island has
     /// the actions on what is ticked.
@@ -272,6 +274,7 @@ impl AppState {
             load_error,
             // Asked with the path: a Run entry naming a different copy starts that one, not this one.
             autostart_enabled: autostart::is_enabled(&exe_path),
+            installed: crate::install::is_packaged(),
             exe_path,
             picking: false,
             selected: BTreeSet::new(),

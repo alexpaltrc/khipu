@@ -136,13 +136,25 @@ impl Render for Settings {
         };
         let export = Button::new("export", text("Exportar", "Export", "I-export", "निर्यात")).on_click(run(|model| model.export_expansions()));
         let import = Button::new("import", text("Importar", "Import", "I-import", "आयात")).on_click(run(|model| model.import_expansions()));
+        let mut about = text(
+            "Guárdalas en un archivo, o trae las de otra computadora.",
+            "Save them to a file, or bring in the ones from another computer.",
+            "I-save sa isang file, o kunin ang mula sa ibang computer.",
+            "इन्हें फ़ाइल में सहेजें, या दूसरे कंप्यूटर से लाएँ।",
+        )
+        .to_owned();
+        // The portable copy keeps them in its own folder, and there is nothing to uninstall.
+        if model.installed {
+            about.push(' ');
+            about.push_str(text(
+                "Si desinstalas Khipu, se borran tus expansiones. Expórtalas antes.",
+                "If you uninstall Khipu, your expansions are deleted. Export them first.",
+                "Kapag in-uninstall mo ang Khipu, mabubura ang mga expansion mo. I-export muna ang mga ito.",
+                "Khipu को अनइंस्टॉल करने पर आपके विस्तार मिट जाते हैं। पहले उन्हें निर्यात करें।",
+            ));
+        }
         let transfer = CardRow::new(t.transfer_section)
-            .about(text(
-                "Guárdalas en un archivo, o trae las de otra computadora.",
-                "Save them to a file, or bring in the ones from another computer.",
-                "I-save sa isang file, o kunin ang mula sa ibang computer.",
-                "इन्हें फ़ाइल में सहेजें, या दूसरे कंप्यूटर से लाएँ।",
-            ))
+            .about(about)
             .control(div().flex().gap(GAP).child(export).child(import));
         let review = (!model.library_issues.is_empty()).then(|| {
             let review = Button::new("review", text("Revisar", "Review", "Suriin", "देखें"));

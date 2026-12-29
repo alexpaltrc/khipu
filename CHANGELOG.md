@@ -5,6 +5,11 @@ was published.
 
 ## Unreleased
 
+### Added
+
+- Settings says, next to Export and only in the installed edition, that uninstalling Khipu
+  deletes them.
+
 ### Changed
 
 - One word for each thing in the four languages: program, pause and resume, turn on and off, arrow, and

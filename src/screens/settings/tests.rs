@@ -47,6 +47,7 @@ fn full(name: &str, lang: Lang) -> AppState {
     state.settings.prefix = ":".to_owned();
     state.settings.excluded_apps = vec![app("Dibujo"), app("Terminal")];
     state.hotkey = Some(HotkeyWatch::idle(taken()));
+    state.installed = true;
     state.open_settings();
     state
 }
@@ -326,6 +327,18 @@ fn the_question_about_a_prefix_outlives_the_window() {
     stage.keys(&mut cx, "escape");
     stage.settle(&mut cx);
     assert_eq!((prefix(&khipu, &cx).as_str(), asked(&khipu, &cx)), ("z", true));
+}
+
+/// Only the installed copy takes the expansions with it, and only there it is said.
+#[test]
+fn an_installed_copy_says_that_uninstalling_deletes_the_expansions() {
+    for installed in [false, true] {
+        let mut state = full("settings-uninstall", Lang::Es);
+        state.installed = installed;
+        let (mut cx, _khipu, stage) = open(state, ROOMY, 1.0);
+        let Some(export) = stage.heard(&mut cx, "Exportar") else { panic!("there is nothing to export with") };
+        assert_eq!(export.description().unwrap_or_default().contains("Si desinstalas Khipu"), installed);
+    }
 }
 
 /// A program goes on the list from the menu and off with its cross.
