@@ -319,9 +319,11 @@ fn the_knob_is_in_the_middle_of_its_track() {
                 let shade = |y: u32| i32::from(image.get_pixel(x, y).0[0]);
                 let knob = shade(tall / 2);
                 for near in [30, 60, 100] {
+                    // From its middle out, so that the edge of the track is never taken for it.
                     let is_knob = |y: &u32| (shade(*y) - knob).abs() < near;
-                    let (first, last) = ((0..tall).find(is_knob), (0..tall).rev().find(is_knob));
-                    let air = (first.unwrap_or_default(), tall - 1 - last.unwrap_or_default());
+                    let up = (0..tall / 2).rev().take_while(is_knob).count() as u32;
+                    let down = (tall / 2..tall).take_while(is_knob).count() as u32;
+                    let air = (tall / 2 - up, tall - tall / 2 - down);
                     assert!(air.0 == air.1 && air.0 > 0, "{air:?} at {scale}, on {on}, hovered {hovered}");
                 }
             }

@@ -5,6 +5,11 @@ was published.
 
 ## Unreleased
 
+### Changed
+
+- The edge of an empty box, of a switch that is off and the foot of a field have a colour of their own
+  (`Palette::stroke`), at least 3:1 against every surface. Boxes and circles are 20 px, up from 18.
+
 ### Fixed
 
 - Keep both the accessible name and the overflow tooltip on a GPUI label. Reveal

@@ -214,6 +214,8 @@ impl View for TextField {
             let share = if invalid { 1.0 } else { hover.max(lit) };
             layer().border_2().border_color(mix(ring, p.accent_fill, lit).opacity(share))
         });
+        // Its foot is what says that it can be written in.
+        let foot = (!p.contrast && !invalid && shown > 0.0).then(|| layer().border_b_1().border_color(p.stroke.opacity(shown)));
         let underline = (!self.bare && !p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
 
         let room = div()
@@ -265,6 +267,7 @@ impl View for TextField {
             .child(room)
             .children(self.trailing)
             .children(outline)
+            .children(foot)
             .children(underline)
             .children(bar)
             .children(told)

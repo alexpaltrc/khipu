@@ -50,6 +50,8 @@ pub struct Palette {
     pub hairline: Hsla,
     /// The edge of something that can be pressed or typed in.
     pub line_strong: Hsla,
+    /// What there is to see of a control that is empty: the edge of a box or a switch, the foot of a field.
+    pub stroke: Hsla,
 
     pub text: Hsla,
     pub secondary: Hsla,
@@ -132,6 +134,7 @@ impl Palette {
             control_text: hex(0x1B1B1B),
             hairline: hex(0xE0E0E0),
             line_strong: hex(0xD4D4D4),
+            stroke: hex(0x868686),
             text: hex(0x1B1B1B),
             secondary: hex(0x5F5F5F),
             tertiary: hex(0x707070),
@@ -166,6 +169,7 @@ impl Palette {
             control_text: white(),
             hairline: hex(0x333333),
             line_strong: hex(0x454545),
+            stroke: hex(0x9A9A9A),
             text: white(),
             secondary: hex(0xCFCFCF),
             tertiary: hex(0x9E9E9E),
@@ -218,6 +222,7 @@ impl Palette {
             control_text: hex(0x211B37),
             hairline: hex(0xBBADEC),
             line_strong: hex(0x5B4878),
+            stroke: hex(0x5B4878),
             text: hex(0x211B37),
             secondary: hex(0x392F52),
             tertiary: hex(0x3E3358),
@@ -250,6 +255,7 @@ impl Palette {
             control_text: bytes(c.button_text),
             hairline: text,
             line_strong: bytes(c.button_text),
+            stroke: bytes(c.button_text),
             text,
             secondary: text,
             tertiary: text,
@@ -399,7 +405,7 @@ mod tests {
         let p = Palette::contrast(Contrast { window, text, highlight, highlight_text, hotlight, gray, button_face, button_text });
         let (selection, selected) = p.selection();
         let used = [
-            p.window, p.card, p.sunken, p.paper, p.control, p.control_hover, p.control_pressed, p.control_text, p.hairline, p.line_strong, p.text,
+            p.window, p.card, p.sunken, p.paper, p.control, p.control_hover, p.control_pressed, p.control_text, p.hairline, p.line_strong, p.stroke, p.text,
             p.secondary, p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_fill,
             p.on_accent, p.spotlight, p.pill(), selection,
         ];
@@ -416,21 +422,37 @@ mod tests {
         [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
     }
 
-    /// Words keep the contrast the web asks for on everything they can stand on.
-    #[test]
-    fn words_can_be_read_on_every_surface() {
+    /// How far apart two colours are, as the web measures it.
+    fn apart(a: Hsla, b: Hsla) -> f32 {
         let light = |c: Hsla| {
             let c = c.to_rgb();
             let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
             0.2126 * r + 0.7152 * g + 0.0722 * b
         };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// Words keep the contrast the web asks for on everything they can stand on.
+    #[test]
+    fn words_can_be_read_on_every_surface() {
         for (_, p) in crate::studio::themes() {
             for ink in [p.text, p.secondary, p.tertiary, p.danger, p.caution, p.success] {
                 for (ink, surface) in [(ink, p.window), (ink, p.card), (ink, p.paper), (p.on_control(ink), p.control)] {
-                    let (a, b) = (light(ink), light(surface));
-                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                    let ratio = apart(ink, surface);
                     assert!(ratio >= 4.4, "{:?} on {:?}: {ratio}", ink.to_rgb(), surface.to_rgb());
                 }
+            }
+        }
+    }
+
+    /// An empty box, a switch that is off and the foot of a field are there to be seen, wherever they stand.
+    #[test]
+    fn an_empty_control_can_be_told() {
+        for (name, p) in crate::studio::themes().into_iter().filter(|(_, p)| !p.contrast) {
+            for surface in [p.window, p.card, p.sunken, p.paper, p.control, p.control_hover] {
+                let ratio = apart(p.stroke, surface);
+                assert!(ratio >= 3.0, "{name}: {ratio} on {:?}", surface.to_rgb());
             }
         }
     }

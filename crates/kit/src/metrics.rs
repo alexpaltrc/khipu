@@ -34,7 +34,7 @@ pub const STACK_GAP: Pixels = px(18.0);
 
 /// The height of a button, a field or a line of a menu.
 pub const CONTROL: Pixels = px(32.0);
-pub const CHECKBOX: Pixels = px(18.0);
+pub const CHECKBOX: Pixels = px(20.0);
 
 pub const RADIUS: Pixels = px(4.0);
 /// Sections, dialogs, menus and cards.

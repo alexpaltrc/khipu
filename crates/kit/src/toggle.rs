@@ -130,7 +130,7 @@ impl RenderOnce for Switch {
 fn paint_switch(p: &Palette, track: Bounds<Pixels>, on: bool, [share, grown, held]: [f32; 3], window: &mut Window) {
     let ink = share.clamp(0.0, 1.0);
     let body = fill(track, p.melt(p.control, p.accent_fill, ink)).corner_radii(px(HEIGHT / 2.0));
-    window.paint_quad(body.border_widths(px(1.0)).border_color(p.melt(p.line_strong, p.accent_fill, ink)));
+    window.paint_quad(body.border_widths(px(1.0)).border_color(p.melt(p.stroke, p.accent_fill, ink)));
 
     // Each size it rests at leaves whole device pixels over and under it, or it could not be centred.
     let fit = |radius: f32| HEIGHT / 2.0 - f32::from(window.pixel_snap(px(HEIGHT / 2.0 - radius)));
@@ -184,7 +184,7 @@ impl RenderOnce for Tick {
             .rounded(RADIUS)
             .bg(p.melt(p.control, p.accent_fill, filled))
             .border_1()
-            .border_color(p.melt(p.line_strong, p.accent_fill, filled))
+            .border_color(p.melt(p.stroke, p.accent_fill, filled))
             .child(tick.absolute().inset(px(-1.0)))
     }
 }

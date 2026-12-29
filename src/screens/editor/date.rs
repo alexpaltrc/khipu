@@ -114,7 +114,7 @@ impl Date {
                 .rounded_full()
                 .bg(p.melt(p.control, p.accent_fill, share.clamp(0.0, 1.0)))
                 .border_1()
-                .border_color(p.melt(p.line_strong, p.accent_fill, share.clamp(0.0, 1.0)))
+                .border_color(p.melt(p.stroke, p.accent_fill, share.clamp(0.0, 1.0)))
                 .flex()
                 .items_center()
                 .justify_center()

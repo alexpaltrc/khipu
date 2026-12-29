@@ -199,7 +199,7 @@ impl Drawn {
             // The accent of the circle gathers into the box.
             let full = self.ticked.max(1.0 - tone);
             let there = if p.contrast { (self.boxed * tone).round() } else { self.boxed * share };
-            let (ground, edge) = (p.melt(p.paper, p.accent_fill, full), p.melt(p.line_strong, p.accent_fill, full));
+            let (ground, edge) = (p.melt(p.paper, p.accent_fill, full), p.melt(p.stroke, p.accent_fill, full));
             window.paint_quad(fill(whole, ground.opacity(there)).corner_radii(RADIUS).border_widths(px(1.0)).border_color(edge.opacity(there)));
         }
 
