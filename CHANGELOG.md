@@ -7,6 +7,10 @@ was published.
 
 ### Changed
 
+- In a contrast theme, what is chosen or has the pointer on it takes the pair Windows keeps for it,
+  Highlight and HighlightText, ground and ink at once and down to the last icon, instead of an outline
+  (`crates/kit/src/ground.rs`). The keyboard keeps its own. The separators of a date can be read in the
+  themes whose buttons are the other way round from their windows.
 - Khipu follows the text size of Windows (Accessibility › Text size), and changes with it while open.
   Letters, icons, controls, rows and the title bar grow together, and what no longer fits scrolls or goes
   to another line. No text is under 12 px, not even on a short screen.

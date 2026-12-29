@@ -21,8 +21,10 @@
 //!
 //! A palette is made from what Windows says (the accent, or the colours of a contrast theme) as
 //! plain bytes: reading Windows is the app's business, not this crate's. In a contrast theme every
-//! role is one of the user's colours exactly as it is, never mixed, and a wash becomes an outline
-//! ([`Palette::ring`]).
+//! role is one of the user's colours exactly as it is, never mixed, and what is chosen or
+//! pointed at takes a pair of its own, ground and ink ([`crate::ground`]).
+
+use crate::ground::{self, Ground};
 
 use gpui::{App, BoxShadow, Global, HighlightStyle, Hsla, Rgba, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, black, px, white};
 
@@ -301,9 +303,9 @@ impl Palette {
             secondary: text,
             tertiary: text,
             disabled: gray,
-            hover: window,
-            selected: window,
-            selected_hover: window,
+            hover: bytes(c.highlight),
+            selected: bytes(c.highlight),
+            selected_hover: bytes(c.highlight),
             danger: text,
             caution: text,
             success: text,
@@ -312,6 +314,47 @@ impl Palette {
             accent_fill: bytes(c.highlight),
             on_accent: bytes(c.highlight_text),
             spotlight: bytes(c.hotlight),
+        }
+    }
+
+    /// A contrast theme on something else than its page: one ground and one ink for everything there.
+    fn grounded(self, ground: Ground) -> Self {
+        let (ground, ink) = match ground {
+            Ground::Page => return self,
+            Ground::Lit => (self.accent_fill, self.on_accent),
+            Ground::Turned => (self.on_accent, self.accent_fill),
+        };
+        Self {
+            light: self.light,
+            contrast: self.contrast,
+            solid: self.solid,
+            depth: self.depth,
+            window: ground,
+            card: ground,
+            sunken: ground,
+            paper: ground,
+            control: ground,
+            control_hover: ground,
+            control_pressed: ground,
+            control_text: ink,
+            hairline: ink,
+            line_strong: ink,
+            stroke: ink,
+            text: ink,
+            secondary: ink,
+            tertiary: ink,
+            disabled: ink,
+            hover: ink,
+            selected: ink,
+            selected_hover: ink,
+            danger: ink,
+            caution: ink,
+            success: ink,
+            accent: ink,
+            accent_text: ink,
+            accent_fill: ink,
+            on_accent: ground,
+            spotlight: ink,
         }
     }
 
@@ -378,11 +421,6 @@ impl Palette {
         if self.contrast { self.window } else { color.opacity(self.by_depth(0.09, 0.16)) }
     }
 
-    /// The outline that takes the place of a wash in a contrast theme.
-    pub fn ring(&self) -> Option<Hsla> {
-        self.contrast.then_some(self.text)
-    }
-
     /// The shadow of a tooltip, too short to reach the control it is about.
     pub fn tip_shadow(&self) -> Vec<BoxShadow> {
         self.shadow(4.0, 8.0)
@@ -427,8 +465,10 @@ impl Default for Theme {
 }
 
 impl Theme {
+    /// In a contrast theme, as it is on the ground of what is being drawn ([`crate::ground`]).
     pub fn of(cx: &App) -> Self {
-        cx.try_global().copied().unwrap_or_default()
+        let theme: Self = cx.try_global().copied().unwrap_or_default();
+        if theme.palette.contrast { Self { palette: theme.palette.grounded(ground::now()), ..theme } } else { theme }
     }
 
     /// Puts it on at once: every window is drawn again in it, and Windows' own edges follow.
@@ -494,7 +534,18 @@ mod tests {
             p.on_accent, p.spotlight, p.pill(), selection,
         ];
         assert!(used.into_iter().chain(selected).all(|color| named.contains(&bytes_of(color))));
-        assert!(p.popup_shadow().is_empty() && p.ring() == Some(p.text));
+        assert!(p.popup_shadow().is_empty());
+        // What is chosen or pointed at takes the pair Windows has for it, ground and ink.
+        assert_eq!([p.hover, p.selected, p.selected_hover].map(bytes_of), [highlight; 3]);
+        for (lit, (under, over)) in [(p.grounded(Ground::Lit), (highlight, highlight_text)), (p.grounded(Ground::Turned), (highlight_text, highlight))] {
+            let grounds = [lit.window, lit.card, lit.sunken, lit.paper, lit.control, lit.control_hover, lit.control_pressed, lit.on_accent, lit.pill()];
+            assert!(grounds.into_iter().all(|color| bytes_of(color) == under));
+            let inks = [
+                lit.text, lit.secondary, lit.tertiary, lit.disabled, lit.control_text, lit.hairline, lit.line_strong, lit.stroke, lit.danger, lit.caution, lit.success,
+                lit.accent, lit.accent_text, lit.accent_fill, lit.spotlight, lit.hover, lit.selected, lit.selected_hover,
+            ];
+            assert!(inks.into_iter().all(|color| bytes_of(color) == over));
+        }
         // Each ink stands on its own surface, however the user has paired them.
         assert_eq!([p.window, p.card, p.paper].map(bytes_of), [window; 3]);
         assert_eq!((bytes_of(p.control), bytes_of(p.on_control(p.danger))), (button_face, button_text));

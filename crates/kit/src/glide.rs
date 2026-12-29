@@ -26,6 +26,10 @@
 //! mid-flight without a stop. Two rules keep it honest: it never trails by more than the size of
 //! what it is heading for, and turning back is immediate. What is being scrolled carries it along.
 //!
+//! In a contrast theme it does not travel: the words on it change with it, so it is only ever where they
+//! were laid out for it. What is on it asks ([`Glide::lit`]) and draws itself on that ground
+//! ([`crate::ground`]).
+//!
 //! It asks for a frame only while something is still moving. The group must not hold a cached view:
 //! its targets would not say where they are.
 
@@ -33,13 +37,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    AnyElement, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     Instant, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Size, SpringState,
-    Styled, Window, canvas, fill, outline, point, px, size,
+    Styled, Window, canvas, fill, point, px, size,
 };
 
 use crate::motion::{GLIDE, elapsed};
-use crate::theme::Palette;
+use crate::theme::{Palette, Theme};
 
 const FADE_IN: f32 = 0.10;
 const FADE_OUT: f32 = 0.16;
@@ -95,6 +99,8 @@ struct State {
     pressed: bool,
     /// The pointer has left the window, though GPUI still knows where it was.
     outside: bool,
+    /// What was told that it is lit when it was laid out, for a contrast theme.
+    shown: Option<usize>,
     /// What the shape is on, and where that was in the last frame.
     on: Option<(usize, Edges)>,
     at: [SpringState; 4],
@@ -175,14 +181,16 @@ pub struct Look {
     pub hairline: Option<Hsla>,
     /// A short upright line where the shape begins, as Windows marks what is chosen in a list.
     pub mark: Option<Hsla>,
-    /// In a contrast theme, an outline in place of the wash.
-    pub ring: Option<Hsla>,
+    /// An edge around the shape, for one that the wash alone would not tell from what it is on.
+    pub edge: Option<Hsla>,
+    /// The words change with it, and could not be read halfway.
+    pub contrast: bool,
 }
 
 impl Look {
     /// The buttons of a bar, the lines of a menu.
     pub fn controls(p: &Palette) -> Self {
-        Self { wash: p.selected_hover, pressed: p.hover, radius: crate::metrics::RADIUS, hairline: None, mark: None, ring: p.ring() }
+        Self { wash: p.selected_hover, pressed: p.hover, radius: crate::metrics::RADIUS, hairline: None, mark: None, edge: None, contrast: p.contrast }
     }
 
     /// The rows of a list, with a line between them.
@@ -223,7 +231,14 @@ impl Glide {
     /// Says what is lit, whatever the pointer and the keyboard are on: for a group in which what is
     /// seen lit is what Enter does.
     pub fn tell(&self, key: Option<usize>) {
-        self.0.borrow_mut().told = Some(key);
+        let mut state = self.0.borrow_mut();
+        (state.told, state.shown) = (Some(key), key);
+    }
+
+    /// Whether `key` is to be drawn as what is lit: see [`crate::ground`]. Never, unless the theme is one
+    /// of contrast.
+    pub fn lit(&self, key: usize, cx: &App) -> bool {
+        self.0.borrow().shown == Some(key) && Theme::of(cx).palette.contrast
     }
 
     /// Wherever it goes next, it is there at once: what is lit is another thing, not the next one.
@@ -307,8 +322,15 @@ impl Element for Layer {
         let pointed = hitbox.is_hovered(window) && !cx.has_active_drag();
         let mut state = self.state.borrow_mut();
         let over = (pointed && !state.outside).then(|| window.mouse_position());
-        let goal = state.goal(over, window.last_input_was_keyboard());
-        if state.step(goal, cx.background_executor().now(), !cx.reduce_motion()) {
+        let mut goal = state.goal(over, window.last_input_was_keyboard());
+        let next = std::mem::replace(&mut state.shown, goal);
+        if self.look.contrast && next != goal {
+            // The words come first: they are laid out for it in the next frame, and it is under them then.
+            goal = next;
+            window.request_animation_frame();
+        }
+        let motion = !cx.reduce_motion() && !self.look.contrast;
+        if state.step(goal, cx.background_executor().now(), motion) {
             window.request_animation_frame();
         }
         self.paint_shape(&state, bounds, window);
@@ -339,16 +361,15 @@ impl Layer {
                 }
                 if state.alpha > 0.0 {
                     let wash = if state.pressed { self.look.pressed } else { self.look.wash };
-                    let quad = match self.look.ring {
-                        // Never half there: it would be a colour the user did not choose.
-                        Some(color) => outline(shape, color.opacity(state.alpha.round()), BorderStyle::Solid).border_widths(px(2.0)),
-                        None => fill(shape, wash.opacity(state.alpha)),
-                    };
+                    let mut quad = fill(shape, wash.opacity(state.alpha));
+                    if let Some(edge) = self.look.edge {
+                        quad = quad.border_widths(px(2.0)).border_color(edge.opacity(state.alpha));
+                    }
                     let on = state.on.and_then(|(on, _)| state.targets.iter().find(|target| target.key == on));
                     let within = on.map(|target| ContentMask { bounds: target.within });
                     window.with_content_mask(within, |window| {
                         window.paint_quad(quad.corner_radii(self.look.radius));
-                        if let Some(color) = self.look.mark.filter(|_| self.look.ring.is_none()) {
+                        if let Some(color) = self.look.mark.filter(|_| !self.look.contrast) {
                             let at = point(shape.left(), shape.center().y - MARK.height / 2.0);
                             window.paint_quad(fill(window.pixel_snap_bounds(Bounds::new(at, MARK)), color.opacity(state.alpha)).corner_radii(MARK.width / 2.0));
                         }

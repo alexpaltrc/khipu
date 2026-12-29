@@ -36,6 +36,7 @@ use gpui::{
 
 use crate::glide::{Glide, Look};
 use crate::glyph;
+use crate::ground::on;
 use crate::icon::Icon;
 use crate::keys::{Down, First, Last, Left, NextControl, Pick, PreviousControl, Right, Up, inner_ring, is_keyed, shortcut};
 use crate::label::{Ink, Label};
@@ -332,15 +333,16 @@ impl Menu {
         let mut line = |mut item: Item, half: bool, cx: &App| {
             let (i, stop) = (key, stops.get(key));
             key += 1;
-            let look = item.draw(half, cx);
-            let line = look
-                .children(stop.filter(|stop| stop.enabled).map(|_| glide.target(i)))
-                .id(("line", i))
-                .map(|el| describe(el, &item, part))
-                .aria_position_in_set(i + 1)
-                .aria_size_of_set(count)
-                .when(lit == Some(i), |el| el.aria_active_descendant())
-                .when_some(stop.filter(|stop| stop.enabled).map(|stop| stop.run.clone()), |el, run| el.on_click(move |_, window, cx| run(window, cx)));
+            let line = on(glide.lit(i, cx), || {
+                item.draw(half, cx)
+                    .children(stop.filter(|stop| stop.enabled).map(|_| glide.target(i)))
+                    .id(("line", i))
+                    .map(|el| describe(el, &item, part))
+                    .aria_position_in_set(i + 1)
+                    .aria_size_of_set(count)
+                    .when(lit == Some(i), |el| el.aria_active_descendant())
+                    .when_some(stop.filter(|stop| stop.enabled).map(|stop| stop.run.clone()), |el, run| el.on_click(move |_, window, cx| run(window, cx)))
+            });
             match item.tip {
                 Some(tip) => Tipped::new(("tip", i), tip).flex_1().flex().child(line).into_any_element(),
                 None => line.into_any_element(),
@@ -535,16 +537,17 @@ impl RenderOnce for Line {
             self.tabbed.then(|| window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone().tab_stop(!self.item.disabled));
         let keyed = focus.as_ref().is_some_and(|focus| is_keyed(focus, window));
         let beside = self.lit && !focus.as_ref().is_some_and(|focus| focus.is_focused(window));
-        let look = self.item.draw(false, cx);
         let role = if self.item.checked.is_some() { Role::CheckBox } else { Role::ListBoxOption };
-        look.children((!self.item.disabled).then(|| glide.target(key)))
-            .id(self.id)
-            .children(keyed.then(|| inner_ring(cx)))
-            .map(|el| describe(el, &self.item, role))
-            .aria_selected(self.lit)
-            .when(beside, |el| el.aria_active_descendant())
-            // So that Enter is this line's, and not the dialog's.
-            .when_some(focus, |el, focus| el.track_focus(&focus).key_context("Button"))
-            .when_some(self.item.run.filter(|_| !self.item.disabled), |el, run| el.on_click(move |_, window, cx| run(window, cx)))
+        on(glide.lit(key, cx), || {
+            self.item.draw(false, cx).children((!self.item.disabled).then(|| glide.target(key)))
+                .id(self.id)
+                .children(keyed.then(|| inner_ring(cx)))
+                .map(|el| describe(el, &self.item, role))
+                .aria_selected(self.lit)
+                .when(beside, |el| el.aria_active_descendant())
+                // So that Enter is this line's, and not the dialog's.
+                .when_some(focus, |el, focus| el.track_focus(&focus).key_context("Button"))
+                .when_some(self.item.run.filter(|_| !self.item.disabled), |el, run| el.on_click(move |_, window, cx| run(window, cx)))
+        })
     }
 }

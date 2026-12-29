@@ -33,6 +33,7 @@ use std::time::Duration;
 use gpui::{App, Context, Div, FocusHandle, Image, ImageFormat, Pixels, Render, TestAppContext, Window, actions, black, div, img, prelude::*, px};
 use image::RgbaImage;
 
+use crate::ground;
 use crate::keys::{self, KeyNames};
 use crate::metrics::{CARD_X, CARD_Y, GAP, RADIUS_LARGE, SECTION_GAP, WIDE, control_height};
 use crate::motion::Presence;
@@ -147,18 +148,21 @@ impl Gallery {
         div().flex().flex_wrap().gap(WIDE).children(ICONS.map(Icon::new)).child(Icon::svg(ARROW)).child(Icon::svg(ARROW).turned(0.25).ink(Ink::Accent))
     }
 
-    fn list(&self, p: &Palette) -> Div {
+    fn list(&self, p: &Palette, cx: &App) -> Div {
         let rows = EXPANSIONS.iter().enumerate().map(|(i, (trigger, name, text))| {
-            div()
-                .relative()
-                .h(px(56.0))
-                .flex()
-                .flex_col()
-                .justify_center()
-                .px(CARD_X)
-                .child(self.rows.target(i))
-                .child(div().flex().items_baseline().gap(GAP).child(Label::code(*trigger).ink(Ink::Accent)).child(Label::strong(*name).truncate()))
-                .child(Label::new(*text).ink(Ink::Secondary).truncate())
+            ground::on(self.rows.lit(i, cx), || {
+                div()
+                    .relative()
+                    .text_color(Theme::of(cx).palette.text)
+                    .h(px(56.0))
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .px(CARD_X)
+                    .child(self.rows.target(i))
+                    .child(div().flex().items_baseline().gap(GAP).child(Label::code(*trigger).ink(Ink::Accent)).child(Label::strong(*name).truncate()))
+                    .child(Label::new(*text).ink(Ink::Secondary).truncate())
+            })
         });
         div().child(self.rows.under(Look::rows(p), div().flex().flex_col().children(rows)))
     }
@@ -188,7 +192,7 @@ impl Render for Gallery {
                 .child(
                     half()
                         .child(self.buttons(&p, cx))
-                        .child(self.list(&p))
+                        .child(self.list(&p, cx))
                         .child(card().px(CARD_X).py(CARD_Y).shadow(p.popup_shadow()).child(Label::strong("Una tarjeta")).child(
                             Label::caption("Con su sombra, su borde y una explicación que da la vuelta porque no cabe en una sola línea de la tarjeta.")
                                 .ink(Ink::Secondary)

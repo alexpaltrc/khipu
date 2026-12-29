@@ -24,6 +24,7 @@
 //! - [`motion`]: springs that change their mind without a jump, things that leave, and several that
 //!   come one after another. [`Count`] is a number that rolls to the next.
 //! - [`Glide`]: the one highlight that travels between the controls of a group.
+//! - [`ground`]: in a contrast theme, the ink of everything on what is chosen or pointed at.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
 //! - [`Popup`] and [`Flyout`]: what opens over the page, with a [`Menu`] or anything else in it.
 //! - [`Select`], [`Segmented`], [`Switch`] and [`Tick`]: choosing, and turning on and off.
@@ -51,6 +52,7 @@ pub mod field;
 mod frame;
 mod glide;
 pub mod glyph;
+pub mod ground;
 mod icon;
 pub mod keys;
 mod label;

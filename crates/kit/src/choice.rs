@@ -34,6 +34,7 @@ use gpui::{
 use crate::button::Button;
 use crate::glide::{Glide, Look};
 use crate::glyph;
+use crate::ground::turned;
 use crate::icon::Icon;
 use crate::keys::{Down, First, Last, Left, Right, Up, focus_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
@@ -256,34 +257,40 @@ impl RenderOnce for Segmented {
             let measure = canvas(move |at, _, _| say.borrow_mut().places.push(at), |_, _, _, _| {});
             let words = if i < self.codes { Label::code(option.clone()) } else { Label::new(option.clone()) }.silent();
             let change = change.clone();
-            div()
-                .relative()
-                .h(Face::BODY.around(SEGMENT, cx))
-                .min_w(SEGMENT)
-                .px(WIDE)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(p.melt(p.on_control(p.secondary), ink_chosen, inks[i]))
-                .child(measure.absolute().inset_0())
-                .children((!here).then(|| glide.target(i)))
-                // Body letters with no width, and their height, so that something to type stands on
-                // the line of the words beside it.
-                .child(div().min_w_0().h(Face::BODY.line_height(cx)).flex().items_baseline().child(Label::new("\u{200B}").silent()).child(words.truncate()))
-                .id(i)
-                .role(Role::RadioButton)
-                .aria_label(option)
-                .aria_toggled(if here { Toggled::True } else { Toggled::False })
-                .aria_position_in_set(i + 1)
-                .aria_size_of_set(count)
-                // The keyboard is on the whole, and Narrator on what is chosen.
-                .when(here, |el| el.aria_active_descendant())
-                .on_click(move |_, window, cx| {
-                    if let Some(change) = change.as_ref().filter(|_| !here) {
-                        change(&i, window, cx);
-                    }
-                })
+            // The one that is chosen has the pair already: this takes it the other way round.
+            let over = !here && glide.lit(i, cx);
+            turned(over, || {
+                div()
+                    .relative()
+                    .h(Face::BODY.around(SEGMENT, cx))
+                    .min_w(SEGMENT)
+                    .px(WIDE)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(if over { p.accent_fill } else { p.melt(p.on_control(p.secondary), ink_chosen, inks[i]) })
+                    .child(measure.absolute().inset_0())
+                    .children((!here).then(|| glide.target(i)))
+                    // Body letters with no width, and their height, so that something to type stands on
+                    // the line of the words beside it.
+                    .child(div().min_w_0().h(Face::BODY.line_height(cx)).flex().items_baseline().child(Label::new("\u{200B}").silent()).child(words.truncate()))
+                    .id(i)
+                    .role(Role::RadioButton)
+                    .aria_label(option)
+                    .aria_toggled(if here { Toggled::True } else { Toggled::False })
+                    .aria_position_in_set(i + 1)
+                    .aria_size_of_set(count)
+                    // The keyboard is on the whole, and Narrator on what is chosen.
+                    .when(here, |el| el.aria_active_descendant())
+                    .on_click(move |_, window, cx| {
+                        if let Some(change) = change.as_ref().filter(|_| !here) {
+                            change(&i, window, cx);
+                        }
+                    })
+            })
         });
+        let look = Look { radius: CHOSEN_RADIUS, ..Look::controls(&p) };
+        let look = if p.contrast { Look { wash: p.on_accent, pressed: p.on_accent, edge: Some(p.accent_fill), ..look } } else { look };
         let row = div().relative().min_w_0().flex().gap(px(2.0)).child(clear).child(slide.absolute().inset_0()).children(segments);
         div()
             .id(self.id)
@@ -310,6 +317,6 @@ impl RenderOnce for Segmented {
             .border_color(p.line_strong)
             .relative()
             .children(is_keyed(&focus, window).then(|| div().absolute().inset(px(-1.0)).child(focus_ring(RADIUS, cx))))
-            .child(glide.under(Look { radius: CHOSEN_RADIUS, ring: p.ring().map(|ring| p.on_control(ring)), ..Look::controls(&p) }, row))
+            .child(glide.under(look, row))
     }
 }

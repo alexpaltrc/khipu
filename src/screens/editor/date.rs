@@ -30,7 +30,7 @@ use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, Role, Subscription
 use khipu_kit::keys::{self, Down, Up, focus_ring};
 use khipu_kit::metrics::{CHECKBOX, GAP, RADIUS, TIGHT, WIDE, grown};
 use khipu_kit::motion::{BOUNCE, LEAVE, Spring};
-use khipu_kit::{Editor as Field, Face, FieldEvent, Glide, Ink, Label, Look, Segmented, TextField, Theme};
+use khipu_kit::{Editor as Field, Face, FieldEvent, Glide, Ink, Label, Look, Segmented, TextField, Theme, ground};
 
 use super::blocks::Blocks;
 use super::{draft, edit, flow};
@@ -105,23 +105,28 @@ impl Date {
                 Some(preset) => (preset.label(t), preset.sample(date.month_lang)),
                 None => (t.preset_custom, if here { date.custom_sample() } else { String::new() }),
             };
-            let dot = div().flex_none().size(px(8.0) * share.max(0.0)).rounded_full().bg(p.on_accent);
-            let circle = div()
-                .absolute()
-                .left(GAP)
-                .top((row - CHECKBOX) / 2.0)
-                .size(CHECKBOX)
-                .rounded_full()
-                .bg(p.melt(p.control, p.accent_fill, share.clamp(0.0, 1.0)))
-                .border_1()
-                .border_color(p.melt(p.stroke, p.accent_fill, share.clamp(0.0, 1.0)))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(dot);
-            let cell = || div().py(px(6.0));
-            cells.push(cell().relative().pl(GAP + CHECKBOX + GAP).child(circle).child(Label::new(name).silent()));
-            cells.push(cell().pl(px(30.0)).pr(GAP).min_w_0().child(Label::code(sample.clone()).silent().ink(Ink::Secondary).truncate()));
+            let lit = self.glide.lit(i, cx);
+            let named = ground::on(lit, || {
+                let p = Theme::of(cx).palette;
+                let dot = div().flex_none().size(px(8.0) * share.max(0.0)).rounded_full().bg(p.on_accent);
+                let circle = div()
+                    .absolute()
+                    .left(GAP)
+                    .top((row - CHECKBOX) / 2.0)
+                    .size(CHECKBOX)
+                    .rounded_full()
+                    .bg(p.melt(p.control, p.accent_fill, share.clamp(0.0, 1.0)))
+                    .border_1()
+                    .border_color(p.melt(p.stroke, p.accent_fill, share.clamp(0.0, 1.0)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(dot);
+                div().py(px(6.0)).relative().pl(GAP + CHECKBOX + GAP).text_color(p.text).child(circle).child(Label::new(name).silent())
+            });
+            let sampled = Label::code(sample.clone()).silent().ink(Ink::Secondary).truncate();
+            cells.push(named);
+            cells.push(ground::on(lit, || div().py(px(6.0)).pl(px(30.0)).pr(GAP).min_w_0().child(sampled)));
             // Across both columns, over what it says.
             let line = div()
                 .absolute()

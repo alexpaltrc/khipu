@@ -29,7 +29,7 @@ use gpui::{Context, CursorStyle, FocusHandle, Role, SharedString, Subscription, 
 use khipu_kit::keys::{focus_ring, is_keyed};
 use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, WIDE, control_height, grown};
 use khipu_kit::motion::{ARRIVE, LEAVE, Presence, Spring};
-use khipu_kit::{Button, CardRow, Face, Ink, Label, Theme, Unfold, glyph};
+use khipu_kit::{Button, CardRow, Face, Ink, Label, Theme, Unfold, glyph, ground};
 
 use crate::app::words;
 use crate::hotkey;
@@ -112,36 +112,41 @@ impl Render for ShortcutBox {
         let layer = || div().absolute().inset_0().rounded(RADIUS);
         let surface = if self.over && !listens { p.control_hover } else { p.paper };
         let edge = if p.contrast { p.text } else { p.line_strong };
-        let outline = (p.contrast && (listens || self.over)).then(|| layer().border_2().border_color(p.accent_fill));
+        let outline = (p.contrast && listens).then(|| layer().border_2().border_color(p.accent_fill));
         let underline = (!p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(p.accent_fill.opacity(lit)));
         let section = t.launcher_shortcut_section;
-        let keys = div()
-            .id("keys")
-            .relative()
-            .flex_none()
-            .w(width.max(grown(BOX, cx)))
-            .h(control_height(cx))
-            .px(WIDE)
-            .flex()
-            .items_center()
-            .child(layer().bg(surface).border_1().border_color(edge))
-            .child(div().relative().min_w_0().child(Label::new(said.clone()).silent().ink(ink).truncate()))
-            .children(outline)
-            .children(underline)
-            .children((is_keyed(&self.focus, window) && !listens).then(|| focus_ring(RADIUS, cx)))
-            .key_context("Button")
-            .role(Role::Button)
-            .aria_label(section)
-            .aria_value(said)
-            .aria_description(about)
-            .track_focus(&self.focus)
-            .cursor(CursorStyle::PointingHand)
-            .on_hover(cx.listener(|shortcut, over: &bool, _, cx| {
-                shortcut.over = *over;
-                cx.notify();
-            }))
-            .on_mouse_down_out(cx.listener(|shortcut, _, _, cx| shortcut.stop(cx)))
-            .on_click(cx.listener(|shortcut, _, _, cx| shortcut.khipu.change(cx, |model| model.begin_shortcut_capture())));
+        let ring = (is_keyed(&self.focus, window) && !listens).then(|| focus_ring(RADIUS, cx));
+        let keys = ground::on(p.contrast && self.over && !listens, || {
+            let p = Theme::of(cx).palette;
+            let (surface, edge) = if p.contrast { (p.paper, p.text) } else { (surface, edge) };
+            div()
+                .id("keys")
+                .relative()
+                .flex_none()
+                .w(width.max(grown(BOX, cx)))
+                .h(control_height(cx))
+                .px(WIDE)
+                .flex()
+                .items_center()
+                .child(layer().bg(surface).border_1().border_color(edge))
+                .child(div().relative().min_w_0().child(Label::new(said.clone()).silent().ink(ink).truncate()))
+                .children(outline)
+                .children(underline)
+                .children(ring)
+                .key_context("Button")
+                .role(Role::Button)
+                .aria_label(section)
+                .aria_value(said)
+                .aria_description(about)
+                .track_focus(&self.focus)
+                .cursor(CursorStyle::PointingHand)
+                .on_hover(cx.listener(|shortcut, over: &bool, _, cx| {
+                    shortcut.over = *over;
+                    cx.notify();
+                }))
+                .on_mouse_down_out(cx.listener(|shortcut, _, _, cx| shortcut.stop(cx)))
+                .on_click(cx.listener(|shortcut, _, _, cx| shortcut.khipu.change(cx, |model| model.begin_shortcut_capture())))
+        });
         let back = Button::icon("reset", glyph::UNDO, fill(t.launcher_shortcut_reset_tip, &[("keys", &first.label(lang))]))
             .disabled(is_first)
             .on_click(cx.listener(move |shortcut, _, _, cx| shortcut.khipu.change(cx, |model| model.set_launcher_shortcut(first))));

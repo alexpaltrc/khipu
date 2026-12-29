@@ -32,6 +32,7 @@ use gpui::{
 };
 
 use crate::glide::Glide;
+use crate::ground::{self, turned};
 use crate::icon::Icon;
 use crate::keys::{focus_ring, is_keyed, shortcut};
 use crate::label::{Face, Ink, Label};
@@ -354,128 +355,133 @@ impl RenderOnce for Button {
         });
         let keyed = is_keyed(&focus, window);
         if let Some((glide, key)) = &self.glide {
-            // In a contrast theme the shape would be a second ring inside this one.
+            // In a contrast theme the keyboard has its ring, and the colour of what is pointed at is the pointer's.
             if keyed && !p.contrast { glide.set_keyed(Some(*key)) } else { glide.unkey(*key) }
         }
 
-        let paint = self.kind.paint(&p, hover.clamp(0.0, 1.0), press.clamp(0.0, 1.0), self.disabled, on);
         let own = self.glide.is_none();
-        let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
-        let ink = paint.ink.color(cx);
-        let ink = match () {
-            () if self.erases && enabled => p.melt(ink, p.danger, hover),
-            () if self.offers && enabled => p.accent_text,
-            () => ink,
-        };
-        let radius = if self.round { control_height(cx) / 2.0 } else { RADIUS };
-        let ink = if boxed { p.on_control(ink) } else { ink };
-        // In a contrast theme, what is in the box is in the only ink that can be read there.
-        let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
-        let surface = own.then(|| {
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(radius)
-                .when_some(paint.fill, |el, fill| el.bg(fill))
-                .when_some(paint.edge, |el, edge| el.border_1().border_color(edge))
-        });
         // There or not, and never halfway: that would be a colour the user did not choose.
-        let outline = (p.contrast && own && hover >= 0.5).then(|| div().absolute().inset_0().rounded(radius).border_2().border_color(ink));
-
-        let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
-        let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
-        let button = match self.kind {
-            Kind::Icon(_) => button.size(control_height(cx)).children(icons.into_iter().map(|(glyph, large, there)| {
-                let icon = Icon::new(glyph).drawn(large * (1.0 - SINK * press));
-                div().absolute().inset_0().flex().items_center().justify_center().opacity(there).child(icon)
-            })),
-            kind => {
-                let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));
-                // As an icon alone, it has the margin of one.
-                let pad = if kind == Kind::Subtle { ROW_GAP } else { WIDE };
-                let pad = ICON_PAD + (pad - ICON_PAD) * share;
-                button
-                    .h(control_height(cx))
-                    .px(pad)
-                    .gap(GAP * share)
-                    .children(self.leading.map(inside))
-                    .map(|el| match &self.value {
-                        Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
-                        None => {
-                            let face = if kind == Kind::Accent || self.offers { Face::STRONG } else { Face::BODY };
-                            let label = Label::new(self.name.clone()).silent().face(face);
-                            if self.words.is_none() {
-                                return el.child(label);
+        let over = p.contrast && enabled && self.glide.as_ref().map_or(hover >= 0.5, |(glide, key)| glide.lit(*key, cx));
+        let ring = keyed.then(|| focus_ring(if self.round { control_height(cx) / 2.0 } else { RADIUS }, cx));
+        let main = self.kind == Kind::Accent;
+        let build = || {
+            let edge = p.accent_fill;
+            let p = Theme::of(cx).palette;
+            let paint = if over { Paint { fill: Some(p.window), edge: main.then_some(edge), ink: Ink::Text } } else { self.kind.paint(&p, hover.clamp(0.0, 1.0), press.clamp(0.0, 1.0), self.disabled, on) };
+            let boxed = matches!(self.kind, Kind::Standard | Kind::Danger) && enabled;
+            let ink = paint.ink.color(cx);
+            let ink = match () {
+                () if self.erases && enabled => p.melt(ink, p.danger, hover),
+                () if self.offers && enabled => p.accent_text,
+                () => ink,
+            };
+            let radius = if self.round { control_height(cx) / 2.0 } else { RADIUS };
+            let ink = if boxed { p.on_control(ink) } else { ink };
+            // In a contrast theme, what is in the box is in the only ink that can be read there.
+            let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
+            let surface = own.then(|| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(radius)
+                    .when_some(paint.fill, |el, fill| el.bg(fill))
+                    .when_some(paint.edge, |el, edge| if over { el.border_2() } else { el.border_1() }.border_color(edge))
+            });
+            let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
+            let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
+            let button = match self.kind {
+                Kind::Icon(_) => button.size(control_height(cx)).children(icons.into_iter().map(|(glyph, large, there)| {
+                    let icon = Icon::new(glyph).drawn(large * (1.0 - SINK * press));
+                    div().absolute().inset_0().flex().items_center().justify_center().opacity(there).child(icon)
+                })),
+                kind => {
+                    let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));
+                    // As an icon alone, it has the margin of one.
+                    let pad = if kind == Kind::Subtle { ROW_GAP } else { WIDE };
+                    let pad = ICON_PAD + (pad - ICON_PAD) * share;
+                    button
+                        .h(control_height(cx))
+                        .px(pad)
+                        .gap(GAP * share)
+                        .children(self.leading.map(inside))
+                        .map(|el| match &self.value {
+                            Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
+                            None => {
+                                let face = if kind == Kind::Accent || self.offers { Face::STRONG } else { Face::BODY };
+                                let label = Label::new(self.name.clone()).silent().face(face);
+                                if self.words.is_none() {
+                                    return el.child(label);
+                                }
+                                let whole = face.measure(self.name.clone(), Pixels::MAX, window, cx).width.min(most);
+                                let label = div().flex().w(whole).child(label.truncate());
+                                el.child(div().flex_none().w(window.pixel_snap(whole * share)).overflow_x_hidden().opacity(span(share, 0.3, 1.0)).child(label))
                             }
-                            let whole = face.measure(self.name.clone(), Pixels::MAX, window, cx).width.min(most);
-                            let label = div().flex().w(whole).child(label.truncate());
-                            el.child(div().flex_none().w(window.pixel_snap(whole * share)).overflow_x_hidden().opacity(span(share, 0.3, 1.0)).child(label))
-                        }
-                    })
-                    .children(self.trailing.map(inside))
-            }
-        };
-        let (run, action) = (self.on_click, self.action);
-        let role = if self.value.is_some() { Role::ComboBox } else { Role::Button };
-        button
-            .id(self.id)
-            .key_context("Button")
-            .role(role)
-            .aria_label(self.name)
-            .when_some(voice::explained(cx), |el, about| el.aria_description(about))
-            .when_some(self.value, |el, value| el.aria_value(value))
-            .when_some(self.expanded, |el, open| el.aria_expanded(open))
-            .aria_disabled(self.disabled)
-            .when_some(self.on, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
-            .when_some(keys, |el, keys| el.aria_keyshortcuts(keys))
-            .text_color(ink)
-            .children(outline)
-            .children(keyed.then(|| focus_ring(radius, cx)))
-            .children(layer)
-            .on_hover({
-                let control = control.clone();
-                move |over, _, cx| {
-                    control.update(cx, |control, cx| {
-                        control.over = *over;
-                        cx.notify();
-                    })
+                        })
+                        .children(self.trailing.map(inside))
                 }
-            })
-            .when(enabled, |el| {
-                let (held, let_go, dropped) = (control.clone(), control.clone(), control.clone());
-                let release = |control: Entity<Control>| {
-                    move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+            };
+            let (run, action) = (self.on_click, self.action);
+            let role = if self.value.is_some() { Role::ComboBox } else { Role::Button };
+            button
+                .id(self.id)
+                .key_context("Button")
+                .role(role)
+                .aria_label(self.name)
+                .when_some(voice::explained(cx), |el, about| el.aria_description(about))
+                .when_some(self.value, |el, value| el.aria_value(value))
+                .when_some(self.expanded, |el, open| el.aria_expanded(open))
+                .aria_disabled(self.disabled)
+                .when_some(self.on, |el, on| el.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+                .when_some(keys, |el, keys| el.aria_keyshortcuts(keys))
+                .text_color(ink)
+                .children(ring)
+                .children(layer)
+                .on_hover({
+                    let control = control.clone();
+                    move |over, _, cx| {
                         control.update(cx, |control, cx| {
-                            if control.press.target() != 0.0 {
-                                control.press.to(0.0, BOUNCE);
-                                cx.notify();
-                            }
+                            control.over = *over;
+                            cx.notify();
                         })
                     }
-                };
-                el.track_focus(&focus)
-                    .cursor(CursorStyle::PointingHand)
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        held.update(cx, |control, cx| {
-                            control.press.to(1.0, LEAVE);
-                            control.tip.dismiss(cx);
-                            cx.notify();
-                        })
-                    })
-                    .on_mouse_up(MouseButton::Left, release(let_go))
-                    .on_mouse_up_out(MouseButton::Left, release(dropped))
-                    .on_click(move |event, window, cx| {
-                        control.update(cx, |control, cx| {
-                            control.press.kick(PULSE, BOUNCE);
-                            control.tip.dismiss(cx);
-                            cx.notify();
-                        });
-                        match (&run, &action) {
-                            (Some(run), _) => run(event, window, cx),
-                            (None, Some(action)) => window.dispatch_action(action.boxed_clone(), cx),
-                            (None, None) => {}
+                })
+                .when(enabled, |el| {
+                    let (held, let_go, dropped) = (control.clone(), control.clone(), control.clone());
+                    let release = |control: Entity<Control>| {
+                        move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+                            control.update(cx, |control, cx| {
+                                if control.press.target() != 0.0 {
+                                    control.press.to(0.0, BOUNCE);
+                                    cx.notify();
+                                }
+                            })
                         }
-                    })
-            })
+                    };
+                    el.track_focus(&focus)
+                        .cursor(CursorStyle::PointingHand)
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            held.update(cx, |control, cx| {
+                                control.press.to(1.0, LEAVE);
+                                control.tip.dismiss(cx);
+                                cx.notify();
+                            })
+                        })
+                        .on_mouse_up(MouseButton::Left, release(let_go))
+                        .on_mouse_up_out(MouseButton::Left, release(dropped))
+                        .on_click(move |event, window, cx| {
+                            control.update(cx, |control, cx| {
+                                control.press.kick(PULSE, BOUNCE);
+                                control.tip.dismiss(cx);
+                                cx.notify();
+                            });
+                            match (&run, &action) {
+                                (Some(run), _) => run(event, window, cx),
+                                (None, Some(action)) => window.dispatch_action(action.boxed_clone(), cx),
+                                (None, None) => {}
+                            }
+                        })
+                })
+        };
+        if main { turned(over, build) } else { ground::on(over, build) }
     }
 }

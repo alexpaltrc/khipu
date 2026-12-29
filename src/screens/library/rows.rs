@@ -68,7 +68,7 @@ impl Library {
         let mut look = Highlight::rows(&p);
         if self.is_busy() {
             // What is held, or the box, says where it is by itself.
-            (look.wash, look.pressed, look.ring) = (Hsla::transparent_black(), Hsla::transparent_black(), look.ring.map(|_| Hsla::transparent_black()));
+            (look.wash, look.pressed) = (Hsla::transparent_black(), Hsla::transparent_black());
         }
         let scrolling = Scrolling::rows("list", &self.scroll, lines).size_full();
         let above = (-self.scroll.0.borrow().base_handle.offset().y / TOP_FADE).clamp(0.0, 1.0);
@@ -130,7 +130,9 @@ impl Library {
         let model = self.khipu.model.read(cx);
         let (picking, said) = (model.picking, face::spoken(model, &entry));
         let lead = self.lead(cx) == Some(place);
-        let dress = Dress { keyed: lead && is_keyed(&self.list, window), ..dress };
+        let light = self.carry.as_mut().map_or(0.0, |carry| carry.light(&trigger, window, cx));
+        let pointed = (!self.is_busy() && self.glide.lit(place, cx)) || (light >= 0.5 && Theme::of(cx).palette.contrast);
+        let dress = Dress { keyed: lead && is_keyed(&self.list, window), pointed, ..dress };
         let mark = match dress.plan.look {
             Look::Grid => None,
             // Its line goes with it.
@@ -139,8 +141,7 @@ impl Library {
             _ if dress.is_filled() && !self.carry.as_ref().is_some_and(|carry| carry.is_held() && carry.has(&trigger)) => Some(self.glide.filled(place).into_any_element()),
             _ => Some(self.glide.target(place).into_any_element()),
         };
-        let light = self.carry.as_mut().map_or(0.0, |carry| carry.light(&trigger, window, cx));
-        let light = (light > 0.0).then(|| face::accent_wash(light, true, &Theme::of(cx).palette));
+        let light = (light > 0.0 && !Theme::of(cx).palette.contrast).then(|| face::accent_wash(light, true, &Theme::of(cx).palette));
         let naming = self.pairing.as_ref().is_some_and(|pairing| pairing.is_on(&trigger));
         let content = match naming {
             true => Some(self.pairing_row(&entry, &dress, window, cx)),
@@ -209,7 +210,7 @@ impl Library {
         let current = self.marks.level(trigger, current, window, cx);
         let raised = self.raised.level(trigger, raised, window, cx);
         let lit = self.lit(trigger, window, cx);
-        Dress { plan: self.plan, query, ticked, selected, current, lit, raised, keyed: false, form_tip }
+        Dress { plan: self.plan, query, ticked, selected, current, lit, raised, pointed: false, keyed: false, form_tip }
     }
 
     /// The row that something open is about. It is marked as the current one, which gives its mark up.

@@ -27,6 +27,7 @@ use gpui::accesskit::Node;
 use gpui::{Role, ScrollDelta, ScrollHandle, point};
 
 use super::*;
+use crate::ground;
 use crate::studio::Page;
 use crate::motion::{Cascade, risen};
 use crate::{Card, CardRow, Count, Dialog, Editor, Expander, Flyout, Item, Line, Menu, Modal, Place, Popup, Scrolling, Segmented, Select, Switch, TextField, Notice, Tone};
@@ -214,8 +215,8 @@ fn the_page_follows_the_keyboard() {
     assert_eq!(kept.offset().y, px(0.0));
 }
 
-/// In a contrast theme a button is only ever the user's own colours, and says it is hovered with an
-/// outline.
+/// In a contrast theme a button is only ever the user's own colours, and says it is hovered by taking
+/// them the other way round.
 #[test]
 fn the_main_button_keeps_to_the_colours_of_a_contrast_theme() {
     let mut cx = studio();
@@ -242,12 +243,46 @@ fn the_main_button_keeps_to_the_colours_of_a_contrast_theme() {
             look(&mut cx);
         }
         assert_eq!(rest, [own[0], own[0]]);
-        assert_eq!(look(&mut cx), [own[1], own[0]]);
+        assert_eq!(look(&mut cx), [own[0], own[1]]);
         stage.press(&mut cx, 40.0, 24.0);
         for _ in 0..30 {
             stage.play(&mut cx, FRAME);
             look(&mut cx);
         }
+    }
+}
+
+/// On the colour of what is chosen a contrast theme has one ink, and every word and icon there takes
+/// it: nothing is any other colour than those two and what lies between them.
+#[test]
+fn what_is_chosen_has_one_ink_in_a_contrast_theme() {
+    let mut cx = studio();
+    for (name, palette) in themes().into_iter().filter(|(_, palette)| palette.contrast) {
+        cx.update(|cx| put_on(palette, cx));
+        let stage = page(&mut cx, (260.0, 200.0), 2.0, |_, cx| {
+            div().size_full().child(ground::on(true, || {
+                let p = Theme::of(cx).palette;
+                let inks = [Ink::Text, Ink::Secondary, Ink::Tertiary, Ink::Accent, Ink::Danger, Ink::Success];
+                div().size_full().bg(p.window).text_color(p.text).flex().flex_col().gap(GAP).children(inks.map(|ink| {
+                    div().flex().gap(GAP).child(Icon::new(glyph::CLOSE).ink(ink)).child(Icon::new(glyph::CLOSE)).child(Label::new("Saludo").ink(ink)).child(Label::new("Saludo"))
+                }))
+            }))
+        });
+        let image = stage.shoot(&mut cx);
+        save(&image, &format!("chosen-{name}"));
+        let [ground, ink] = [palette.accent_fill, palette.on_accent].map(|color| {
+            let c = color.to_rgb();
+            [c.r, c.g, c.b].map(|v| v * 255.0)
+        });
+        let mut inked = 0;
+        for pixel in image.pixels() {
+            let far = |from: [f32; 3]| (0..3).map(|i| (f32::from(pixel.0[i]) - from[i]).powi(2)).sum::<f32>().sqrt();
+            let apart = (0..3).map(|i| (ground[i] - ink[i]).powi(2)).sum::<f32>().sqrt();
+            // Letters are smoothed a little off the straight line between the two.
+            assert!(far(ground) + far(ink) < apart * 1.05 + 4.0, "{name}: {:?}", pixel.0);
+            inked += usize::from(far(ink) < 8.0);
+        }
+        assert!(inked > 200, "{name}: only {inked}");
     }
 }
 

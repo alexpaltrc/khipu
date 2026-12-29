@@ -30,7 +30,7 @@ use gpui::{
 };
 use khipu_kit::metrics::{CARD_X, GAP, WIDE, control_height, grown};
 use khipu_kit::motion::{ARRIVE, Spring};
-use khipu_kit::{Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph};
+use khipu_kit::{Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph, ground};
 
 use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
@@ -213,49 +213,52 @@ impl Search {
     }
 
     fn row(&self, i: usize, said: Said, needle: &str, count: usize, cx: &mut Context<Self>) -> AnyElement {
-        let lit = self.session.read(cx).selected == i;
-        let handed = self.handed && lit;
-        let whole = said.whole();
-        let found = |text: &str| find_ignoring_case(text, needle);
-        let trigger = Label::code(said.trigger.clone()).truncate().silent().marked(found(&said.trigger));
-        let named = said.name.is_some();
-        let name = said.name.map(|name| Label::new(name.clone()).truncate().silent().marked(found(&name)));
-        let marks = found(&said.text);
-        let text = if said.live {
-            live(Label::new(said.text).truncate().silent(), Ink::Accent, marks, cx).into_any_element()
-        } else {
-            let pills = pill_spans(&said.text);
-            div().flex_1().min_w_0().flex().child(Label::new(said.text).truncate().silent().ink(Ink::Secondary).marked(marks).pills(pills)).into_any_element()
-        };
-        let hidden = |el: gpui::Div, hidden: bool| if hidden { el.opacity(0.0) } else { el };
-        div()
-            .id(("row", i))
-            .role(Role::ListBoxOption)
-            .aria_label(whole)
-            .aria_selected(lit)
-            .aria_position_in_set(i + 1)
-            .aria_size_of_set(count)
-            .relative()
-            .w_full()
-            .h(row_height(cx))
-            .px(CARD_X)
-            .flex()
-            .items_center()
-            .child(self.glide.target(i))
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .items_baseline()
-                    .child(hidden(div(), handed && !named).flex_none().w(self.column).pr(WIDE).flex().child(trigger))
-                    .children(name.map(|name| hidden(div(), handed).flex_initial().min_w_0().flex().pr(GAP).child(name)))
-                    .child(text),
-            )
-            .on_click(cx.listener(move |search, _, _, cx| {
-                search.light(i, cx);
-                search.accept(cx);
-            }))
-            .into_any_element()
+        ground::on(self.glide.lit(i, cx), || {
+            let lit = self.session.read(cx).selected == i;
+            let handed = self.handed && lit;
+            let whole = said.whole();
+            let found = |text: &str| find_ignoring_case(text, needle);
+            let trigger = Label::code(said.trigger.clone()).truncate().silent().marked(found(&said.trigger));
+            let named = said.name.is_some();
+            let name = said.name.map(|name| Label::new(name.clone()).truncate().silent().marked(found(&name)));
+            let marks = found(&said.text);
+            let text = if said.live {
+                live(Label::new(said.text).truncate().silent(), Ink::Accent, marks, cx).into_any_element()
+            } else {
+                let pills = pill_spans(&said.text);
+                div().flex_1().min_w_0().flex().child(Label::new(said.text).truncate().silent().ink(Ink::Secondary).marked(marks).pills(pills)).into_any_element()
+            };
+            let hidden = |el: gpui::Div, hidden: bool| if hidden { el.opacity(0.0) } else { el };
+            div()
+                .text_color(Theme::of(cx).palette.text)
+                .id(("row", i))
+                .role(Role::ListBoxOption)
+                .aria_label(whole)
+                .aria_selected(lit)
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(count)
+                .relative()
+                .w_full()
+                .h(row_height(cx))
+                .px(CARD_X)
+                .flex()
+                .items_center()
+                .child(self.glide.target(i))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_baseline()
+                        .child(hidden(div(), handed && !named).flex_none().w(self.column).pr(WIDE).flex().child(trigger))
+                        .children(name.map(|name| hidden(div(), handed).flex_initial().min_w_0().flex().pr(GAP).child(name)))
+                        .child(text),
+                )
+                .on_click(cx.listener(move |search, _, _, cx| {
+                    search.light(i, cx);
+                    search.accept(cx);
+                }))
+        })
+        .into_any_element()
     }
 }
 

@@ -49,6 +49,7 @@ pub(crate) use editor::bind;
 pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
 pub use lit::Lit;
 
+use crate::ground::on;
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
 use crate::metrics::{GAP, RADIUS, WIDE, control_height};
@@ -192,122 +193,126 @@ impl View for TextField {
         // Put together only while something is there to read it.
         let spoken = window.is_a11y_active().then(|| field.draft.spoken());
 
-        let shown = match () {
-            () if self.bare => 0.0,
-            () if self.quiet => hover.max(lit),
-            () => 1.0,
-        };
-        let fill = if p.contrast { p.paper } else { mix(p.paper, p.control_hover, hover * (1.0 - lit)) };
-        let edge = match () {
-            () if invalid => p.danger,
-            () if p.contrast => p.text,
-            () => p.line_strong,
-        };
-        let line = if invalid { p.danger } else { p.accent_fill };
-        let layer = || div().absolute().inset_0().rounded(RADIUS);
-        let surface = layer().bg(fill.opacity(shown)).border_1().border_color(edge.opacity(shown));
-        // Whole rows are seen, and nothing else would say that there are more.
-        let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
-        let (wheel, bar) = bar.unzip();
-        // In a contrast theme hover and focus are the whole edge.
-        let outline = p.ring().filter(|_| !self.bare && hover.max(lit).max(f32::from(invalid)) > 0.0).map(|ring| {
-            let share = if invalid { 1.0 } else { hover.max(lit) };
-            layer().border_2().border_color(mix(ring, p.accent_fill, lit).opacity(share))
-        });
-        // Its foot is what says that it can be written in.
-        let foot = (!p.contrast && !invalid && shown > 0.0).then(|| layer().border_b_1().border_color(p.stroke.opacity(shown)));
-        let underline = (!self.bare && !p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
+        // In a contrast theme all of it changes under the pointer, and not while it is written in.
+        let over = p.contrast && !self.bare && hover >= 0.5 && lit < 0.5;
+        let focused = p.accent_fill;
+        on(over, || {
+            let p = Theme::of(cx).palette;
+            let shown = match () {
+                () if self.bare => 0.0,
+                () if self.quiet && p.contrast => hover.max(lit).round(),
+                () if self.quiet => hover.max(lit),
+                () => 1.0,
+            };
+            let fill = if p.contrast { p.paper } else { mix(p.paper, p.control_hover, hover * (1.0 - lit)) };
+            let edge = match () {
+                () if invalid => p.danger,
+                () if p.contrast => p.text,
+                () => p.line_strong,
+            };
+            let line = if invalid { p.danger } else { p.accent_fill };
+            let layer = || div().absolute().inset_0().rounded(RADIUS);
+            let surface = layer().bg(fill.opacity(shown)).border_1().border_color(edge.opacity(shown));
+            // Whole rows are seen, and nothing else would say that there are more.
+            let bar = several.then(|| rail(("bar", editor.entity_id()), Scroll::Text(reel), true, window, cx));
+            let (wheel, bar) = bar.unzip();
+            // In a contrast theme focus is the whole edge, and so is an error. There or not, and never halfway.
+            let outline = (p.contrast && !self.bare && (invalid || lit >= 0.5)).then(|| layer().border_2().border_color(if lit >= 0.5 { focused } else { p.text }));
+            // Its foot is what says that it can be written in.
+            let foot = (!p.contrast && !invalid && shown > 0.0).then(|| layer().border_b_1().border_color(p.stroke.opacity(shown)));
+            let underline = (!self.bare && !p.contrast && lit > 0.0).then(|| layer().border_b_2().border_color(line.opacity(lit)));
 
-        let room = div()
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .children(words.map(|words| div().absolute().inset_0().child(words.face(face).truncate())))
-            .child(Letters {
-                editor: editor.clone(),
-                rows: if several { self.rows } else { (1, 1) },
-                letters: resting.is_none(),
-                behind: (!several && !p.contrast && resting.is_none()).then(|| fill.opacity(shown)),
-            })
-            .children(flying.map(|(words, chip, lift)| {
-                let wash = if p.contrast { p.paper } else { mix(p.paper, p.accent, p.pill().a) };
-                deferred(
-                    div()
-                        .absolute()
-                        .left(chip.left())
-                        .top(chip.top())
-                        .w(chip.size.width)
-                        .h(chip.size.height)
-                        .flex()
-                        .items_center()
-                        .px(CHIP_PAD)
-                        .rounded_full()
-                        .bg(wash)
-                        .when(p.contrast, |el| el.border_2().px(CHIP_PAD - px(2.0)).border_color(p.accent))
-                        .shadow(faint(p.popup_shadow(), lift))
-                        .child(Label::new(words).silent().face(face).ink(Ink::Accent)),
-                )
-                .with_priority(1)
-            }));
+            let room = div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .children(words.map(|words| div().absolute().inset_0().child(words.face(face).truncate())))
+                .child(Letters {
+                    editor: editor.clone(),
+                    rows: if several { self.rows } else { (1, 1) },
+                    letters: resting.is_none(),
+                    behind: (!several && !p.contrast && resting.is_none()).then(|| fill.opacity(shown)),
+                })
+                .children(flying.map(|(words, chip, lift)| {
+                    let wash = if p.contrast { p.paper } else { mix(p.paper, p.accent, p.pill().a) };
+                    deferred(
+                        div()
+                            .absolute()
+                            .left(chip.left())
+                            .top(chip.top())
+                            .w(chip.size.width)
+                            .h(chip.size.height)
+                            .flex()
+                            .items_center()
+                            .px(CHIP_PAD)
+                            .rounded_full()
+                            .bg(wash)
+                            .when(p.contrast, |el| el.border_2().px(CHIP_PAD - px(2.0)).border_color(p.accent))
+                            .shadow(faint(p.popup_shadow(), lift))
+                            .child(Label::new(words).silent().face(face).ink(Ink::Accent)),
+                    )
+                    .with_priority(1)
+                }));
 
-        let pad = (control_height(cx) - window.pixel_snap(face.line_height(cx))) / 2.0;
-        div()
-            .id("field")
-            .relative()
-            .w_full()
-            .flex()
-            .gap(GAP)
-            .pl(if self.bare { px(0.0) } else { WIDE })
-            // A button at the end is the end of the box.
-            .pr(if self.bare || self.trailing.is_some() { px(0.0) } else { WIDE })
-            .map(|el| if several { el.py(pad) } else { el.items_center().h(control_height(cx)) })
-            .children(wheel)
-            .child(surface.on_scroll(window.listener_for(&editor, Editor::scroll_by)))
-            .children(self.leading.map(|icon| icon.ink(Ink::Secondary)))
-            .child(room)
-            .children(self.trailing)
-            .children(outline)
-            .children(foot)
-            .children(underline)
-            .children(bar)
-            .children(told)
-            .cursor(cursor)
-            .role(if several { Role::MultilineTextInput } else { Role::TextInput })
-            .aria_label(self.name)
-            .when_some(spoken, |el, spoken| el.aria_value(spoken))
-            .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
-            .when_some(self.error.or(voice::explained(cx)), |el, about| el.aria_description(about))
-            .a11y_synthetic_children(move |node| {
-                let node = node.parent_node();
-                if invalid {
-                    node.set_invalid(gpui::accesskit::Invalid::True);
-                }
-            })
-            .track_focus(&focus)
-                .key_context(context.as_str())
-                .on_hover(window.listener_for(&editor, |field, over: &bool, _, cx| field.point_at(*over, cx)))
-                .on_mouse_down(MouseButton::Left, window.listener_for(&editor, Editor::press))
-                .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
-                .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
-                .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
-                .on_action(window.listener_for(&editor, Editor::go))
-                .on_action(window.listener_for(&editor, Editor::erase))
-                .on_action(window.listener_for(&editor, Editor::enter))
-                .on_action(window.listener_for(&editor, |field, _: &Cut, window, cx| field.cut(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &Copy, _, cx| field.copy(cx)))
-                .on_action(window.listener_for(&editor, |field, _: &Paste, window, cx| field.paste(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &Undo, window, cx| field.undo(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &Redo, window, cx| field.redo(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &SelectAll, window, cx| field.select_all(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &editor::OpenMenu, window, cx| field.open_menu(window, cx)))
-                .on_action(window.listener_for(&editor, |field, _: &editor::PutBack, _, cx| field.put_back(cx)))
-                .on_a11y_action(AccessibleAction::SetValue, {
-                    let editor = editor.clone();
-                    move |data, window, cx| {
-                        if let Some(gpui::accesskit::ActionData::Value(text)) = data {
-                            editor.update(cx, |field, cx| field.dictate(text, window, cx));
-                        }
+            let pad = (control_height(cx) - window.pixel_snap(face.line_height(cx))) / 2.0;
+            div()
+                .id("field")
+                .relative()
+                .w_full()
+                .flex()
+                .gap(GAP)
+                .pl(if self.bare { px(0.0) } else { WIDE })
+                // A button at the end is the end of the box.
+                .pr(if self.bare || self.trailing.is_some() { px(0.0) } else { WIDE })
+                .map(|el| if several { el.py(pad) } else { el.items_center().h(control_height(cx)) })
+                .children(wheel)
+                .child(surface.on_scroll(window.listener_for(&editor, Editor::scroll_by)))
+                .children(self.leading.map(|icon| icon.ink(Ink::Secondary)))
+                .child(room)
+                .children(self.trailing)
+                .children(outline)
+                .children(foot)
+                .children(underline)
+                .children(bar)
+                .children(told)
+                .cursor(cursor)
+                .role(if several { Role::MultilineTextInput } else { Role::TextInput })
+                .aria_label(self.name)
+                .when_some(spoken, |el, spoken| el.aria_value(spoken))
+                .when(!self.placeholder.is_empty(), |el| el.aria_placeholder(self.placeholder))
+                .when_some(self.error.or(voice::explained(cx)), |el, about| el.aria_description(about))
+                .a11y_synthetic_children(move |node| {
+                    let node = node.parent_node();
+                    if invalid {
+                        node.set_invalid(gpui::accesskit::Invalid::True);
                     }
                 })
+                .track_focus(&focus)
+                    .key_context(context.as_str())
+                    .on_hover(window.listener_for(&editor, |field, over: &bool, _, cx| field.point_at(*over, cx)))
+                    .on_mouse_down(MouseButton::Left, window.listener_for(&editor, Editor::press))
+                    .on_mouse_down(MouseButton::Right, window.listener_for(&editor, Editor::press_right))
+                    .on_mouse_up(MouseButton::Right, window.listener_for(&editor, |field, event, _, cx| field.let_go_right(event, cx)))
+                    .on_mouse_move(window.listener_for(&editor, Editor::pass_over))
+                    .on_action(window.listener_for(&editor, Editor::go))
+                    .on_action(window.listener_for(&editor, Editor::erase))
+                    .on_action(window.listener_for(&editor, Editor::enter))
+                    .on_action(window.listener_for(&editor, |field, _: &Cut, window, cx| field.cut(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Copy, _, cx| field.copy(cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Paste, window, cx| field.paste(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Undo, window, cx| field.undo(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &Redo, window, cx| field.redo(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &SelectAll, window, cx| field.select_all(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &editor::OpenMenu, window, cx| field.open_menu(window, cx)))
+                    .on_action(window.listener_for(&editor, |field, _: &editor::PutBack, _, cx| field.put_back(cx)))
+                    .on_a11y_action(AccessibleAction::SetValue, {
+                        let editor = editor.clone();
+                        move |data, window, cx| {
+                            if let Some(gpui::accesskit::ActionData::Value(text)) = data {
+                                editor.update(cx, |field, cx| field.dictate(text, window, cx));
+                            }
+                        }
+                    })
+        })
     }
 }

@@ -32,6 +32,7 @@ use gpui::{
 };
 
 use crate::glide::Glide;
+use crate::ground::on;
 use crate::icon::Icon;
 use crate::keys::{inner_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
@@ -138,32 +139,34 @@ impl RenderOnce for Expander {
         });
         let (glide, key) = self.glide;
         let line = (key > 0).then(|| div().absolute().top_0().left(grown(INDENT, cx)).right(GAP).h(px(1.0)).bg(p.hairline));
-        let header = div()
-            .relative()
-            .h(Face::STRONG.around(HEADER, cx))
-            .pl(GAP)
-            .pr(GAP)
-            .flex()
-            .items_center()
-            .gap(ROW_GAP)
-            .children(line)
-            .child(glide.target(key))
-            .child(Icon::svg(CHEVRON).size(px(12.0)).turned(share * 0.25).ink(Ink::Secondary))
-            .child(Label::new(self.title.clone()).silent().face(Face::STRONG).truncate())
-            .id(self.id.clone())
-            .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
-            .key_context("Button")
-            .role(Role::Button)
-            .aria_label(self.title)
-            .aria_expanded(open)
-            .track_focus(&focus)
-            .cursor(CursorStyle::PointingHand)
-            .when_some(self.on_toggle, |el, toggle| el.on_click(move |_, window, cx| toggle(&!open, window, cx)));
+        let header = on(glide.lit(key, cx), || {
+            div()
+                .relative()
+                .text_color(Theme::of(cx).palette.text)
+                .h(Face::STRONG.around(HEADER, cx))
+                .pl(GAP)
+                .pr(GAP)
+                .flex()
+                .items_center()
+                .gap(ROW_GAP)
+                .child(glide.target(key))
+                .child(Icon::svg(CHEVRON).size(px(12.0)).turned(share * 0.25).ink(Ink::Secondary))
+                .child(Label::new(self.title.clone()).silent().face(Face::STRONG).truncate())
+                .id(self.id.clone())
+                .children(is_keyed(&focus, window).then(|| inner_ring(cx)))
+                .key_context("Button")
+                .role(Role::Button)
+                .aria_label(self.title)
+                .aria_expanded(open)
+                .track_focus(&focus)
+                .cursor(CursorStyle::PointingHand)
+                .when_some(self.on_toggle, |el, toggle| el.on_click(move |_, window, cx| toggle(&!open, window, cx)))
+        });
         let body = (share > 0.0).then(|| {
             // The title has air of its own under it; the line of the next topic has none over it.
             let body = div().pl(grown(INDENT, cx)).pb(WIDE).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
             Unfold::new(self.id, share).child(voice::read(&Words::default(), body))
         });
-        div().flex().flex_col().child(header).children(body)
+        div().relative().flex().flex_col().children(line).child(header).children(body)
     }
 }

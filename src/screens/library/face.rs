@@ -23,6 +23,7 @@
 //! **Not here:** what it answers to ([`super::rows`]) and where it is ([`super::plan`]).
 
 use gpui::{AnyElement, App, BoxShadow, Div, Hsla, Pixels, Point, black, div, prelude::*, px, relative};
+use khipu_kit::ground::{self, Grounded};
 use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, TIGHT, WIDE, grown};
 use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph, mix};
 
@@ -50,6 +51,8 @@ pub struct Dress {
     pub current: f32,
     pub lit: f32,
     pub raised: f32,
+    /// The pointer is on it, or something is about to be let go on it, in a contrast theme.
+    pub pointed: bool,
     /// The keyboard is on it, and is what is being used.
     pub keyed: bool,
     /// What the mark of a question means, for its tooltip. None while nothing is to be read.
@@ -61,6 +64,12 @@ impl Dress {
     pub fn is_filled(&self) -> bool {
         self.selected || self.current > 0.0 || self.lit > 0.0
     }
+}
+
+/// Whether all of it is drawn as what is chosen, in a contrast theme. There or not: anything in between
+/// would be a colour the user did not choose.
+fn is_whole(dress: &Dress) -> bool {
+    dress.selected || dress.pointed || [dress.current, dress.raised, dress.lit].iter().any(|share| *share >= 0.5)
 }
 
 /// The words Narrator reads.
@@ -85,7 +94,11 @@ pub fn spoken(model: &AppState, row: &Entry) -> String {
 }
 
 /// Fills the place it is put in.
-pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Div {
+pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Grounded {
+    ground::on(Theme::of(cx).palette.contrast && is_whole(dress), || drawn(row, dress, cx))
+}
+
+fn drawn(row: &Entry, dress: &Dress, cx: &App) -> Div {
     let theme = Theme::of(cx);
     let p = theme.palette;
     let grid = dress.plan.look == Look::Grid;
@@ -159,12 +172,10 @@ pub fn lifted(at: Point<Pixels>, place: Point<Pixels>) -> f32 {
 /// Something in the accent over the whole of a row: it was just saved, or it takes what is let go on it.
 pub fn accent_wash(share: f32, edge: bool, p: &Palette) -> Div {
     let wash = div().absolute().inset_0().rounded(RADIUS);
-    match p.ring() {
-        Some(ring) => wash.when(share >= 0.5, |el| el.border_2().border_color(ring)),
-        None => wash
-            .bg(p.accent.opacity(share * p.by_depth(0.11, 0.20)))
-            .when(edge, |el| el.border_1().border_color(p.accent.opacity(0.6 * share))),
+    if p.contrast {
+        return wash.when(share >= 0.5, |el| el.border_2().border_color(p.accent_fill));
     }
+    wash.bg(p.accent.opacity(share * p.by_depth(0.11, 0.20))).when(edge, |el| el.border_1().border_color(p.accent.opacity(0.6 * share)))
 }
 
 fn washes(dress: &Dress, p: &Palette) -> Vec<Div> {
@@ -172,10 +183,10 @@ fn washes(dress: &Dress, p: &Palette) -> Vec<Div> {
     let wash = |color: Hsla, share: f32| layer().bg(color.opacity(share));
     let grid = dress.plan.look == Look::Grid;
     let mut washes = Vec::new();
-    if let Some(ring) = p.ring() {
-        // There or not: anything in between would be a colour the user did not choose.
-        if dress.selected || dress.current >= 0.5 || dress.raised >= 0.5 {
-            washes.push(layer().border_2().border_color(ring));
+    if p.contrast {
+        // On its ground already.
+        if is_whole(dress) {
+            washes.push(layer().bg(p.window));
         }
     } else {
         if grid && dress.raised > 0.0 {
@@ -185,14 +196,14 @@ fn washes(dress: &Dress, p: &Palette) -> Vec<Div> {
         if chosen > 0.0 {
             washes.push(wash(p.selected, chosen));
         }
-    }
-    if dress.lit > 0.0 {
-        washes.push(accent_wash(dress.lit, false, p));
+        if dress.lit > 0.0 {
+            washes.push(accent_wash(dress.lit, false, p));
+        }
     }
     if dress.keyed {
         // It says all that the mark says.
         washes.push(layer().border_2().border_color(p.text));
-    } else if dress.current > 0.0 {
+    } else if dress.current > 0.0 && !(grid && p.contrast) {
         washes.push(if grid {
             layer().inset(px(-1.0)).border_2().border_color(p.melt(p.accent.opacity(0.0), p.accent, dress.current))
         } else {

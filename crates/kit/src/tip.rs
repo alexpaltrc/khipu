@@ -32,6 +32,7 @@ use gpui::{
     Styled, Task, Window, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
+use crate::ground::plain;
 use crate::keys::is_keyed;
 use crate::label::{Ink, Label};
 use crate::metrics::{GAP, RADIUS, grown};
@@ -107,33 +108,35 @@ impl Tip {
     /// What to lay inside the control, which must be `relative()`.
     pub fn layer(&mut self, name: &SharedString, keys: Option<&SharedString>, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let seen = self.presence.frame(window, cx).map(|(_, phase)| phase);
-        let (at, theme) = (self.at.clone(), Theme::of(cx));
+        let at = self.at.clone();
         let measure = canvas(move |bounds, _, _| at.set(bounds), |_, _, _, _| {}).absolute().inset_0();
         let bubble = seen.map(|phase| {
-            let p = theme.palette;
-            let words = div()
-                .flex()
-                .items_baseline()
-                .child(Label::caption(name.clone()).silent().wrap())
-                .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).silent().ink(Ink::Secondary)));
-            let bubble = div()
-                .max_w(grown(WIDEST, cx))
-                .px(GAP)
-                .py(px(5.0))
-                .rounded(RADIUS)
-                .bg(p.card)
-                .border_1()
-                .border_color(p.hairline)
-                .shadow(p.tip_shadow())
-                .text_color(p.text)
-                .opacity(phase)
-                .child(words);
-            let place = anchored()
-                .attach(self.at.get(), Anchor::BottomCenter)
-                .anchor(Anchor::TopCenter)
-                .offset(point(px(0.0), px(6.0 - RISE * (1.0 - phase))))
-                .snap_to_window_with_margin(GAP);
-            deferred(place.child(bubble)).priority(LAYER)
+            plain(|| {
+                let p = Theme::of(cx).palette;
+                let words = div()
+                    .flex()
+                    .items_baseline()
+                    .child(Label::caption(name.clone()).silent().wrap())
+                    .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).silent().ink(Ink::Secondary)));
+                let bubble = div()
+                    .max_w(grown(WIDEST, cx))
+                    .px(GAP)
+                    .py(px(5.0))
+                    .rounded(RADIUS)
+                    .bg(p.card)
+                    .border_1()
+                    .border_color(p.hairline)
+                    .shadow(p.tip_shadow())
+                    .text_color(p.text)
+                    .opacity(phase)
+                    .child(words);
+                let place = anchored()
+                    .attach(self.at.get(), Anchor::BottomCenter)
+                    .anchor(Anchor::TopCenter)
+                    .offset(point(px(0.0), px(6.0 - RISE * (1.0 - phase))))
+                    .snap_to_window_with_margin(GAP);
+                deferred(place.child(bubble)).priority(LAYER)
+            })
         });
         div().absolute().inset_0().child(measure).children(bubble)
     }

@@ -106,6 +106,7 @@ fn chip(block: Block, label: SharedString, cx: &App) -> Div {
         .border_1()
         .border_color(if field { p.accent } else { p.line_strong })
         .bg(if field { p.pill() } else { p.control })
+        .text_color(if field { p.text } else { p.on_control(p.text) })
         .child(if field { label } else { label.face(Face::CODE) })
 }
 
@@ -267,12 +268,16 @@ impl Blocks {
             .justify_center()
             .rounded_r(CORNER)
             .cursor_pointer()
-            .hover(|el| el.bg(p.tint(p.danger)))
+            .hover(|el| if p.contrast { el.bg(p.accent_fill).text_color(p.on_accent) } else { el.bg(p.tint(p.danger)) })
             .track_focus(cross)
             .role(Role::Button)
             .aria_label(format!("{} {label}", t.blocks_remove_tip))
             .children(is_keyed(cross, window).then(|| focus_ring(CORNER, cx)))
-            .child(Icon::new(glyph::CLOSE).size(px(10.0)).ink(Ink::Danger))
+            .map(|el| {
+                let close = Icon::new(glyph::CLOSE).size(px(10.0));
+                // In a contrast theme it takes the ink of whatever is under it.
+                el.child(if p.contrast { close } else { close.ink(Ink::Danger) })
+            })
             .on_click(cx.listener(move |this, _, window, cx| this.remove(i, window, cx)));
         let line = if block.is_separator() { p.line_strong } else { p.accent };
         let chip = chip(block, label.clone(), cx)
@@ -296,7 +301,7 @@ impl Blocks {
             let piece = chip(block, label.clone(), cx)
                 .id(("piece", i))
                 .relative()
-                .hover(|el| el.border_color(p.text))
+                .hover(|el| if p.contrast { el.bg(p.accent_fill).border_color(p.accent_fill).text_color(p.on_accent) } else { el.border_color(p.text) })
                 .track_focus(focus)
                 .role(Role::Button)
                 .aria_label(label.clone())

@@ -38,6 +38,7 @@ use gpui::{
 };
 
 use crate::button::Button;
+use crate::ground::on_page;
 use crate::keys::{Dismiss, keep_tab};
 use crate::menu::{Lines, Menu};
 use crate::metrics::{GAP, RADIUS_LARGE, TIGHT, WIDE, grown};
@@ -251,9 +252,9 @@ impl Popup {
             .max_h_full()
             .flex()
             .flex_col()
-            .text_color(Theme::of(cx).palette.text)
+            .text_color(on_page(|| Theme::of(cx).palette.text))
             .opacity(span(phase, 0.2, 0.8));
-        let content = fill(root, window, cx).into_any_element();
+        let content = on_page(|| fill(root, window, cx).into_any_element());
         let floating = Floating { popup: self.clone(), at: self.0.read(cx).at.clone(), place, phase, open, content };
         Some(deferred(floating).priority(LAYER))
     }
