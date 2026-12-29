@@ -168,7 +168,7 @@ This repository is the **source only**. It deliberately does not contain:
 
 ## 🔨 Building
 
-Requires a stable Rust toolchain (edition 2024) on Windows.
+Requires `rustup` on Windows; it installs the version of Rust in `rust-toolchain.toml` by itself.
 
 ```sh
 cargo build --release

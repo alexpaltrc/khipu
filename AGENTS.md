@@ -183,7 +183,8 @@ Khipu\                   este repo (solo código y documentos)
 
 ## Entorno de Windows
 
-- Rust estable con `rustup`, edición 2024.
+- Rust estable con `rustup`, edición 2024. La versión exacta está en `rust-toolchain.toml` y se sube a propósito,
+  con las pruebas; la CI y la nube usan esa misma.
 - Windows en español: Ctrl+A es *Abrir*, no *Seleccionar todo*.
 - Al probar con gestos sintéticos, re-enfocar la ventana antes de cada gesto y de cada captura:
   `PrintWindow` devuelve un fotograma viejo si la ventana no está al frente.

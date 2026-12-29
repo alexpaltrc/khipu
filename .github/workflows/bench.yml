@@ -22,7 +22,7 @@ jobs:
       KHIPU_BENCH_NOW: 1
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install
       - uses: actions/cache@v6
         with:
           path: |
@@ -142,7 +142,7 @@ jobs:
       KHIPU_BENCH_TIMES: ${{ matrix.times }}
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install
       - uses: actions/cache@v6
         with:
           path: |
