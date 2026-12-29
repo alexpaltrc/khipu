@@ -38,13 +38,11 @@ const PREVIEW_MAX_CHARS: usize = 200;
 /// Shortens `s` to `max_chars` characters, adding an ellipsis if anything was cut. Counts
 /// characters rather than bytes, so it can never split one in half.
 pub fn truncate(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(max_chars).collect();
-        out.push('…');
-        out
-    }
+    let Some((end, _)) = s.char_indices().nth(max_chars) else { return s.to_owned() };
+    let mut out = String::with_capacity(end + '…'.len_utf8());
+    out.push_str(&s[..end]);
+    out.push('…');
+    out
 }
 
 /// One expansion as the list draws it.
@@ -194,21 +192,28 @@ impl AppState {
     /// the state — selecting a row, opening the editor, deleting something — without the borrow
     /// checker forcing the whole list to be re-derived just to satisfy it.
     pub fn list(&mut self) -> Rc<ListCache> {
-        let key = ListCacheKey {
+        self.list_at(clock_minute())
+    }
+
+    fn list_at(&mut self, minute: u64) -> Rc<ListCache> {
+        let mut key = ListCacheKey {
             revision: self.list_revision,
             search: self.search.clone(),
             lang: self.settings.lang,
             entry_count: self.match_file.entries.len(),
             folder_assignment_count: self.settings.folder_by_trigger.len(),
             // Only a list showing a date has a reason to be rebuilt as the minutes turn.
-            minute: if self.list_cache.as_ref().is_some_and(|c| c.live) { clock_minute() } else { 0 },
+            minute: if self.list_cache.as_ref().is_some_and(|c| c.live) { minute } else { 0 },
         };
         if self.list_cache_key.as_ref() == Some(&key)
             && let Some(list) = &self.list_cache
         {
             return Rc::clone(list);
         }
+        // A search can reveal or hide the first date. Stamp the list we are
+        // building, otherwise the very next read rebuilds it again.
         let list = Rc::new(self.build_list());
+        key.minute = if list.live { minute } else { 0 };
         self.list_cache = Some(Rc::clone(&list));
         self.list_cache_key = Some(key);
         list
@@ -287,6 +292,30 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_visible_date_invalidates_the_list_at_the_next_minute() {
+        let mut state = super::super::sample("list-clock", &[]);
+        state.match_file = crate::yaml::model::MatchFile::from_str(r#"matches:
+- {trigger: ";firma", replace: "Saludos"}
+- {trigger: ";hoy", replace: "{{d}}", vars: [{name: d, type: date, params: {format: "%Y-%m-%d"}}]}
+"#).unwrap();
+        for (query, live) in [("", true), (";firma", false), (";hoy", true)] {
+            state.search_for(query);
+            let list = state.list_at(10);
+            assert_eq!(list.live, live);
+            assert!(Rc::ptr_eq(&list, &state.list_at(10)));
+            assert_eq!(!Rc::ptr_eq(&list, &state.list_at(11)), live);
+        }
+    }
+
+    #[test]
+    fn the_preview_stops_at_a_character_boundary() {
+        assert_eq!(truncate("Á😀Z", 2), "Á😀…");
+        assert_eq!(truncate("Á😀", 2), "Á😀");
+        assert_eq!(truncate("a", 0), "…");
+        assert_eq!(truncate("", 0), "");
+    }
 
     #[test]
     fn the_list_shows_what_the_folder_and_the_star_leave() {

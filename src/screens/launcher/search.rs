@@ -46,7 +46,7 @@ const COLUMN: (Pixels, Pixels) = (px(92.0), px(174.0));
 
 /// The line that says there is nothing, and the one that offers to create, are as tall as a row.
 pub fn height(session: &Session) -> Pixels {
-    PAD * 2.0 + CONTROL + UNDER_FIELD + ROW * session.hits().len().clamp(1, MOST_ROWS)
+    PAD * 2.0 + CONTROL + UNDER_FIELD + ROW * session.hit_count().clamp(1, MOST_ROWS)
 }
 
 /// What a row says.
@@ -115,7 +115,7 @@ impl Search {
         self.handed = true;
         cx.notify();
         let session = self.session.read(cx);
-        let named = session.hits().get(session.selected).is_some_and(|hit| hit.name.is_some());
+        let named = session.hit(session.selected).is_some_and(|hit| hit.name.is_some());
         let row = PAD + CONTROL + UNDER_FIELD + ROW * session.selected - self.top();
         let x = PAD + CARD_X + if named { self.column } else { px(0.0) };
         point(x, row + (ROW - Face::BODY.line_height(cx)) / 2.0)
@@ -198,13 +198,13 @@ impl Search {
         if let Some(trigger) = session.new_trigger() {
             return vec![Said { trigger: trigger.into(), name: None, text: session.lang.strings().new_expansion.into(), live: false }];
         }
-        let said = |hit: &&crate::app::search::Hit| Said {
+        let said = |hit: &crate::app::search::Hit| Said {
             trigger: hit.trigger.clone().into(),
             name: hit.name.clone().map(Into::into),
             text: hit.preview.clone().into(),
             live: hit.live,
         };
-        session.hits().get(range).unwrap_or_default().iter().map(said).collect()
+        range.filter_map(|row| session.hit(row)).map(said).collect()
     }
 
     fn row(&self, i: usize, said: Said, needle: &str, count: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -215,10 +215,10 @@ impl Search {
         let trigger = Label::code(said.trigger.clone()).truncate().silent().marked(found(&said.trigger));
         let named = said.name.is_some();
         let name = said.name.map(|name| Label::new(name.clone()).truncate().silent().marked(found(&name)));
+        let marks = found(&said.text);
         let text = if said.live {
-            live(Label::new(said.text).truncate().silent(), Ink::Accent, cx).into_any_element()
+            live(Label::new(said.text).truncate().silent(), Ink::Accent, marks, cx).into_any_element()
         } else {
-            let marks = found(&said.text);
             let pills = pill_spans(&said.text);
             div().flex_1().min_w_0().flex().child(Label::new(said.text).truncate().silent().ink(Ink::Secondary).marked(marks).pills(pills)).into_any_element()
         };
@@ -260,7 +260,7 @@ impl Render for Search {
         let p = Theme::of(cx).palette;
         let session = self.session.read(cx);
         let words = session.lang.strings();
-        let (selected, found) = (session.selected, session.hits().len());
+        let (selected, found) = (session.selected, session.hit_count());
         let count = if session.new_trigger().is_some() { 1 } else { found };
         let lit = Self::said(session, selected..selected + 1).pop().map(|said| Lit::new(said.whole(), selected, count));
         self.glide.tell(lit.is_some().then_some(selected));

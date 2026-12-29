@@ -255,7 +255,7 @@ fn preview(row: &Entry, dress: &Dress, lines: usize, cx: &App) -> AnyElement {
     if row.live {
         let ink = if row.off { Ink::Disabled } else { Ink::Accent };
         let words = Label::new(&row.preview).silent().truncate().whole("preview");
-        return div().min_w_0().flex().h(Face::BODY.line_height(cx)).child(live(words, ink, cx)).into_any_element();
+        return div().min_w_0().flex().h(Face::BODY.line_height(cx)).child(live(words, ink, found, cx)).into_any_element();
     }
     let label = Label::new(&row.preview).silent().ink(ink).pills(markers::pill_spans(&row.preview)).marked(found).whole("preview");
     if lines == 1 { label.truncate() } else { label.lines(lines) }.into_any_element()

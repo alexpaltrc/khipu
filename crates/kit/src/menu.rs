@@ -166,7 +166,7 @@ impl Item {
         });
         let words = div().flex_1().min_w_0().flex().items_baseline().gap(APART);
         line.child(div().flex_none().w(ICONS).children(mark))
-            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).silent().truncate())).children(detail))
+            .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).silent().truncate().whole("item-name"))).children(detail))
     }
 }
 

@@ -47,6 +47,23 @@ fn whole(state: AppState, scale: f32) -> (TestAppContext, Khipu, Stage<MainWindo
 const LOOKS: [(&str, bool, bool); 3] = [("rows", false, false), ("compact", true, false), ("grid", false, true)];
 
 #[test]
+fn selection_reuses_row_positions() {
+    let triggers: Vec<_> = (0..2000).map(|i| format!(";t{i}")).collect();
+    let names: Vec<_> = triggers.iter().map(String::as_str).collect();
+    let (cx, khipu, stage) = alone(sample("lib-index", &names), 1.0);
+    let positions = |cx: &TestAppContext| stage.view.read_with(cx, |library, _| library.shown.places.clone());
+    let before = positions(&cx);
+    let start = std::time::Instant::now();
+    for _ in 0..100 {
+        cx.update(|cx| khipu.change(cx, |model| model.toggle_selected(";t3")));
+    }
+    eprintln!("100 selections: {:?}", start.elapsed());
+    assert!(std::rc::Rc::ptr_eq(&before, &positions(&cx)));
+    cx.update(|cx| khipu.change(cx, |model| model.search_for(";t33")));
+    assert_eq!(positions(&cx).len(), 11);
+}
+
+#[test]
 fn the_library_in_every_theme() {
     let (mut cx, khipu, stage) = whole(library("lib-themes"), 1.5);
     for (theme, palette) in themes() {

@@ -5,6 +5,29 @@ was published.
 
 ## Unreleased
 
+### Fixed
+
+- Keep both the accessible name and the overflow tooltip on a GPUI label. Reveal
+  truncated menu and folder names on hover without adding another visible control.
+- Publish a backup directory only after all copies have been flushed. Keep the current
+  backup even after clock changes. Restrict rotation to known library snapshots and
+  legacy backup files, skipping reparse points and mixed folders without recursive deletion.
+- Reserve a separate file with exclusive creation for each atomic save. A neighbouring
+  `.tmp` file survives both a successful save and a failed rename.
+- Highlight matching date text in the launcher and library, and use the same contextual
+  lowercase conversion for filtering and highlighting (including Greek final sigma).
+
+### Performance
+
+- Index selected folder names once for multi-folder transfers, retaining file order
+  and the separate unfiled selection.
+- Index disabled triggers once when deciding which library file to save first.
+- Limit launcher results during ranking, skip lower-priority fields once their slots are
+  filled and look up only the rows requested by GPUI. Skip the byte offset table when
+  lowercasing preserves character widths.
+- Reuse library row positions on selection changes, stamp the cache according to the
+  newly filtered date rows and stop scanning previews at the character limit.
+
 ## 0.0.13 — 2026-12-25
 
 ### Added

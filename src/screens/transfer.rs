@@ -347,6 +347,33 @@ mod tests {
     }
 
     #[test]
+    fn clipped_names_and_issues_are_readable_on_hover() {
+        for scale in SCALES {
+            for (name, transfer, y) in [
+                ("folder-hover", pending(TransferDirection::Export, 12, 0), 214.0),
+                ("issue-hover", pending(TransferDirection::Import, 1, 30), 206.0),
+            ] {
+                let mut state = sample(name, &[";a"]);
+                state.pending_transfer = Some(transfer);
+                let (mut cx, _, stage) = open(state, SMALLEST, scale);
+                stage.point_at(&mut cx, 210.0, y);
+                stage.play(&mut cx, std::time::Duration::from_millis(300));
+                let before = stage.shoot(&mut cx);
+                stage.play(&mut cx, std::time::Duration::from_millis(600));
+                let after = stage.shoot(&mut cx);
+                save(&after, &format!("{name}-{scale}"));
+                // Below the row, so the hover colour alone cannot satisfy the test.
+                let below = ((y + 20.0) * scale) as u32;
+                assert!((below..below + 20).any(|y| (0..after.width()).any(|x| before.get_pixel(x, y) != after.get_pixel(x, y))), "{name} at {scale}");
+                if name == "issue-hover" {
+                    let full = format!("#1  {}", ";á".repeat(24));
+                    assert!(stage.heard(&mut cx, &full).is_some());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_picker_at_every_scale() {
         for scale in SCALES {
             for folders in [2, 12] {

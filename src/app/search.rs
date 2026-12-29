@@ -50,23 +50,31 @@ pub struct Hit {
 /// meant. A name comes next, because you chose it to find this by.
 pub fn hits(entries: &[Hit], query: &str) -> Vec<usize> {
     let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return (0..entries.len().min(MAX_RESULTS)).collect();
+    }
     let mut by_trigger = Vec::new();
     let mut by_name = Vec::new();
     let mut by_text = Vec::new();
 
     for (at, hit) in entries.iter().enumerate() {
-        if needle.is_empty() || hit.trigger.to_lowercase().contains(&needle) {
+        if hit.trigger.to_lowercase().contains(&needle) {
             by_trigger.push(at);
+            if by_trigger.len() == MAX_RESULTS {
+                return by_trigger;
+            }
+        } else if by_trigger.len() + by_name.len() >= MAX_RESULTS {
+            continue;
         } else if hit.name.as_ref().is_some_and(|name| name.to_lowercase().contains(&needle)) {
             by_name.push(at);
-        } else if hit.preview.to_lowercase().contains(&needle) {
+        } else if by_trigger.len() + by_name.len() + by_text.len() < MAX_RESULTS
+            && hit.preview.to_lowercase().contains(&needle)
+        {
             by_text.push(at);
         }
     }
 
-    by_trigger.extend(by_name);
-    by_trigger.extend(by_text);
-    by_trigger.truncate(MAX_RESULTS);
+    by_trigger.extend(by_name.into_iter().chain(by_text).take(MAX_RESULTS - by_trigger.len()));
     by_trigger
 }
 
@@ -86,17 +94,19 @@ pub fn new_trigger(query: &str, prefix: &str) -> Option<String> {
 /// `text`, in order and never overlapping. The same test the lists filter by, so a row that a search
 /// kept shows where it was found.
 ///
-/// Lowercasing can change a letter's length in bytes, so the search runs on a lowercased copy that
-/// remembers, for each of its bytes, which of the original's characters it came from.
+/// Use the same contextual lowercasing as the filter (including Greek final sigma).
+/// Only map offsets back for letters that change length when lowercased.
 pub fn find_ignoring_case(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
     if needle.is_empty() {
         return Vec::new();
     }
-    let mut lower = String::with_capacity(text.len());
+    let lower = text.to_lowercase();
+    if text.is_ascii() || text.chars().all(|c| c.to_lowercase().map(char::len_utf8).sum::<usize>() == c.len_utf8()) {
+        return lower.match_indices(needle).map(|(at, found)| at..at + found.len()).collect();
+    }
     let mut from: Vec<(usize, usize)> = Vec::with_capacity(text.len());
     for (at, c) in text.char_indices() {
         for l in c.to_lowercase() {
-            lower.push(l);
             from.extend(std::iter::repeat_n((at, at + c.len_utf8()), l.len_utf8()));
         }
     }
@@ -142,7 +152,19 @@ mod tests {
     }
 
     #[test]
+    fn a_late_trigger_and_name_displace_text_matches() {
+        let mut rows: Vec<_> = (0..MAX_RESULTS + 1).map(|_| hit(":a", None, "match")).collect();
+        rows.push(hit(":b", Some("Match"), ""));
+        rows.push(hit(":match", None, ""));
+        let found = hits(&rows, "match");
+        assert_eq!(found.len(), MAX_RESULTS);
+        assert_eq!(&found[..3], &[MAX_RESULTS + 2, MAX_RESULTS + 1, 0]);
+        assert_eq!(hits(&rows, " "), (0..MAX_RESULTS).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn finds_every_match_ignoring_case() {
+        assert_eq!(find_ignoring_case("ΟΣ ΟΣ", "ος"), vec![0..4, 5..9]);
         assert_eq!(find_ignoring_case("Firma: firma", "firma"), vec![0..5, 7..12]);
         assert_eq!(find_ignoring_case("abc", ""), Vec::<std::ops::Range<usize>>::new());
         assert_eq!(find_ignoring_case("abc", "x"), Vec::<std::ops::Range<usize>>::new());

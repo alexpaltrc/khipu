@@ -196,11 +196,27 @@ fn the_search_looks_right_in_every_theme_scale_and_language() {
         bench.shoot(&format!("search-{scale}"));
         bench.write("gr");
         bench.shoot(&format!("search-found-{scale}"));
+        let mut date = Bench::new(library(Lang::Es), scale);
+        date.write("dic");
+        let short = date.shoot(&format!("search-date-{scale}"));
+        date.write("iembre");
+        let full = date.shoot(&format!("search-month-{scale}"));
+        // Same row, same date. Only the highlighted part of the month changes.
+        let row = (64.0 * scale) as u32;
+        let right = short.width() / 2;
+        assert!((row..short.height()).any(|y| (right..short.width()).any(|x| short.get_pixel(x, y) != full.get_pixel(x, y))));
+        let mut emoji = Bench::new(library_after(Lang::Es, Some(plain(";hola", None, "Hola 👋🏽 · नमस्ते · Buenos días"))), scale);
+        emoji.shoot(&format!("search-emoji-{scale}"));
     }
     let mut bench = Bench::new(library(Lang::Es), 1.5);
     for (name, palette) in themes() {
         bench.cx.update(|cx| put_on(palette, cx));
         bench.shoot(&format!("search-{name}"));
+    }
+    bench.write("diciembre");
+    for (name, palette) in themes() {
+        bench.cx.update(|cx| put_on(palette, cx));
+        bench.shoot(&format!("search-month-{name}"));
     }
     for lang in LANGS {
         let mut bench = Bench::new(library(lang), 1.0);
