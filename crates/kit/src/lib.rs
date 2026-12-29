@@ -89,7 +89,7 @@ pub use menu::{Item, Line, Menu};
 pub use notice::{InfoBar, Notice, Tone};
 pub use popover::{Flyout, Place, Popup};
 pub use scroll::Scrolling;
-pub use theme::{Contrast, Palette, Theme, mix};
+pub use theme::{Accent, Contrast, Palette, Theme, mix};
 pub use tip::Tipped;
 pub use toggle::{Switch, Tick};
 pub use unfold::{Expander, Unfold};

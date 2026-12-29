@@ -211,7 +211,7 @@ impl Ink {
             Self::Secondary => p.secondary,
             Self::Tertiary => p.tertiary,
             Self::Disabled => p.disabled,
-            Self::Accent => p.accent,
+            Self::Accent => p.accent_text,
             Self::OnAccent => p.on_accent,
             Self::Danger => p.danger,
             Self::Caution => p.caution,
@@ -356,7 +356,7 @@ impl RenderOnce for Label {
         parts.extend(self.pills.iter().flat_map(|pill| {
             let inside = chips::inside(pill);
             let unseen = HighlightStyle { fade_out: Some(1.0), ..Default::default() };
-            let ink = HighlightStyle { color: Some(p.accent), ..Default::default() };
+            let ink = HighlightStyle { color: Some(p.accent_text), ..Default::default() };
             [(pill.start..inside.start, unseen), (inside.clone(), ink), (inside.end..pill.end, unseen)]
         }));
         parts.sort_by_key(|(range, _)| range.start);

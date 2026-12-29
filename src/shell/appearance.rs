@@ -29,7 +29,7 @@
 use std::time::Duration;
 
 use gpui::{Context, Pixels, Task};
-use khipu_kit::{Contrast, Palette, Theme};
+use khipu_kit::{Accent, Contrast, Palette, Theme};
 
 use super::Shell;
 use crate::display;
@@ -46,7 +46,7 @@ pub(super) struct Appearance {
     asking: Option<Task<()>>,
 }
 
-fn palette(mode: ThemeMode, light: bool, accent: [u8; 3], contrast: Option<ContrastPalette>) -> Palette {
+fn palette(mode: ThemeMode, light: bool, accent: Accent, contrast: Option<ContrastPalette>) -> Palette {
     if let Some(c) = contrast {
         return Palette::contrast(Contrast {
             window: c.window,
@@ -72,9 +72,8 @@ impl Shell {
     pub(super) fn dress(&mut self, cx: &mut Context<Self>) {
         let mode = self.khipu.model.read(cx).settings.theme_mode;
         let light = mode.is_light();
-        let (r, g, b) = theme::system_accent(light);
         Theme {
-            palette: palette(mode, light, [r, g, b], theme::contrast_palette()),
+            palette: palette(mode, light, theme::system_accent(light), theme::contrast_palette()),
             text_scale: self.work_height(cx).map_or(1.0, display::text_scale),
             mica: theme::mica(),
         }
@@ -130,7 +129,7 @@ impl Shell {
 mod tests {
     use super::*;
 
-    const ACCENT: [u8; 3] = [0, 103, 192];
+    const ACCENT: Accent = Accent { fill: [0, 103, 192], text: [0, 62, 146] };
 
     #[test]
     fn a_contrast_theme_wins_over_the_one_chosen() {

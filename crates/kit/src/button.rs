@@ -364,7 +364,7 @@ impl RenderOnce for Button {
         let ink = paint.ink.color(cx);
         let ink = match () {
             () if self.erases && enabled => p.melt(ink, p.danger, hover),
-            () if self.offers && enabled => p.accent,
+            () if self.offers && enabled => p.accent_text,
             () => ink,
         };
         let radius = if self.round { CONTROL / 2.0 } else { RADIUS };

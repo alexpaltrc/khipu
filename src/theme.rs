@@ -32,6 +32,7 @@
 //! only answers *which* accent the user chose. Windows' contrast colours are returned verbatim
 //! because those are the user's accessibility choices.
 
+use khipu_kit::Accent;
 use serde::{Deserialize, Serialize};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
@@ -94,29 +95,35 @@ pub fn is_light_theme() -> bool {
         .unwrap_or(true)
 }
 
-/// Windows' default accent (`#0078D4`) and the two shades Fluent derives from it, used when the
-/// real palette can't be read.
-const FALLBACK_ACCENT_LIGHT2: (u8, u8, u8) = (0x4C, 0xC2, 0xFF);
-const FALLBACK_ACCENT_DARK1: (u8, u8, u8) = (0x00, 0x67, 0xC0);
+/// Windows' default blue, in the shades Fluent takes from it on light and on dark: what there is when
+/// the real palette cannot be read, or the accent chosen has no colour to speak of.
+const BLUE_ON_LIGHT: Accent = Accent { fill: [0x00, 0x67, 0xC0], text: [0x00, 0x3E, 0x92] };
+const BLUE_ON_DARK: Accent = Accent { fill: [0x4C, 0xC2, 0xFF], text: [0x99, 0xEB, 0xFF] };
 
-/// The user's own accent colour, in the shade Fluent specifies for the given theme.
+/// The user's own accent colour, in the shades Fluent specifies for the given theme.
 ///
-/// Windows keeps eight shades of the chosen accent in `AccentPalette`, ordered lightest to darkest.
-/// Fluent uses *Light2* (index 1) for accent text and fills on dark backgrounds and *Dark1*
-/// (index 4) on light ones — picking the same shades is what makes the app read as part of the
-/// system rather than as something with its own idea of blue.
-pub fn system_accent(is_light: bool) -> (u8, u8, u8) {
-    let index = if is_light { 4 } else { 1 };
-    read_accent_palette()
-        .and_then(|p| {
-            let o = index * 4;
-            (p.len() >= o + 3).then(|| (p[o], p[o + 1], p[o + 2]))
-        })
-        .unwrap_or(if is_light {
-            FALLBACK_ACCENT_DARK1
-        } else {
-            FALLBACK_ACCENT_LIGHT2
-        })
+/// Picking the same shades is what makes the app read as part of the system rather than as something
+/// with its own idea of blue.
+pub fn system_accent(is_light: bool) -> Accent {
+    accent_from(&read_accent_palette().unwrap_or_default(), is_light)
+}
+
+/// Windows keeps the chosen accent in `AccentPalette`, four bytes a shade and lightest first: Light3,
+/// Light2, Light1, the colour itself, Dark1, Dark2 and Dark3. Fluent fills with *Light2* and writes with
+/// *Light3* on dark, and fills with *Dark1* and writes with *Dark2* on light.
+fn accent_from(palette: &[u8], is_light: bool) -> Accent {
+    let shade = |index: usize| palette.get(index * 4..index * 4 + 3).and_then(|c| <[u8; 3]>::try_from(c).ok());
+    let coloured = shade(3).is_some_and(|[r, g, b]| {
+        let (most, least) = (r.max(g).max(b), r.min(g).min(b));
+        // Below this a grey has a tint, and nothing in the accent would stand out from the rest.
+        f32::from(most - least) >= 0.35 * f32::from(most.max(1))
+    });
+    let (fill, text) = if is_light { (4, 5) } else { (1, 0) };
+    match (shade(fill), shade(text)) {
+        (Some(fill), Some(text)) if coloured => Accent { fill, text },
+        _ if is_light => BLUE_ON_LIGHT,
+        _ => BLUE_ON_DARK,
+    }
 }
 
 fn read_accent_palette() -> Option<Vec<u8>> {
@@ -238,6 +245,19 @@ mod tests {
                     assert_eq!(active, contrast.unwrap_or(pinned));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_accent_comes_in_a_shade_to_fill_and_one_to_write() {
+        let shades = |colors: [u32; 7]| colors.iter().flat_map(|c| [(c >> 16) as u8, (c >> 8) as u8, *c as u8, 0]).collect::<Vec<u8>>();
+        let violet = shades([0xE8E3F8, 0xC5C1EC, 0x9F9CDE, 0x6B69D6, 0x6D6BCD, 0x36349B, 0x1A1956]);
+        assert_eq!(accent_from(&violet, true), Accent { fill: [0x6D, 0x6B, 0xCD], text: [0x36, 0x34, 0x9B] });
+        assert_eq!(accent_from(&violet, false), Accent { fill: [0xC5, 0xC1, 0xEC], text: [0xE8, 0xE3, 0xF8] });
+        // A grey, with the faint tint Windows' own greys have, and a palette that is not whole.
+        let grey = shades([0xD0D4D8, 0xB0B5BA, 0x8D9399, 0x69797E, 0x565F66, 0x3C4349, 0x22272B]);
+        for palette in [&grey[..], &violet[..9], &[]] {
+            assert_eq!((accent_from(palette, true), accent_from(palette, false)), (BLUE_ON_LIGHT, BLUE_ON_DARK));
         }
     }
 

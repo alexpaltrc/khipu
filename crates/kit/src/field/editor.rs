@@ -707,7 +707,7 @@ impl Editor {
             row: window.pixel_snap(face.line_height(cx)),
             lift: face.lift(window, cx),
             text: p.text,
-            pill: p.accent,
+            pill: p.accent_text,
         }
     }
 

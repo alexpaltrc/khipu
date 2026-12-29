@@ -57,7 +57,7 @@ use gpui::{
 pub use image;
 use image::RgbaImage;
 
-use crate::{Contrast, Face, Palette, Theme, keys};
+use crate::{Accent, Contrast, Face, Palette, Theme, keys};
 
 /// The scales Windows offers most: 100, 125, 150 and 200 %.
 pub const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -65,6 +65,9 @@ pub const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
 pub const FRAME: Duration = Duration::from_millis(8);
 /// Between two frames of a film.
 const STEP: Duration = Duration::from_millis(24);
+
+/// Windows' own blue, on light and on dark.
+const BLUE: (Accent, Accent) = (Accent { fill: [0x00, 0x67, 0xC0], text: [0x00, 0x3E, 0x92] }, Accent { fill: [0x4C, 0xC2, 0xFF], text: [0x99, 0xEB, 0xFF] });
 
 /// An app with the kit in it, in its light theme.
 pub fn app() -> TestAppContext {
@@ -74,7 +77,7 @@ pub fn app() -> TestAppContext {
         .build();
     cx.update(|cx| {
         keys::bind(cx);
-        put_on(Palette::light([0x00, 0x67, 0xC0]), cx);
+        put_on(Palette::light(BLUE.0), cx);
     });
     cx
 }
@@ -107,9 +110,9 @@ pub fn themes() -> [(&'static str, Palette); 6] {
         button_text: [0xFF, 0xFF, 0xFF],
     };
     [
-        ("light", Palette::light([0x00, 0x67, 0xC0])),
-        ("dark", Palette::dark([0x4C, 0xC2, 0xFF])),
-        ("ultra", Palette::ultra_dark([0x4C, 0xC2, 0xFF])),
+        ("light", Palette::light(BLUE.0)),
+        ("dark", Palette::dark(BLUE.1)),
+        ("ultra", Palette::ultra_dark(BLUE.1)),
         ("khipu", Palette::khipu()),
         ("contrast", Palette::contrast(night)),
         ("split", Palette::contrast(split)),

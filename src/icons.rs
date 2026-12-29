@@ -89,8 +89,7 @@ impl Appearance {
             let half = |i: usize| ((mark[i] as u16 + face[i] as u16) / 2) as u8;
             (Tones { active: mark, paused: [half(0), half(1), half(2)] }, mark)
         } else {
-            let (r, g, b) = crate::theme::system_accent(light);
-            (if light { Tones::LIGHT } else { Tones::DARK }, [r, g, b])
+            (if light { Tones::LIGHT } else { Tones::DARK }, crate::theme::system_accent(light).fill)
         };
         Self { size, tones, accent }
     }

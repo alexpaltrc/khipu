@@ -176,7 +176,7 @@ impl Preview {
             underline: None,
             strikethrough: None,
         };
-        let runs = [run(Face::BODY, before, p.text), run(Face::CODE, name, p.accent), run(Face::BODY, after, p.text)];
+        let runs = [run(Face::BODY, before, p.text), run(Face::CODE, name, p.accent_text), run(Face::BODY, after, p.text)];
         let text = format!("{before}{name}{after}");
         let lift = Face::BODY.lift(window, cx);
         let words = StyledText::new(text.clone()).with_runs(runs.into_iter().filter(|run| run.len > 0).collect());

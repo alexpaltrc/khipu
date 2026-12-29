@@ -68,13 +68,28 @@ pub struct Palette {
     pub caution: Hsla,
     pub success: Hsla,
 
-    /// Words in the accent.
+    /// Lines and washes in the accent.
     pub accent: Hsla,
+    /// Words and icons in the accent: a step further from the page, so that they are easy to read.
+    pub accent_text: Hsla,
     /// A fill in the accent, and the ink on it.
     pub accent_fill: Hsla,
     pub on_accent: Hsla,
     /// The ring that points at the hidden theme.
     pub spotlight: Hsla,
+}
+
+/// The accent the user chose, in the two shades a theme takes from it. A colour alone is both.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Accent {
+    pub fill: [u8; 3],
+    pub text: [u8; 3],
+}
+
+impl From<[u8; 3]> for Accent {
+    fn from(color: [u8; 3]) -> Self {
+        Self { fill: color, text: color }
+    }
 }
 
 /// The colours of the contrast theme the user chose, by Windows' own names.
@@ -110,6 +125,17 @@ pub fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
     Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
 }
 
+/// How far apart two colours are, as the web measures it.
+fn apart(a: Hsla, b: Hsla) -> f32 {
+    let light = |c: Hsla| {
+        let c = c.to_rgb();
+        let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 /// The ink that reads on `fill`: near black on a light one, white on a dark one.
 fn ink_on(fill: Hsla) -> Hsla {
     let c = fill.to_rgb();
@@ -117,8 +143,9 @@ fn ink_on(fill: Hsla) -> Hsla {
 }
 
 impl Palette {
-    pub fn light(accent: [u8; 3]) -> Self {
-        let accent = bytes(accent);
+    pub fn light(accent: impl Into<Accent>) -> Self {
+        let Accent { fill, text } = accent.into();
+        let accent = bytes(fill);
         let wash = |alpha: f32| black().opacity(alpha / 255.0);
         Self {
             light: true,
@@ -146,14 +173,17 @@ impl Palette {
             caution: hex(0x9D5D00),
             success: hex(0x0F7B0F),
             accent,
+            accent_text: bytes(text),
             accent_fill: accent,
             on_accent: ink_on(accent),
             spotlight: hex(0x8A78D6),
         }
+        .with_legible_accent()
     }
 
-    pub fn dark(accent: [u8; 3]) -> Self {
-        let accent = bytes(accent);
+    pub fn dark(accent: impl Into<Accent>) -> Self {
+        let Accent { fill, text } = accent.into();
+        let accent = bytes(fill);
         let wash = |alpha: f32| white().opacity(alpha / 255.0);
         Self {
             light: false,
@@ -181,15 +211,17 @@ impl Palette {
             caution: hex(0xFCE100),
             success: hex(0x6CCB5F),
             accent,
+            accent_text: bytes(text),
             accent_fill: accent,
             on_accent: ink_on(accent),
             spotlight: hex(0xA99BE7),
         }
+        .with_legible_accent()
     }
 
     /// «Ultra oscuro»: a black window, which an OLED screen does not light at all, and every layer
     /// over it the same step apart as in the dark theme, only smaller.
-    pub fn ultra_dark(accent: [u8; 3]) -> Self {
+    pub fn ultra_dark(accent: impl Into<Accent>) -> Self {
         Self {
             mica: false,
             window: hex(0x000000),
@@ -267,10 +299,27 @@ impl Palette {
             caution: text,
             success: text,
             accent: bytes(c.hotlight),
+            accent_text: bytes(c.hotlight),
             accent_fill: bytes(c.highlight),
             on_accent: bytes(c.highlight_text),
             spotlight: bytes(c.hotlight),
         }
+    }
+
+    /// Some accents are too close to the page even in the shade meant for words: those go on, away from
+    /// it, until they can be read.
+    fn with_legible_accent(mut self) -> Self {
+        let (given, away) = (self.accent_text, if self.light { black() } else { white() });
+        let further = (1..=20).map(|step| mix(given, away, step as f32 / 20.0));
+        self.accent_text = std::iter::once(given).chain(further).find(|ink| self.can_read(*ink)).unwrap_or(away);
+        self
+    }
+
+    /// Whether words in `ink` can be read on every surface, on a pill and on a row that is chosen.
+    fn can_read(&self, ink: Hsla) -> bool {
+        let over = |ground: Hsla, wash: Hsla| mix(ground, wash.alpha(1.0), wash.a);
+        let bare = [self.window, self.card, self.sunken, self.paper, over(self.window, self.selected_hover)];
+        bare.into_iter().chain(bare.map(|ground| over(ground, self.pill()))).all(|ground| apart(ink, ground) >= 4.5)
     }
 
     /// `ink` as it is on something that is pressed: in a contrast theme there is only one that can be
@@ -279,13 +328,14 @@ impl Palette {
         if self.contrast { self.control_text } else { ink }
     }
 
-    /// What a search found, in the middle of other words: in the accent, and where that is no colour
-    /// of its own, underlined.
+    /// What a search found, in the middle of other words: in the accent, as strong as it can be read, and
+    /// where that is no colour of its own, underlined.
     pub fn mark(&self) -> HighlightStyle {
         // In a contrast theme the words may be on anything, and only their own ink is sure to be read.
-        let color = (!self.contrast).then_some(self.accent);
-        let line = if self.contrast { None } else { Some(self.accent.opacity(0.6)) };
-        let underline = (self.contrast || self.accent == self.text).then(|| UnderlineStyle { thickness: px(1.0), color: line, wavy: false });
+        let ink = if self.can_read(self.accent) { self.accent } else { self.accent_text };
+        let color = (!self.contrast).then_some(ink);
+        let line = if self.contrast { None } else { Some(ink.opacity(0.6)) };
+        let underline = (self.contrast || ink == self.text).then(|| UnderlineStyle { thickness: px(1.0), color: line, wavy: false });
         HighlightStyle { color, underline, ..Default::default() }
     }
 
@@ -406,7 +456,7 @@ mod tests {
         let (selection, selected) = p.selection();
         let used = [
             p.window, p.card, p.sunken, p.paper, p.control, p.control_hover, p.control_pressed, p.control_text, p.hairline, p.line_strong, p.stroke, p.text,
-            p.secondary, p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_fill,
+            p.secondary, p.tertiary, p.disabled, p.hover, p.selected, p.selected_hover, p.danger, p.caution, p.success, p.accent, p.accent_text, p.accent_fill,
             p.on_accent, p.spotlight, p.pill(), selection,
         ];
         assert!(used.into_iter().chain(selected).all(|color| named.contains(&bytes_of(color))));
@@ -422,17 +472,6 @@ mod tests {
         [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
     }
 
-    /// How far apart two colours are, as the web measures it.
-    fn apart(a: Hsla, b: Hsla) -> f32 {
-        let light = |c: Hsla| {
-            let c = c.to_rgb();
-            let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
-            0.2126 * r + 0.7152 * g + 0.0722 * b
-        };
-        let (a, b) = (light(a), light(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
     /// Words keep the contrast the web asks for on everything they can stand on.
     #[test]
     fn words_can_be_read_on_every_surface() {
@@ -444,6 +483,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Whatever the accent, and however close its shades are to the page.
+    #[test]
+    fn words_in_the_accent_can_be_read() {
+        let blue = (Accent { fill: [0x00, 0x67, 0xC0], text: [0x00, 0x3E, 0x92] }, Accent { fill: [0x4C, 0xC2, 0xFF], text: [0x99, 0xEB, 0xFF] });
+        let alone = [[0x6B, 0x69, 0xD6], [0xFF, 0xB9, 0x00], [0xE8, 0x11, 0x23], [0x10, 0x7C, 0x10], [0xE3, 0x00, 0x8C], [0x00, 0xB7, 0xC3], [0xF7, 0x63, 0x0C]];
+        for (light, dark) in alone.map(|color| (color.into(), color.into())).into_iter().chain([blue]) {
+            for p in [Palette::light(light), Palette::dark(dark), Palette::ultra_dark(dark)] {
+                for ground in [p.window, p.card, p.sunken, p.paper] {
+                    let pill = mix(ground, p.accent, p.pill().a);
+                    assert!([ground, pill].iter().all(|ground| apart(p.accent_text, *ground) >= 4.5), "{light:?} on {:?}", ground.to_rgb());
+                }
+            }
+        }
+        // A shade that is far enough is the one Windows gives.
+        assert_eq!(bytes_of(Palette::light(blue.0).accent_text), blue.0.text);
+        assert_eq!(bytes_of(Palette::dark(blue.1).accent_text), blue.1.text);
+        assert_eq!(Palette::khipu().accent_text, Palette::khipu().text);
     }
 
     /// An empty box, a switch that is off and the foot of a field are there to be seen, wherever they stand.

@@ -7,6 +7,9 @@ was published.
 
 ### Changed
 
+- Words and icons in the accent take the shade Windows means for text (Dark2 on light, Light3 on dark),
+  and go further from the page if that one is still under 4.5:1; fills keep theirs. An accent that is
+  almost grey gives way to Windows' own blue.
 - The edge of an empty box, of a switch that is off and the foot of a field have a colour of their own
   (`Palette::stroke`), at least 3:1 against every surface. Boxes and circles are 20 px, up from 18.
 
