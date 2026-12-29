@@ -67,7 +67,7 @@ pub fn lead(model: &AppState) -> Lead {
     // With their own prefix: it is what they would really type.
     let prefix = model.settings.prefix.trim();
     let note = say(
-        "Lo que escribes es el activador, y lo que aparece en su lugar es el texto: juntos forman una expansión. El «{prefix}» del principio es el prefijo, y evita que una palabra corriente dispare una expansión. Se cambia en {settings}.",
+        "Lo que escribes es el activador, y lo que aparece en su lugar es el texto: juntos forman una expansión. El «{prefix}» del principio es el prefijo, y evita que una palabra corriente active una expansión. Se cambia en {settings}.",
         "What you type is the trigger, and what appears in its place is the text: together they make an expansion. The “{prefix}” at the start is the prefix, and it keeps an ordinary word from firing an expansion. You change it in {settings}.",
         "Ang tine-type mo ang trigger, at ang lumalabas kapalit nito ang teksto: magkasama silang bumubuo ng isang expansion. Ang “{prefix}” sa simula ang prefix, at pinipigilan nitong ma-trigger ng karaniwang salita ang isang expansion. Mababago ito sa {settings}.",
         "आप जो लिखते हैं वह ट्रिगर है, और उसकी जगह जो दिखता है वह टेक्स्ट: दोनों मिलकर एक विस्तार बनाते हैं। शुरुआत का “{prefix}” उपसर्ग है, जो किसी आम शब्द को विस्तार चलाने से रोकता है। इसे {settings} में बदला जाता है।",
@@ -134,10 +134,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     let list = fill(list, &[("example", &format!("{}dddparacetamol", model.settings.prefix)), ("keys", &to_search)]);
 
     let pause = say(
-        "El botón {pause}, encima de la lista, detiene las expansiones sin cerrar nada, y el mismo botón las vuelve a activar. El punto de estado, a la izquierda del título, dice si las expansiones están activas, en pausa o sin responder.",
-        "The {pause} button above the list stops expansions without closing anything, and the same button turns them back on. The status dot to the left of the title says whether expansions are on, paused or not responding.",
-        "Pinapatigil ng {pause} na button sa itaas ng listahan ang mga expansion nang walang isinasara, at ibinabalik din ito ng parehong button. Sinasabi ng status dot sa kaliwa ng pamagat kung aktibo, naka-pause o hindi tumutugon ang mga expansion.",
-        "सूची के ऊपर का {pause} बटन बिना कुछ बंद किए विस्तार रोक देता है, और वही बटन उन्हें फिर चालू करता है। शीर्षक के बाईं ओर का स्थिति बिंदु बताता है कि विस्तार सक्रिय हैं, रुके हुए हैं या जवाब नहीं दे रहे।",
+        "El botón {pause}, encima de la lista, detiene las expansiones sin cerrar nada, y el mismo botón las reanuda. El punto de estado, a la izquierda del título, dice si las expansiones están activas, en pausa o sin responder.",
+        "The {pause} button above the list stops expansions without closing anything, and the same button resumes them. The status dot to the left of the title says whether expansions are on, paused or not responding.",
+        "Pinapatigil ng {pause} na button sa itaas ng listahan ang mga expansion nang walang isinasara, at ipinagpapatuloy ang mga ito ng parehong button. Sinasabi ng status dot sa kaliwa ng pamagat kung aktibo, naka-pause o hindi tumutugon ang mga expansion.",
+        "सूची के ऊपर का {pause} बटन बिना कुछ बंद किए विस्तार रोक देता है, और वही बटन उन्हें फिर शुरू करता है। शीर्षक के बाईं ओर का स्थिति बिंदु बताता है कि विस्तार सक्रिय हैं, रुके हुए हैं या जवाब नहीं दे रहे।",
     );
     let share = say(
         "En {settings} › {transfer} eliges qué carpetas exportar a un archivo; también puedes exportar una sola desde {options}. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
@@ -201,7 +201,7 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
             ).into())],
         ),
         topic(
-            say("Buscar desde cualquier aplicación", "Search from any application", "Maghanap mula sa kahit anong app", "किसी भी ऐप से खोजें"),
+            say("Buscar desde cualquier programa", "Search from any program", "Maghanap mula sa kahit anong program", "किसी भी प्रोग्राम से खोजें"),
             vec![Text(search)],
         ),
         topic(

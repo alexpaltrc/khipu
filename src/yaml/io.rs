@@ -122,7 +122,7 @@ pub enum SaveError {
     Validation(Vec<ValidationIssue>),
     /// Our own serialization didn't round-trip through the parser — a bug on our side, not the
     /// user's. Better to refuse the write than risk corrupting their file.
-    SelfCheckFailed(serde_norway::Error),
+    SelfCheckFailed,
     Io(std::io::Error),
 }
 
@@ -134,7 +134,7 @@ impl SaveError {
                 .map(|i| i.friendly_message(t))
                 .collect::<Vec<_>>()
                 .join("\n"),
-            SaveError::SelfCheckFailed(e) => fill(t.err_self_check, &[("err", &e.to_string())]),
+            SaveError::SelfCheckFailed => t.err_self_check.to_string(),
             SaveError::Io(e) => fill(t.err_write_file, &[("err", &crate::i18n::explain_io(t, e))]),
         }
     }
@@ -187,13 +187,13 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     let (base, off) = mf.split();
     let rendered = base
         .to_string_with_banner()
-        .map_err(SaveError::SelfCheckFailed)?;
-    MatchFile::from_str(&rendered).map_err(SaveError::SelfCheckFailed)?;
+        .map_err(|_| SaveError::SelfCheckFailed)?;
+    MatchFile::from_str(&rendered).map_err(|_| SaveError::SelfCheckFailed)?;
     let off_rendered = if off.entries.is_empty() && off.extra_top_level.is_empty() {
         None
     } else {
-        let text = off.to_string_as_off_file().map_err(SaveError::SelfCheckFailed)?;
-        MatchFile::from_str(&text).map_err(SaveError::SelfCheckFailed)?;
+        let text = off.to_string_as_off_file().map_err(|_| SaveError::SelfCheckFailed)?;
+        MatchFile::from_str(&text).map_err(|_| SaveError::SelfCheckFailed)?;
         Some(text)
     };
 

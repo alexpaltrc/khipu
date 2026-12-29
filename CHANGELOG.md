@@ -7,6 +7,9 @@ was published.
 
 ### Changed
 
+- One word for each thing in the four languages: program, pause and resume, turn on and off, arrow, and
+  Khipu by its name. The messages for a crash, a save that could not be prepared and damaged settings say
+  what happened and what to do, without technical detail.
 - In a contrast theme, what is chosen or has the pointer on it takes the pair Windows keeps for it,
   Highlight and HighlightText, ground and ink at once and down to the last icon, instead of an outline
   (`crates/kit/src/ground.rs`). The keyboard keeps its own. The separators of a date can be read in the

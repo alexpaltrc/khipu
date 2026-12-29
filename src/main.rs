@@ -86,12 +86,10 @@ fn say(level: rfd::MessageLevel, text: &str) {
 /// A panic, said to whoever has seen it happen too often for Khipu to start again by itself. From a
 /// thread of its own: a dialog hands out the messages of the thread it is on, and those of the
 /// interface must not run in the middle of what panicked.
-fn say_panic(t: &i18n::Strings, panic: &std::panic::PanicHookInfo) {
-    let location = panic.location().map(|at| format!("{}:{}", at.file(), at.line())).unwrap_or_default();
-    let message = panic.payload_as_str().unwrap_or("unknown error");
+fn say_panic(t: &i18n::Strings) {
     let dialog = rfd::MessageDialog::new()
         .set_title(t.panic_title)
-        .set_description(i18n::fill(t.panic_body, &[("location", &location), ("message", message)]))
+        .set_description(t.panic_body)
         .set_level(rfd::MessageLevel::Error);
     if let Ok(shown) = std::thread::Builder::new().spawn(move || dialog.show()) {
         let _ = shown.join();
@@ -123,7 +121,7 @@ fn main() {
     let t = settings.t();
 
     let after_crash = crash::count(std::env::args());
-    crash::arm(after_crash, tray::pause_argument, move |panic| say_panic(t, panic));
+    crash::arm(after_crash, tray::pause_argument, move || say_panic(t));
 
     // Warnings gathered before the window exists, shown together once it does. Nothing here is
     // worth refusing to start over, and nothing here should be lost either.
@@ -132,12 +130,8 @@ fn main() {
     // The folder assignments are gone in both damaged cases. Which one it was decides whether
     // there is still a copy to go and fetch them from, so each says something different.
     match settings_issue {
-        Some(settings::SettingsIssue::Damaged { kept_at: Some(path) }) => {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.display().to_string());
-            startup_warnings.push(i18n::fill(t.settings_damaged, &[("name", &name)]));
+        Some(settings::SettingsIssue::Damaged { kept_at: Some(_) }) => {
+            startup_warnings.push(t.settings_damaged.to_string());
         }
         Some(settings::SettingsIssue::Damaged { kept_at: None }) => {
             startup_warnings.push(t.settings_damaged_lost.to_string());

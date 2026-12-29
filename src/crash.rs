@@ -77,12 +77,12 @@ fn is_leaving() -> bool {
 }
 
 /// From here on nothing ends Khipu without starting it again. `count` is what [`count`] said,
-/// `carry` is what the next one has to be told besides, and `say` shows a panic to the person when
+/// `carry` is what the next one has to be told besides, and `say` tells the person when
 /// it has to stay closed.
 pub fn arm(
     count: Option<u32>,
     carry: impl Fn() -> Option<String> + Send + 'static,
-    say: impl Fn(&std::panic::PanicHookInfo) + Send + Sync + 'static,
+    say: impl Fn() + Send + Sync + 'static,
 ) {
     let count = count.unwrap_or(0);
     let Ok(exe) = std::env::current_exe() else { return };
@@ -95,7 +95,7 @@ pub fn arm(
 
 fn arm_with(
     count: u32,
-    say: impl Fn(&std::panic::PanicHookInfo) + Send + Sync + 'static,
+    say: impl Fn() + Send + Sync + 'static,
     command: impl Fn(u32) -> Command + Send + 'static,
 ) {
     // A thread of its own does it: the one that is dying may have no stack left to do it with.
@@ -107,10 +107,10 @@ fn arm_with(
     if waiting.is_err() || RELAUNCH.set(Relaunch(ask)).is_err() {
         return;
     }
-    std::panic::set_hook(Box::new(move |panic| {
+    std::panic::set_hook(Box::new(move |_| {
         end_and_return();
         if !is_leaving() {
-            say(panic);
+            say();
         }
     }));
     unsafe { SetUnhandledExceptionFilter(Some(fault)) };
@@ -221,7 +221,7 @@ mod tests {
 
     fn armed() -> bool {
         let Some(mark) = mark() else { return false };
-        arm_with(0, |_| {}, move |n| {
+        arm_with(0, || {}, move |n| {
             let mut again = run("comes_back", &mark);
             again.env("KHIPU_TEST_COUNT", n.to_string());
             again
