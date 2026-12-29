@@ -95,7 +95,7 @@ pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Div {
         .flex()
         .text_color(if row.off { p.disabled } else { p.text })
         .when(grid, |el| {
-            let shadow = black().opacity(dress.raised * if p.light { 22.0 } else { 70.0 } / 255.0);
+            let shadow = black().opacity(dress.raised * p.by_depth(22.0, 70.0) / 255.0);
             let shadow = (!p.contrast && dress.raised > 0.0).then(|| BoxShadow::new(px(0.0), px(2.0), shadow).blur_radius(px(8.0)));
             // Whole once it is up: its shadow is under it.
             el.rounded(RADIUS).bg(mix(theme.laid(p.card), p.card, dress.raised)).border_1().border_color(p.hairline).shadow(shadow.into_iter().collect())
@@ -162,7 +162,7 @@ pub fn accent_wash(share: f32, edge: bool, p: &Palette) -> Div {
     match p.ring() {
         Some(ring) => wash.when(share >= 0.5, |el| el.border_2().border_color(ring)),
         None => wash
-            .bg(p.accent.opacity(share * if p.light { 0.11 } else { 0.20 }))
+            .bg(p.accent.opacity(share * p.by_depth(0.11, 0.20)))
             .when(edge, |el| el.border_1().border_color(p.accent.opacity(0.6 * share))),
     }
 }

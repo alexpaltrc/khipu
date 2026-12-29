@@ -33,8 +33,11 @@ const LAID: f32 = 0.7;
 pub struct Palette {
     pub light: bool,
     pub contrast: bool,
-    /// Mica may show through the page. Off for the themes that are a colour of their own.
-    pub mica: bool,
+    /// How much of the page is its own colour where Mica could show: all of it in the themes that are a
+    /// colour of their own, and something in between only while one turns into another.
+    pub(crate) solid: f32,
+    /// How dark the theme is, from 0 to 1, for what is as strong as that ([`Palette::by_depth`]).
+    pub(crate) depth: f32,
 
     pub window: Hsla,
     /// Dialogs, menus, sections.
@@ -48,7 +51,7 @@ pub struct Palette {
     pub control: Hsla,
     pub control_hover: Hsla,
     pub control_pressed: Hsla,
-    control_text: Hsla,
+    pub(crate) control_text: Hsla,
     /// Dividers and the edge of a card.
     pub hairline: Hsla,
     /// The edge of something that can be pressed or typed in.
@@ -129,7 +132,7 @@ pub fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
 }
 
 /// How far apart two colours are, as the web measures it.
-fn apart(a: Hsla, b: Hsla) -> f32 {
+pub(crate) fn apart(a: Hsla, b: Hsla) -> f32 {
     let light = |c: Hsla| {
         let c = c.to_rgb();
         let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
@@ -153,7 +156,8 @@ impl Palette {
         Self {
             light: true,
             contrast: false,
-            mica: true,
+            solid: 0.0,
+            depth: 0.0,
             window: hex(0xF3F3F3),
             card: hex(0xFBFBFB),
             sunken: hex(0xF3F3F3),
@@ -191,7 +195,8 @@ impl Palette {
         Self {
             light: false,
             contrast: false,
-            mica: true,
+            solid: 0.0,
+            depth: 1.0,
             window: hex(0x202020),
             card: hex(0x2B2B2B),
             sunken: hex(0x1C1C1C),
@@ -226,7 +231,7 @@ impl Palette {
     /// over it the same step apart as in the dark theme, only smaller.
     pub fn ultra_dark(accent: impl Into<Accent>) -> Self {
         Self {
-            mica: false,
+            solid: 1.0,
             window: hex(0x000000),
             card: hex(0x121212),
             sunken: hex(0x000000),
@@ -246,7 +251,7 @@ impl Palette {
     /// The hidden theme, in the colours of Khipu's own identity. Its accent is its ink.
     pub fn khipu() -> Self {
         Self {
-            mica: false,
+            solid: 1.0,
             window: hex(0xA99BE7),
             card: hex(0xDDD2F7),
             sunken: hex(0xCBC0F2),
@@ -279,7 +284,8 @@ impl Palette {
         Self {
             light: window.l > 0.5,
             contrast: true,
-            mica: false,
+            solid: 1.0,
+            depth: if window.l > 0.5 { 0.0 } else { 1.0 },
             window,
             card: window,
             sunken: window,
@@ -325,6 +331,11 @@ impl Palette {
         bare.into_iter().chain(bare.map(|ground| over(ground, self.pill()))).all(|ground| apart(ink, ground) >= 4.5)
     }
 
+    /// How strong a shadow or a wash is: one share on light and another on dark.
+    pub fn by_depth(&self, light: f32, dark: f32) -> f32 {
+        light + (dark - light) * self.depth
+    }
+
     /// `ink` as it is on something that is pressed: in a contrast theme there is only one that can be
     /// read there.
     pub fn on_control(&self, ink: Hsla) -> Hsla {
@@ -344,7 +355,7 @@ impl Palette {
 
     /// Behind a question or a date inside an expansion.
     pub fn pill(&self) -> Hsla {
-        if self.contrast { self.window } else { self.accent.opacity(if self.light { 0.14 } else { 0.24 }) }
+        if self.contrast { self.window } else { self.accent.opacity(self.by_depth(0.14, 0.24)) }
     }
 
     /// Behind selected text, and the ink of what is selected where it has to change.
@@ -352,7 +363,7 @@ impl Palette {
         if self.contrast {
             (self.accent_fill, Some(self.on_accent))
         } else {
-            (self.accent.opacity(if self.light { 0.28 } else { 0.38 }), None)
+            (self.accent.opacity(self.by_depth(0.28, 0.38)), None)
         }
     }
 
@@ -364,7 +375,7 @@ impl Palette {
 
     /// Behind a whole notice in this colour.
     pub fn tint(&self, color: Hsla) -> Hsla {
-        if self.contrast { self.window } else { color.opacity(if self.light { 0.09 } else { 0.16 }) }
+        if self.contrast { self.window } else { color.opacity(self.by_depth(0.09, 0.16)) }
     }
 
     /// The outline that takes the place of a wash in a contrast theme.
@@ -391,12 +402,12 @@ impl Palette {
         if self.contrast {
             return Vec::new();
         }
-        let ink = black().opacity(if self.light { 36.0 } else { 100.0 } / 255.0);
+        let ink = black().opacity(self.by_depth(36.0, 100.0) / 255.0);
         vec![BoxShadow::new(px(0.0), px(y), ink).blur_radius(px(blur))]
     }
 }
 
-/// What is on right now. Everything drawn reads it; only [`Theme::install`] changes it.
+/// What is on right now. Everything drawn reads it; only [`Theme::install`] and [`Theme::turn`] change it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme {
     pub palette: Palette,
@@ -419,20 +430,33 @@ impl Theme {
         cx.try_global().copied().unwrap_or_default()
     }
 
-    /// Puts it on: every window is drawn again in it, and Windows' own edges follow.
+    /// Puts it on at once: every window is drawn again in it, and Windows' own edges follow.
     pub fn install(self, cx: &mut App) {
+        crate::turn::stop(cx);
         if cx.try_global() == Some(&self) {
             return;
         }
         crate::label::choose_families(cx);
+        self.dress_windows(cx);
+        self.wear(cx);
+    }
+
+    /// Tells Windows whether its part of a window is light or dark.
+    pub(crate) fn dress_windows(&self, cx: &App) {
         cx.set_window_appearance(Some(if self.palette.light { WindowAppearance::Light } else { WindowAppearance::Dark }));
-        cx.set_global(self);
-        cx.refresh_windows();
+    }
+
+    /// Draws every window in it, if it is another.
+    pub(crate) fn wear(self, cx: &mut App) {
+        if cx.try_global() != Some(&self) {
+            cx.set_global(self);
+            cx.refresh_windows();
+        }
     }
 
     /// What a window with a title bar is made of. The launcher is always opaque.
     pub fn backdrop(&self) -> WindowBackgroundAppearance {
-        if self.mica && self.palette.mica { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque }
+        if self.mica && self.palette.solid < 1.0 { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque }
     }
 
     /// Whether a page has Mica behind it instead of a colour.
@@ -442,12 +466,12 @@ impl Theme {
 
     /// What a page is painted with: over Mica, nothing.
     pub fn page(&self) -> Hsla {
-        if self.on_mica() { self.palette.window.opacity(0.0) } else { self.palette.window }
+        if self.on_mica() { self.palette.window.opacity(self.palette.solid) } else { self.palette.window }
     }
 
     /// One of the palette's surfaces as it lies on a page: over Mica, some of it comes through.
     pub fn laid(&self, surface: Hsla) -> Hsla {
-        if self.on_mica() { surface.opacity(LAID) } else { surface }
+        if self.on_mica() { surface.opacity(LAID + (1.0 - LAID) * self.palette.solid) } else { surface }
     }
 }
 

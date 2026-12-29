@@ -197,7 +197,7 @@ impl Content for Folders {
             }
             let lit = chip.lit.value().clamp(0.0, 1.0);
             let width = chip.width + SWELL * chip.lit.value();
-            let rest = if chip.latest && !chip.full && !p.contrast { p.accent_fill.opacity(if p.light { 0.11 } else { 0.2 }) } else { p.accent_fill.opacity(0.0) };
+            let rest = if chip.latest && !chip.full && !p.contrast { p.accent_fill.opacity(p.by_depth(0.11, 0.2)) } else { p.accent_fill.opacity(0.0) };
             let fill = if p.contrast { p.melt(p.window, p.accent_fill, lit) } else { mix(rest, p.accent_fill, lit) };
             let ink = if chip.full { if p.contrast { p.disabled } else { p.text.opacity(0.45) } } else { p.melt(p.text, p.on_accent, lit) };
             // Nothing of it is cut by an end of the pill that is still on its way.

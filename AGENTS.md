@@ -240,7 +240,7 @@ diálogos y el foco está en la cabecera de `screens/mod.rs`.
 | `shots.rs` · `journey.rs` | Las capturas y películas de las pruebas (`SHOTS=<carpeta>` las guarda), y Khipu recorrido de principio a fin en una prueba |
 
 **La base de la interfaz** (`crates/kit`): los colores y la letra (`theme.rs`, `label.rs`), las medidas
-(`metrics.rs`), el movimiento (`motion.rs`, `glide.rs`, `letters.rs`, `unfold.rs`) y cada control. `shots.rs` los
+(`metrics.rs`), el movimiento (`motion.rs`, `glide.rs`, `letters.rs`, `unfold.rs`, y `turn.rs` el paso de un tema a otro) y cada control. `shots.rs` los
 dibuja con el renderizador de verdad y sin ventana.
 
 ## Reglas técnicas

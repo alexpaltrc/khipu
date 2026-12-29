@@ -243,7 +243,7 @@ impl Welcome {
             self.logo = Some((side, picture(crate::icons::app(side))));
         }
         let p = Theme::of(cx).palette;
-        let ink = black().opacity(if p.light { 0.18 } else { 0.35 });
+        let ink = black().opacity(p.by_depth(0.18, 0.35));
         let shadow = BoxShadow::new(px(0.0), px(7.0), ink).blur_radius(px(18.0));
         div()
             .size(px(LOGO))

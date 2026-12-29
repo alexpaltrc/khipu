@@ -204,10 +204,15 @@ fn a_window_that_is_open_hears_that_typing_stopped() {
 }
 
 #[test]
-fn choosing_a_theme_dresses_every_window_at_once() {
+fn choosing_a_theme_dresses_every_window() {
     let bench = Bench::new("theme");
     bench.shell(|shell, cx| shell.show(cx));
-    let worn = |bench: &Bench| bench.cx.read(|cx| khipu_kit::Theme::of(cx).palette);
+    let worn = |bench: &Bench| {
+        // One theme takes a moment to turn into the next.
+        bench.cx.advance_clock(Duration::from_millis(300));
+        bench.cx.run_until_parked();
+        bench.cx.read(|cx| khipu_kit::Theme::of(cx).palette)
+    };
     bench.shell(|shell, cx| shell.khipu.change(cx, |model| model.set_theme_mode(ThemeMode::Dark)));
     let dark = worn(&bench);
     bench.shell(|shell, cx| shell.khipu.change(cx, |model| model.set_theme_mode(ThemeMode::Light)));

@@ -72,13 +72,14 @@ impl Shell {
     pub(super) fn dress(&mut self, cx: &mut Context<Self>) {
         let mode = self.khipu.model.read(cx).settings.theme_mode;
         let light = mode.is_light();
+        // Before the theme, which asks whether it may move.
+        cx.set_reduce_motion(!theme::animations());
         Theme {
             palette: palette(mode, light, theme::system_accent(light), theme::contrast_palette()),
             text_scale: self.work_height(cx).map_or(1.0, display::text_scale),
             mica: theme::mica(),
         }
-        .install(cx);
-        cx.set_reduce_motion(!theme::animations());
+        .turn(cx);
         let t = self.khipu.model.read(cx).t();
         if let Some(tray) = &mut self.tray {
             // Failing leaves the icon it had.

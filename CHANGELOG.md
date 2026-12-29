@@ -7,6 +7,10 @@ was published.
 
 ### Changed
 
+- One theme turns into the next in 260 ms, as Mica does (`crates/kit/src/turn.rs`). Every colour goes its
+  own way, and words change at once at the moment the new ones read better. It is immediate in a contrast
+  theme and without Windows' animations, goes on from the colours seen if it changes its mind, and leaves
+  nothing asking for frames.
 - Mica shows whole behind the pages and the title bar: nothing is painted over it, and the cards that
   lie on it let some through. What scrolls under an edge is cut at a line there, as Mica has no colour
   to melt into. The faintest grey on light goes a step darker, to stay above 4.5:1 over any wallpaper.

@@ -24,7 +24,7 @@
 use std::time::Duration;
 
 use gpui::{Context, Render, TestAppContext, Window};
-use khipu_kit::Palette;
+use khipu_kit::{Palette, Theme};
 use khipu_kit::studio::{self, FRAME, SCALES, Stage, put_on, save, themes};
 
 use super::{Khipu, keys, main_window::MainWindow};
@@ -204,6 +204,39 @@ fn no_page_hears_a_shortcut_while_something_covers_it() {
         assert_eq!(before, after);
         cx.update(|cx| khipu.change(cx, |model| model.close_settings()));
         stage.settle(&mut cx);
+    }
+}
+
+/// One theme turns into the other, and nothing stays behind in the colours it had: it ends as if the
+/// new one had been on from the start.
+#[test]
+fn every_page_turns_with_the_theme() {
+    type Change = fn(&mut AppState);
+    let pages: [(&str, Change); 4] = [
+        ("list", |_| ()),
+        ("grid", |model| model.settings.grid_view = true),
+        ("editor", |model| model.start_editing(";pedido")),
+        ("settings", |model| {
+            model.view = View::List;
+            model.open_settings();
+        }),
+    ];
+    let [(_, light), (_, dark), ..] = themes();
+    let (mut cx, khipu, stage) = open(library("turn"), WINDOW, 1.0, MainWindow::new);
+    for (name, page) in pages {
+        cx.update(|cx| khipu.change(cx, page));
+        stage.settle(&mut cx);
+        for (to, from, palette) in [("dark", light, dark), ("light", dark, light)] {
+            cx.update(|cx| put_on(palette, cx));
+            stage.settle(&mut cx);
+            let there = stage.shoot(&mut cx);
+            cx.update(|cx| put_on(from, cx));
+            stage.settle(&mut cx);
+            cx.update(|cx| Theme { palette, ..Theme::of(cx) }.turn(cx));
+            save(&stage.film(&mut cx, [0.0, 0.0, WINDOW.0, WINDOW.1], 12, 4), &format!("turn-{name}-{to}"));
+            stage.settle(&mut cx);
+            assert!(stage.shoot(&mut cx) == there, "{name}: something is left behind going {to}");
+        }
     }
 }
 

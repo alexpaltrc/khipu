@@ -286,7 +286,7 @@ impl Body {
             return Vec::new();
         }
         let cast = |y: f32, blur: f32, light: f32, dark: f32| {
-            let ink: Hsla = black().opacity(if p.light { light } else { dark } / 255.0);
+            let ink: Hsla = black().opacity(p.by_depth(light, dark) / 255.0);
             BoxShadow::new(px(0.0), px(y), ink).blur_radius(px(blur))
         };
         let mut shadow = vec![cast(6.0, 18.0, 34.0, 90.0), cast(1.0, 3.0, 26.0, 70.0)];
