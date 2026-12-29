@@ -133,7 +133,8 @@ pub(crate) fn bind(cx: &mut App) {
         KeyBinding::new("delete", Erase(To::After), FIELD),
         KeyBinding::new("ctrl-backspace", Erase(To::WordBefore), FIELD),
         KeyBinding::new("ctrl-delete", Erase(To::WordAfter), FIELD),
-        KeyBinding::new("enter", Enter { shift: false, ctrl: false }, FIELD),
+        // On a button inside the field it is the button's.
+        KeyBinding::new("enter", Enter { shift: false, ctrl: false }, Some("Field && !Button")),
         KeyBinding::new("shift-enter", Enter { shift: true, ctrl: false }, FIELD),
         KeyBinding::new("ctrl-enter", Enter { shift: false, ctrl: true }, FIELD),
         // Of several keys for one thing, the last is the one a menu shows.

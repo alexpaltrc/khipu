@@ -183,8 +183,7 @@ pub struct Library {
     filter: filter::Filter,
     /// How much there is of the cross that empties the search.
     crossed: Spring,
-    /// The button after the last that was found, and whether the keyboard was on it.
-    clear: (FocusHandle, bool),
+
     shown: Shown,
     plan: Plan,
     /// Where the list was drawn last.
@@ -280,7 +279,7 @@ impl Library {
             khipu: khipu.clone(),
             filter: filter::Filter::new(cx),
             crossed: Spring::phase(0.0),
-            clear: (cx.focus_handle(), false),
+
             search,
             shown,
         };

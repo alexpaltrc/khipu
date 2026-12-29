@@ -307,10 +307,10 @@ fn esc_goes_a_layer_at_a_time() {
     assert_eq!(current(&khipu, &cx), Some(";firma".into()), "and now it is not");
 }
 
-/// The cross in the field and the button after the last row, there only while something is looked for:
-/// both empty the search and leave the keyboard in it.
+/// The cross in the field, there only while something is looked for, is the one way to empty the search
+/// with the pointer. It leaves the keyboard in it, and is one Tab away.
 #[test]
-fn a_search_is_emptied_from_the_field_and_from_the_end() {
+fn a_search_is_emptied_from_its_field() {
     const CLEAR: &str = "Borrar búsqueda";
     let (mut cx, khipu, stage) = whole(library("lib-clear"), 1.0);
     let search = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.search.clone());
@@ -321,32 +321,34 @@ fn a_search_is_emptied_from_the_field_and_from_the_end() {
     assert!(places(&mut cx).is_empty(), "nothing is looked for");
     // With some found, one by one in every look, and with none.
     for (what, compact, grid) in [("la", false, false), ("la", true, false), ("la", false, true), ("zzz", false, false)] {
-        for which in 0..2 {
+        for keyboard in [false, true] {
             cx.update(|cx| khipu.change(cx, |model| model.set_list_view(compact, grid)));
             stage.keys(&mut cx, "ctrl-f");
             stage.write(&mut cx, what);
             stage.settle(&mut cx);
             assert_eq!(search(&cx), what);
-            let mut found = places(&mut cx);
-            found.sort_by(|a, b| a.y0.total_cmp(&b.y0));
-            assert_eq!(found.len(), 2, "{what}: one in the field and one at the end");
-            if found[which].y1 > 500.0 {
-                stage.wheel(&mut cx, 450.0, 400.0, ScrollDelta::Pixels(point(px(0.0), px(-4000.0))));
-                stage.settle(&mut cx);
-                found = places(&mut cx);
-                found.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+            let found = places(&mut cx);
+            assert_eq!(found.len(), 1, "{what}: one, in the field");
+            if keyboard {
+                stage.keys(&mut cx, "tab");
+                assert_eq!(stage.focused_name(&mut cx), CLEAR);
+                stage.keys(&mut cx, "enter");
+            } else {
+                stage.click(&mut cx, ((found[0].x0 + found[0].x1) / 2.0) as f32, ((found[0].y0 + found[0].y1) / 2.0) as f32);
             }
-            assert!(found[which].y1 <= f64::from(WINDOW.1) - 76.0 + 12.0, "{what}: clear of the foot, {:?}", found[which]);
-            let at = found[which];
-            stage.click(&mut cx, ((at.x0 + at.x1) / 2.0) as f32, ((at.y0 + at.y1) / 2.0) as f32);
             stage.settle(&mut cx);
-            assert_eq!((search(&cx), view(&khipu, &cx)), (String::new(), "list"));
-            assert!(places(&mut cx).is_empty(), "they go with it");
+            assert_eq!((search(&cx), view(&khipu, &cx)), (String::new(), "list"), "{what}, by keyboard: {keyboard}");
+            assert!(places(&mut cx).is_empty(), "it goes with it");
             stage.write(&mut cx, "x");
             assert_eq!(search(&cx), "x", "the keyboard is in the search");
             stage.keys(&mut cx, "escape");
         }
     }
+    // A token is one Tab away too, and Enter lets it go.
+    cx.update(|cx| khipu.change(cx, |model| model.show_favorites(true)));
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "ctrl-f tab enter");
+    assert!(!khipu.model.read_with(&cx, |model, _| model.favorites_only));
 }
 
 /// What the field offers, by name. The rows are options too, and start with their trigger; and the one
@@ -491,23 +493,6 @@ fn the_field_in_every_size_and_language() {
     save(&stage.film(&mut cx, [190.0, 90.0, 520.0, 290.0], 12, 4), "film-token");
 }
 
-/// Tab brings the button after the last row into sight, and Enter presses it.
-#[test]
-fn the_end_of_a_search_is_reached_by_keyboard() {
-    let (mut cx, khipu, stage) = whole(library("lib-clear-keys"), 1.0);
-    stage.keys(&mut cx, "ctrl-f");
-    stage.write(&mut cx, "a");
-    stage.settle(&mut cx);
-    // The field, its cross, the list and the button.
-    stage.keys(&mut cx, "tab tab tab");
-    stage.settle(&mut cx);
-    let on = stage.focused(&mut cx);
-    assert_eq!(on.as_ref().and_then(|node| node.label()), Some("Borrar búsqueda"));
-    let foot = on.and_then(|node| node.bounds()).map(|bounds| bounds.y1);
-    assert!(foot.is_some_and(|foot| foot < f64::from(WINDOW.1) - 60.0), "in sight: {foot:?}");
-    stage.keys(&mut cx, "enter");
-    assert_eq!(khipu.model.read_with(&cx, |model, _| model.search.clone()), "");
-}
 
 #[test]
 fn a_search_in_every_theme_scale_and_language() {

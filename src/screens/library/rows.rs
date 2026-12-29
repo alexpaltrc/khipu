@@ -28,12 +28,12 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Role, SharedString, Toggled,
-    UniformListDecoration, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, size, uniform_list,
+    UniformListDecoration, Window, div, linear_color_stop, linear_gradient, prelude::*, px, size, uniform_list,
 };
 use khipu_kit::keys::is_keyed;
-use khipu_kit::metrics::{GAP, WIDE, control_height};
+use khipu_kit::metrics::WIDE;
 use khipu_kit::motion::{ARRIVE, risen};
-use khipu_kit::{Button, Icon, Ink, Label, Look as Highlight, Scrolling, Theme, glyph};
+use khipu_kit::{Ink, Label, Look as Highlight, Scrolling, Theme};
 
 use super::face::{self, Dress};
 use super::plan::{Area, Look};
@@ -62,8 +62,7 @@ impl Library {
         }
 
         let count = self.shown.len();
-        let after = if self.shown.is_searched() { control_height(cx) + GAP } else { px(0.0) };
-        let lines = uniform_list("rows", self.plan.lines(count) + self.plan.spare(after), cx.processor(Self::lines))
+        let lines = uniform_list("rows", self.plan.lines(count) + self.plan.spare(), cx.processor(Self::lines))
             .px(WIDE)
             .with_decoration(Over(cx.entity()));
         let mut look = Highlight::rows(&p);
@@ -288,19 +287,6 @@ impl Library {
             .when(now.is_searched() && self.is_offering(cx), |el| el.invisible())
             .child(div().max_w(px(440.0)).child(Label::new(title).ink(Ink::Secondary).wrap().spoken("nothing")))
             .children(hint.map(|hint| div().max_w(px(440.0)).child(Label::caption(hint).ink(Ink::Secondary).wrap().spoken("hint"))))
-            .children(now.is_searched().then(|| self.clear_button(cx)))
-    }
-
-    /// After the last that was found, or in place of them all.
-    fn clear_button(&self, cx: &Context<Self>) -> Div {
-        let button = Button::new("clear results", self.clear_name(cx))
-            .subtle()
-            .focus(&self.clear.0)
-            .leading(Icon::new(glyph::CLOSE).size(px(12.0)))
-            .on_click(cx.listener(|library, _, window, cx| library.clear_search(window, cx)));
-        // Its press does not start a box.
-        let button = div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(button);
-        div().flex().justify_center().child(button)
     }
 
     // What the pointer does.
@@ -417,17 +403,7 @@ impl Library {
                 .id((SharedString::from(&going.row.trigger), 0usize));
             over = over.child(row);
         }
-        let count = self.shown.len();
-        let keyed = count > 0 && is_keyed(&self.clear.0, window);
-        let came = keyed && !std::mem::replace(&mut self.clear.1, keyed);
-        self.clear.1 = keyed;
-        let clear = (count > 0 && self.shown.is_searched()).then(|| {
-            // It asks after the button's own ring, which would leave it under what floats over the foot.
-            let ask = came.then(|| canvas(|at, window, _| window.request_autoscroll(at), |_, _, _, _| {}).absolute().inset_0());
-            let whole = self.clear_button(cx).absolute().top(self.plan.end(count)).left_0().right_0();
-            whole.pt(GAP).pb(self.plan.foot).children(ask)
-        });
-        over.children(clear).children(self.box_drawn(window, cx)).into_any_element()
+        over.children(self.box_drawn(window, cx)).into_any_element()
     }
 }
 

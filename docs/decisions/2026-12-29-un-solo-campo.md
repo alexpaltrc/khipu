@@ -28,6 +28,8 @@ Se eligió entre cuatro, probándolas en una página (está en el historial de G
 - No se ofrece un filtro que no dejaría ninguna o las dejaría todas.
 - Al escribir se ofrece lo que se llama así (dos letras o más, el comienzo de cualquier palabra); Intro toma
   el primero.
+- Se borra con la tacha del campo o con Esc, y nada más. Se probó otro botón después de lo último encontrado
+  y se quitó: con el campo siempre a la vista, repetía lo mismo.
 - Con poco sitio pierden el nombre primero la estrella y luego el tipo, que se entienden por su icono. La
   carpeta lo conserva, recortado.
 - Lo recién guardado se ve siempre: si el filtro lo dejaría fuera, se quita el filtro.

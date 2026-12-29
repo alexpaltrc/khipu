@@ -406,16 +406,14 @@ impl Library {
         self.search.update(cx, |search, cx| search.focus(window, cx));
     }
 
-    pub(super) fn clear_name(&self, cx: &Context<Self>) -> &'static str {
-        words::text(self.khipu.model.read(cx), "Borrar búsqueda", "Clear search", "I-clear ang paghahanap", "खोज साफ़ करें")
-    }
 
     /// The cross at the end of the field, there while there is something in it.
     fn cross(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let full = !self.search.read(cx).text().is_empty() || self.is_narrowed();
         self.crossed.to(f32::from(full), if full { ARRIVE } else { LEAVE });
         let share = self.crossed.frame(window, cx).clamp(0.0, 1.0);
-        let cross = Button::icon("clear", glyph::CLOSE, self.clear_name(cx))
+        let name = words::text(self.khipu.model.read(cx), "Borrar búsqueda", "Clear search", "I-clear ang paghahanap", "खोज साफ़ करें");
+        let cross = Button::icon("clear", glyph::CLOSE, name)
             .disabled(!full)
             .on_click(cx.listener(|library, _, window, cx| library.clear_search(window, cx)));
         // Its press is not one on the letters.
