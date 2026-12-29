@@ -22,6 +22,9 @@
 //! Run with cargo test -p khipu desktop_round_trip -- --ignored --test-threads=1.
 
 use super::*;
+use super::field::Way;
+use super::pick::guarded_pick;
+use super::questions::put_answer;
 use crate::yaml::{
     form::{FormField, FormSpec},
     model::{MatchEntry, MatchFile, SimpleMatch},

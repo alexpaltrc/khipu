@@ -180,7 +180,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `app/state.rs` | `AppState`: lo que Khipu sabe mientras está abierto, y cómo se guarda. Todo cambio pasa por él |
 | `app/state/` | Esos cambios, por tema: `library.rs` las expansiones y sus carpetas, `history.rs` deshacer y rehacer, `list.rs` la lista ya hecha, `selection.rs` lo que se ve y lo elegido, `prefix.rs` los prefijos, `preferences.rs` los ajustes, `transfer.rs` exportar, importar y los registros, `notes.rs` los mensajes |
 | `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
-| `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos, qué impide guardarla y las formas de abrir el editor; qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
+| `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos y las formas de abrir el editor (`draft/date.rs` su fecha, `draft/problem.rs` qué impide guardarla); qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
 | `app/launcher.rs` · `app/search.rs` | Una apertura del launcher de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
 | `app/trial.rs` · `app/welcome.rs` · `app/news.rs` · `app/secret.rs` | Probar un activador dentro de Khipu; los ejemplos de la bienvenida; lo que dice «Novedades» y de qué versión es (`RELEASE`); las flechas del tema oculto |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
@@ -188,16 +188,17 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `hook.rs` | Los ganchos de teclado y ratón, puestos otra vez por si Windows los quitó: al cambiar de ventana (una vez por minuto como mucho), al despertar el equipo y al desbloquear la sesión |
 | `wake.rs` | Cómo un hilo del motor avisa de que hay algo que recoger, sin saber quién lo recoge |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó; cuánto encoge la letra en una pantalla baja |
-| `crates/i18n` | Las cadenas en cuatro idiomas |
-| `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes |
+| `crates/i18n` | Las cadenas en cuatro idiomas, un archivo por idioma; `lib.rs` dice cuáles hay |
+| `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes (`hotkey/shortcut.rs`: qué atajos valen y cómo se nombran) |
 
 **Expandir**
 
 | Archivo | Qué manda |
 |---|---|
-| `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas: de la tecla al texto puesto, y las preguntas. Nada de lo escrito se guarda |
+| `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas: de la tecla al texto puesto. Nada de lo escrito se guarda |
+| `typing_watch/questions.rs` · `pick.rs` | Las preguntas de una expansión escrita, de mostrarlas a poner la respuesta; lo elegido en el launcher, puesto en el campo desde el que se abrió |
 | `typing_watch/keyboard.rs` | El gancho del teclado: descifra cada tecla, reconoce el disparador en la última, retiene las que siguen mientras se expande y envía las propias |
-| `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa |
+| `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa. `field/put.rs` pone el texto |
 | `typing_watch/bench.rs` · `desktop_test.rs` | Las pruebas con teclas de verdad, un programa de cada clase (se corren a mano, con el equipo libre) |
 | `native_insert.rs` | Dónde va el texto: el destino capturado, la edición directa en controles EDIT y la vuelta tras las preguntas |
 | `support.rs` | El archivo de «Registros», en Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |

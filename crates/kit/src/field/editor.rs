@@ -17,8 +17,8 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! What a field does: the keys, the pointer, the clipboard, the IME, the caret and scrolling, over a
-//! [`Draft`]. The view owns one [`Editor`] for each field, which outlives whatever it is drawn in.
+//! What a field does: the keys, the clipboard, the caret and scrolling, over a [`Draft`]. The pointer is in
+//! `editor/pointer.rs`, and what the IME asks in `editor/input.rs`. The view owns one [`Editor`] for each field, which outlives whatever it is drawn in.
 //!
 //! What is written lives in memory and nowhere else: nothing here prints it, not even when it fails.
 //!
@@ -26,14 +26,18 @@
 //! moment, so two keys in one frame, or an IME asking between frames, are never answered with what
 //! was there before.
 
+mod input;
+mod pointer;
+
+use pointer::{Hand, Landing};
+
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Action, App, Bounds, ClipboardItem, ClipboardKind, Context, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Instant, KeyBinding, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, ScrollEvent, SharedString, Subscription, Task, UTF16Selection, Window, actions, point, px, size,
+    Action, App, Bounds, ClipboardItem, ClipboardKind, Context, EventEmitter, FocusHandle, Focusable, Instant, KeyBinding, Pixels, Point, ScrollHandle, Subscription,
+    Task, Window, actions, point, px, size,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 use super::caret;
 use super::draft::{Draft, Kind, Pill, Selection};
@@ -42,7 +46,7 @@ use super::lines::{Ink, Lines};
 use super::lit::Lit;
 use super::refusal::{LONGEST_TEXT, Refusal};
 use crate::label::Face;
-use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, SETTLE, Spring, elapsed};
+use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, Spring};
 use crate::scroll::Reel;
 use crate::theme::Theme;
 
@@ -164,26 +168,6 @@ pub enum FieldEvent {
     Menu { at: Point<Pixels> },
 }
 
-/// How much is taken at a time while a selection is dragged.
-#[derive(Clone, Copy, PartialEq)]
-enum Unit {
-    Letter,
-    Word,
-    Paragraph,
-}
-
-/// What the pointer is in the middle of.
-#[derive(Clone, PartialEq)]
-enum Hand {
-    Empty,
-    /// Selecting, from what the first click took.
-    Selecting { unit: Unit, first: Range<usize> },
-    /// Pressing the pill that starts there. Far enough from `from` it is carried.
-    Pressing { pill: usize, from: Point<Pixels> },
-    /// Carrying it, held by the point `grip` of its chip, to wherever `to` is.
-    Carrying { pill: usize, grip: Point<Pixels>, to: Option<usize> },
-}
-
 /// Whether it is the field Narrator is told of, or the line that is lit in the list under it.
 #[derive(Clone, PartialEq)]
 enum Lead {
@@ -194,19 +178,6 @@ enum Lead {
     Line,
 }
 
-/// A pill let go, on its way from the pointer to its place.
-struct Landing {
-    pill: usize,
-    from: Point<Pixels>,
-    way: Spring,
-}
-
-/// How far a pill is pulled before it comes away.
-const PULL: f32 = 4.0;
-/// How much faster the text runs the further past the edge the pointer is, and how fast at most, in
-/// pixels a second.
-const RUN: f32 = 12.0;
-const RUN_MOST: f32 = 1600.0;
 /// Between the caret and the edge of the page it is kept in sight of.
 const PAGE_MARGIN: Pixels = px(12.0);
 /// The room kept for the caret at the end of a row, at any scale.
@@ -824,225 +795,8 @@ impl Editor {
     }
 }
 
-/// The pointer.
+/// What is drawn of it.
 impl Editor {
-    /// The place in the text under a point of the window.
-    fn under(&mut self, p: Point<Pixels>, window: &Window, cx: &App) -> (usize, bool) {
-        let (at, up) = self.lines(window, cx).nearest(p - self.origin());
-        (self.draft.letter(at), up)
-    }
-
-    fn chip_under(&mut self, p: Point<Pixels>, window: &Window, cx: &App) -> Option<usize> {
-        let seen = self.view.contains(&p);
-        let chip = seen.then(|| self.lines(window, cx).chip_at(p - self.origin())).flatten()?;
-        Some(self.pills().get(chip)?.range.start)
-    }
-
-    pub(super) fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (at, up) = self.under(event.position, window, cx);
-        let pill = self.chip_under(event.position, window, cx);
-        self.pointer = event.position;
-        self.landing = None;
-        self.focus(window, cx);
-        window.prevent_default();
-        let unit = match event.click_count {
-            0 | 1 => Unit::Letter,
-            2 => Unit::Word,
-            _ => Unit::Paragraph,
-        };
-        self.hand = match pill {
-            Some(pill) if unit == Unit::Letter && !event.modifiers.shift => Hand::Pressing { pill, from: event.position },
-            _ if unit == Unit::Letter && event.modifiers.shift => {
-                let anchor = self.draft.selection().anchor;
-                Hand::Selecting { unit, first: anchor..anchor }
-            }
-            // The pointer in a chip is nearest to one of its sides, and there the word may be another.
-            Some(pill) if unit == Unit::Word => Hand::Selecting { unit, first: self.draft.word(pill) },
-            _ => Hand::Selecting { unit, first: self.unit_at(unit, at) },
-        };
-        match self.hand.clone() {
-            Hand::Selecting { first, .. } if unit != Unit::Letter => self.select_to(Selection { anchor: first.start, caret: first.end }, false, window, cx),
-            Hand::Selecting { first, .. } => self.select_to(Selection { anchor: first.start, caret: at }, up, window, cx),
-            _ => self.select_to(Selection::at(at), up, window, cx),
-        }
-    }
-
-    fn unit_at(&self, unit: Unit, at: usize) -> Range<usize> {
-        match unit {
-            Unit::Letter => at..at,
-            Unit::Word => self.draft.word(at),
-            Unit::Paragraph => self.draft.paragraph(at),
-        }
-    }
-
-    /// The right button keeps what is selected if it is pressed on it, and else puts the caret there,
-    /// or takes the pill.
-    pub(super) fn press_right(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let ((at, up), pill) = (self.under(event.position, window, cx), self.chip_under(event.position, window, cx));
-        self.focus(window, cx);
-        window.prevent_default();
-        let selected = self.selection();
-        let kept = !selected.is_empty() && self.lines(window, cx).boxes(&selected).iter().any(|area| (*area + self.origin()).contains(&event.position));
-        match pill.and_then(|start| self.pills().iter().find(|pill| pill.range.start == start)) {
-            _ if kept => {}
-            Some(pill) => self.select(pill.range.clone(), window, cx),
-            None => self.select_to(Selection::at(at), up, window, cx),
-        }
-    }
-
-    pub(super) fn let_go_right(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        self.menu = self.has_menu;
-        cx.emit(FieldEvent::Menu { at: event.position });
-    }
-
-    /// The pointer goes over the text without doing anything to it.
-    pub(super) fn pass_over(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let chip = self.chip_under(event.position, window, cx).filter(|_| self.hand == Hand::Empty);
-        if chip != self.over.content().copied().filter(|_| self.over.is_shown()) {
-            match chip {
-                Some(chip) => self.over.show(chip),
-                None => self.over.hide(),
-            }
-            cx.notify();
-        }
-    }
-
-    pub(super) fn is_carrying(&self) -> bool {
-        matches!(self.hand, Hand::Carrying { .. })
-    }
-
-    pub(super) fn is_busy(&self) -> bool {
-        self.hand != Hand::Empty
-    }
-
-    /// The pointer moves with the button held, inside the field or out of it.
-    pub(super) fn drag(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        // Let go where the window could not hear it.
-        if !event.dragging() {
-            self.put_back(cx);
-            return;
-        }
-        self.pointer = event.position;
-        if let Hand::Pressing { pill, from } = self.hand
-            && (event.position - from).magnitude() > f64::from(PULL)
-            && let Some(chip) = self.pill_bounds(pill, window, cx)
-        {
-            self.over.hide();
-            self.hand = Hand::Carrying { pill, grip: from - chip.origin, to: None };
-        }
-        self.reach(window, cx);
-        cx.notify();
-    }
-
-    /// Takes the selection, or the pill, to where the pointer is, or to the edge nearest to it.
-    fn reach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (view, p) = (self.view, self.pointer);
-        let edge = point(p.x.clamp(view.left(), view.right()), if self.several { p.y.clamp(view.top(), view.bottom() - px(1.0)) } else { view.center().y });
-        let (at, up) = self.under(edge, window, cx);
-        match self.hand.clone() {
-            Hand::Selecting { unit, first } => {
-                let here = self.unit_at(unit, at);
-                let selection = if at < first.start {
-                    Selection { anchor: first.end, caret: here.start }
-                } else {
-                    Selection { anchor: first.start, caret: here.end.max(first.end) }
-                };
-                if (selection, up) != (self.draft.selection(), self.up) {
-                    self.select_to(selection, up && unit == Unit::Letter, window, cx);
-                    // The pointer decides what is seen.
-                    self.reveal = false;
-                }
-            }
-            Hand::Carrying { pill, grip, .. } => {
-                let own = self.pills().iter().find(|own| own.range.start == pill).map(|own| own.range.clone());
-                let to = own.filter(|own| !(own.start..=own.end).contains(&at)).map(|_| at);
-                self.hand = Hand::Carrying { pill, grip, to };
-            }
-            _ => {}
-        }
-    }
-
-    /// While the pointer is held past an edge the text runs under it, faster the further it is. Where
-    /// the whole field is in sight, it is the page that runs.
-    fn run_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = self.page.clone().filter(|_| self.reel.most() == px(0.0));
-        let seen = page.as_ref().map_or(self.view, ScrollHandle::bounds);
-        let past = |p: Pixels, from: Pixels, to: Pixels| if p < from { p - from } else { (p - to).max(px(0.0)) };
-        let off = if !matches!(self.hand, Hand::Selecting { .. } | Hand::Carrying { .. }) {
-            Point::default()
-        } else if self.several {
-            point(px(0.0), past(self.pointer.y, seen.top(), seen.bottom()))
-        } else {
-            point(past(self.pointer.x, self.view.left(), self.view.right()), px(0.0))
-        };
-        if off == Point::default() {
-            self.ran = None;
-            return;
-        }
-        let now = cx.background_executor().now();
-        let time = elapsed(self.ran.replace(now), now);
-        let run = off.map(|off| px(off.signum() * (f32::from(off.abs()) * RUN).min(RUN_MOST) * time));
-        let moved = if let Some(page) = page {
-            let (from, most) = (page.offset(), page.max_offset().y);
-            page.set_offset(point(from.x, (from.y - run.y).clamp(-most, px(0.0))));
-            page.offset() != from
-        } else {
-            self.scroll_to(self.scroll() + run)
-        };
-        if moved {
-            self.reach(window, cx);
-            window.request_animation_frame();
-        }
-    }
-
-    pub(super) fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match std::mem::replace(&mut self.hand, Hand::Empty) {
-            Hand::Pressing { pill, .. } => self.press_pill(pill, window, cx),
-            Hand::Carrying { pill, grip, to } => {
-                let from = self.pointer - grip;
-                let carried = self.pills().iter().find(|carried| carried.range.start == pill).map(|carried| carried.range.clone());
-                let mut place = pill;
-                if let (Some(to), Some(carried)) = (to, carried) {
-                    let length = carried.len();
-                    let changed = self.draft.carry(carried, to);
-                    self.changed(changed, window, cx);
-                    place = self.draft.selection().caret - length;
-                }
-                self.land(place, from);
-            }
-            _ => {}
-        }
-        cx.notify();
-    }
-
-    /// Back to where it was, whatever was being carried.
-    pub(super) fn put_back(&mut self, cx: &mut Context<Self>) {
-        if let Hand::Carrying { pill, grip, .. } = std::mem::replace(&mut self.hand, Hand::Empty) {
-            self.land(pill, self.pointer - grip);
-        }
-        cx.notify();
-    }
-
-    fn land(&mut self, pill: usize, from: Point<Pixels>) {
-        let mut way = Spring::phase(0.0);
-        way.to(1.0, SETTLE);
-        self.landing = Some(Landing { pill, from, way });
-    }
-
-    /// Goes at once where the wheel says. The way there, and where it stops, are the bar's.
-    pub(super) fn scroll_by(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let row = self.lines(window, cx).ink.row;
-        if self.scroll_to(self.scroll() - event.delta.pixel_delta(row, self.view.size)) {
-            // What is only a line has no bar to stop it from going on to the page.
-            if !self.several {
-                cx.stop_propagation();
-            }
-            cx.notify();
-        }
-    }
-
-    // ---- What is drawn of it ----
-
     /// What the field shows of its selection: while it has the keyboard, or a menu of its own has.
     pub(super) fn shown_selection(&self, window: &Window) -> Range<usize> {
         if self.is_held(window) { self.selection() } else { 0..0 }
@@ -1053,49 +807,10 @@ impl Editor {
         here && self.caret_on && self.selection().is_empty() && !self.is_carrying()
     }
 
-    /// Where the pill being carried would go.
-    pub(super) fn drop_at(&self) -> Option<usize> {
-        if let Hand::Carrying { to, .. } = self.hand { to } else { None }
-    }
-
     /// Whether a line goes on past its left edge, and past its right one.
     pub(super) fn goes_on(&self) -> (bool, bool) {
         // What is left by rounding to device pixels is not text.
         (self.across >= px(1.0), self.most_across - self.across >= px(1.0))
-    }
-
-    /// The pill that is out of its place, and whether it is in the hand still.
-    pub(super) fn away(&self) -> Option<(usize, bool)> {
-        match (&self.hand, &self.landing) {
-            (Hand::Carrying { pill, .. }, _) => Some((*pill, true)),
-            (_, Some(landing)) => Some((landing.pill, false)),
-            _ => None,
-        }
-    }
-
-    /// The pill that is out of its place: the words on it, where its chip is in this frame, from the
-    /// top left of the field's room, and how far it is lifted.
-    pub(super) fn flying(&mut self, window: &mut Window, cx: &mut App) -> Option<(SharedString, Bounds<Pixels>, f32)> {
-        let (start, _) = self.away()?;
-        let index = self.pills().iter().position(|pill| pill.range.start == start);
-        let (lines, origin, corner) = (self.lines(window, cx), self.origin(), self.view.origin);
-        let home = index.and_then(|index| lines.words_on(index));
-        let Some((words, home)) = home else {
-            (self.hand, self.landing) = (Hand::Empty, None);
-            return None;
-        };
-        let at = |at: Point<Pixels>| Bounds::new(at - corner, home.size);
-        if let Hand::Carrying { grip, .. } = self.hand {
-            return Some((words, at(self.pointer - grip), 1.0));
-        }
-        let landing = self.landing.as_mut()?;
-        let way = landing.way.frame(window, cx);
-        if landing.way.at_rest() {
-            self.landing = None;
-            return None;
-        }
-        let (from, home) = (landing.from, home.origin + origin);
-        Some((words, at(from + (home - from) * way), 1.0 - way.clamp(0.0, 1.0)))
     }
 
     /// How the box wants it, and the page it is on.
@@ -1135,92 +850,3 @@ impl Editor {
     }
 }
 
-/// An IME with nothing in hand says so with an empty text: what is selected is not its own.
-fn says_nothing(text: &str, range: &Option<Range<usize>>, marked: &Option<Range<usize>>) -> bool {
-    text.is_empty() && range.is_none() && marked.is_none()
-}
-
-impl EntityInputHandler for Editor {
-    fn text_for_range(&mut self, range: Range<usize>, actual: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
-        let range = Draft::bytes_of(self.text(), &range);
-        actual.replace(self.draft.units_of(&range));
-        Some(self.text()[range].to_owned())
-    }
-
-    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        let selection = self.draft.selection();
-        Some(UTF16Selection { range: self.draft.units_of(&selection.range()), reversed: selection.caret < selection.anchor })
-    }
-
-    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        self.draft.marked().map(|marked| self.draft.units_of(marked))
-    }
-
-    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.draft.unmark();
-        self.revision += 1;
-        cx.notify();
-    }
-
-    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let marked = self.draft.marked().cloned();
-        if says_nothing(text, &range, &marked) {
-            return;
-        }
-        let kind = match &marked {
-            Some(_) => Kind::Composing,
-            None if text.graphemes(true).count() == 1 => Kind::Typing,
-            None => Kind::Whole,
-        };
-        let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(marked).unwrap_or(self.selection());
-        // A space of its own survives where the breaks of a pasted text do not.
-        let text = match kind {
-            _ if text == " " => text.to_owned(),
-            Kind::Whole => match self.admit(&range, text, cx) {
-                Some(text) => text,
-                None => return,
-            },
-            _ => self.clean(text),
-        };
-        self.put(range, &text, kind, window, cx);
-        self.typed = Some(text);
-    }
-
-    fn replace_and_mark_text_in_range(
-        &mut self,
-        range: Option<Range<usize>>,
-        text: &str,
-        selected: Option<Range<usize>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let marked = self.draft.marked().cloned();
-        if says_nothing(text, &range, &marked) {
-            return;
-        }
-        let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(marked).unwrap_or(self.selection());
-        let changed = self.draft.compose(range, text, selected.map(|selected| Draft::bytes_of(text, &selected)));
-        self.changed(changed, window, cx);
-    }
-
-    fn bounds_for_range(&mut self, range: Range<usize>, _: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        let range = Draft::bytes_of(self.text(), &range);
-        let lines = self.lines(window, cx);
-        let first = lines.boxes(&range).into_iter().next();
-        let area = first.unwrap_or_else(|| Bounds::new(lines.point_of(range.start, false), size(CARET, lines.ink.row)));
-        Some(area + self.origin())
-    }
-
-    fn character_index_for_point(&mut self, p: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Option<usize> {
-        let (at, _) = self.under(p, window, cx);
-        Some(self.draft.units_of(&(at..at)).start)
-    }
-
-    fn set_selected_text_range(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        self.select(Draft::bytes_of(self.text(), &range), window, cx);
-    }
-
-    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        Some(self.text().encode_utf16().count())
-    }
-}

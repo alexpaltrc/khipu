@@ -36,20 +36,25 @@
 //! Triggers no keyboard writes by itself (another script through an input method, an emoji) are
 //! recognized in the document alone, as it is typed ([`Composed`]).
 //!
-//! Not here: drawing questions (the launcher answers them), and the matching rules themselves
-//! (`crates/typing`).
+//! Not here: the questions of an expansion (`questions.rs`), what is chosen in the launcher (`pick.rs`),
+//! and the matching rules themselves (`crates/typing`).
 
 use crate::native_insert::Target;
 use crate::wake::Wake;
 mod classic;
 mod field;
 mod keyboard;
-use field::{Before, Clue, Focused, Way, Written};
+mod pick;
+mod questions;
+use field::{Before, Clue, Written};
 pub use keyboard::{Chord, Hold, Room, OWN_INPUT, another_waits, send_paste, send_room, send_text};
 use keyboard::{Event, Typed};
+pub use pick::bind_launcher;
+use questions::{Prompts, ask};
+pub use questions::Questions;
 use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
+use std::sync::mpsc::{Receiver, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::CloseHandle;
@@ -101,80 +106,6 @@ impl Library {
     }
 }
 
-/// Only the form crosses threads. The worker retains the original UIA element and caret.
-pub struct Questions {
-    pub target: crate::native_insert::Target,
-    pub spec: crate::yaml::form::FormSpec,
-    pub title: String,
-    pub reply: Sender<(String, isize)>,
-    pub revision: usize,
-    /// What is typed until they are on screen is for them.
-    pub hold: Hold,
-    taken: Arc<Mutex<Taken>>,
-}
-
-/// Whether anybody is asking them yet. The worker does not wait for ever for a window that never
-/// comes up, and a window does not come up for a worker that stopped waiting.
-#[derive(Clone, Copy, PartialEq)]
-enum Taken {
-    NotYet,
-    Asked,
-    TooLate,
-}
-
-/// The first to say what became of them settles it. Returns whether it was `what`.
-fn settle(taken: &Mutex<Taken>, what: Taken) -> bool {
-    let mut taken = taken.lock().unwrap_or_else(|p| p.into_inner());
-    if *taken == Taken::NotYet {
-        *taken = what;
-    }
-    *taken == what
-}
-
-impl Questions {
-    /// Called as they are about to be shown: `false` when nobody is waiting for them any more.
-    pub fn take(&self) -> bool {
-        still_active(self.revision) && !self.target.left() && settle(&self.taken, Taken::Asked)
-    }
-}
-
-/// How long the questions have to show up.
-const SHOW_UP: Duration = Duration::from_secs(5);
-/// How often a wait looks at whether it still makes sense.
-const LOOK_AGAIN: Duration = Duration::from_millis(500);
-
-/// The answer, however long the person takes over it once the questions are up. Closing them drops
-/// the sender, and a pause or a change to the library ends the wait too.
-fn answer(receive: &Receiver<(String, isize)>, taken: &Mutex<Taken>, active: &dyn Fn() -> bool, show_up: Duration) -> Option<(String, isize)> {
-    use std::sync::mpsc::RecvTimeoutError;
-    let until = Instant::now() + show_up;
-    loop {
-        match receive.recv_timeout(LOOK_AGAIN.min(show_up)) {
-            Ok(answered) => return Some(answered),
-            Err(RecvTimeoutError::Disconnected) => return None,
-            Err(RecvTimeoutError::Timeout) if !active() => return None,
-            Err(RecvTimeoutError::Timeout) if Instant::now() >= until && settle(taken, Taken::TooLate) => return None,
-            Err(RecvTimeoutError::Timeout) => {}
-        }
-    }
-}
-
-/// While it lives, what is typed is not for the field that was asked about.
-struct Muted;
-
-impl Muted {
-    fn begin() -> Self {
-        keyboard::mute(true);
-        Self
-    }
-}
-
-impl Drop for Muted {
-    fn drop(&mut self) {
-        keyboard::mute(false);
-    }
-}
-
 pub fn still_active(revision: usize) -> bool {
     REVISION.active() == Some(revision)
 }
@@ -190,55 +121,6 @@ pub fn launcher_revision(target: Option<Target>) -> Option<usize> {
         }
     }
     still_active(revision).then_some(revision)
-}
-
-struct Prompts {
-    wake: Wake,
-    send: Sender<Questions>,
-}
-
-impl Prompts {
-    /// Hands the questions to the interface and waits. No answers ever go to the ordinary paste path.
-    fn ask(&self, target: Target, spec: crate::yaml::form::FormSpec, title: String, revision: usize, hold: Hold) -> Option<(String, isize)> {
-        let _muted = Muted::begin();
-        let (reply, receive) = channel();
-        let taken = Arc::new(Mutex::new(Taken::NotYet));
-        self.send.send(Questions { target, spec, title, reply, revision, hold, taken: taken.clone() }).ok()?;
-        self.wake.wake();
-        answer(&receive, &taken, &|| still_active(revision), SHOW_UP)
-    }
-
-    /// Asks, and waits for the window to have the keyboard again once there is an answer.
-    fn resolve(&self, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, uia: &IUIAutomation, hold: Hold) -> Option<(String, field::Place)> {
-        let spec = crate::native_insert::form(entry)?;
-        let target = place.target;
-        let active = || still_active(revision);
-        if !active() {
-            return None;
-        }
-        // A page that builds its field again with every letter may have done so since.
-        #[allow(clippy::result_large_err)] // See `Place::again`.
-        let place = if place.current(uia) { place } else {
-            (0..10).try_fold(place, |place, _| match place.again(uia, &active) {
-                Ok(found) => Err(Some(found)),
-                Err(_) if !active() || target.left() => Err(None),
-                Err(same) => { std::thread::sleep(Duration::from_millis(10)); Ok(same) }
-            }).err()??
-        };
-        let bookmark = match &place.way {
-            Way::Classic(position, _) => Some(position.bookmark(target)?),
-            _ => None,
-        };
-        let title = entry.label.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| entry.trigger.clone());
-        let (value, launcher) = self.ask(target, spec, title, revision, hold)?;
-        if !still_active(revision) || !target.wait_for_return(launcher) {
-            return None;
-        }
-        if let Some(bookmark) = bookmark {
-            bookmark.restore(target)?;
-        }
-        Some((value, place))
-    }
 }
 
 static LIBRARY: Mutex<Option<Arc<Library>>> = Mutex::new(None);
@@ -388,7 +270,6 @@ pub fn start(wake: Wake) -> Receiver<Questions> {
     start_worker("typing-watch", &wake, move || watch(receive, prompts));
     inbox
 }
-
 
 /// The computer woke up, or the session was unlocked. See [`crate::hook`].
 pub fn renew_hook() {
@@ -555,41 +436,6 @@ fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, re
 /// How long a page may take to have its field back after the questions, each of the three times.
 const BACK: Duration = Duration::from_millis(1000);
 
-fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>, hold: Hold) {
-    let Some((value, place)) = prompts.resolve(entry, revision, place, uia, hold) else { return };
-    STATS.wrote(put_answer(uia, &with_separator(&value, separator), place, revision));
-}
-
-/// Finds the trigger again where it was, and only then puts the answer there.
-fn put_answer(uia: &IUIAutomation, value: &str, mut place: field::Place, revision: usize) -> Written {
-    'once_more: for left in (0..3).rev() {
-        // As with any other expansion, what is typed meanwhile goes after it.
-        let hold = Hold::begin(0);
-        let valid = || still_active(revision) && hold.active();
-        // A page still loading can be too busy to say where the keyboard is, or to select the trigger.
-        let until = Instant::now() + BACK;
-        place = loop {
-            match place.again(uia, &valid) {
-                Ok(found) => break found,
-                Err(same) if still_active(revision) && !same.target.left() => {
-                    place = same;
-                    // The keys held so far go through; if there were any, the trigger is not the last thing.
-                    if (Instant::now() >= until || !hold.active()) && left > 0 { continue 'once_more; }
-                    if Instant::now() >= until { return Written::Moved; }
-                }
-                Err(_) => return Written::Moved,
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let written = place.write(uia, value, &valid, &|| hold.end());
-        // Nothing was touched: once more.
-        if written != Written::Moved || left == 0 {
-            return written;
-        }
-    }
-    Written::Moved
-}
-
 /// The space that confirmed the trigger stays after the text.
 fn with_separator(value: &str, separator: Option<char>) -> String {
     let mut value = crate::native_insert::expansion_lines(value);
@@ -633,86 +479,6 @@ pub fn exe_name(pid: u32) -> Option<String> {
         let path = String::from_utf16_lossy(&buffer[..size as usize]);
         Some(path.rsplit('\\').next()?.to_owned())
     }
-}
-
-/// A browser can give many independent fields the same HWND. Bind the pick
-/// before showing the launcher and keep COM objects on their owning thread.
-pub fn bind_launcher(target: Target, revision: usize) -> Option<Sender<(String, isize)>> {
-    let (ready, acknowledged) = channel();
-    let (reply, pick) = channel::<(String, isize)>();
-    std::thread::Builder::new().name("launcher-field".into()).spawn(move || {
-        unsafe {
-            if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
-                return;
-            }
-        }
-        let _ = guarded_pick(target, revision, ready, pick);
-        unsafe { windows::Win32::System::Com::CoUninitialize() };
-    }).ok()?;
-    // A program still opening takes up to half a second to not answer, and then the window is
-    // enough. One that hangs does not hold the interface longer than this.
-    acknowledged.recv_timeout(Duration::from_millis(700)).ok()?;
-    Some(reply)
-}
-
-fn guarded_pick(
-    target: Target,
-    revision: usize,
-    ready: Sender<()>,
-    pick: Receiver<(String, isize)>,
-) -> Option<()> {
-    let uia = field::automation()?;
-    if !still_active(revision) || Target::capture() != Some(target) {
-        return None;
-    }
-    // A program that does not say which of its fields has the keyboard still has one window.
-    // A busy one can name two in a row that are not the same: ask until it settles.
-    let original = (0..5).find_map(|_| {
-        let first = match Focused::now(&uia, target) {
-            Focused::Secret => return Some(None),
-            other => other.element(),
-        };
-        let settled = match (&first, Focused::now(&uia, target)) {
-            (Some(first), Focused::Element(now, _)) => field::same(&uia, first, &now),
-            (first, Focused::Unknown) => first.is_none(),
-            _ => false,
-        };
-        if !settled { std::thread::sleep(Duration::from_millis(20)); }
-        settled.then_some(Some(first))
-    })??;
-    let looks = original.as_ref().and_then(field::Looks::of);
-    let valid = || (0..3).any(|_| {
-        still_active(revision) && Target::capture() == Some(target) && match (&original, Focused::now(&uia, target)) {
-            (_, Focused::Secret) => false,
-            (Some(original), Focused::Element(now, _)) => field::same(&uia, original, &now)
-                || field::gone(original) && looks.is_some() && field::Looks::of(&now) == looks,
-            (None, _) => true,
-            // Too busy to answer: ask again.
-            (Some(_), Focused::Unknown) => {
-                std::thread::sleep(Duration::from_millis(10));
-                false
-            }
-        }
-    });
-    if original.is_some() && !valid() {
-        return None;
-    }
-    ready.send(()).ok()?;
-    let (value, launcher) = pick.recv().ok()?;
-    if !still_active(revision) || !target.wait_for_return(launcher) {
-        return None;
-    }
-    // The window can have the keyboard again before the page inside says so. Checked once more
-    // immediately before Ctrl+V.
-    let until = Instant::now() + BACK;
-    while !valid() {
-        if Instant::now() >= until || !still_active(revision) || target.left() {
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    target.insert_now(&crate::native_insert::expansion_lines(&value), &valid);
-    Some(())
 }
 
 #[cfg(test)]
@@ -871,40 +637,6 @@ mod tests {
             let hit = ":a ".chars().filter_map(|c| run.push(c, &triggers)).last().expect("fires");
             assert_eq!((hit.rule, hit.separator_bytes), (0, separator));
         }
-    }
-
-    /// The keyboard was left deaf for good when the interface had gone, and the worker with it when
-    /// the interface never answered.
-    #[test]
-    fn nobody_to_ask_leaves_the_keyboard_listening() {
-        let (send, receive) = channel();
-        drop(receive);
-        let prompts = Prompts { wake: Wake::default(), send };
-        assert!(prompts.ask(Target::nowhere(), Default::default(), String::new(), 0, Hold::begin(0)).is_none());
-        assert!(!keyboard::muted());
-    }
-
-    #[test]
-    fn a_wait_ends_when_nobody_asks_and_lasts_while_somebody_answers() {
-        let short = Duration::from_millis(20);
-        let (reply, receive) = channel();
-        let taken = Mutex::new(Taken::NotYet);
-        assert!(answer(&receive, &taken, &|| true, short).is_none(), "the questions never came up");
-        assert!(!settle(&taken, Taken::Asked), "so they do not come up later");
-
-        let taken = Mutex::new(Taken::NotYet);
-        assert!(settle(&taken, Taken::Asked));
-        std::thread::scope(|scope| {
-            let slow = reply.clone();
-            scope.spawn(move || {
-                std::thread::sleep(short * 5);
-                let _ = slow.send(("Ana".into(), 7));
-            });
-            assert_eq!(answer(&receive, &taken, &|| true, short), Some(("Ana".into(), 7)));
-        });
-        assert!(answer(&receive, &taken, &|| false, short).is_none(), "paused meanwhile");
-        drop(reply);
-        assert!(answer(&receive, &taken, &|| true, short).is_none(), "closed without answering");
     }
 
     #[test]
