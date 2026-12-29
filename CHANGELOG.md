@@ -96,7 +96,7 @@ was published.
   what it said about the size of the download, which is no longer so.
 - **The interface is GPUI, and egui is gone** (`shell.rs`, `screens/`, `crates/kit`). Out with it: `eframe`,
   `epaint`, `winit`, their patched copies in `vendor/`, the `preview` feature and the prototype in
-  `prototypes/gpui/`, whose measurements stay in `docs/gpui.md`.
+  `prototypes/gpui/`, whose measurements stay in `docs/decisions/2026-12-24-interfaz-en-gpui.md`.
 - **Khipu starts with no window and no graphics device.** The engine comes up first, and one loop
   (`shell.rs`) collects what its threads leave: theme, tray, shortcut, questions, dropped text and
   another copy asking this one to show itself. X closes the window for good and the model stays. The

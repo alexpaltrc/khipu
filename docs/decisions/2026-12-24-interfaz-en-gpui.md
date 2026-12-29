@@ -1,6 +1,9 @@
-# La interfaz de Khipu en GPUI
+# La interfaz de Khipu es GPUI
 
-**Decidido el 24 de diciembre de 2026: la interfaz pasa entera a GPUI**, escrita desde cero y no traducida
+- Estado: vigente
+- Fecha: 24 de diciembre de 2026
+
+La interfaz pasa entera a GPUI, escrita desde cero y no traducida
 de la de egui. El motor no cambia. Ya no queda egui en Khipu: la app es `src/shell.rs`, las pantallas de
 `src/screens/` y los controles de `crates/kit`. Este documento guarda la comparación que lo decidió, hecha
 con un prototipo que ya se borró (está en el historial de Git). GPUI está fijado a un commit de su rama

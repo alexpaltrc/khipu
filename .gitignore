@@ -14,5 +14,6 @@ desktop.ini
 .espanso/
 
 # Private, on this computer only
+docs/revision-del-estandar.md
 CLAUDE.local.md
 .claude/worktrees/
