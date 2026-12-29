@@ -20,8 +20,6 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Consumo en reposo.** Desde la interfaz en GPUI (0.0.13), oculta en la bandeja usa unos
   3 MB propios y nada de CPU; tras abrir y cerrar la ventana, unos 18 MB, y suelta la tarjeta gráfica a
   los diez minutos. La 0.0.12 usaba unos 60 MB. Con la ventana abierta y quieta no dibuja ningún cuadro.
-- **Limpieza para la 0.0.14.** La 0.0.12 ya mudó todo a `.khipu/`: lo que se puede borrar
-  después, y lo que no, está en `AGENTS.md`, «Nombres heredados».
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
   composición. Fechas con días sumados («en una semana») no existen todavía en el motor.
 

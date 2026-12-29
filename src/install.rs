@@ -71,8 +71,6 @@ pub const BEFORE_NATIVE: &str = "before-native-v1";
 pub struct Layout {
     /// Where `.khipu` is (and `.espanso`, on a copy that was 0.0.11). Always writable.
     pub data: PathBuf,
-    /// Set when running from an MSIX package.
-    pub packaged: bool,
 }
 
 impl Layout {
@@ -256,17 +254,12 @@ fn resolve_base_dir(exe_dir: PathBuf) -> PathBuf {
 
 pub fn resolve(exe_path: &Path) -> Layout {
     match package_family_name() {
-        Some(family) => Layout { data: local_state(family), packaged: true },
+        Some(family) => Layout { data: local_state(family) },
         None => {
             let exe_dir = exe_path.parent().map(Path::to_path_buf).unwrap_or_default();
-            Layout { data: resolve_base_dir(exe_dir), packaged: false }
+            Layout { data: resolve_base_dir(exe_dir) }
         }
     }
-}
-
-/// The package family this copy was installed as, if it was.
-pub fn package_family() -> Option<&'static str> {
-    package_family_name()
 }
 
 /// Whether this process was started from an MSIX package. Asked once; it cannot change.
@@ -361,7 +354,7 @@ mod tests {
     fn upgrade_keeps_the_actual_library_and_recovery_set_across_backup_rotation() {
         use crate::{settings::SettingsStore, yaml::{io, model::MatchEntry}};
         use std::fs;
-        let layout = Layout { data: scratch("upgrade-v1"), packaged: false };
+        let layout = Layout { data: scratch("upgrade-v1") };
         let folder = layout.legacy_library_dir();
         let manager = layout.manager_dir();
         fs::create_dir_all(&folder).unwrap();
@@ -460,7 +453,7 @@ matches:
     fn every_shape_0_0_11_wrote_is_typed_after_the_upgrade() {
         use crate::{settings::SettingsStore, typing_watch::supported, yaml::{io, model::MatchEntry}};
         use std::fs;
-        let layout = Layout { data: scratch("upgrade-0011"), packaged: true };
+        let layout = Layout { data: scratch("upgrade-0011") };
         let folder = layout.legacy_library_dir();
         let manager = layout.manager_dir();
         fs::create_dir_all(&folder).unwrap();
@@ -580,7 +573,7 @@ matches:
     #[test]
     fn failed_upgrade_never_replaces_a_source_or_publishes_half_a_copy() {
         use std::fs;
-        let layout = Layout { data: scratch("upgrade-failure"), packaged: true };
+        let layout = Layout { data: scratch("upgrade-failure") };
         let folder = layout.legacy_library_dir();
         let snapshot = layout.manager_dir().join("before-native-v1");
         let path = folder.join("base.yml");
@@ -608,7 +601,7 @@ matches:
     #[test]
     fn a_library_gone_before_the_move_stops_the_start() {
         use std::fs;
-        let layout = Layout { data: scratch("vanished-before-move"), packaged: true };
+        let layout = Layout { data: scratch("vanished-before-move") };
         let folder = layout.legacy_library_dir();
         let snapshot = layout.manager_dir().join(BEFORE_NATIVE);
         fs::create_dir_all(&snapshot).unwrap();
@@ -624,7 +617,7 @@ matches:
     #[test]
     fn the_library_moves_in_once() {
         use std::fs;
-        let layout = Layout { data: scratch("moves-once"), packaged: false };
+        let layout = Layout { data: scratch("moves-once") };
         let folder = layout.legacy_library_dir();
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("base.yml"), "matches:\n- trigger: ;a\n  replace: A\n").unwrap();
@@ -640,7 +633,7 @@ matches:
     #[test]
     fn a_new_library_starts_empty_and_an_existing_one_is_never_overwritten() {
         let root = scratch("fresh");
-        let layout = Layout { data: root.join("data"), packaged: true };
+        let layout = Layout { data: root.join("data") };
         layout.prepare().unwrap();
         let path = layout.library();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -657,7 +650,7 @@ matches:
     /// back to 0.0.11 finds them as it left them.
     #[test]
     fn the_old_engines_own_files_are_left_exactly_as_they_were() {
-        let layout = Layout { data: scratch("legacy-files"), packaged: false };
+        let layout = Layout { data: scratch("legacy-files") };
         let config = layout.data.join(".espanso").join("config");
         let runtime = layout.data.join(".espanso-runtime");
         std::fs::create_dir_all(&config).unwrap();
@@ -711,7 +704,7 @@ matches:
     /// Every other expansion file the old engine would have loaded is named, and nothing else.
     #[test]
     fn expansion_files_beside_the_library_are_named_and_left_alone() {
-        let layout = Layout { data: scratch("unread"), packaged: false };
+        let layout = Layout { data: scratch("unread") };
         let root = layout.legacy_library_dir();
         std::fs::create_dir_all(root.join("packages").join("emoji")).unwrap();
         std::fs::create_dir_all(root.join("_archive")).unwrap();
@@ -720,7 +713,7 @@ matches:
         {
             std::fs::write(root.join(file), "matches: []\n").unwrap();
         }
-        assert!(Layout { data: scratch("unread-empty"), packaged: false }.unread_libraries().is_empty());
+        assert!(Layout { data: scratch("unread-empty") }.unread_libraries().is_empty());
         assert_eq!(layout.unread_libraries(), ["packages/emoji/package.yml", "work.yml", "x.yaml"]);
         assert_eq!(std::fs::read_to_string(root.join("work.yml")).unwrap(), "matches: []\n");
     }
@@ -729,7 +722,7 @@ matches:
     fn a_test_run_is_portable() {
         let dir = scratch("portable-resolve");
         let layout = resolve(&dir.join("Khipu.exe"));
-        assert!(!layout.packaged);
+        assert!(!is_packaged());
         assert_eq!(layout.data, dir.join(RESOURCES_DIR));
     }
 }

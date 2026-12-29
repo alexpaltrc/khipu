@@ -138,24 +138,24 @@ Khipu\                   este repo (solo código y documentos)
 
 Todo lo de Khipu vive en `.khipu/`: la biblioteca en `.khipu/library/` (`expansions.yml` y
 `expansions-off.yml`), `settings.json` y `backups/`. Lo que todavía dice «espanso» es solo el
-paso desde la 0.0.11, y cada pieza dice cuándo puede irse:
+paso desde la 0.0.11:
 
 - `.espanso/`: la carpeta de la 0.0.11. La 0.0.12 copia su biblioteca a `.khipu/library/` una vez,
   al arrancar (`install.rs`, único sitio que conoce esas rutas), y no la vuelve a leer, cambiar ni
   borrar, para que volver a la 0.0.11 funcione. Con ella se avisa de otros `.yml` que había ahí.
 - `.khipu/before-native-v1/`: la copia intacta de antes del primer arranque de la 0.0.12. No rota.
-- `espansod.exe` en `legacy.rs`: solo para cerrar el que una copia anterior dejó abierto.
-- «Espanso Manager» en `autostart.rs`: el nombre viejo de la entrada de inicio de la portable, que
-  se renombra a «Khipu» al arrancar.
 - `espanso_manager_export` en `transfer.rs`: las exportaciones antiguas siguen importándose.
 - Preguntas de la 0.0.11 (`script` con `khipu-form.cmd`): se reescriben como datos al arrancar
   (`yaml/form.rs`, `upgrade_questions`); nunca se ejecutan. La exportación v1 las sigue
   escribiendo así para versiones viejas.
 
-**Para la 0.0.14** (cuando quien actualiza ya pasó por la 0.0.12): `legacy.rs`, la adopción de
-«Espanso Manager» y la lectura del formato viejo de preguntas pueden borrarse. Lo único que debe
-quedarse es el paso de `.espanso/` a `.khipu/library/` de `install.rs`, para quien salta desde la
-0.0.11 directamente; `.espanso/` misma no se borra nunca desde la app.
+**Se quedan** el paso de `.espanso/` a `.khipu/library/` y la lectura del formato viejo de preguntas:
+quien salta directamente desde la 0.0.11 trae las dos cosas, y sin la segunda sus preguntas dejarían de
+funcionar. `.espanso/` misma no se borra nunca desde la app.
+
+Desde la 0.0.14 ya no se busca el motor que una copia de la 0.0.11 dejara abierto ni su entrada de
+inicio con el nombre viejo («Espanso Manager»): quien salte desde ahí con la portable cierra antes la
+versión vieja.
 
 ## Mapa del código
 
@@ -171,7 +171,6 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `crash.rs` | Volver a la bandeja tras un fallo, tres veces como mucho. No escribe nada |
 | `instance.rs` | Una sola copia a la vez, y la segunda le pide a la primera que se muestre |
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
-| `legacy.rs` | Al arrancar, cierra el `espansod.exe` que una copia anterior dejó en su propia carpeta o paquete. No borra nada |
 | `shell.rs` | La vida del proceso en GPUI: arranca sin ventana ni tarjeta gráfica, un solo bucle recoge lo que dejan los hilos y hace lo que el modelo pide |
 | `shell/main_window.rs` · `place.rs` · `icons.rs` | Abrir, traer al frente y cerrar la ventana principal; dónde estaba (`.khipu/window.json`); los iconos que lleva |
 | `shell/launcher.rs` | La ventana del launcher y de las preguntas: que abra rápido, que no se pierda una letra y que el teclado vuelva |

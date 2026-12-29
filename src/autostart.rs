@@ -39,7 +39,7 @@
 //! Settings, unlike the registry one, cannot be lifted from here — only reported.
 
 use std::path::Path;
-use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
+use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 use winreg::RegKey;
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -48,8 +48,6 @@ const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const APPROVED_KEY: &str =
     "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 const VALUE_NAME: &str = "Khipu";
-/// Legacy Windows startup entry for older portable installations. See [`adopt_legacy`].
-const LEGACY_VALUE_NAME: &str = "Espanso Manager";
 
 /// The executable named by a Run command, as written by us (`"C:\...\x.exe" --tray`) or by hand
 /// (`C:\...\x.exe --tray`).
@@ -127,34 +125,6 @@ pub fn enable(exe_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Moves an entry left under [`LEGACY_VALUE_NAME`] to the current name.
-///
-/// The executable it names is gone — it was renamed in the same change as the value — so the
-/// folder is what still says the entry was this copy's. One naming another folder belongs to
-/// another copy, which may well still be there, and is left alone. An entry Windows had been told
-/// to skip is not carried over as one that runs: it is dropped, which is what off already meant.
-pub fn adopt_legacy(exe_path: &Path) {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let Ok(run) = hkcu.open_subkey_with_flags(RUN_KEY, KEY_READ | KEY_SET_VALUE) else { return };
-    let Ok(command) = run.get_value::<String, _>(LEGACY_VALUE_NAME) else { return };
-    let here = match (Path::new(registered_exe(&command)).parent(), exe_path.parent()) {
-        (Some(theirs), Some(ours)) => same_exe(theirs, ours),
-        _ => false,
-    };
-    if !here {
-        return;
-    }
-    let veto = hkcu.open_subkey_with_flags(APPROVED_KEY, KEY_READ | KEY_SET_VALUE).ok();
-    let record = veto.as_ref().and_then(|key| key.get_raw_value(LEGACY_VALUE_NAME).ok());
-    if approved(record.as_ref().map(|value| &value.bytes[..])) {
-        let _ = enable(exe_path);
-    }
-    let _ = run.delete_value(LEGACY_VALUE_NAME);
-    if let Some(veto) = veto {
-        let _ = veto.delete_value(LEGACY_VALUE_NAME);
-    }
-}
-
 /// The installed copy's way: the package's startup task.
 mod packaged {
     use windows::core::HSTRING;
@@ -197,10 +167,10 @@ mod tests {
     /// Both spellings of a Run command, plus the ones that name nothing at all.
     #[test]
     fn reads_the_executable_out_of_a_run_command() {
-        assert_eq!(registered_exe("\"C:\\Espanso\\Khipu.exe\" --tray"), "C:\\Espanso\\Khipu.exe");
+        assert_eq!(registered_exe("\"C:\\Khipu\\Khipu.exe\" --tray"), "C:\\Khipu\\Khipu.exe");
         assert_eq!(registered_exe("\"C:\\Mis Cosas\\Khipu.exe\" --tray"), "C:\\Mis Cosas\\Khipu.exe");
-        assert_eq!(registered_exe("C:\\Espanso\\espansod.exe --tray"), "C:\\Espanso\\espansod.exe");
-        assert_eq!(registered_exe("  C:\\Espanso\\espansod.exe  "), "C:\\Espanso\\espansod.exe");
+        assert_eq!(registered_exe("C:\\Khipu\\Khipu.exe --tray"), "C:\\Khipu\\Khipu.exe");
+        assert_eq!(registered_exe("  C:\\Khipu\\Khipu.exe  "), "C:\\Khipu\\Khipu.exe");
         // A folder with a space, written by hand without quotes, is the guess that goes wrong: it
         // reads off, as the doc above says.
         assert_eq!(registered_exe("C:\\Mis Cosas\\Khipu.exe --tray"), "C:\\Mis");
@@ -212,8 +182,8 @@ mod tests {
     /// it is.
     #[test]
     fn a_command_pointing_somewhere_else_is_not_enabled() {
-        let ours = Path::new("C:\\Espanso\\Khipu.exe");
-        assert!(same_exe(Path::new("c:\\espanso\\khipu.exe"), ours));
+        let ours = Path::new("C:\\Khipu\\Khipu.exe");
+        assert!(same_exe(Path::new("c:\\khipu\\khipu.exe"), ours));
         assert!(!same_exe(Path::new("D:\\Viejo\\Khipu.exe"), ours));
         assert!(!same_exe(Path::new(""), ours));
     }

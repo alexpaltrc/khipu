@@ -51,7 +51,6 @@ use khipu_i18n as i18n;
 mod icons;
 mod install;
 mod instance;
-mod legacy;
 mod native_insert;
 mod paste;
 mod screens;
@@ -185,16 +184,6 @@ fn main() {
             RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT,
         );
     }
-
-    // Before the settings switch first reads it, so that an entry written before the name had a
-    // space shows as what it is: this copy starting at login. The installed copy never wrote one.
-    if !layout.packaged {
-        autostart::adopt_legacy(&exe_path);
-    }
-
-    // A copy from before 0.0.12 may have left its expansion helper running. Two engines would
-    // expand every trigger twice, so it is stopped before this one starts.
-    legacy::stop_bundled_engine(&layout);
 
     let match_file_path = layout.library();
     // Set when there are bytes on disk that could not be turned into a model. While it is set the

@@ -41,6 +41,11 @@ was published.
 - The edge of an empty box, of a switch that is off and the foot of a field have a colour of their own
   (`Palette::stroke`), at least 3:1 against every surface. Boxes and circles are 20 px, up from 18.
 
+### Removed
+
+- What only 0.0.11 needed at start: ending the engine it left running, and renaming its startup entry
+  («Espanso Manager»). Its library and its questions are still brought over.
+
 ### Security
 
 - Khipu loads libraries only from the folder of Windows (`SetDefaultDllDirectories`, and
