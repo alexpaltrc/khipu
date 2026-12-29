@@ -40,6 +40,7 @@ use super::draft::{Draft, Kind, Pill, Selection};
 use super::ime;
 use super::lines::{Ink, Lines};
 use super::lit::Lit;
+use super::refusal::{LONGEST_TEXT, Refusal};
 use crate::label::Face;
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Presence, SETTLE, Spring, elapsed};
 use crate::scroll::Reel;
@@ -271,6 +272,9 @@ pub struct Editor {
     /// A menu of the field's is open, and has the keyboard.
     menu: bool,
 
+    /// That a text was too long to be put in, said for a while.
+    pub(super) refusal: Refusal,
+
     /// How much of the box's hover and of its focus there is to see.
     pub(super) hover: Spring,
     pub(super) lit: Spring,
@@ -333,6 +337,7 @@ impl Editor {
         // Of the window too: a caret that nobody can type at does not blink.
         let lost = cx.on_blur(&focus, window, |field, window, cx| {
             field.blink = None;
+            field.refusal.over();
             field.put_back(cx);
             field.away = field.focus.is_focused(window);
             if !field.away && field.draft.marked().is_some() {
@@ -373,6 +378,7 @@ impl Editor {
             pop: Spring::phase(1.0),
             has_menu: false,
             menu: false,
+            refusal: Refusal::default(),
             hover: Spring::phase(0.0),
             lit: Spring::phase(0.0),
             _focus: [gained, lost],
@@ -490,7 +496,7 @@ impl Editor {
 
     pub fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_clipboard(ClipboardKind::Standard).and_then(|item| item.text()) {
-            let text = self.clean(&text);
+            let text = self.admit(&self.selection(), &text, cx).unwrap_or_default();
             if !text.is_empty() {
                 self.put(self.selection(), &text, Kind::Whole, window, cx);
             }
@@ -557,6 +563,7 @@ impl Editor {
             return;
         }
         self.typed = None;
+        self.refusal.over();
         self.is_another();
         if self.draft.arrived().is_empty() {
             self.pop.jump(1.0);
@@ -575,6 +582,17 @@ impl Editor {
         self.changed(changed, window, cx);
     }
 
+    /// A text from outside, cleaned, to go in the place of `range`. `None` if the field would then hold
+    /// more than fits, which it says.
+    fn admit(&mut self, range: &Range<usize>, text: &str, cx: &mut Context<Self>) -> Option<String> {
+        if self.text().len() - range.len() + text.len() <= LONGEST_TEXT {
+            return Some(self.clean(text));
+        }
+        self.refusal.say(cx);
+        cx.notify();
+        None
+    }
+
     /// What a text from outside is here: line breaks of one kind, or none in a single line, and no
     /// signs that cannot be seen.
     fn clean(&self, text: &str) -> String {
@@ -590,7 +608,10 @@ impl Editor {
 
     /// The whole text, from Narrator or whatever speaks for the user.
     pub(super) fn dictate(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.put(0..self.text().len(), &self.clean(text), Kind::Whole, window, cx);
+        let all = 0..self.text().len();
+        if let Some(text) = self.admit(&all, text, cx) {
+            self.put(all, &text, Kind::Whole, window, cx);
+        }
     }
 
     pub(super) fn go(&mut self, go: &Go, window: &mut Window, cx: &mut Context<Self>) {
@@ -1153,7 +1174,14 @@ impl EntityInputHandler for Editor {
         };
         let range = range.map(|range| Draft::bytes_of(self.text(), &range)).or(marked).unwrap_or(self.selection());
         // A space of its own survives where the breaks of a pasted text do not.
-        let text = if text == " " { text.to_owned() } else { self.clean(text) };
+        let text = match kind {
+            _ if text == " " => text.to_owned(),
+            Kind::Whole => match self.admit(&range, text, cx) {
+                Some(text) => text,
+                None => return,
+            },
+            _ => self.clean(text),
+        };
         self.put(range, &text, kind, window, cx);
         self.typed = Some(text);
     }

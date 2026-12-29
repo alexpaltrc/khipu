@@ -24,6 +24,8 @@
 //! - [`TextField`]: the box it is drawn in, of one line or of several, made anew with every frame.
 //! - [`Pill`]: a stretch of the text that is one thing, shown as a chip: a question, a date.
 //!
+//! A text too long to be put in is turned away whole, and the field says so ([`LONGEST_TEXT`]).
+//!
 //! `draft` is the text and its undo, `lines` where each letter is, `editor` what the keys and the
 //! pointer do, `element` how it is painted. Nothing that is written, copied or pasted here is ever
 //! printed or logged.
@@ -35,6 +37,7 @@ mod element;
 mod ime;
 mod lines;
 mod lit;
+mod refusal;
 
 #[cfg(test)]
 mod tests;
@@ -48,6 +51,7 @@ pub use draft::Pill;
 pub(crate) use editor::bind;
 pub use editor::{Copy, Cut, Editor, FieldEvent, Paste, Redo, SelectAll, Undo};
 pub use lit::Lit;
+pub use refusal::{LONGEST_TEXT, TooLong};
 
 use crate::ground::on;
 use crate::icon::Icon;
@@ -173,10 +177,10 @@ impl View for TextField {
         let p = Theme::of(cx).palette;
         let face = self.face;
         let editor = self.editor;
-        let (hover, lit, flying, told) = editor.update(cx, |field, cx| {
+        let (hover, lit, flying, told, refusal) = editor.update(cx, |field, cx| {
             field.wear(face, self.page);
             let (hover, lit) = field.melt(window, cx);
-            (hover, lit, field.flying(window, cx), self.lit.filter(|line| field.leads(line)))
+            (hover, lit, field.flying(window, cx), self.lit.filter(|line| field.leads(line)), field.refusal.layer(window, cx))
         });
         let field = editor.read(cx);
         let (several, focus, reel) = (field.several, field.focus.clone().tab_stop(true), field.reel.clone());
@@ -275,6 +279,7 @@ impl View for TextField {
                 .children(underline)
                 .children(bar)
                 .children(told)
+                .child(refusal)
                 .cursor(cursor)
                 .role(if several { Role::MultilineTextInput } else { Role::TextInput })
                 .aria_label(self.name)

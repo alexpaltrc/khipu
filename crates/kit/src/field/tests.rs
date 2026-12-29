@@ -168,6 +168,55 @@ fn put_on_clipboard(cx: &mut TestAppContext, text: &str) {
     cx.update(|cx| cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text.to_owned())));
 }
 
+// ---- What fits ----
+
+/// Pasted, sent by the system or said to Narrator: up to the limit it goes in, and past it none of it does,
+/// the field says so, and what was written stays.
+#[test]
+fn a_text_that_does_not_fit_is_turned_away_whole() {
+    let cx = &mut studio();
+    let stage = form(cx, "", "ya", (3, 6));
+    let text = stage.text(cx);
+    stage.focus(cx, &text);
+    let quiet = stage.shoot(cx);
+    let says = |cx: &TestAppContext| cx.read(|cx| (text.read(cx).text().len(), text.read(cx).refusal.is_said()));
+
+    let long = "palabra\n".repeat(LONGEST_TEXT / 8);
+    put_on_clipboard(cx, &long);
+    type Way<'a> = &'a dyn Fn(&mut TestAppContext, &str);
+    let ways: [Way; 3] = [
+        &|cx, _| stage.with(cx, |window, cx| text.update(cx, |field, cx| field.paste(window, cx))),
+        &|cx, words| stage.with(cx, |window, cx| text.update(cx, |field, cx| field.replace_text_in_range(None, words, window, cx))),
+        &|cx, words| stage.with(cx, |window, cx| text.update(cx, |field, cx| field.dictate(&format!("{words}a"), window, cx))),
+    ];
+    for way in ways {
+        way(cx, &long);
+        assert_eq!(says(cx), (2, true), "two letters were there already");
+        stage.write(cx, "a");
+        assert_eq!(says(cx), (3, false), "writing on sends the message away");
+        stage.with(cx, |window, cx| text.update(cx, |field, cx| field.undo(window, cx)));
+    }
+    assert_eq!(state(cx, &text), "ya|");
+
+    way_out(cx, &stage, &text, &quiet);
+
+    put_on_clipboard(cx, &long[..LONGEST_TEXT - 2]);
+    stage.with(cx, |window, cx| text.update(cx, |field, cx| field.paste(window, cx)));
+    assert_eq!(says(cx), (LONGEST_TEXT, false));
+}
+
+/// It is seen under the field, and goes by itself.
+fn way_out(cx: &mut TestAppContext, stage: &Stage<Form>, text: &Entity<Editor>, quiet: &image::RgbaImage) {
+    stage.with(cx, |window, cx| text.update(cx, |field, cx| field.paste(window, cx)));
+    stage.settle(cx);
+    let said = stage.shoot(cx);
+    save(&said, "field-too-long");
+    assert!(said != *quiet);
+    stage.play(cx, Duration::from_secs(8));
+    stage.settle(cx);
+    assert!(!cx.read(|cx| text.read(cx).refusal.is_said()));
+}
+
 // ---- The keyboard ----
 
 #[test]

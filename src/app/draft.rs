@@ -37,6 +37,8 @@
 //! a text suggests about itself ([`super::guess`]), and the saving ([`AppState::save_edit`]).
 
 use super::{AppState, View, guess, words};
+use khipu_kit::LONGEST_TEXT;
+
 use crate::i18n::{Lang, Strings, fill};
 use crate::settings::Settings;
 use crate::yaml::date_blocks::{self, Block};
@@ -661,14 +663,23 @@ impl AppState {
         edit
     }
 
-    /// Opens it already saying `text`, with a word guessed from it to type it.
+    /// Opens it already saying `text`, with a word guessed from it to type it. One that is too long is
+    /// turned away whole.
     pub fn start_from_text(&mut self, folder: Option<String>, text: &str) {
+        if text.len() > LONGEST_TEXT {
+            return self.refuse_text();
+        }
         let mut edit = self.new_draft(folder);
         // Of the whole file: the list may be showing what a search left.
         let taken: Vec<String> = self.match_file.entries.iter().map(MatchEntry::trigger_label).collect();
         edit.replace = text.trim_end().to_owned();
         edit.word = guess::suggest_word(text, &edit.prefix, &taken);
         self.open_draft(edit);
+    }
+
+    /// Says that a text was too long to be made an expansion.
+    pub fn refuse_text(&mut self) {
+        self.set_error_banner(self.t().text_too_long);
     }
 
     /// Opens it already answering to `trigger`: a search that found nothing, left with Enter. An
@@ -922,6 +933,17 @@ mod tests {
         assert!(edit.name_new_folder(&folders));
         assert_eq!(edit.folder.as_deref(), Some("Ventas"));
         assert!(!edit.guessing);
+    }
+
+    #[test]
+    fn a_text_too_long_for_an_expansion_is_turned_away_whole() {
+        let mut state = crate::app::sample("draft-long", &[";a"]);
+        let fits = "a".repeat(LONGEST_TEXT);
+        state.start_from_text(None, &format!("{fits}a"));
+        assert!(matches!(state.view, View::List), "nothing opens");
+        assert_eq!(state.banner.as_ref().map(|banner| banner.message.as_str()), Some(state.t().text_too_long));
+        state.start_from_text(None, &fits);
+        assert!(matches!(&state.view, View::Edit(edit) if edit.replace == fits));
     }
 
     #[test]

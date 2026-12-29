@@ -188,10 +188,15 @@ pub fn prepare_native(existing: &[MatchEntry], export: &mut Export) -> Vec<(usiz
     rejected
 }
 
+/// The largest file that is read, in bytes: room for thousands of expansions, each with pages of text.
+pub const LARGEST_FILE: u64 = 32 * khipu_kit::LONGEST_TEXT as u64;
+
 /// What went wrong, in terms the caller can turn into a sentence for the user.
 pub enum TransferError {
     /// The file could not be read at all.
     Io(std::io::Error),
+    /// Too large to be read, by [`LARGEST_FILE`].
+    TooLarge,
     /// The file is not YAML, or not our shape.
     NotOurs,
     /// Valid, but there was nothing in it to import.
@@ -356,6 +361,9 @@ pub fn write(path: &Path, export: &Export) -> std::io::Result<()> {
 }
 
 pub fn read(path: &Path) -> Result<Export, TransferError> {
+    if std::fs::metadata(path).map_err(TransferError::Io)?.len() > LARGEST_FILE {
+        return Err(TransferError::TooLarge);
+    }
     // Text that is not UTF-8 is not a file this app wrote, whatever its name says.
     let text = std::fs::read_to_string(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::InvalidData => TransferError::NotOurs,
@@ -522,6 +530,30 @@ mod tests {
         std::fs::write(&path, "title: something else\n").unwrap();
         assert!(matches!(read(&path), Err(TransferError::NotOurs)));
     }
+
+    /// Up to the limit a file comes in whole, and one byte over it is not even read.
+    #[test]
+    fn a_file_is_read_up_to_a_size() {
+        let dir = std::env::temp_dir().join("khipu-transfer-size");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("large.yml");
+        let mut text = String::from("matches:\n- {trigger: ';a', replace: a}\n");
+        while (text.len() as u64) < LARGEST_FILE {
+            let left = LARGEST_FILE as usize - text.len();
+            text.push('#');
+            text.push_str(&"x".repeat(left.min(1000).saturating_sub(2)));
+            text.push('\n');
+        }
+        text.truncate(LARGEST_FILE as usize);
+        std::fs::write(&path, &text).unwrap();
+        assert!(read(&path).is_ok_and(|export| export.expansions.len() == 1));
+        text.push('#');
+        std::fs::write(&path, &text).unwrap();
+        assert!(matches!(read(&path), Err(TransferError::TooLarge)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn existing_library_reports_both_ambiguous_entries_without_changing_either() {
         use crate::yaml::model::MatchFile;

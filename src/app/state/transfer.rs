@@ -184,6 +184,10 @@ impl AppState {
                 self.set_error_banner(fill(t.import_error, &[("err", &explain_io(t, &e))]));
                 return;
             }
+            Err(TransferError::TooLarge) => {
+                self.set_error_banner(t.import_too_large);
+                return;
+            }
             Err(_) => {
                 // "Not one of ours" and "valid but empty" land in the same place: either way there
                 // is nothing to add, and the file is the thing to look at.

@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, Div, ElementId, FocusHandle, Global, Instant, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement,
+    Anchor, AnyElement, App, Bounds, Context, Deferred, Div, ElementId, FocusHandle, Global, Instant, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement,
     Styled, Task, Window, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
@@ -112,34 +112,39 @@ impl Tip {
         let measure = canvas(move |bounds, _, _| at.set(bounds), |_, _, _, _| {}).absolute().inset_0();
         let bubble = seen.map(|phase| {
             plain(|| {
-                let p = Theme::of(cx).palette;
                 let words = div()
                     .flex()
                     .items_baseline()
                     .child(Label::caption(name.clone()).silent().wrap())
                     .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).silent().ink(Ink::Secondary)));
-                let bubble = div()
-                    .max_w(grown(WIDEST, cx))
-                    .px(GAP)
-                    .py(px(5.0))
-                    .rounded(RADIUS)
-                    .bg(p.card)
-                    .border_1()
-                    .border_color(p.hairline)
-                    .shadow(p.tip_shadow())
-                    .text_color(p.text)
-                    .opacity(phase)
-                    .child(words);
-                let place = anchored()
-                    .attach(self.at.get(), Anchor::BottomCenter)
-                    .anchor(Anchor::TopCenter)
-                    .offset(point(px(0.0), px(6.0 - RISE * (1.0 - phase))))
-                    .snap_to_window_with_margin(GAP);
-                deferred(place.child(bubble)).priority(LAYER)
+                bubble(self.at.get(), phase, words, cx)
             })
         });
         div().absolute().inset_0().child(measure).children(bubble)
     }
+}
+
+/// Words in a bubble under `at`, in the window. To be called on `plain` ground.
+pub(crate) fn bubble(at: Bounds<Pixels>, phase: f32, words: impl IntoElement, cx: &App) -> Deferred {
+    let p = Theme::of(cx).palette;
+    let bubble = div()
+        .max_w(grown(WIDEST, cx))
+        .px(GAP)
+        .py(px(5.0))
+        .rounded(RADIUS)
+        .bg(p.card)
+        .border_1()
+        .border_color(p.hairline)
+        .shadow(p.tip_shadow())
+        .text_color(p.text)
+        .opacity(phase)
+        .child(words);
+    let place = anchored()
+        .attach(at, Anchor::BottomCenter)
+        .anchor(Anchor::TopCenter)
+        .offset(point(px(0.0), px(6.0 - RISE * (1.0 - phase))))
+        .snap_to_window_with_margin(GAP);
+    deferred(place.child(bubble)).priority(LAYER)
 }
 
 /// A tooltip for what is not a button: words that were cut short, a mark, a sample.

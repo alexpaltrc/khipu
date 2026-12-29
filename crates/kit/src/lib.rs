@@ -81,7 +81,7 @@ pub use chips::{paint_pill, stretches};
 pub use choice::{Segmented, Select};
 pub use count::Count;
 pub use dialog::{Dialog, Modal};
-pub use field::{Editor, FieldEvent, Lit, Pill, TextField};
+pub use field::{Editor, FieldEvent, LONGEST_TEXT, Lit, Pill, TextField, TooLong};
 pub use frame::{CaptionWords, WindowFrame};
 pub use glide::{Glide, Look};
 pub use icon::Icon;

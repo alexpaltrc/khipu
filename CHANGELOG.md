@@ -12,6 +12,10 @@ was published.
 
 ### Changed
 
+- A text dropped, pasted or sent by the system that is over 1 MiB is turned away whole, and Khipu says so: in a
+  bubble under the field, or as a message on the list. A file to import can be up to 32 MiB, looked at before
+  it is read. The limit is one, `LONGEST_TEXT` (`crates/kit/src/field/refusal.rs`), and what Khipu
+  gives back to the clipboard has none.
 - One word for each thing in the four languages: program, pause and resume, turn on and off, arrow, and
   Khipu by its name. The messages for a crash, a save that could not be prepared and damaged settings say
   what happened and what to do, without technical detail.

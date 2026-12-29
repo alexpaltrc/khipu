@@ -33,6 +33,7 @@
 //! any program (`crate::hotkey`).
 
 use gpui::{Action, App, KeyBinding, actions};
+use khipu_kit::TooLong;
 use khipu_kit::keys::KeyNames;
 
 use crate::i18n::Lang;
@@ -139,12 +140,14 @@ fn table() -> Vec<KeyBinding> {
     ]
 }
 
-/// Names the keys as they are printed on a keyboard in this language.
+/// Names the keys as they are printed on a keyboard in this language, and says in it what a field has
+/// to say by itself.
 pub fn speak(lang: Lang, cx: &mut App) {
     cx.set_global(match lang {
         Lang::Es => KeyNames { shift: "Mayús".into(), delete: "Supr".into(), enter: "Entrar".into(), space: "Espacio".into() },
         _ => KeyNames::default(),
     });
+    cx.set_global(TooLong(lang.strings().text_too_long.into()));
 }
 
 #[cfg(test)]

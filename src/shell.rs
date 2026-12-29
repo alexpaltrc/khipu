@@ -59,7 +59,7 @@ use crate::hotkey;
 use crate::instance::Asked;
 use crate::screens::{Khipu, keys};
 use crate::sysevents::ThemeWatch;
-use crate::textdrop::Landing;
+use crate::textdrop::{Dropped, Landing};
 use crate::tray::{Tray, TrayEvents};
 use crate::typing_watch::{self, Health, Questions};
 use crate::wake::Wake;
@@ -300,8 +300,10 @@ impl Shell {
         if self.khipu.model.read(cx).text_over != over {
             self.khipu.change(cx, |model| model.text_over = over);
         }
-        if let Some(text) = self.signals.landing.take() {
-            self.khipu.change(cx, |model| model.start_from_text(model.folder.clone(), &text));
+        match self.signals.landing.take() {
+            Some(Dropped::Text(text)) => self.khipu.change(cx, |model| model.start_from_text(model.folder.clone(), &text)),
+            Some(Dropped::TooLong) => self.khipu.change(cx, AppState::refuse_text),
+            None => {}
         }
     }
 
