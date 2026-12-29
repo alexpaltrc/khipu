@@ -30,7 +30,7 @@ use std::time::Duration;
 use gpui::{
     App, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, Window, container_query, div, point, prelude::*, px,
 };
-use khipu_kit::metrics::{CONTROL, GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE};
+use khipu_kit::metrics::{GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE, control_height, grown};
 use khipu_kit::motion::{Cascade, Spring, risen};
 use khipu_kit::{Button, Editor, Face, FieldEvent, Ink, Label, Scrolling, Segmented, Select, TextField, Theme, inset};
 
@@ -158,13 +158,13 @@ impl Fields {
                 }
             })
         };
-        div().h(CONTROL).on_action(cx.listener(move |fields, _: &keys::Next, window, cx| fields.go_on(i, window, cx))).child(container_query(row))
+        div().h(control_height(cx)).on_action(cx.listener(move |fields, _: &keys::Next, window, cx| fields.go_on(i, window, cx))).child(container_query(row))
     }
 }
 
 /// How wide [`Segmented`] is with all its words in sight.
 fn side_by_side(options: &[SharedString], window: &Window, cx: &App) -> Pixels {
-    let one = |option: &SharedString| (Face::BODY.width(option, window, cx) + WIDE * 2.0).max(px(28.0));
+    let one = |option: &SharedString| (Face::BODY.width(option, window, cx) + WIDE * 2.0).max(grown(px(28.0), cx));
     options.iter().map(one).fold(px(2.0) * (options.len() + 1), |sum, one| sum + one)
 }
 
@@ -198,13 +198,13 @@ fn result(spec: &FormSpec, answers: &[String]) -> impl IntoElement + use<> {
 /// How tall the window is for them before it has been drawn: with every answer and the text in one line.
 pub(super) fn height(spec: &FormSpec, cx: &App) -> Pixels {
     let line = Face::BODY.line_height(cx);
-    let fields = (line + TIGHT + CONTROL + WIDE) * spec.fields.len();
+    let fields = (line + TIGHT + control_height(cx) + WIDE) * spec.fields.len();
     around(cx) + fields - WIDE + SECTION_GAP * 2.0 + Face::CAPTION.line_height(cx) + TIGHT + line + px(22.0)
 }
 
 /// What there is of the window over and under what scrolls.
 fn around(cx: &App) -> Pixels {
-    SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + WIDE + CONTROL
+    SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + WIDE + control_height(cx)
 }
 
 pub struct Questions {

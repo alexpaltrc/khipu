@@ -28,6 +28,7 @@ use gpui::{App, FontWeight, IntoElement, Pixels, RenderOnce, Transformation, Win
 
 use crate::glyph;
 use crate::label::{Ink, icon_family, lacks_fluent_icons};
+use crate::metrics::grown;
 
 /// Decorative: what an icon says is said by the name of the control that holds it.
 #[derive(IntoElement)]
@@ -36,6 +37,7 @@ pub struct Icon {
     size: Pixels,
     /// How large it is drawn, as a share of its square.
     drawn: f32,
+    fixed: bool,
     ink: Option<Ink>,
     turns: f32,
 }
@@ -56,12 +58,18 @@ impl Icon {
     }
 
     fn of(drawing: Drawing) -> Self {
-        Self { drawing, size: px(16.0), drawn: 1.0, ink: None, turns: 0.0 }
+        Self { drawing, size: px(16.0), drawn: 1.0, fixed: false, ink: None, turns: 0.0 }
     }
 
-    /// 16 unless told otherwise, the size the font's icons are drawn for.
+    /// 16 unless told otherwise, the size the font's icons are drawn for. Larger with larger letters.
     pub fn size(mut self, size: Pixels) -> Self {
         self.size = size;
+        self
+    }
+
+    /// As large as that whatever the letters are, for the icon of something that does not grow.
+    pub fn fixed(mut self) -> Self {
+        self.fixed = true;
         self
     }
 
@@ -92,15 +100,16 @@ impl Icon {
 
 impl RenderOnce for Icon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let square = div().flex_none().size(self.size).flex().items_center().justify_center();
+        let size = if self.fixed { self.size } else { grown(self.size, cx) };
+        let square = div().flex_none().size(size).flex().items_center().justify_center();
         let square = square.when_some(self.ink, |el, ink| el.text_color(ink.color(cx)));
-        let drawn = self.size * self.drawn;
+        let drawn = size * self.drawn;
         match self.drawing {
             Drawing::Glyph(name) => square
                 .font_family(icon_family(cx))
                 .font_weight(FontWeight::NORMAL)
                 .text_size(drawn)
-                .line_height(self.size)
+                .line_height(size)
                 .child(if lacks_fluent_icons(cx) { glyph::older(name) } else { name }),
             Drawing::Svg(source) => {
                 let ink = self.ink.map_or_else(|| window.text_style().color, |ink| ink.color(cx));

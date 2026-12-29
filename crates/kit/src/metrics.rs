@@ -20,7 +20,10 @@
 //! Sizes and distances, in logical pixels, on a grid of four. A number that two places share lives
 //! here; one that only a single control uses stays with it.
 
-use gpui::{Pixels, px};
+use gpui::{App, Pixels, px};
+
+use crate::label::Face;
+use crate::theme::Theme;
 
 /// Between things that belong together.
 pub const TIGHT: Pixels = px(4.0);
@@ -33,7 +36,9 @@ pub const SECTION_GAP: Pixels = px(16.0);
 pub const STACK_GAP: Pixels = px(18.0);
 
 /// The height of a button, a field or a line of a menu.
-pub const CONTROL: Pixels = px(32.0);
+pub fn control_height(cx: &App) -> Pixels {
+    Face::BODY.around(px(32.0), cx)
+}
 pub const CHECKBOX: Pixels = px(20.0);
 
 pub const RADIUS: Pixels = px(4.0);
@@ -44,6 +49,12 @@ pub const RADIUS_LARGE: Pixels = px(8.0);
 pub const CARD_X: Pixels = px(14.0);
 pub const CARD_Y: Pixels = px(13.0);
 pub const SECTION_PAD: Pixels = px(18.0);
+
+/// `length` for whoever asked Windows for larger letters: an icon, or something as wide as the words in
+/// it. It never gets smaller.
+pub fn grown(length: Pixels, cx: &App) -> Pixels {
+    (length * Theme::of(cx).text_scale.max(1.0)).round()
+}
 
 /// The page's margin, for a window this wide.
 pub fn page_margin(width: Pixels) -> Pixels {

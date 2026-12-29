@@ -27,7 +27,7 @@
 //! [`super::question`]).
 
 use gpui::{Context, Entity, FocusHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{GAP, WIDE};
+use khipu_kit::metrics::{GAP, WIDE, grown};
 use khipu_kit::motion::{Presence, risen};
 use khipu_kit::{CardRow, Editor, FieldEvent, Segmented, TextField};
 
@@ -160,7 +160,7 @@ impl Render for Prefix {
             .on_change(cx.listener(|prefix, place: &usize, window, cx| prefix.choose(*place, window, cx)));
         let field = self.shown.frame(window, cx).map(|(_, share)| {
             let field = TextField::new(&self.field, other).placeholder(t.prefix_field_hint).code();
-            risen(div().flex_none().w(FIELD).child(field), share)
+            risen(div().flex_none().w(grown(FIELD, cx)).child(field), share)
         });
         let row = div().track_focus(&self.row).flex().flex_wrap().gap_x(WIDE).gap_y(GAP).child(choices).children(field);
         CardRow::new(t.prefix_section).about(about).below(row)

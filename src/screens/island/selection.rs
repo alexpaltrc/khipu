@@ -26,12 +26,13 @@
 use std::time::Duration;
 
 use gpui::{AnyElement, App, Context, Role, Window, div, prelude::*, px};
+use khipu_kit::metrics::control_height;
 use khipu_kit::motion::Cascade;
 use khipu_kit::{Button, Count, Face, Theme, glyph};
 
 use super::Island;
 use super::mark::Sign;
-use super::pill::PILL;
+use super::pill::{pill, taller};
 use super::slot::{Content, Ground, Room};
 use crate::app::{AppState, words};
 use crate::screens::{Khipu, keys};
@@ -40,10 +41,7 @@ const NUMBER: f32 = 40.0;
 /// From the number to the first rule, and on each side of a rule.
 const AFTER: f32 = 12.0;
 const SIDE: f32 = 6.0;
-const BUTTON: f32 = 32.0;
 const BUTTONS: f32 = 4.0;
-/// From the first rule to the right end.
-const ACTIONS: f32 = 1.0 + SIDE + BUTTON * BUTTONS + SIDE + 1.0 + SIDE + BUTTON + SIDE;
 const OPENS: Duration = Duration::from_millis(150);
 const STEP: Duration = Duration::from_millis(35);
 /// The number, the rules and the buttons.
@@ -95,7 +93,10 @@ impl Content for Selection {
             self.look(cx);
         }
         let number = Face::STRONG.measure(self.ticked.count.to_string(), gpui::Pixels::MAX, window, cx).width;
-        Room { width: NUMBER + f32::from(number) + AFTER + ACTIONS, height: PILL, swell: 0.0, calm: false }
+        // From the first rule to the right end.
+        let button = f32::from(control_height(cx));
+        let actions = 1.0 + SIDE + button * BUTTONS + SIDE + 1.0 + SIDE + button + SIDE;
+        Room { width: NUMBER + taller(cx) / 2.0 + f32::from(number) + AFTER + actions, height: pill(cx), swell: 0.0, calm: false }
     }
 
     fn leave(&mut self, _: bool) {
@@ -159,8 +160,8 @@ impl Content for Selection {
             .role(Role::Label)
             .aria_label(said)
             .absolute()
-            .left(px(NUMBER))
-            .top(px((PILL - line) / 2.0))
+            .left(px(NUMBER + taller(cx) / 2.0))
+            .top(px((pill(cx) - line) / 2.0))
             .opacity(parts[0] * if ground.leaving { ground.open } else { 1.0 })
             .child(Count::new(id("count"), count).face(Face::STRONG));
         let part = |i: usize, el: AnyElement| div().opacity(parts[i] * ground.open).child(el);

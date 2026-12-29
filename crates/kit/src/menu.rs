@@ -39,7 +39,7 @@ use crate::glyph;
 use crate::icon::Icon;
 use crate::keys::{Down, First, Last, Left, NextControl, Pick, PreviousControl, Right, Up, inner_ring, is_keyed, shortcut};
 use crate::label::{Ink, Label};
-use crate::metrics::{CONTROL, GAP, ROW_GAP, TIGHT};
+use crate::metrics::{GAP, ROW_GAP, TIGHT, control_height, grown};
 use crate::popover::Popup;
 use crate::scroll::Scrolling;
 use crate::theme::Theme;
@@ -155,7 +155,7 @@ impl Item {
     /// The whole of a line, or half of one.
     fn draw(&mut self, half: bool, cx: &App) -> Div {
         let keys = self.action.as_deref().and_then(|action| shortcut(action, cx));
-        let line = div().relative().h(CONTROL).flex().items_center().px(ROW_GAP).text_color(self.ink().color(cx));
+        let line = div().relative().h(control_height(cx)).flex().items_center().px(ROW_GAP).text_color(self.ink().color(cx));
         let mark = self.mark();
         if half {
             return line.flex_1().justify_center().gap(GAP).children(mark).child(Label::new(self.name.clone()).silent());
@@ -165,7 +165,7 @@ impl Item {
             div().flex_none().child(Label::caption(detail).silent().ink(ink))
         });
         let words = div().flex_1().min_w_0().flex().items_baseline().gap(APART);
-        line.child(div().flex_none().w(ICONS).children(mark))
+        line.child(div().flex_none().w(grown(ICONS, cx)).children(mark))
             .child(words.child(div().flex_1().min_w_0().child(Label::new(self.name.clone()).silent().truncate().whole("item-name"))).children(detail))
     }
 }

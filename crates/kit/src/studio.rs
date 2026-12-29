@@ -61,6 +61,8 @@ use crate::{Accent, Contrast, Face, Palette, Theme, keys};
 
 /// The scales Windows offers most: 100, 125, 150 and 200 %.
 pub const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+/// How large Windows can make its letters, up to the largest.
+pub const TEXT_SIZES: [f32; 4] = [1.0, 1.35, 1.75, 2.25];
 /// What goes by between one frame and the next.
 pub const FRAME: Duration = Duration::from_millis(8);
 /// Between two frames of a film.

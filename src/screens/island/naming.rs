@@ -26,18 +26,20 @@ use std::time::Duration;
 
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window, div, prelude::*, px};
 use khipu_kit::keys::Dismiss;
+use khipu_kit::metrics::grown;
 use khipu_kit::motion::Cascade;
 use khipu_kit::{Editor, Face, FieldEvent, Icon, Ink, TextField, glyph};
 
 use super::Island;
 use super::mark::Sign;
-use super::pill::PILL;
+use super::pill::{pill, taller};
 use super::slot::{Content, Ground, Room};
 use crate::app::words;
 use crate::folders;
 
 const START: f32 = 16.0;
-const NAME: f32 = START + 16.0 + 10.0;
+const ICON: gpui::Pixels = px(16.0);
+const AFTER: f32 = 10.0;
 const END: f32 = 20.0;
 const SHORTEST: f32 = 140.0;
 /// For the caret after the last letter.
@@ -114,6 +116,11 @@ pub fn hint(model: &crate::app::AppState) -> &'static str {
     words::in_lang(model.settings.lang, "Nombre de la carpeta", "Folder name", "Pangalan ng folder", "फ़ोल्डर का नाम")
 }
 
+/// Where the name starts, after the folder.
+fn name_starts(cx: &App) -> f32 {
+    START + taller(cx) / 2.0 + f32::from(grown(ICON, cx)) + AFTER
+}
+
 impl Content for Name {
     fn sign(&self) -> Sign {
         Sign::Nothing
@@ -121,9 +128,10 @@ impl Content for Name {
 
     fn room(&mut self, most: f32, window: &mut Window, cx: &mut App) -> Room {
         let written = SharedString::from(self.name.read(cx).text().to_owned());
+        let start = name_starts(cx);
         let width = Face::BODY.measure(written, gpui::Pixels::MAX, window, cx).width;
-        self.width = (f32::from(width) + CARET).max(SHORTEST).min(most - NAME - END);
-        Room { width: NAME + self.width + END, height: PILL, swell: 0.0, calm: true }
+        self.width = (f32::from(width) + CARET).max(SHORTEST).min(most - start - END);
+        Room { width: start + self.width + END, height: pill(cx), swell: 0.0, calm: true }
     }
 
     fn leave(&mut self, _: bool) {
@@ -136,8 +144,8 @@ impl Content for Name {
 
     fn draw(&mut self, ground: &Ground, window: &mut Window, cx: &mut Context<Island>) -> AnyElement {
         let shown = self.shown.frame(2, window, cx);
-        let icon = div().absolute().left(px(START)).top_0().h_full().flex().items_center().opacity(shown[0]);
-        let field = div().absolute().left(px(NAME)).right(px(END)).top(px(6.0)).opacity(shown[1]);
+        let icon = div().absolute().left(px(START + taller(cx) / 2.0)).top_0().h_full().flex().items_center().opacity(shown[0]);
+        let field = div().absolute().left(px(name_starts(cx))).right(px(END)).top(px(6.0)).opacity(shown[1]);
         div()
             .absolute()
             .inset_0()

@@ -27,7 +27,7 @@
 //! **Not here:** what «Guardar» does, and what keeps it from doing it ([`super`] and `crate::app::draft`).
 
 use gpui::{Context, Entity, IntoElement, Pixels, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{GAP, SECTION_GAP, TIGHT};
+use khipu_kit::metrics::{GAP, SECTION_GAP, TIGHT, grown};
 use khipu_kit::motion::Presence;
 use khipu_kit::{Button, Editor as Field, FieldEvent, Icon, Ink, Item, Menu, Place, Popup, TextField, Theme, glyph};
 
@@ -39,6 +39,8 @@ use crate::screens::{Khipu, keys};
 /// The widest the name of the folder is on its button.
 const FOLDER: Pixels = px(180.0);
 const NAME: Pixels = px(220.0);
+/// The star, the folder and the name need this much, or what is on the right goes under them.
+const LEAST: Pixels = px(190.0);
 /// Between what erases and the rest.
 const APART: Pixels = px(18.0);
 
@@ -136,8 +138,8 @@ impl Foot {
             div().px(TIGHT).py(px(2.0)).child(field)
         });
         let new = Item::new(t.new_folder).icon(glyph::ADD).stays().on_pick(cx.listener(|foot, _, window, cx| foot.name_folder(window, cx)));
-        self.menu.menu(Place::above().width(px(260.0)), window, cx, |menu: Menu, _, _| {
-            let menu = menu.named(called).items(items).scrolling(px(240.0)).separator();
+        self.menu.menu(Place::above().width(px(260.0)), window, cx, |menu: Menu, _, cx| {
+            let menu = menu.named(called).items(items).scrolling(grown(px(240.0), cx)).separator();
             match naming {
                 Some(field) => menu.child(field),
                 None => menu.item(new),
@@ -176,7 +178,7 @@ impl Render for Foot {
             "Folder: para mahanap ito rito. Pareho ang gana ng expansion sa kahit anong folder",
             "फ़ोल्डर: इसे यहाँ खोजने के लिए। विस्तार किसी भी फ़ोल्डर में एक जैसा काम करता है",
         );
-        let most = FOLDER.min(self.width * 0.2);
+        let most = grown(FOLDER, cx).min(self.width * 0.2);
         let (name, share) = self.folder.frame(window, cx).map_or((about.to_owned(), 0.0), |(name, share)| (name.clone(), share));
         let tip = if share > 0.0 { format!("{name}\n{about}") } else { about.to_owned() };
         let folder = Button::new("folder", name)
@@ -190,7 +192,7 @@ impl Render for Foot {
 
         let called = say("Nombre", "Name", "Pangalan", "नाम");
         let name = TextField::new(&self.name, called).placeholder(called).quiet();
-        let left = div().flex_1().min_w_0().flex().items_center().gap(TIGHT).child(star).child(folder).child(div().flex_1().max_w(NAME).min_w_0().child(name));
+        let left = div().flex_1().min_w(grown(LEAST, cx)).flex().items_center().gap(TIGHT).child(star).child(folder).child(div().flex_1().max_w(grown(NAME, cx)).min_w_0().child(name));
 
         let delete = draft.editing_index.map(|index| {
             let delete = Button::new("delete", t.delete).danger().tip(t.delete_tip).on_click(cx.listener(move |foot, _, _, cx| {
@@ -204,6 +206,7 @@ impl Render for Foot {
             None => save.action(keys::Save),
         };
         let right = div()
+            .ml_auto()
             .flex_none()
             .flex()
             .items_center()
@@ -217,8 +220,10 @@ impl Render for Foot {
             .pt(SECTION_GAP)
             .pb(px(2.0))
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(SECTION_GAP)
+            .gap_x(SECTION_GAP)
+            .gap_y(GAP)
             .child(left)
             .child(right)
     }

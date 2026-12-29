@@ -167,10 +167,10 @@ impl RenderOnce for Tray {
             .line_height(long(12.0))
             .text_color(ink)
             .children([time, date]);
-        let signs = [(wifi, glyph::WIFI), (volume, glyph::VOLUME)].map(|(at, sign)| centred(div(), at, (12.0, 12.0)).text_color(ink).child(Icon::new(sign).size(long(12.0))));
+        let signs = [(wifi, glyph::WIFI), (volume, glyph::VOLUME)].map(|(at, sign)| centred(div(), at, (12.0, 12.0)).text_color(ink).child(Icon::new(sign).size(long(12.0)).fixed()));
         let bar = box_of(div().absolute().left_0().right_0().bottom_0().h(long(BAR)), 5.0);
         let button = centred(div(), chevron, (20.0, 26.0)).rounded(long(4.0)).bg(p.on_control(p.tertiary).opacity(0.16 * moment.lit));
-        let arrow = centred(div(), chevron, (12.0, 12.0)).text_color(ink).child(Icon::svg(CHEVRON).size(long(12.0)));
+        let arrow = centred(div(), chevron, (12.0, 12.0)).text_color(ink).child(Icon::svg(CHEVRON).size(long(12.0)).fixed());
         let place = centred(div(), landing, (LANDING, LANDING)).rounded(long(3.0)).border(long(1.5)).border_color(p.on_control(p.accent)).opacity(moment.outline);
 
         let below = (1.0 - moment.panel) * RISE;

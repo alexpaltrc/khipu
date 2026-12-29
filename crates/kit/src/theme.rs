@@ -411,7 +411,8 @@ impl Palette {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme {
     pub palette: Palette,
-    /// 0.9 to 1: smaller letters where the screen is short.
+    /// How large the letters are, over the size Windows gives them: more when the person asked Windows for
+    /// larger text, and a little less where the screen is short.
     pub text_scale: f32,
     /// Whether this Windows can draw Mica. Without it the page is solid.
     pub mica: bool,

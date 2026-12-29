@@ -38,7 +38,9 @@ use crate::label::{Face, Label};
 use crate::metrics::{GAP, SECTION_GAP};
 use crate::theme::Theme;
 
-pub(crate) const BAR: Pixels = px(32.0);
+pub(crate) fn bar(cx: &App) -> Pixels {
+    Face::CAPTION.around(px(32.0), cx)
+}
 const CAPTION_BUTTON: Pixels = px(46.0);
 const CAPTION_GLYPH: Pixels = px(10.0);
 
@@ -117,7 +119,7 @@ impl RenderOnce for WindowFrame {
         let ink = if window.is_window_active() { theme.palette.text } else { theme.palette.tertiary };
         let bar = div()
             .flex_none()
-            .h(BAR)
+            .h(bar(cx))
             .flex()
             .text_color(ink)
             .child(
@@ -183,6 +185,6 @@ fn caption_buttons(words: CaptionWords, window: &Window, cx: &App) -> [impl Into
             .justify_center()
             .hover(move |el| el.bg(over).text_color(ink))
             .active(move |el| el.bg(held).text_color(ink))
-            .child(Icon::new(glyph).size(CAPTION_GLYPH))
+            .child(Icon::new(glyph).size(CAPTION_GLYPH).fixed())
     })
 }

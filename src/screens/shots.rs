@@ -25,10 +25,11 @@ use std::time::Duration;
 
 use gpui::{Context, Render, TestAppContext, Window};
 use khipu_kit::{Palette, Theme};
-use khipu_kit::studio::{self, FRAME, SCALES, Stage, put_on, save, themes};
+use khipu_kit::studio::{self, FRAME, SCALES, Stage, TEXT_SIZES, put_on, save, themes};
 
 use super::{Khipu, keys, main_window::MainWindow};
 use crate::app::{AppState, PendingTransfer, TransferDirection, TransferGroup, View, sample};
+use crate::display::{DEFAULT_SIZE, MIN_SIZE};
 use crate::i18n::Lang;
 use crate::transfer::{Export, ImportIssue};
 use crate::yaml::model::MatchFile;
@@ -236,6 +237,57 @@ fn every_page_turns_with_the_theme() {
             save(&stage.film(&mut cx, [0.0, 0.0, WINDOW.0, WINDOW.1], 12, 4), &format!("turn-{name}-{to}"));
             stage.settle(&mut cx);
             assert!(stage.shoot(&mut cx) == there, "{name}: something is left behind going {to}");
+        }
+    }
+}
+
+/// At every size of the letters of Windows, in the window it opens with and in the smallest: what each
+/// page is for can still be reached.
+#[test]
+fn every_page_grows_with_the_text_of_windows() {
+    type Change = fn(&mut AppState);
+    let pages: [(&str, &[&str], Change); 7] = [
+        ("list", &["Buscar expansiones", "Más opciones"], |_| ()),
+        ("editor", &["Guardar"], |model| model.start_editing(";pedido")),
+        ("editor-date", &["Nombre", "Guardar"], |model| {
+            model.view = View::List;
+            model.start_editing(";hoy");
+        }),
+        ("folder", &[], |model| model.view = View::FolderOptions("Clientes".into())),
+        ("settings", &[], |model| {
+            model.view = View::List;
+            model.open_settings();
+        }),
+        ("prefix", &["Cambiarlas", "Cancelar"], |model| {
+            model.set_prefix(":".into());
+            model.offer_prefix_rename();
+        }),
+        ("import", &["Importar", "Cancelar"], |model| {
+            model.decline_prefix_rename();
+            model.close_settings();
+            let export = Export { khipu_export: 1, expansions: vec![] };
+            let group = |name: Option<&str>| TransferGroup { folder: name.map(str::to_owned), count: 4, selected: true };
+            let groups = [None, Some("Clientes"), Some("Reuniones")].map(group).into();
+            let issues = vec![(3, ";aviso".into(), ImportIssue::Duplicate), (8, ";clave".into(), ImportIssue::Command)];
+            model.pending_transfer = Some(PendingTransfer { direction: TransferDirection::Import, export, groups, issues, left_out: 0 });
+        }),
+    ];
+    for (of, size) in [("", DEFAULT_SIZE), ("small-", MIN_SIZE)] {
+        let (width, height) = (f32::from(size.width), f32::from(size.height));
+        for text_scale in TEXT_SIZES {
+            let (mut cx, khipu, stage) = open(library("text"), (width, height), 1.0, MainWindow::new);
+            cx.update(|cx| Theme { text_scale, ..Theme::of(cx) }.install(cx));
+            for (name, needed, page) in pages {
+                cx.update(|cx| khipu.change(cx, page));
+                stage.settle(&mut cx);
+                let shot = format!("text-{of}{}-{name}", text_scale * 100.0);
+                save(&stage.shoot(&mut cx), &shot);
+                for name in needed {
+                    let place = stage.heard(&mut cx, name).and_then(|found| found.bounds());
+                    let inside = |at: gpui::accesskit::Rect| at.x0 >= 0.0 && at.x1 <= width.into() && at.y1 <= height.into();
+                    assert!(place.is_some_and(inside), "{shot}: {name} at {place:?}");
+                }
+            }
         }
     }
 }

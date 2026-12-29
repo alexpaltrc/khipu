@@ -33,7 +33,7 @@ use std::rc::Rc;
 
 use gpui::{Bounds, Context, Div, Entity, FocusHandle, Focusable, MouseButton, Pixels, ScrollHandle, Subscription, Window, canvas, div, prelude::*, px};
 use khipu_kit::field::{Copy, Cut, Paste};
-use khipu_kit::metrics::{CONTROL, GAP, RADIUS, TIGHT};
+use khipu_kit::metrics::{GAP, RADIUS, TIGHT, control_height};
 use khipu_kit::motion::{Presence, risen};
 use khipu_kit::{Button, Editor as Field, FieldEvent, Glide, Icon, Item, Look, Pill, Place, Popup, TextField, Theme, glyph};
 
@@ -275,7 +275,7 @@ impl Writing {
             .child(button);
         // What is before it yields when it does not fit after.
         let before = div().w(at.x.max(px(0.0))).min_w_0();
-        Some(div().absolute().left_0().right_0().top(at.y - TIGHT - CONTROL).flex().child(before).child(risen(button, share)))
+        Some(div().absolute().left_0().right_0().top(at.y - TIGHT - control_height(cx)).flex().child(before).child(risen(button, share)))
     }
 
     fn lines(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {

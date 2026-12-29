@@ -32,12 +32,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AnyElement, App, Context, MouseButton, SharedString, Window, div, prelude::*, px};
+use khipu_kit::metrics::grown;
 use khipu_kit::motion::{ARRIVE, Cascade, LEAVE, Spring, span};
 use khipu_kit::{Face, Icon, Label, Theme, glyph, mix};
 
 use super::Island;
 use super::mark::Sign;
-use super::pill::PILL;
+use super::pill::{pill, taller};
 use super::slot::{Content, Ground, Room};
 use crate::app::{AppState, words};
 use crate::folders::{self, Place};
@@ -125,7 +126,7 @@ impl Folders {
     fn lay(&mut self, most: f32, window: &Window, cx: &App) {
         for chip in &mut self.chips {
             let words = Face::BODY.measure(chip.words.clone(), gpui::Pixels::MAX, window, cx).width;
-            chip.width = PAD * 2.0 + f32::from(words) + chip.icon.map_or(0.0, |_| ICON + ICON_GAP);
+            chip.width = PAD * 2.0 + f32::from(words) + chip.icon.map_or(0.0, |_| f32::from(grown(px(ICON), cx)) + ICON_GAP);
         }
         let is_folder = |chip: &Chip| matches!(chip.target, Target::Folder(Some(_)));
         let more = |chip: &Chip| chip.target == Target::More;
@@ -172,7 +173,7 @@ impl Content for Folders {
         }
         let chips: f32 = self.chips.iter().map(|chip| chip.width + APART).sum();
         let rule = self.rule().map_or(0.0, |_| RULE * 2.0 + 1.0);
-        Room { width: END * 2.0 - APART + chips + rule, height: PILL, swell, calm: true }
+        Room { width: END * 2.0 - APART + chips + rule, height: pill(cx), swell, calm: true }
     }
 
     fn leave(&mut self, _: bool) {
@@ -187,12 +188,13 @@ impl Content for Folders {
         let p = Theme::of(cx).palette;
         let shown = self.shown.frame(self.chips.len(), window, cx);
         let rule = self.rule();
+        let chip_height = CHIP + taller(cx);
         let mut x = END;
         let mut row = div().absolute().inset_0();
         for (i, chip) in self.chips.iter().enumerate() {
             if rule == Some(i) {
                 let line = p.text.opacity(if p.contrast { 1.0 } else { 0.2 });
-                row = row.child(div().absolute().left(px(x - APART / 2.0 + RULE)).top(px(13.0)).w(px(1.0)).h(px(18.0)).bg(line).opacity(shown[i]));
+                row = row.child(div().absolute().left(px(x - APART / 2.0 + RULE)).top(px(13.0 + taller(cx) / 2.0)).w(px(1.0)).h(px(18.0)).bg(line).opacity(shown[i]));
                 x += RULE * 2.0 + 1.0;
             }
             let lit = chip.lit.value().clamp(0.0, 1.0);
@@ -209,9 +211,9 @@ impl Content for Folders {
                 .id(("chip", i))
                 .absolute()
                 .left(px(x))
-                .top(px((PILL - CHIP) / 2.0))
+                .top(px((pill(cx) - chip_height) / 2.0))
                 .w(px(width))
-                .h(px(CHIP))
+                .h(px(chip_height))
                 .rounded_full()
                 .bg(fill)
                 .text_color(ink)

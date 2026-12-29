@@ -76,8 +76,8 @@ impl Launch {
 struct Up {
     handle: WindowHandle<Launcher>,
     session: Entity<Session>,
-    /// From its top to the end of the screen: as tall as it may be.
-    room: Pixels,
+    /// As large as it may be: as wide as the screen, and from its top to the end of it.
+    room: gpui::Size<Pixels>,
     _watching: [Subscription; 3],
 }
 
@@ -150,7 +150,7 @@ impl Shell {
         self.launcher.as_ref().is_some_and(|launch| launch.number == number)
     }
 
-    fn launcher_opened(&mut self, up: (WindowHandle<Launcher>, Entity<Session>, Pixels), window: &mut Window, cx: &mut Context<Self>) {
+    fn launcher_opened(&mut self, up: (WindowHandle<Launcher>, Entity<Session>, gpui::Size<Pixels>), window: &mut Window, cx: &mut Context<Self>) {
         let (handle, session, room) = up;
         let shell = cx.weak_entity();
         // Alt+F4 is one more way of leaving, and the keyboard goes back from it too.
@@ -177,8 +177,7 @@ impl Shell {
     /// As tall as what it shows. Its top never moves.
     fn fit_launcher(&mut self, cx: &mut Context<Self>) {
         let Some(up) = self.launcher.as_ref().and_then(|launch| launch.up.as_ref()) else { return };
-        let mut wanted = view::size(up.session.read(cx), cx);
-        wanted.height = wanted.height.min(up.room);
+        let wanted = view::size(up.session.read(cx), cx).min(&up.room);
         let _ = up.handle.update(cx, |_, window, _| {
             if window.viewport_size() != wanted {
                 window.resize(wanted);
@@ -286,16 +285,16 @@ async fn open(shell: &WeakEntity<Shell>, number: u64, session: Session, over: HW
 }
 
 /// Across the middle of the screen `over` is on, a third of the way down.
-fn options(wanted: gpui::Size<Pixels>, over: HWND, cx: &App) -> (WindowOptions, Pixels) {
+fn options(wanted: gpui::Size<Pixels>, over: HWND, cx: &App) -> (WindowOptions, gpui::Size<Pixels>) {
     let monitor = unsafe { MonitorFromWindow(over, MONITOR_DEFAULTTOPRIMARY) };
     let screen = cx.find_display(DisplayId::new(monitor.0 as u64)).or_else(|| cx.primary_display());
     let area = screen.as_ref().map(|screen| screen.visible_bounds());
     let bounds = area.map(|area| {
-        let size = size(wanted.width, wanted.height.min(area.size.height));
+        let size = wanted.min(&area.size);
         let left = area.size - size;
         Bounds { origin: area.origin + point(left.width / 2.0, left.height * DOWN), size }
     });
-    let room = area.zip(bounds).map_or(wanted.height, |(area, bounds)| area.bottom() - bounds.top());
+    let room = area.zip(bounds).map_or(wanted, |(area, bounds)| size(area.size.width, area.bottom() - bounds.top()));
     let options = WindowOptions {
         window_bounds: bounds.map(WindowBounds::Windowed),
         display_id: screen.map(|screen| screen.id()),

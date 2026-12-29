@@ -24,7 +24,7 @@
 //! ([`crate::folders::places`]), and what each answer does (`AppState`).
 
 use gpui::{Context, Entity, Pixels, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CONTROL, GAP, TIGHT};
+use khipu_kit::metrics::{GAP, TIGHT, control_height, grown};
 use khipu_kit::motion::Presence;
 use khipu_kit::{Button, Dialog, Editor, Face, FieldEvent, Glide, Icon, Ink, Item, Label, Line, Lit, Look, Modal, Scrolling, TextField, Theme, Unfold, glyph};
 
@@ -114,7 +114,7 @@ impl Library {
             Some(triggers) if !self.dialogs.moving.is_open() => {
                 self.dialogs.query.update(cx, |query, cx| query.set_text("", cx));
                 let lines = self.places_for(&triggers, cx).len().max(1);
-                self.dialogs.moving.open(Moving { triggers, height: (CONTROL * lines as f32).min(LIST) }, window, cx);
+                self.dialogs.moving.open(Moving { triggers, height: (control_height(cx) * lines as f32).min(grown(LIST, cx)) }, window, cx);
                 self.dialogs.scroll = ScrollHandle::new();
                 self.dialogs.query.update(cx, |query, cx| query.focus(window, cx));
                 self.light_place(0, 1, cx);

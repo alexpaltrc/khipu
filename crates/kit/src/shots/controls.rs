@@ -143,8 +143,8 @@ impl Controls {
     }
 
     fn list(&self, cx: &App) -> impl IntoElement + use<> {
-        let rows = uniform_list("rows", 60, |range, _, _| {
-            range.map(|i| div().h(CONTROL).w_full().flex().items_center().px(CARD_X).child(Label::new(format!("Línea {}", i + 1)))).collect::<Vec<_>>()
+        let rows = uniform_list("rows", 60, |range, _, cx| {
+            range.map(|i| div().h(control_height(cx)).w_full().flex().items_center().px(CARD_X).child(Label::new(format!("Línea {}", i + 1)))).collect::<Vec<_>>()
         });
         section(cx).p(px(1.0)).h(px(150.0)).child(Scrolling::rows("list", &self.rows, rows).flex_1())
     }

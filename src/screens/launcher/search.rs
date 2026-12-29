@@ -28,7 +28,7 @@ use gpui::{
     AnyElement, App, Context, Entity, MouseMoveEvent, Pixels, Point, Role, SharedString, Subscription, UniformListScrollHandle, Window, div, point,
     prelude::*, px, uniform_list,
 };
-use khipu_kit::metrics::{CARD_X, CONTROL, GAP, WIDE};
+use khipu_kit::metrics::{CARD_X, GAP, WIDE, control_height, grown};
 use khipu_kit::motion::{ARRIVE, Spring};
 use khipu_kit::{Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, Look, Scrolling, TextField, Theme, glyph};
 
@@ -39,14 +39,17 @@ use crate::screens::{keys, live};
 
 const PAD: Pixels = px(8.0);
 const UNDER_FIELD: Pixels = px(6.0);
-const ROW: Pixels = px(36.0);
 const MOST_ROWS: usize = 5;
 /// The triggers have a column of their own, as wide as the longest within these.
 const COLUMN: (Pixels, Pixels) = (px(92.0), px(174.0));
 
 /// The line that says there is nothing, and the one that offers to create, are as tall as a row.
-pub fn height(session: &Session) -> Pixels {
-    PAD * 2.0 + CONTROL + UNDER_FIELD + ROW * session.hit_count().clamp(1, MOST_ROWS)
+pub fn height(session: &Session, cx: &App) -> Pixels {
+    PAD * 2.0 + control_height(cx) + UNDER_FIELD + row_height(cx) * session.hit_count().clamp(1, MOST_ROWS)
+}
+
+fn row_height(cx: &App) -> Pixels {
+    Face::BODY.around(px(36.0), cx)
 }
 
 /// What a row says.
@@ -87,7 +90,7 @@ impl Search {
         // Of the whole library and not of what was found, so that it stays still while typing. In a
         // face whose letters are all as wide, the longest is the widest.
         let longest = session.read(cx).entries.iter().map(|hit| &hit.trigger).max_by_key(|trigger| trigger.chars().count()).cloned().unwrap_or_default();
-        let column = (Face::CODE.width(&longest, window, cx) + WIDE).clamp(COLUMN.0, COLUMN.1);
+        let column = (Face::CODE.width(&longest, window, cx) + WIDE).clamp(grown(COLUMN.0, cx), grown(COLUMN.1, cx));
         let told = [
             cx.observe(&session, |_, _, cx| cx.notify()),
             cx.subscribe(&editor, |search: &mut Self, editor, event, cx| match event {
@@ -116,9 +119,10 @@ impl Search {
         cx.notify();
         let session = self.session.read(cx);
         let named = session.hit(session.selected).is_some_and(|hit| hit.name.is_some());
-        let row = PAD + CONTROL + UNDER_FIELD + ROW * session.selected - self.top();
+        let tall = row_height(cx);
+        let row = PAD + control_height(cx) + UNDER_FIELD + tall * session.selected - self.top();
         let x = PAD + CARD_X + if named { self.column } else { px(0.0) };
-        point(x, row + (ROW - Face::BODY.line_height(cx)) / 2.0)
+        point(x, row + (tall - Face::BODY.line_height(cx)) / 2.0)
     }
 
     fn accept(&self, cx: &mut Context<Self>) {
@@ -140,8 +144,9 @@ impl Search {
             (session.go(down), session.selected)
         });
         // Just far enough for the row to be whole.
-        let (from, page) = (if self.way.at_rest() { self.top() } else { px(self.way.target()) }, ROW * MOST_ROWS);
-        let to = from.clamp(ROW * (row + 1) - page, ROW * row).max(px(0.0));
+        let tall = row_height(cx);
+        let (from, page) = (if self.way.at_rest() { self.top() } else { px(self.way.target()) }, tall * MOST_ROWS);
+        let to = from.clamp(tall * (row + 1) - page, tall * row).max(px(0.0));
         if round {
             self.glide.jump();
             self.go_to(to);
@@ -232,7 +237,7 @@ impl Search {
             .aria_size_of_set(count)
             .relative()
             .w_full()
-            .h(ROW)
+            .h(row_height(cx))
             .px(CARD_X)
             .flex()
             .items_center()
@@ -258,6 +263,7 @@ impl Render for Search {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.travel(window, cx);
         let p = Theme::of(cx).palette;
+        let tall = row_height(cx);
         let session = self.session.read(cx);
         let words = session.lang.strings();
         let (selected, found) = (session.selected, session.hit_count());
@@ -271,7 +277,7 @@ impl Render for Search {
             .lit(lit);
         let rows = if count == 0 {
             let empty = SharedString::from(words.search_window_empty);
-            let line = div().id("empty").role(Role::Status).aria_label(empty.clone()).h(ROW).flex().items_center().justify_center();
+            let line = div().id("empty").role(Role::Status).aria_label(empty.clone()).h(tall).flex().items_center().justify_center();
             line.child(Label::new(empty).ink(Ink::Tertiary).silent()).into_any_element()
         } else {
             let draw = cx.processor(move |search: &mut Self, range: std::ops::Range<usize>, _, cx| {
@@ -281,7 +287,7 @@ impl Render for Search {
                 let needle = if found > 0 { session.query.trim().to_lowercase() } else { String::new() };
                 said.into_iter().zip(range).map(|(said, i)| search.row(i, said, &needle, count, cx)).collect()
             });
-            let list = Scrolling::rows("results", &self.scroll, uniform_list("rows", count, draw)).by_rows(ROW).h(ROW * count.min(MOST_ROWS));
+            let list = Scrolling::rows("results", &self.scroll, uniform_list("rows", count, draw)).by_rows(tall).h(tall * count.min(MOST_ROWS));
             let look = Look { wash: p.selected, mark: Some(p.accent), ..Look::rows(&p) };
             let list = div().id("found").role(Role::ListBox).aria_label(words.search_window_hint).child(list);
             self.glide.under(look, list).into_any_element()

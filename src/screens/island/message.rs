@@ -27,12 +27,13 @@
 use std::time::Duration;
 
 use gpui::{AnyElement, App, Context, FocusHandle, SharedString, Task, Window, div, prelude::*, px};
+use khipu_kit::metrics::control_height;
 use khipu_kit::motion::Cascade;
 use khipu_kit::{Button, Face, Label, Letters, Theme, glyph};
 
 use super::Island;
 use super::mark::Sign;
-use super::pill::PILL;
+use super::pill::{pill, taller};
 use super::slot::{Content, Ground, Room};
 use crate::screens::Khipu;
 
@@ -40,7 +41,6 @@ use crate::screens::Khipu;
 const WORDS: f32 = 42.0;
 const QUIET: f32 = 18.0;
 const RULE: (f32, f32) = (10.0, 4.0);
-const BUTTON: f32 = 32.0;
 const INSET: f32 = 6.0;
 /// Each side of the words of a button.
 const PAD: f32 = 20.0;
@@ -140,13 +140,14 @@ impl Content for Message {
         let button = |words| f32::from(Face::STRONG.measure(words, gpui::Pixels::MAX, window, cx).width) + PAD;
         let after = match self.offer(cx) {
             None => QUIET,
-            Some((offer, words)) => RULE.0 + 1.0 + RULE.1 + if offer == Offer::Undo { button(words) } else { BUTTON } + INSET,
+            Some((offer, words)) => RULE.0 + 1.0 + RULE.1 + if offer == Offer::Undo { button(words) } else { control_height(cx).into() } + INSET,
         };
-        let words = Face::BODY.measure(self.said.words.clone(), px((most - WORDS - after).max(40.0)), window, cx);
+        let start = WORDS + taller(cx) / 2.0;
+        let words = Face::BODY.measure(self.said.words.clone(), px((most - start - after).max(40.0)), window, cx);
         self.width = words.width.into();
         let line = f32::from(Face::BODY.line_height(cx));
         let rest = f32::from(words.height).min(line * LINES as f32) - line;
-        Room { width: WORDS + self.width + after, height: PILL + rest, swell: 0.0, calm: false }
+        Room { width: start + self.width + after, height: pill(cx) + rest, swell: 0.0, calm: false }
     }
 
     fn leave(&mut self, replaced: bool) {
@@ -162,12 +163,12 @@ impl Content for Message {
 
     fn draw(&mut self, ground: &Ground, window: &mut Window, cx: &mut Context<Island>) -> AnyElement {
         let p = Theme::of(cx).palette;
-        let line = f32::from(Face::BODY.line_height(cx));
+        let (line, pill) = (f32::from(Face::BODY.line_height(cx)), pill(cx));
         let offer = self.offer(cx);
         let after = self.after.frame(2, window, cx);
         let timed = self.time.frame(1, window, cx)[0];
         let over = !ground.leaving && ground.held;
-        let length = (ground.width - PILL).max(0.0);
+        let length = (ground.width - pill).max(0.0);
         let left = self.left(cx).filter(|_| timed > 0.0);
         if left.is_none() || over || ground.leaving {
             self.next = None;
@@ -176,11 +177,11 @@ impl Content for Message {
         }
         let time = left.map(|left| {
             let ink = p.accent_fill.opacity(if over || p.contrast { 1.0 } else { 0.8 });
-            div().absolute().left(px(PILL / 2.0)).bottom(px(3.0)).h(px(2.0)).w(px(length * left)).rounded_full().bg(ink).opacity(timed)
+            div().absolute().left(px(pill / 2.0)).bottom(px(3.0)).h(px(2.0)).w(px(length * left)).rounded_full().bg(ink).opacity(timed)
         });
 
         let words = Label::new(self.said.words.clone()).silent().lines(LINES).letters(("words", ground.id), self.letters);
-        let words = div().absolute().left(px(WORDS)).top(px((PILL - line) / 2.0)).w(px(self.width)).flex().child(words);
+        let words = div().absolute().left(px(WORDS + taller(cx) / 2.0)).top(px((pill - line) / 2.0)).w(px(self.width)).flex().child(words);
         let button = offer.map(|(offer, name)| {
             let (khipu, settings, island) = (self.khipu.clone(), self.settings, cx.entity());
             let id = ("offer", ground.id);

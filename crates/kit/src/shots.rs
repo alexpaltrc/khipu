@@ -34,7 +34,7 @@ use gpui::{App, Context, Div, FocusHandle, Image, ImageFormat, Pixels, Render, T
 use image::RgbaImage;
 
 use crate::keys::{self, KeyNames};
-use crate::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, WIDE};
+use crate::metrics::{CARD_X, CARD_Y, GAP, RADIUS_LARGE, SECTION_GAP, WIDE, control_height};
 use crate::motion::Presence;
 use crate::keys::Trap;
 use crate::studio::{self, FRAME, SCALES, Stage, at, extent, ink, middle, page, put_on, save, themes};
@@ -226,7 +226,7 @@ fn the_gallery_draws_in_every_theme_at_every_scale() {
 
 const FACES: [Face; 5] = [Face::CAPTION, Face::BODY, Face::STRONG, Face::TITLE, Face::CODE];
 const HEIGHTS: [f32; 5] = [32.0, 34.0, 36.0, 40.0, 56.0];
-const CELL: f32 = 60.0;
+const CELL: f32 = 84.0;
 
 fn cell(column: usize, row: usize) -> [f32; 4] {
     let (x, y) = (column as f32 * CELL, row as f32 * CELL);
@@ -234,15 +234,15 @@ fn cell(column: usize, row: usize) -> [f32; 4] {
 }
 
 /// A capital stands in the middle of whatever box its label is centred in, to within the pixel that
-/// cannot be halved, in every face, at every scale and at both sizes of text. A box is never lower than
+/// cannot be halved, in every face, at every scale and at every size of text. A box is never lower than
 /// the line in it: it asks for a height and grows, as whatever holds a title does.
 #[test]
 fn capitals_stand_in_the_middle() {
     let mut cx = studio();
-    for text_scale in [1.0, 0.9] {
+    for text_scale in [1.0, 0.9, 1.35, 1.75, 2.25] {
         cx.update(|cx| Theme { text_scale, ..Theme::default() }.install(cx));
         for scale in SCALES {
-            let stage = page(&mut cx, (360.0, 300.0), scale, |_, _| {
+            let stage = page(&mut cx, (5.0 * CELL, 5.0 * CELL), scale, |_, _| {
                 let boxes = |h: f32| FACES.map(|face| div().size(px(CELL)).child(div().min_h(px(h)).bg(gpui::rgb(0xC0C0C0)).flex().items_center().child(Label::new("H").face(face))));
                 div().flex().flex_col().children(HEIGHTS.map(|h| div().flex().children(boxes(h))))
             });
@@ -263,7 +263,7 @@ fn capitals_stand_in_the_middle() {
 fn every_face_shares_the_baseline() {
     let mut cx = studio();
     for scale in SCALES {
-        let stage = page(&mut cx, (360.0, 300.0), scale, |_, _| {
+        let stage = page(&mut cx, (5.0 * CELL, 5.0 * CELL), scale, |_, _| {
             div().children(HEIGHTS.map(|h| {
                 let words = div().flex().items_baseline().children(FACES.map(|face| div().w(px(CELL)).child(Label::new("H").face(face))));
                 div().h(px(CELL)).child(div().min_h(px(h)).flex().items_center().child(words))
@@ -284,8 +284,8 @@ fn every_face_shares_the_baseline() {
 fn icons_stand_level_with_words() {
     let mut cx = studio();
     for scale in SCALES {
-        let stage = page(&mut cx, (200.0, 64.0), scale, |_, _| {
-            let words = div().h(CONTROL).flex().items_center().child(div().w(px(32.0)).child(Icon::new(glyph::VIEW_GRID))).child(Label::new("H"));
+        let stage = page(&mut cx, (200.0, 64.0), scale, |_, cx| {
+            let words = div().h(control_height(cx)).flex().items_center().child(div().w(px(32.0)).child(Icon::new(glyph::VIEW_GRID))).child(Label::new("H"));
             div().flex().flex_col().child(words).child(Button::icon("grid", glyph::VIEW_GRID, "Cuadrícula"))
         });
         let image = stage.shoot(&mut cx);

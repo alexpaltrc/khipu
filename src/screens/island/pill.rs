@@ -30,13 +30,13 @@ use std::time::Duration;
 
 use gpui::{App, BoxShadow, Div, Hsla, Instant, Pixels, SpringConfig, Window, black, canvas, div, point, prelude::*, px, white};
 use khipu_kit::motion::{ARRIVE, LEAVE, MELT, MORPH, SETTLE, STRETCH, Spring};
-use khipu_kit::{Theme, mix};
+use khipu_kit::{Face, Theme, mix};
 
 use super::mark::{Drawn, Mark, Sign, alike, plus_ink, thickness};
 
-/// The round button, and how tall the pill is.
-pub const PLUS: f32 = 52.0;
-pub const PILL: f32 = 44.0;
+/// The round button, and how tall the pill is, with letters of the usual size.
+const PLUS: f32 = 52.0;
+const PILL: f32 = 44.0;
 /// From the foot of the window to the foot of the pill.
 pub const FOOT: f32 = 32.0;
 /// How far under its place it starts: the «+» out of the window, anything else just there.
@@ -53,6 +53,22 @@ const INSET: (f32, f32, f32) = (26.0, 24.0, 22.0);
 /// How far it comes up under the pointer.
 const LIFT: f32 = 1.5;
 
+/// How much taller all of it is for larger letters. Half of it is how much rounder its ends are, and
+/// how much further in what is beside them starts.
+pub fn taller(cx: &App) -> f32 {
+    Face::BODY.around(px(0.0), cx).into()
+}
+
+/// How large the round button is.
+pub fn plus(cx: &App) -> f32 {
+    PLUS + taller(cx)
+}
+
+/// How tall the pill is around one line.
+pub fn pill(cx: &App) -> f32 {
+    PILL + taller(cx)
+}
+
 /// What a pill is to be.
 #[derive(Clone, Copy)]
 pub struct Goal {
@@ -65,7 +81,9 @@ pub struct Goal {
 }
 
 impl Goal {
-    pub const BUTTON: Self = Self { width: PLUS, height: PLUS, sign: Sign::Plus, calm: false, marked: true };
+    pub fn button(cx: &App) -> Self {
+        Self { width: plus(cx), height: plus(cx), sign: Sign::Plus, calm: false, marked: true }
+    }
 }
 
 /// What is done to the «+».
@@ -140,10 +158,11 @@ impl Pill {
     /// place: the «+» from out of the window, whole, and anything else as a small round one that
     /// stretches once it is seen, and folds before it goes.
     pub fn frame(&mut self, goal: Option<Goal>, touch: Touch, window: &Window, cx: &App) -> Option<Body> {
+        let (more, low) = (taller(cx), pill(cx));
         if let Some(goal) = goal {
             let plus = goal.sign == Sign::Plus;
             if !self.is_seen() {
-                let size = if plus { PLUS } else { PILL };
+                let size = if plus { self::plus(cx) } else { low };
                 self.width.jump(size);
                 self.height.jump(size);
                 self.tone.jump(f32::from(!plus));
@@ -156,8 +175,8 @@ impl Pill {
             self.mark.turn_into(if goal.marked { goal.sign } else { Sign::Nothing });
             self.tone.to(f32::from(!plus), MELT);
             let stands = self.seen.value() >= STANDS || cx.reduce_motion();
-            self.width.to(if stands { goal.width } else { PILL }, if goal.calm { SETTLE } else { STRETCH });
-            self.height.to(if stands { goal.height } else { PILL }, SETTLE);
+            self.width.to(if stands { goal.width } else { low }, if goal.calm { SETTLE } else { STRETCH });
+            self.height.to(if stands { goal.height } else { low }, SETTLE);
             if !plus {
                 self.waits = None;
             }
@@ -170,16 +189,16 @@ impl Pill {
                 }
             }
         } else if self.is_seen() {
-            self.width.to(PILL, STRETCH);
-            self.height.to(PILL, SETTLE);
-            if self.width.value() < PILL * 1.6 || cx.reduce_motion() {
+            self.width.to(low, STRETCH);
+            self.height.to(low, SETTLE);
+            if self.width.value() < low * 1.6 || cx.reduce_motion() {
                 self.seen.to(0.0, LEAVE);
                 self.sunk.to(RISES, LEAVE);
             }
         }
 
         let seen = self.seen.frame(window, cx).clamp(0.0, 1.0);
-        let width = self.width.frame(window, cx).max(PILL * 0.8);
+        let width = self.width.frame(window, cx).max(low * 0.8);
         // A pill that stretches fast is a little thinner for it.
         let thinner = (self.width.velocity().abs() * 0.004).min(3.0);
         let (height, tone) = (self.height.frame(window, cx) - thinner, self.tone.frame(window, cx).clamp(0.0, 1.0));
@@ -189,6 +208,7 @@ impl Pill {
         let body = Body {
             width: whole(width),
             height: whole(height),
+            more,
             up: self.up.frame(window, cx) - self.sunk.frame(window, cx) + LIFT * lift - height * (grown - 1.0) / 2.0,
             aside: self.aside.frame(window, cx),
             seen,
@@ -212,6 +232,8 @@ fn crisp(length: f32, window: &Window) -> f32 {
 pub struct Body {
     pub width: f32,
     pub height: f32,
+    /// [`taller`].
+    more: f32,
     up: f32,
     pub aside: f32,
     seen: f32,
@@ -224,13 +246,15 @@ pub struct Body {
 impl Body {
     /// The «+» again, coming out of the right end of this one: `out` is how much of it is.
     pub fn bud(&self, out: f32, touch: Touch, window: &Window) -> Self {
-        let size = PILL * (0.4 + 0.6 * out);
+        let pill = PILL + self.more;
+        let size = pill * (0.4 + 0.6 * out);
         let size = if out == 1.0 && touch.grown == 0.0 { crisp(size, window) } else { size * (1.0 + touch.grown) };
         Self {
             width: size,
             height: size,
-            up: (PILL - size) / 2.0,
-            aside: self.aside + self.width / 2.0 - PILL / 2.0 + (PILL + 8.0) * out,
+            more: self.more,
+            up: (pill - size) / 2.0,
+            aside: self.aside + self.width / 2.0 - pill / 2.0 + (pill + 8.0) * out,
             seen: ((size - 18.0) / 14.0).clamp(0.0, 1.0),
             tone: 0.0,
             lift: 0.0,
@@ -240,7 +264,7 @@ impl Body {
     }
 
     fn radius(&self) -> Pixels {
-        px((self.height.min(self.width) / 2.0).min(ROUND))
+        px((self.height.min(self.width) / 2.0).min(ROUND + self.more / 2.0))
     }
 
     /// The shape and its drawing, to be laid on the point the island stands on. What is put in it is
@@ -256,9 +280,9 @@ impl Body {
         };
         let mark = canvas(|_, _, _| {}, move |at, _, window, cx| {
             let width = f32::from(at.size.width);
-            let y = (f32::from(at.size.height) / 2.0).min(INSET.0 - (INSET.0 - INSET.2) * self.tone);
+            let y = (f32::from(at.size.height) / 2.0).min(INSET.0 - (INSET.0 - INSET.2) * self.tone + self.more / 2.0);
             let from = point(window.pixel_snap(at.left()), window.pixel_snap(at.top()));
-            let middle = from + point(px((width / 2.0).min(self.mark.inset(INSET))), px(y));
+            let middle = from + point(px((width / 2.0).min(self.mark.inset(INSET) + self.more / 2.0)), px(y));
             self.mark.paint(middle, self.tone, plus_ink(press, cx), window, cx);
         });
         div()

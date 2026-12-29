@@ -23,7 +23,7 @@
 
 use gpui::{App, Bounds, Pixels, Point, Size, point, px, size};
 use khipu_kit::Face;
-use khipu_kit::metrics::{CARD_Y, GAP, TIGHT};
+use khipu_kit::metrics::{CARD_Y, GAP, TIGHT, grown};
 
 use super::FOOT;
 use crate::settings::Settings;
@@ -72,19 +72,22 @@ pub struct Plan {
     pub size: Size<Pixels>,
     /// From the top of one line to the top of the next.
     pub pitch: Pixels,
+    /// What floats over the foot of the list takes.
+    pub foot: Pixels,
 }
 
 impl Plan {
     pub fn new(look: Look, width: Pixels, cx: &App) -> Self {
         let line = Face::BODY.line_height(cx);
-        let row = |height: Pixels| Self { look, columns: 1, size: size(width, height), pitch: height };
+        let foot = Face::BODY.around(FOOT, cx);
+        let row = |height: Pixels| Self { look, columns: 1, size: size(width, height), pitch: height, foot };
         match look {
             Look::Comfortable => row(PAD * 2.0 + line * 2.0 + TIGHT),
             Look::Compact => row(PAD_COMPACT * 2.0 + line),
             Look::Grid => {
-                let columns = ((width + GAP) / (CARD + GAP)).floor().max(1.0);
+                let columns = ((width + GAP) / (grown(CARD, cx) + GAP)).floor().max(1.0);
                 let height = CARD_Y * 2.0 + line * (1 + CARD_LINES) as f32 + GAP;
-                Self { look, columns: columns as usize, size: size((width - GAP * (columns - 1.0)) / columns, height), pitch: height + GAP }
+                Self { look, columns: columns as usize, size: size((width - GAP * (columns - 1.0)) / columns, height), pitch: height + GAP, foot }
             }
         }
     }
@@ -96,7 +99,7 @@ impl Plan {
 
     /// The empty lines after the last, so that it scrolls clear of what floats over the foot.
     pub fn spare(&self) -> usize {
-        ((FOOT - px(12.0)) / self.pitch).ceil() as usize
+        ((self.foot - px(12.0)) / self.pitch).ceil() as usize
     }
 
     /// The line that is `y` down the list.
@@ -155,7 +158,7 @@ mod tests {
 
     #[test]
     fn a_grid_fills_its_width_and_finds_what_is_under_a_point() {
-        let plan = Plan { look: Look::Grid, columns: 3, size: size(px(200.0), px(100.0)), pitch: px(108.0) };
+        let plan = Plan { look: Look::Grid, columns: 3, size: size(px(200.0), px(100.0)), pitch: px(108.0), foot: FOOT };
         assert_eq!(plan.place(4).origin, point(px(208.0), px(108.0)));
         assert_eq!((plan.lines(7), plan.lines(6)), (3, 2));
         assert_eq!(plan.at(point(px(210.0), px(110.0)), 7), Some(4));

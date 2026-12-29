@@ -76,7 +76,7 @@ impl Shell {
         cx.set_reduce_motion(!theme::animations());
         Theme {
             palette: palette(mode, light, theme::system_accent(light), theme::contrast_palette()),
-            text_scale: self.work_height(cx).map_or(1.0, display::text_scale),
+            text_scale: cx.text_scale_factor() * self.work_height(cx).map_or(1.0, display::text_scale),
             mica: theme::mica(),
         }
         .turn(cx);

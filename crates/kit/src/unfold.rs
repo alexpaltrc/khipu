@@ -35,7 +35,7 @@ use crate::glide::Glide;
 use crate::icon::Icon;
 use crate::keys::{inner_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{GAP, ROW_GAP, TIGHT, WIDE};
+use crate::metrics::{GAP, ROW_GAP, TIGHT, WIDE, grown};
 use crate::motion::{LEAVE, SETTLE, Spring, span};
 use crate::theme::Theme;
 use crate::voice::{self, Words};
@@ -137,10 +137,10 @@ impl RenderOnce for Expander {
             (fold.focus.clone().tab_stop(true), fold.share.frame(window, cx))
         });
         let (glide, key) = self.glide;
-        let line = (key > 0).then(|| div().absolute().top_0().left(INDENT).right(GAP).h(px(1.0)).bg(p.hairline));
+        let line = (key > 0).then(|| div().absolute().top_0().left(grown(INDENT, cx)).right(GAP).h(px(1.0)).bg(p.hairline));
         let header = div()
             .relative()
-            .h(HEADER)
+            .h(Face::STRONG.around(HEADER, cx))
             .pl(GAP)
             .pr(GAP)
             .flex()
@@ -161,7 +161,7 @@ impl RenderOnce for Expander {
             .when_some(self.on_toggle, |el, toggle| el.on_click(move |_, window, cx| toggle(&!open, window, cx)));
         let body = (share > 0.0).then(|| {
             // The title has air of its own under it; the line of the next topic has none over it.
-            let body = div().pl(INDENT).pb(WIDE).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
+            let body = div().pl(grown(INDENT, cx)).pb(WIDE).flex().flex_col().gap(TIGHT).opacity(span(share, 0.2, 0.9)).children(self.children);
             Unfold::new(self.id, share).child(voice::read(&Words::default(), body))
         });
         div().flex().flex_col().child(header).children(body)

@@ -38,7 +38,7 @@ use crate::icon::Icon;
 use crate::keys::{Down, First, Last, Left, Right, Up, focus_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
 use crate::menu::Item;
-use crate::metrics::{CONTROL, RADIUS, WIDE};
+use crate::metrics::{RADIUS, WIDE, control_height};
 use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
 use crate::popover::{Flyout, Place};
 use crate::theme::Theme;
@@ -258,7 +258,7 @@ impl RenderOnce for Segmented {
             let change = change.clone();
             div()
                 .relative()
-                .h(SEGMENT)
+                .h(Face::BODY.around(SEGMENT, cx))
                 .min_w(SEGMENT)
                 .px(WIDE)
                 .flex()
@@ -302,7 +302,7 @@ impl RenderOnce for Segmented {
             .flex_none()
             .self_start()
             .max_w_full()
-            .h(CONTROL)
+            .h(control_height(cx))
             .p(INSET)
             .rounded(RADIUS)
             .bg(p.control)

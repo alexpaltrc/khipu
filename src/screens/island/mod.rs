@@ -59,7 +59,7 @@ use crate::screens::Khipu;
 use folders::{Folders, Target};
 use message::{Message, Offer, Saying};
 use naming::Naming;
-use pill::{PILL, PLUS};
+use pill::{pill, plus};
 use plus::Plus;
 use selection::Selection;
 use slot::{Content, Role, Slot};
@@ -282,7 +282,7 @@ impl Render for Island {
         let (text_over, said) = (model.text_over, self.saying(model));
         let known = self.area.get().width;
         let width = if known > px(0.0) { known } else { window.viewport_size().width };
-        let most = if self.settings { width - px(24.0) } else { width - page_margin(width) * 4.0 - px(PLUS) };
+        let most = if self.settings { width - px(24.0) } else { width - page_margin(width) * 4.0 - px(plus(cx)) };
         let (held, touch) = (self.is_held(window), self.plus.frame(text_over, window, cx));
 
         let mut foot = std::mem::take(&mut self.foot);
@@ -296,8 +296,8 @@ impl Render for Island {
         }
         let out = self.bud.frame(window, cx);
         let under = if self.settings { -IN_DIALOG } else { 0.0 };
-        foot.pill.stand(under, -(PILL + APART) / 2.0 * self.bud.target());
-        above.pill.stand(under + APART + if foot.role == Role::Plus { PLUS } else { PILL }, 0.0);
+        foot.pill.stand(under, -(pill(cx) + APART) / 2.0 * self.bud.target());
+        above.pill.stand(under + APART + if foot.role == Role::Plus { plus(cx) } else { pill(cx) }, 0.0);
         for slot in [&mut foot, &mut above] {
             let says = matches!(slot.role, Role::Say(_));
             slot.pill.raise(says && self.over);

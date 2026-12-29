@@ -32,7 +32,7 @@
 mod tests;
 
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CONTROL, GAP, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{GAP, ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, control_height, grown, page_margin};
 use khipu_kit::motion::{Presence, span};
 use khipu_kit::{Button, Card, CardRow, Editor, Face, FieldEvent, Icon, Ink, Label, Notice, Scrolling, Switch, TextField, Theme, Tone, Unfold, glyph, inset};
 
@@ -266,7 +266,7 @@ impl Folder {
         });
         let plan = plan.map(|(plan, share)| {
             let wide = column(plan.shown.iter().map(|(old, _)| old.as_str()), window, cx);
-            let rows = plan.shown.iter().enumerate().map(|(i, (old, new))| div().id(i).child(renamed(old, new, wide)));
+            let rows = plan.shown.iter().enumerate().map(|(i, (old, new))| div().id(i).child(renamed(old, new, wide, cx)));
             let more = plan.count.saturating_sub(SHOWN);
             let more = (more > 0).then(|| {
                 let more = fill(text("y {n} más", "and {n} more", "at {n} pa", "और {n}"), &[("n", &more.to_string())]);
@@ -318,7 +318,7 @@ impl Folder {
         };
         let error = self.under.error.content().filter(|_| self.under.error.is_shown()).cloned();
         let field = TextField::new(&self.prefix, title).code().error(error.map(Into::into));
-        let row = CardRow::new(title).about(about).control(div().w(PREFIX).child(field));
+        let row = CardRow::new(title).about(about).control(div().w(grown(PREFIX, cx)).child(field));
         match under {
             Some(under) => row.below(under),
             None => row,
@@ -358,7 +358,7 @@ impl Render for Folder {
 
         let name = text("Nombre", "Name", "Pangalan", "नाम");
         let room = (window.viewport_size().width - margin * 2.0).min(COLUMN) * 0.45;
-        let field = div().w(NAME.min(room)).child(TextField::new(&self.name, name));
+        let field = div().w(grown(NAME, cx).min(room)).child(TextField::new(&self.name, name));
         let name = CardRow::new(name)
             .about(text(
                 "Cambiarlo no toca los activadores ni el texto.",
@@ -432,7 +432,7 @@ impl Render for Folder {
             .gap(SECTION_GAP)
             .px(margin)
             .pt(margin - TIGHT)
-            .child(header.min_h(CONTROL))
+            .child(header.min_h(control_height(cx)))
             .child(Scrolling::new("page", &self.scroll).melting(Theme::of(cx).page()).flex_1().mx(-WIDE).child(page))
     }
 }

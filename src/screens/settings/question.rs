@@ -27,7 +27,7 @@
 use std::rc::Rc;
 
 use gpui::{App, Context, Div, Empty, FocusHandle, Pixels, SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list};
-use khipu_kit::metrics::{GAP, RADIUS, ROW_GAP, TIGHT};
+use khipu_kit::metrics::{GAP, RADIUS, ROW_GAP, TIGHT, grown};
 use khipu_kit::motion::{SETTLE, Spring, span};
 use khipu_kit::{Button, Dialog, Face, Icon, Ink, Label, Modal, Palette, Scrolling, Theme, Unfold, glyph};
 
@@ -36,7 +36,6 @@ use crate::i18n::{fill, fill_count};
 use crate::screens::Khipu;
 
 const WIDTH: Pixels = px(460.0);
-pub const ROW: Pixels = px(28.0);
 /// How many are seen before asking for the rest, and how high the list may get then.
 const FEW: usize = 5;
 /// Its triggers start where the words of the button under it do.
@@ -47,24 +46,24 @@ const OLD: Pixels = px(150.0);
 const ARROW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M1.5 6h9M7 2.5 10.5 6 7 9.5" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
 /// One trigger and what it becomes. `old` is how wide the first column is: [`fn@column`].
-pub fn renamed(old: &str, new: &str, column: Pixels) -> Div {
+pub fn renamed(old: &str, new: &str, column: Pixels, cx: &App) -> Div {
     let code = |text: &str| Label::new(text.to_owned()).face(Face::CODE).truncate();
     div()
         .flex_none()
-        .h(ROW)
+        .h(row_height(cx))
         .flex()
         .items_center()
         .gap(ROW_GAP)
-        .child(div().flex_none().w(column).child(code(old).ink(Ink::Secondary).spoken("old")))
+        .child(div().flex_none().w(column).max_w_1_2().child(code(old).ink(Ink::Secondary).spoken("old")))
         .child(Icon::svg(ARROW).size(px(12.0)).ink(Ink::Tertiary))
         .child(div().flex_1().min_w_0().child(code(new).ink(Ink::Accent).spoken("new")))
 }
 
 /// Just wide enough for every trigger that is going, so that the new ones start one under another.
 pub fn column<'a>(olds: impl Iterator<Item = &'a str>, window: &Window, cx: &App) -> Pixels {
-    let Some(longest) = olds.max_by_key(|old| old.chars().count()) else { return OLD };
+    let Some(longest) = olds.max_by_key(|old| old.chars().count()) else { return grown(OLD, cx) };
     // A letter more: they are not all as wide as each other in every script.
-    Face::CODE.width(&format!("{longest}0"), window, cx).min(OLD)
+    Face::CODE.width(&format!("{longest}0"), window, cx).min(grown(OLD, cx))
 }
 
 /// The sunken block the triggers are in, with this much of them seen.
@@ -88,8 +87,12 @@ pub struct Question {
     _watching: Subscription,
 }
 
-fn height_of(rows: usize) -> f32 {
-    f32::from((ROW * rows as f32).min(TALLEST))
+pub fn row_height(cx: &App) -> Pixels {
+    Face::BODY.around(px(28.0), cx)
+}
+
+fn height_of(rows: usize, cx: &App) -> f32 {
+    f32::from((row_height(cx) * rows as f32).min(TALLEST))
 }
 
 impl Question {
@@ -114,7 +117,7 @@ impl Question {
             Some(renames) if !self.dialog.is_open() => {
                 let column = column(renames.iter().map(|(old, _)| old.as_str()), window, cx);
                 self.all = false;
-                self.height = Spring::length(height_of(renames.len().min(FEW)));
+                self.height = Spring::length(height_of(renames.len().min(FEW), cx));
                 self.rows = UniformListScrollHandle::new();
                 self.dialog.open(Asked { renames, column }, window, cx);
             }
@@ -128,7 +131,7 @@ impl Question {
         window.focus(&self.list, cx);
         if let Some(asked) = self.dialog.content() {
             self.all = true;
-            self.height.to(height_of(asked.renames.len()), SETTLE);
+            self.height.to(height_of(asked.renames.len(), cx), SETTLE);
             cx.notify();
         }
     }
@@ -145,17 +148,17 @@ impl Render for Question {
 
         let count = asked.renames.len();
         let (renames, column) = (asked.renames.clone(), asked.column);
-        let one = move |i: usize| renames.get(i).map(|(old, new)| div().id(i).px(INSET).child(renamed(old, new, column)));
-        let list = if all && ROW * count as f32 > TALLEST {
-            let list = uniform_list("renames", count, move |range, _, _| range.filter_map(&one).collect());
+        let one = move |i: usize, cx: &App| renames.get(i).map(|(old, new)| div().id(i).px(INSET).child(renamed(old, new, column, cx)));
+        let list = if all && row_height(cx) * count as f32 > TALLEST {
+            let list = uniform_list("renames", count, move |range, _, cx| range.filter_map(|i| one(i, cx)).collect());
             inset(Scrolling::rows("list", &self.rows, list), height, &p).reading(t.prefix_confirm_title).always().into_any_element()
         } else {
             let seen = if all { count } else { count.min(FEW) };
-            inset(div(), height, &p).overflow_hidden().flex().flex_col().children((0..seen).filter_map(one)).into_any_element()
+            inset(div(), height, &p).overflow_hidden().flex().flex_col().children((0..seen).filter_map(|i| one(i, cx))).into_any_element()
         };
         let list = div().track_focus(&self.list).child(list);
 
-        let (few, most) = (height_of(FEW), height_of(count));
+        let (few, most) = (height_of(FEW, cx), height_of(count, cx));
         let left = if count <= FEW { 0.0 } else { 1.0 - span(height, few, most) };
         let more = (left > 0.0).then(|| {
             let more = Button::new("more", fill(t.see_more, &[("n", &(count - FEW).to_string())]))

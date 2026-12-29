@@ -26,6 +26,7 @@
 //! the text of the box, and `AppState::onboarding_expanded`.
 
 use gpui::{App, Context, Entity, FocusHandle, Focusable, InputPreference, KeystrokeEvent, Subscription, Window, div, prelude::*, px};
+use khipu_kit::metrics::grown;
 use khipu_kit::{Editor, FieldEvent, TextField};
 
 use crate::app::AppState;
@@ -153,7 +154,7 @@ impl Render for Trial {
         let field = TextField::new(&self.editor, ask).placeholder(ask);
         div()
             .w_full()
-            .when(self.welcome, |el| el.max_w(px(WIDEST)))
+            .when(self.welcome, |el| el.max_w(grown(px(WIDEST), cx)))
             .capture_any_mouse_down(cx.listener(|trial, _, _, cx| trial.start_over(cx)))
             .child(if self.welcome { field } else { field.rows(1, LINES) })
     }

@@ -23,7 +23,7 @@
 //! **Not here:** what it answers to ([`super::rows`]) and where it is ([`super::plan`]).
 
 use gpui::{AnyElement, App, BoxShadow, Div, Hsla, Pixels, Point, black, div, prelude::*, px, relative};
-use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, TIGHT, WIDE};
+use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, TIGHT, WIDE, grown};
 use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph, mix};
 
 use super::Entry;
@@ -114,7 +114,7 @@ pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Div {
         }
         Look::Compact => {
             let (share, least, most) = TRIGGER;
-            let trigger = (dress.plan.size.width * share).clamp(px(least), px(most));
+            let trigger = (dress.plan.size.width * share).clamp(grown(px(least), cx), grown(px(most), cx));
             let words = div()
                 .flex_1()
                 .min_w_0()

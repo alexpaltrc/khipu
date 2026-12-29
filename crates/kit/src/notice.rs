@@ -31,7 +31,7 @@ use crate::button::Button;
 use crate::glyph;
 use crate::icon::Icon;
 use crate::label::{Ink, Label};
-use crate::metrics::{CONTROL, GAP, SECTION_GAP, TIGHT, WIDE};
+use crate::metrics::{GAP, SECTION_GAP, TIGHT, WIDE, control_height};
 use crate::motion::span;
 use crate::theme::{Palette, Theme};
 use crate::unfold::Unfold;
@@ -105,7 +105,7 @@ impl RenderOnce for InfoBar {
         let p = Theme::of(cx).palette;
         let close = self.close.map(|(name, close)| Button::icon("close", glyph::CLOSE, name).on_click(move |_, window, cx| close(&(), window, cx)));
         // The icon and the buttons stay with the first line when there are more.
-        let first = || div().flex_none().h(CONTROL).flex().items_center();
+        let first = || div().flex_none().h(control_height(cx)).flex().items_center();
         let line = div()
             .flex()
             .items_start()

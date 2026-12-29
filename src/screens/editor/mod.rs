@@ -41,7 +41,7 @@ mod writing;
 mod tests;
 
 use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Pixels, Role, ScrollHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{ROW_GAP, SECTION_GAP, STACK_GAP, TIGHT, WIDE, grown, page_margin};
 use khipu_kit::motion::{MELT, Presence, Spring, span};
 use khipu_kit::{Button, Dialog, Editor as Field, FieldEvent, Ink, Label, Modal, Notice, Scrolling, TextField, Theme, Tone, Unfold};
 
@@ -73,10 +73,11 @@ const PREFIX: Pixels = px(72.0);
 /// How much there is to see of a question whose turn has not come.
 const FAINT: f32 = 0.45;
 
-/// How wide the form is on a page this wide, and whether the preview goes beside it.
-fn columns(page: Pixels) -> (Pixels, bool) {
-    let beside = page >= FORM_LEAST + PART + PREVIEW;
-    ((if beside { page - PART - PREVIEW } else { page }).min(FORM), beside)
+/// How wide the form is on a page this wide, and the preview if it goes beside it.
+fn columns(page: Pixels, cx: &App) -> (Pixels, Option<Pixels>) {
+    let [most, least, preview] = [FORM, FORM_LEAST, PREVIEW].map(|width| grown(width, cx));
+    let beside = (page >= least + PART + preview).then_some(preview);
+    (beside.map_or(page, |preview| page - PART - preview).min(most), beside)
 }
 
 /// The draft, while it is what is in front.
@@ -236,7 +237,7 @@ impl Editor {
         let boxes = div()
             .flex()
             .gap(px(8.0))
-            .child(div().flex_none().w(PREFIX).child(prefix))
+            .child(div().flex_none().w(grown(PREFIX, cx)).child(prefix))
             .child(div().flex_1().min_w(px(90.0)).child(word));
         div().flex().flex_col().child(boxes).children(problem).children(shadow)
     }
@@ -296,9 +297,10 @@ fn unfold(id: &'static str, phase: f32, said: impl IntoElement) -> Unfold {
 
 /// One question of the form: its number, what it asks, and what answers it.
 fn step(number: &'static str, asks: &'static str, body: impl IntoElement, cx: &App) -> Div {
+    let size = grown(DISC, cx);
     let disc = div()
         .flex_none()
-        .size(DISC)
+        .size(size)
         .rounded_full()
         .bg(Theme::of(cx).palette.accent_fill)
         .flex()
@@ -306,13 +308,13 @@ fn step(number: &'static str, asks: &'static str, body: impl IntoElement, cx: &A
         .justify_center()
         .child(Label::strong(number).silent().ink(Ink::OnAccent));
     // Centred as the number is, so that both round alike on any screen.
-    let asks = div().min_w_0().min_h(DISC).flex().items_center().child(Label::strong(asks).wrap().spoken(asks));
+    let asks = div().min_w_0().min_h(size).flex().items_center().child(Label::strong(asks).wrap().spoken(asks));
     div()
         .flex()
         .flex_col()
         .gap(ROW_GAP)
         .child(div().flex().items_start().gap(WIDE).child(disc).child(asks))
-        .child(div().pl(DISC + WIDE).child(body))
+        .child(div().pl(size + WIDE).child(body))
 }
 
 impl Focusable for Editor {
@@ -330,8 +332,8 @@ impl Render for Editor {
         let say = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi);
         let width = window.viewport_size().width;
         let margin = page_margin(width);
-        let (form, beside) = columns(width - margin * 2.0);
-        let whole = if beside { form + PART + PREVIEW } else { form };
+        let (form, beside) = columns(width - margin * 2.0, cx);
+        let whole = beside.map_or(form, |preview| form + PART + preview);
 
         self.touched |= self.second.contains_focused(window, cx);
         self.lit.to(f32::from(self.touched || !draft.word.trim().is_empty()), MELT);
@@ -356,7 +358,7 @@ impl Render for Editor {
             .flex_col()
             .gap(STACK_GAP)
             .child(self.writing.clone())
-            .children((!beside).then(|| self.preview.clone()));
+            .children(beside.is_none().then(|| self.preview.clone()));
         let second = step("2", second, text, cx)
             .track_focus(&self.second)
             .opacity(FAINT + (1.0 - FAINT) * lit)
@@ -364,7 +366,7 @@ impl Render for Editor {
                 page.touched = true;
                 cx.notify();
             }));
-        self.preview.update(cx, |preview, _| preview.beside = beside);
+        self.preview.update(cx, |preview, _| preview.beside = beside.is_some());
         self.foot.update(cx, |foot, _| foot.width = whole);
         let scroll = self.khipu.memory.editor.read(cx).scroll.clone();
         // The bar and the rings of the keyboard go in the margin.
@@ -378,7 +380,7 @@ impl Render for Editor {
             .flex()
             .gap(PART)
             .child(form)
-            .children(beside.then(|| div().flex_none().w(PREVIEW).pt(TIGHT).child(self.preview.clone())));
+            .children(beside.map(|preview| div().flex_none().w(preview).pt(TIGHT).child(self.preview.clone())));
 
         root.flex()
             .flex_col()

@@ -40,7 +40,7 @@ use gpui::{
 use crate::button::Button;
 use crate::keys::{Dismiss, keep_tab};
 use crate::menu::{Lines, Menu};
-use crate::metrics::{GAP, RADIUS_LARGE, TIGHT, WIDE};
+use crate::metrics::{GAP, RADIUS_LARGE, TIGHT, WIDE, grown};
 use crate::motion::{Presence, span};
 use crate::scroll::Scrolling;
 use crate::theme::{Theme, faint};
@@ -276,9 +276,9 @@ impl Floating {
         let view = window.viewport_size();
         let widest = view.width - GAP * 2.0;
         let (width, least) = match self.place.width {
-            Width::Fixed(width) => (AvailableSpace::Definite(width.min(widest)), px(0.0)),
+            Width::Fixed(width) => (AvailableSpace::Definite(grown(width, cx).min(widest)), px(0.0)),
             Width::Same => (AvailableSpace::Definite(at.size.width.min(widest)), px(0.0)),
-            Width::Content(least) => (AvailableSpace::MaxContent, least),
+            Width::Content(least) => (AvailableSpace::MaxContent, grown(least, cx).min(widest)),
         };
         let mut wanted = self.content.layout_as_root(size(width, AvailableSpace::MaxContent), window, cx);
         if width == AvailableSpace::MaxContent && (wanted.width < least || wanted.width > widest) {

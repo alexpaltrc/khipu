@@ -139,7 +139,7 @@ impl Slot {
         let after = |left: Instant| if still { GONE } else { now.duration_since(left) };
         self.layers.retain(|layer| layer.left.is_none_or(|left| after(left) < GONE));
         let mut goal = match self.role {
-            Role::Plus => Some(Goal::BUTTON),
+            Role::Plus => Some(Goal::button(cx)),
             _ => None,
         };
         let mut swell = 0.0;

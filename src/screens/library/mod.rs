@@ -566,7 +566,7 @@ impl Render for Library {
             .on_action(cx.listener(|library, _: &keys::Down, _, cx| library.walk(0, 1, cx)))
             .on_action(cx.listener(|library, _: &keys::Left, _, cx| library.walk(-1, 0, cx)))
             .on_action(cx.listener(|library, _: &keys::Right, _, cx| library.walk(1, 0, cx)))
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .child(self.search_row(window, cx))
             .child(self.rows(window, cx))
             .child(self.follow_pointer(cx))

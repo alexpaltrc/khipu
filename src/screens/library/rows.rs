@@ -37,7 +37,7 @@ use khipu_kit::{Ink, Label, Look as Highlight, Scrolling, Theme};
 
 use super::face::{self, Dress};
 use super::plan::{Area, Look};
-use super::{Entry, FOOT, Library, drag};
+use super::{Entry, Library, drag};
 use crate::app::words;
 use crate::screens::keys;
 
@@ -374,7 +374,7 @@ impl Library {
         if let Some(place) = self.reveal.take() {
             let at = self.plan.place(place);
             // Clear of what floats over the foot, if there is room for it.
-            let height = (at.size.height + FOOT).min(rows.size.height).max(at.size.height);
+            let height = (at.size.height + self.plan.foot).min(rows.size.height).max(at.size.height);
             window.request_autoscroll(Bounds::new(rows.origin + at.origin, size(at.size.width, height)));
         }
         let going = self.travel.frame(&self.plan, window, cx);

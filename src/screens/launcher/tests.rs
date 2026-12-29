@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{ScrollDelta, TestAppContext, point};
-use khipu_kit::studio::{self, SCALES, Stage, put_on, save, themes};
+use khipu_kit::studio::{self, SCALES, Stage, TEXT_SIZES, put_on, save, themes};
 
 use super::*;
 use crate::app::launcher::Form;
@@ -83,7 +83,7 @@ impl Bench {
                 return;
             }
             if let Some(window) = self.cx.platform().window(self.stage.window) {
-                window.simulate_resize(area(WIDTH, wanted));
+                window.simulate_resize(self.cx.read(|cx| size(self.session.read(cx), cx)));
             }
             self.stage.draw(&mut self.cx);
         }
@@ -503,6 +503,30 @@ fn every_kind_of_question_fits() {
         bench.cx.update(|cx| Theme { text_scale, ..Theme::of(cx) }.install(cx));
         bench.shoot(&format!("questions-kinds-{scale}"));
         assert_eq!(bench.answers(), ["", "por la mañana temprano", "sí", ""]);
+    }
+}
+
+/// At every size of the letters of Windows, the search and the questions grow with them.
+#[test]
+fn it_grows_with_the_text_of_windows() {
+    let spec = FormSpec {
+        template: "Hola, [[nombre]]: tu pedido sale [[cuándo]] y lo lleva [[quién]].".into(),
+        fields: vec![question("nombre", &[]), question("cuándo", &["hoy", "mañana"]), question("quién", &[])],
+        date: None,
+    };
+    for asks in [false, true] {
+        let mut before = gpui::Size::default();
+        for text_scale in TEXT_SIZES {
+            let mut session = library(Lang::Es);
+            session.form = asks.then(|| Form { title: "Pedido".into(), answers: spec.initial_answers(), spec: spec.clone() });
+            let mut bench = Bench::new(session, 1.0);
+            bench.cx.update(|cx| Theme { text_scale, ..Theme::of(cx) }.install(cx));
+            bench.rest();
+            save(&bench.stage.shoot(&mut bench.cx), &format!("text-{}-{}", text_scale * 100.0, if asks { "questions" } else { "launcher" }));
+            let now = bench.cx.read(|cx| size(bench.session.read(cx), cx));
+            assert!(now.width > before.width && now.height > before.height, "{text_scale}");
+            before = now;
+        }
     }
 }
 

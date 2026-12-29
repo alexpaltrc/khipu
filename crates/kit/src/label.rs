@@ -98,6 +98,9 @@ fn lacking(cx: &App) -> Missing {
     cx.try_global().copied().unwrap_or_default()
 }
 
+/// No letter is smaller, on however short a screen.
+const LEAST: f32 = 12.0;
+
 impl Face {
     pub const CAPTION: Self = Self::new(Cut::Small, 12.0, 16.0, FontWeight::NORMAL);
     pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
@@ -123,11 +126,17 @@ impl Face {
     }
 
     pub fn size(self, cx: &App) -> Pixels {
-        px((self.size * Theme::of(cx).text_scale).round())
+        px((self.size * Theme::of(cx).text_scale).round().max(LEAST))
     }
 
     pub fn line_height(self, cx: &App) -> Pixels {
         px((self.line * Theme::of(cx).text_scale).round())
+    }
+
+    /// How tall something is that is `usual` tall around one line of this: larger letters make it grow
+    /// as much as the line did.
+    pub fn around(self, usual: Pixels, cx: &App) -> Pixels {
+        usual + (self.line_height(cx) - px(self.line)).max(px(0.0))
     }
 
     /// How much higher than GPUI's own place a line has to be for its capitals to stand in its

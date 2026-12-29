@@ -41,7 +41,7 @@ use gpui::{
     size as area,
 };
 use khipu_kit::keys::{NextControl, PreviousControl};
-use khipu_kit::metrics::{CONTROL, SECTION_GAP, SECTION_PAD};
+use khipu_kit::metrics::{SECTION_GAP, SECTION_PAD, control_height, grown};
 use khipu_kit::motion::{ARRIVE, GLIDE, Spring, span};
 use khipu_kit::{Button, Face, Label, Theme};
 
@@ -60,11 +60,11 @@ impl EventEmitter<Outcome> for Session {}
 
 pub fn size(session: &Session, cx: &App) -> Size<Pixels> {
     let height = match (session.notice, &session.form) {
-        (None, None) => search::height(session),
-        (Some(_), _) => said(session).unwrap_or(SECTION_PAD * 2.0 + Face::BODY.line_height(cx) + SECTION_GAP + CONTROL),
+        (None, None) => search::height(session, cx),
+        (Some(_), _) => said(session).unwrap_or(SECTION_PAD * 2.0 + Face::BODY.line_height(cx) + SECTION_GAP + control_height(cx)),
         (None, Some(form)) => said(session).unwrap_or_else(|| questions::height(&form.spec, cx)),
     };
-    area(WIDTH, height.min(MOST).ceil())
+    area(grown(WIDTH, cx), height.min(grown(MOST, cx)).ceil())
 }
 
 fn said(session: &Session) -> Option<Pixels> {

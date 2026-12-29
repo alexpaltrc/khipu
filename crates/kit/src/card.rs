@@ -26,7 +26,7 @@
 use gpui::{AnyElement, App, Div, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Window, div, prelude::*, px};
 
 use crate::label::{Ink, Label};
-use crate::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS, RADIUS_LARGE, ROW_GAP, SECTION_PAD, WIDE};
+use crate::metrics::{CARD_X, CARD_Y, GAP, RADIUS, RADIUS_LARGE, ROW_GAP, SECTION_PAD, WIDE, control_height};
 use crate::theme::Theme;
 use crate::voice;
 
@@ -126,7 +126,7 @@ impl CardRow {
 }
 
 impl RenderOnce for CardRow {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         // The control is called like the row and says what is said here of it.
         let named = self.control.is_some() || self.below.is_some();
         let label = |label: Label| if named { label.silent() } else { label };
@@ -139,7 +139,7 @@ impl RenderOnce for CardRow {
             .child(label(Label::new(self.title)).wrap())
             .children(self.about.clone().map(|about| label(Label::caption(about)).ink(self.about_ink).wrap()));
         let line = div().flex().items_center().gap(WIDE).child(words).children(self.control.map(|control| div().flex_none().child(control)));
-        let line = line.when(self.below.is_none(), |el| el.min_h(CONTROL));
+        let line = line.when(self.below.is_none(), |el| el.min_h(control_height(cx)));
         voice::about(self.about, div().px(CARD_X).py(CARD_Y).flex().flex_col().gap(ROW_GAP).child(line).children(self.below))
     }
 }

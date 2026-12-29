@@ -51,7 +51,7 @@ pub use lit::Lit;
 
 use crate::icon::Icon;
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{CONTROL, GAP, RADIUS, WIDE};
+use crate::metrics::{GAP, RADIUS, WIDE, control_height};
 use crate::scroll::{Scroll, rail};
 use crate::theme::{Theme, faint, mix};
 use crate::voice;
@@ -250,7 +250,7 @@ impl View for TextField {
                 .with_priority(1)
             }));
 
-        let pad = (CONTROL - window.pixel_snap(face.line_height(cx))) / 2.0;
+        let pad = (control_height(cx) - window.pixel_snap(face.line_height(cx))) / 2.0;
         div()
             .id("field")
             .relative()
@@ -260,7 +260,7 @@ impl View for TextField {
             .pl(if self.bare { px(0.0) } else { WIDE })
             // A button at the end is the end of the box.
             .pr(if self.bare || self.trailing.is_some() { px(0.0) } else { WIDE })
-            .map(|el| if several { el.py(pad) } else { el.items_center().h(CONTROL) })
+            .map(|el| if several { el.py(pad) } else { el.items_center().h(control_height(cx)) })
             .children(wheel)
             .child(surface.on_scroll(window.listener_for(&editor, Editor::scroll_by)))
             .children(self.leading.map(|icon| icon.ink(Ink::Secondary)))

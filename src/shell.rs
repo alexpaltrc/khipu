@@ -200,6 +200,12 @@ impl Shell {
                         });
                     }
                 }),
+                cx.on_text_scale_factor_change({
+                    let shell = cx.weak_entity();
+                    move |cx| {
+                        let _ = shell.update(cx, |shell, cx| shell.dress(cx));
+                    }
+                }),
                 // Also when Windows ends the session, which asks nobody.
                 cx.on_app_quit(|shell, _| {
                     shell.leave();

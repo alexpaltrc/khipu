@@ -21,8 +21,8 @@
 //! the search, the folder and the star.
 
 use gpui::{AnyElement, Context, Pixels, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CONTROL, GAP, TIGHT};
-use khipu_kit::{Badge, Button, Flyout, Icon, Ink, Item, Label, Place, TextField, Tipped, glyph};
+use khipu_kit::metrics::{GAP, TIGHT, control_height, grown, page_margin};
+use khipu_kit::{Badge, Button, Face, Flyout, Icon, Ink, Item, Label, Place, TextField, Tipped, glyph};
 
 use super::Library;
 use super::plan::Look;
@@ -36,19 +36,31 @@ const NAME: usize = 28;
 const NAME_IN_MENU: usize = 32;
 /// The button of the folder without its name, the star, and what is between them.
 const ROUND_NAME: Pixels = px(100.0);
+/// The dot of the status, and what is between it and its word.
+const DOT: Pixels = px(16.0);
+
+/// The page between its margins.
+fn page_width(window: &Window) -> Pixels {
+    let whole = window.viewport_size().width;
+    whole - page_margin(whole) * 2.0
+}
 
 impl Library {
-    pub(super) fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let model = self.khipu.model.read(cx);
         let title = words::text(model, "Expansiones", "Expansions", "Mga expansion", "विस्तार");
+        // With large letters in a small window, what can be pressed stays and the title goes.
+        let status = grown(DOT, cx) + Face::BODY.width(model.status().word(model.settings.lang), window, cx);
+        let buttons = (control_height(cx) + TIGHT) * 3.0;
+        let fits = status + Face::TITLE.width(title, window, cx) + buttons + GAP * 2.0 <= page_width(window);
         let side = || div().flex_1().flex().items_center().gap(TIGHT);
         div()
             .flex_none()
-            .min_h(CONTROL)
+            .min_h(control_height(cx))
             .flex()
             .items_center()
             .child(side().child(self.status(cx)))
-            .child(Label::title(title).spoken("title"))
+            .when(fits, |el| el.child(Label::title(title).spoken("title")))
             .child(side().justify_end().child(self.look_button(cx)).child(self.pause_button(cx)).child(self.more_button(cx)))
     }
 
@@ -139,12 +151,20 @@ impl Library {
         // As wide as it would be for the longest name it could show, so that the search stays where it
         // is whatever the folder.
         let names = self.shown.list.folder_names.iter().map(|name| truncate(name, NAME)).chain([None, Some("")].map(|folder| self.folder_name(folder, cx)));
-        let widest = names.map(|name| div().h_0().overflow_hidden().pl(ROUND_NAME).child(Label::new(name).silent()));
+        let under = grown(ROUND_NAME, cx);
+        let room = self.room_for_name(window, cx);
+        let widest = names.map(move |name| div().h_0().max_w(under + room).overflow_hidden().pl(under).child(Label::new(name).silent()));
+        let most = grown(px(SEARCH.1), cx);
         div().flex_none().flex().justify_center().gap(GAP).child(
-            Tipped::new("find", tip).flex_1().min_w(px(SEARCH.0)).max_w(px(SEARCH.1)).child(field),
+            Tipped::new("find", tip).flex_1().min_w(px(SEARCH.0)).max_w(most).child(field),
         ).child(
             div().flex_none().flex().flex_col().child(div().flex().gap(TIGHT).child(self.folder_button(window, cx)).child(self.star_button(cx))).children(widest),
         )
+    }
+
+    /// How wide the name of the folder may be for the search to keep its least.
+    fn room_for_name(&self, window: &Window, cx: &Context<Self>) -> Pixels {
+        (page_width(window) - px(SEARCH.0) - GAP - grown(ROUND_NAME, cx)).max(px(0.0))
     }
 
     /// As its button says it: every folder, the expansions in none, or one.
@@ -174,7 +194,9 @@ impl Library {
         let khipu = self.khipu.clone();
         let create = cx.listener(|library, _: &(), window, cx| library.ask_name(super::dialogs::Naming::Folder, window, cx));
         let room = (window.viewport_size().height - px(300.0)).clamp(px(96.0), px(320.0));
-        let button = Button::new("folder", self.folder_name(chosen.as_deref(), cx)).subtle();
+        let (name, most) = (self.folder_name(chosen.as_deref(), cx), self.room_for_name(window, cx));
+        let tight = Face::BODY.width(&name, window, cx) > most;
+        let button = Button::new("folder", name).subtle().when(tight, |button| button.words(1.0, most));
         let button = button.leading(Icon::new(glyph::FOLDER)).trailing(Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)));
         Flyout::new(button).place(Place::below().width(MENU)).menu(move |menu, _, _| {
             let folders = folders.into_iter().map(|(folder, name, count)| {

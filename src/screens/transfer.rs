@@ -28,7 +28,7 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, Pixels, ScrollHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CARD_X, CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, WIDE};
+use khipu_kit::metrics::{CARD_X, GAP, RADIUS_LARGE, SECTION_GAP, WIDE, control_height};
 use khipu_kit::{Button, Dialog, Face, Glide, Ink, Item, Label, Line, Look, Modal, Scrolling, Theme};
 
 use crate::app::{AppState, TransferDirection};
@@ -44,7 +44,6 @@ const REST: Pixels = px(270.0);
 const LEAST: Pixels = px(112.0);
 const MOST: Pixels = px(360.0);
 /// One expansion that cannot be used, with the line over it.
-const ROW: f32 = 57.0;
 /// How many more than those in sight are drawn, on each side.
 const SPARE: usize = 8;
 /// With fewer folders than this, all and none are as quick by hand.
@@ -163,7 +162,7 @@ impl Transfer {
             let item = Item::new(name).detail(count.to_string()).checked(*goes).on_pick(move |_, window, cx| run(&(), window, cx));
             Line::new(("folder", i), item, &self.glide, i).tabbed()
         });
-        let height = CONTROL * pick.folders.len() as f32;
+        let height = control_height(cx) * pick.folders.len() as f32;
         let lines = self.glide.under(Look::controls(&Theme::of(cx).palette), div().flex().flex_col().children(lines));
         let list = Scrolling::new("folders", &self.scroll).melting(Theme::of(cx).palette.card).child(lines);
         let list = if pick.issues.is_empty() {
@@ -173,7 +172,7 @@ impl Transfer {
             let heading = div().pt(above).pb(GAP).child(Label::strong(t.import_partial).truncate());
             let above = height + above + GAP + Face::STRONG.line_height(cx);
             let left = rows(&pick.issues, above, &self.scroll, t, cx);
-            let bulk = if bulk.is_some() { CONTROL + WIDE } else { px(0.0) };
+            let bulk = if bulk.is_some() { control_height(cx) + WIDE } else { px(0.0) };
             list.max_h(room(window, bulk)).reading(t.import_partial).child(heading).child(left)
         };
         let total = match (blocked, pick.export) {
@@ -211,6 +210,12 @@ fn run<E: ?Sized, F: Fn(&mut AppState) + 'static>(khipu: &Khipu, f: F) -> impl F
     move |_, _, cx| khipu.change(cx, &f)
 }
 
+/// What a row of the list of what is left out takes.
+fn row_height(cx: &App) -> f32 {
+    let words = |face: Face| f32::from(face.line_height(cx));
+    words(Face::CODE) + words(Face::CAPTION) + 21.0
+}
+
 /// How high the list of what is left out can be, with `more` in the dialog than its words.
 fn room(window: &Window, more: Pixels) -> Pixels {
     (window.viewport_size().height - REST - more).clamp(LEAST, MOST)
@@ -220,9 +225,10 @@ fn room(window: &Window, more: Pixels) -> Pixels {
 /// down what `scroll` scrolls they start.
 fn rows(issues: &[Issue], above: Pixels, scroll: &ScrollHandle, t: &'static Strings, cx: &App) -> AnyElement {
     let p = Theme::of(cx).palette;
-    let first = f32::from(-scroll.offset().y - above) / ROW;
+    let tall = row_height(cx);
+    let first = f32::from(-scroll.offset().y - above) / tall;
     let first = (first.max(0.0) as usize).saturating_sub(SPARE);
-    let seen = (f32::from(MOST) / ROW) as usize + SPARE * 2;
+    let seen = (f32::from(MOST) / tall) as usize + SPARE * 2;
     let row = |(i, (place, trigger, issue)): (usize, &Issue)| {
         let why = match issue {
             ImportIssue::Duplicate => t.import_duplicate,
@@ -234,8 +240,8 @@ fn rows(issues: &[Issue], above: Pixels, scroll: &ScrollHandle, t: &'static Stri
         div()
             .id(i)
             .absolute()
-            .top(px(i as f32 * ROW))
-            .h(px(ROW))
+            .top(px(i as f32 * tall))
+            .h(px(tall))
             .left_0()
             .right_0()
             .px(CARD_X)
@@ -249,7 +255,7 @@ fn rows(issues: &[Issue], above: Pixels, scroll: &ScrollHandle, t: &'static Stri
     div()
         .relative()
         .flex_none()
-        .h(px(issues.len() as f32 * ROW + 2.0))
+        .h(px(issues.len() as f32 * tall + 2.0))
         .rounded(RADIUS_LARGE)
         .bg(p.paper)
         .border_1()

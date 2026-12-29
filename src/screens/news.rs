@@ -25,7 +25,7 @@
 //! **Not here:** what it says, and of which release (`crate::app::news`).
 
 use gpui::{App, Context, Div, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{SECTION_GAP, TIGHT, WIDE};
+use khipu_kit::metrics::{SECTION_GAP, TIGHT, WIDE, grown};
 use khipu_kit::{Button, Dialog, Face, Icon, Ink, Label, Modal, glyph, tag};
 
 use crate::app::news::{Item, RELEASE, items};
@@ -107,7 +107,7 @@ fn item(new: Item, cx: &App) -> Div {
         .child(Label::strong(new.title).wrap())
         .child(Label::new(new.line).ink(Ink::Secondary).wrap())
         .children(way);
-    let icon = div().flex_none().size(px(32.0)).flex().items_center().justify_center().child(Icon::new(new.icon).size(px(22.0)).ink(Ink::Accent));
+    let icon = div().flex_none().size(grown(px(32.0), cx)).flex().items_center().justify_center().child(Icon::new(new.icon).size(px(22.0)).ink(Ink::Accent));
     div().flex().items_start().gap(WIDE).child(icon).child(words)
 }
 

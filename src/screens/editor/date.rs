@@ -28,7 +28,7 @@
 
 use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, Role, Subscription, Toggled, Window, div, prelude::*, px};
 use khipu_kit::keys::{self, Down, Up, focus_ring};
-use khipu_kit::metrics::{CHECKBOX, GAP, RADIUS, TIGHT, WIDE};
+use khipu_kit::metrics::{CHECKBOX, GAP, RADIUS, TIGHT, WIDE, grown};
 use khipu_kit::motion::{BOUNCE, LEAVE, Spring};
 use khipu_kit::{Editor as Field, Face, FieldEvent, Glide, Ink, Label, Look, Segmented, TextField, Theme};
 
@@ -191,7 +191,7 @@ impl Date {
                     .flex_col()
                     .gap(TIGHT)
                     .child(Label::new(t.format_label).silent())
-                    .child(div().w(px(220.0)).child(TextField::new(&self.format, t.format_label).code())),
+                    .child(div().w(grown(px(220.0), cx)).child(TextField::new(&self.format, t.format_label).code())),
             )
             .children(month)
     }

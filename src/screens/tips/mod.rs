@@ -38,7 +38,7 @@ use std::collections::BTreeSet;
 use gpui::{
     AnyElement, App, Context, Div, FocusHandle, Focusable, KeyDownEvent, Pixels, Role, ScrollHandle, Subscription, Window, canvas, div, prelude::*, px,
 };
-use khipu_kit::metrics::{GAP, ROW_GAP, STACK_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{GAP, ROW_GAP, STACK_GAP, TIGHT, WIDE, grown, page_margin};
 use khipu_kit::motion::{SETTLE, Spring};
 use khipu_kit::{Button, Expander, Face, Glide, Icon, Ink, Label, Look, Scrolling, Theme, glyph, heading, inset};
 
@@ -223,7 +223,7 @@ impl Render for Tips {
         let said = topics(self.khipu.model.read(cx), cx);
         let said: Vec<Div> = said.into_iter().enumerate().map(|(i, topic)| self.topic(i, topic, going == Some(i), window, cx)).collect();
         let said = self.glide.under(Look::controls(&Theme::of(cx).palette), div().flex().flex_col().children(said));
-        let column = div().w_full().max_w(COLUMN).flex().flex_col().gap(px(28.0)).child(self.lead(window, cx)).child(said);
+        let column = div().w_full().max_w(grown(COLUMN, cx)).flex().flex_col().gap(px(28.0)).child(self.lead(window, cx)).child(said);
         let scroll = self.khipu.memory.tips.read(cx).scroll.clone();
         div()
             .track_focus(&self.root)

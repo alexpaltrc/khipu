@@ -27,7 +27,7 @@
 
 use gpui::{Context, CursorStyle, FocusHandle, Role, SharedString, Subscription, Window, div, prelude::*, px};
 use khipu_kit::keys::{focus_ring, is_keyed};
-use khipu_kit::metrics::{CARD_X, CARD_Y, CONTROL, GAP, RADIUS, WIDE};
+use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, WIDE, control_height, grown};
 use khipu_kit::motion::{ARRIVE, LEAVE, Presence, Spring};
 use khipu_kit::{Button, CardRow, Face, Ink, Label, Theme, Unfold, glyph};
 
@@ -119,8 +119,8 @@ impl Render for ShortcutBox {
             .id("keys")
             .relative()
             .flex_none()
-            .w(width.max(BOX))
-            .h(CONTROL)
+            .w(width.max(grown(BOX, cx)))
+            .h(control_height(cx))
             .px(WIDE)
             .flex()
             .items_center()

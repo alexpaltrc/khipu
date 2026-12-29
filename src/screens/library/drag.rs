@@ -35,13 +35,13 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{Bounds, Context, Instant, MouseUpEvent, Pixels, Point, Window, div, point, prelude::*, px};
-use khipu_kit::metrics::WIDE;
+use khipu_kit::metrics::{WIDE, grown};
 use khipu_kit::motion::{ARRIVE, BOUNCE, GLIDE, LEAVE, SETTLE, STRETCH, Spring, span};
 use khipu_kit::{Face, Ink, Label, Theme};
 
 use super::face::{self, Dress};
 use super::plan::Plan;
-use super::{Entry, FOOT, Levels, Library};
+use super::{Entry, Levels, Library};
 
 /// How far the pointer goes before it is a drag. Turning back does not undo it.
 const PULL: f64 = 18.0;
@@ -162,7 +162,7 @@ impl Library {
         let (area, shown) = (self.area.get(), &self.shown);
         if let Some(carry) = &mut self.carry {
             let mut reach = area.view;
-            reach.size.height -= FOOT;
+            reach.size.height -= self.plan.foot;
             let place = reach.contains(&carry.pointer).then(|| self.plan.at(carry.pointer - area.origin, shown.len())).flatten();
             carry.over = place.map(|place| shown.entry(place).trigger.clone()).filter(|trigger| !carry.has(trigger));
         }
@@ -366,7 +366,7 @@ impl Library {
 fn hand_at(carry: &Carry, plan: &Plan, view: Bounds<Pixels>, piled: f32) -> Point<Pixels> {
     let at = carry.pointer - carry.hold - view.origin;
     let right = (view.size.width - plan.size.width).max(px(0.0));
-    let bottom = view.size.height - FOOT - plan.size.height - px(STEP.1 * piled);
+    let bottom = view.size.height - plan.foot - plan.size.height - px(STEP.1 * piled);
     point(at.x.clamp(px(0.0), right), at.y.min(bottom))
 }
 
@@ -389,14 +389,15 @@ fn speed(view: Bounds<Pixels>, y: Pixels) -> f32 {
 /// How many go, on the corner of the card.
 fn number(count: usize, share: f32, cx: &gpui::App) -> impl IntoElement + use<> {
     let p = Theme::of(cx).palette;
-    let size = COUNT * share;
+    let whole = grown(COUNT, cx);
+    let size = whole * share;
     // From its middle.
-    div().absolute().top(-COUNT / 2.0).right(-COUNT / 2.0).h(COUNT).min_w(COUNT).flex().items_center().justify_center().child(
+    div().absolute().top(-whole / 2.0).right(-whole / 2.0).h(whole).min_w(whole).flex().items_center().justify_center().child(
         div()
             .h(size)
             .min_w(size)
             .px(px(6.0 * share.min(1.0)))
-            .rounded(COUNT)
+            .rounded(whole)
             .bg(p.accent_fill)
             .flex()
             .items_center()

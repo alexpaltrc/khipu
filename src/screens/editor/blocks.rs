@@ -34,7 +34,7 @@ use gpui::{
     prelude::*, px,
 };
 use khipu_kit::keys::{focus_ring, is_keyed};
-use khipu_kit::metrics::{GAP, RADIUS_LARGE, ROW_GAP, TIGHT, WIDE};
+use khipu_kit::metrics::{GAP, RADIUS_LARGE, ROW_GAP, TIGHT, WIDE, grown};
 use khipu_kit::motion::Presence;
 use khipu_kit::{Face, Icon, Ink, Label, Theme, glyph};
 
@@ -43,7 +43,6 @@ use crate::i18n::Strings;
 use crate::screens::Khipu;
 use crate::yaml::date_blocks::{Block, Drawn, FIELDS, SEPARATORS, insert_index, reordered};
 
-const CHIP: Pixels = px(28.0);
 const CORNER: Pixels = px(6.0);
 const BETWEEN: Pixels = px(6.0);
 const CARET: Pixels = px(2.0);
@@ -89,13 +88,17 @@ pub struct Blocks {
     pieces: Vec<FocusHandle>,
 }
 
+fn chip_height(cx: &App) -> Pixels {
+    Face::BODY.around(px(28.0), cx)
+}
+
 fn chip(block: Block, label: SharedString, cx: &App) -> Div {
     let p = Theme::of(cx).palette;
     let field = !block.is_separator();
     let label = Label::new(label).silent();
     div()
         .flex_none()
-        .h(CHIP)
+        .h(chip_height(cx))
         .flex()
         .items_center()
         .px(ROW_GAP)
@@ -206,7 +209,7 @@ impl Blocks {
         }
         let over = self.caret.is_shown();
         let caret = self.caret.frame(window, cx).map(|(at, share)| {
-            div().absolute().left(at.x).top(at.y).w(CARET).h(CHIP).rounded_full().bg(p.accent).opacity(share)
+            div().absolute().left(at.x).top(at.y).w(CARET).h(chip_height(cx)).rounded_full().bg(p.accent).opacity(share)
         });
         let chips: Vec<_> = blocks.iter().enumerate().map(|(i, &block)| self.placed_chip(i, block, t, window, cx)).collect();
         let room = self.room.clone();
@@ -217,7 +220,7 @@ impl Blocks {
             .role(Role::List)
             .aria_label(t.preset_custom)
             .relative()
-            .min_h(px(46.0))
+            .min_h(chip_height(cx) + GAP * 2.0 + px(2.0))
             .px(ROW_GAP)
             .py(GAP)
             .rounded(RADIUS_LARGE)
@@ -257,7 +260,7 @@ impl Blocks {
         let cross = div()
             .id(("cross", i))
             .relative()
-            .w(px(26.0))
+            .w(grown(px(26.0), cx))
             .h_full()
             .flex()
             .items_center()

@@ -105,10 +105,11 @@ impl Open {
 /// How the window opens the first time is how most people will always see it.
 #[test]
 fn the_default_window_has_room_for_the_preview_beside_the_form() {
+    let cx = khipu_kit::studio::app();
     let width = crate::display::DEFAULT_SIZE.width;
-    let (form, beside) = columns(width - page_margin(width) * 2.0);
-    assert!(beside && form >= FORM_LEAST);
-    assert!(!columns(crate::display::MIN_SIZE.width).1, "the smallest has none");
+    let (form, beside) = cx.read(|cx| columns(width - page_margin(width) * 2.0, cx));
+    assert!(beside.is_some() && form >= FORM_LEAST);
+    assert!(cx.read(|cx| columns(crate::display::MIN_SIZE.width, cx)).1.is_none(), "the smallest has none");
 }
 
 impl Open {

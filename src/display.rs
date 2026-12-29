@@ -38,7 +38,8 @@ pub const DEFAULT_SIZE: Size<Pixels> = size(px(1240.0), px(840.0));
 /// above Guardar, and at 540 it has room for about five.
 pub const MIN_SIZE: Size<Pixels> = size(px(620.0), px(540.0));
 
-/// How much to scale the letters, given the height of the screen without its taskbar.
+/// How much to scale the letters, given the height of the screen without its taskbar. Whoever asked
+/// Windows for larger text gets it on top of this.
 ///
 /// The sizes themselves are Windows 11's own, so on any ordinary screen this is exactly 1. Only a
 /// short laptop panel pulls it in, and only slightly: a tenth smaller buys back a row or two without

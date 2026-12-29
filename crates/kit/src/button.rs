@@ -35,7 +35,7 @@ use crate::glide::Glide;
 use crate::icon::Icon;
 use crate::keys::{focus_ring, is_keyed, shortcut};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{CONTROL, GAP, RADIUS, ROW_GAP, WIDE};
+use crate::metrics::{GAP, RADIUS, ROW_GAP, WIDE, control_height};
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring, span};
 use crate::theme::{Palette, Theme, mix};
 use crate::tip::Tip;
@@ -367,7 +367,7 @@ impl RenderOnce for Button {
             () if self.offers && enabled => p.accent_text,
             () => ink,
         };
-        let radius = if self.round { CONTROL / 2.0 } else { RADIUS };
+        let radius = if self.round { control_height(cx) / 2.0 } else { RADIUS };
         let ink = if boxed { p.on_control(ink) } else { ink };
         // In a contrast theme, what is in the box is in the only ink that can be read there.
         let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
@@ -385,7 +385,7 @@ impl RenderOnce for Button {
         let target = self.glide.filter(|_| enabled).map(|(glide, key)| glide.target(key));
         let button = div().relative().flex().flex_none().items_center().justify_center().gap(GAP).children(surface).children(target);
         let button = match self.kind {
-            Kind::Icon(_) => button.size(CONTROL).children(icons.into_iter().map(|(glyph, large, there)| {
+            Kind::Icon(_) => button.size(control_height(cx)).children(icons.into_iter().map(|(glyph, large, there)| {
                 let icon = Icon::new(glyph).drawn(large * (1.0 - SINK * press));
                 div().absolute().inset_0().flex().items_center().justify_center().opacity(there).child(icon)
             })),
@@ -395,7 +395,7 @@ impl RenderOnce for Button {
                 let pad = if kind == Kind::Subtle { ROW_GAP } else { WIDE };
                 let pad = ICON_PAD + (pad - ICON_PAD) * share;
                 button
-                    .h(CONTROL)
+                    .h(control_height(cx))
                     .px(pad)
                     .gap(GAP * share)
                     .children(self.leading.map(inside))

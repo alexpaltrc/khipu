@@ -67,7 +67,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{App, Context, Div, Entity, Pixels, RenderImage, Subscription, div, prelude::*, px};
-use khipu_kit::metrics::{GAP, TIGHT};
+use khipu_kit::metrics::{GAP, TIGHT, grown};
 use khipu_kit::{Icon, Ink, Label, Theme, glyph};
 
 use crate::app::{AppState, ListCache};
@@ -136,7 +136,7 @@ fn live(words: Label, ink: Ink, matches: Vec<std::ops::Range<usize>>, cx: &App) 
         .flex_initial()
         .min_w_0()
         .flex()
-        .pl(GAP + CLOCK + TIGHT)
+        .pl(GAP + grown(CLOCK, cx) + TIGHT)
         .pr(GAP)
         .child(pill.when(p.contrast, |el| el.border_1().border_color(p.accent)))
         .child(clock)

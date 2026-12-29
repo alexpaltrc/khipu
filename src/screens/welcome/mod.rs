@@ -41,7 +41,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Context, Div, Entity, FocusHandle, Focusable, Pixels, RenderImage, Role, ScrollHandle, Subscription, Task, Window, black,
     div, img, prelude::*, px,
 };
-use khipu_kit::metrics::{CONTROL, ROW_GAP, SECTION_GAP, TIGHT, WIDE, page_margin};
+use khipu_kit::metrics::{ROW_GAP, SECTION_GAP, TIGHT, WIDE, control_height, grown, page_margin};
 use khipu_kit::motion::{ARRIVE, Cascade, LEAVE, SETTLE, Spring};
 use khipu_kit::{Button, Face, Ink, Label, Scrolling, Theme};
 
@@ -213,13 +213,13 @@ impl Welcome {
     }
 
     /// How wide a step can be in this window.
-    fn width(&self, window: &Window) -> Pixels {
+    fn width(&self, window: &Window, cx: &App) -> Pixels {
         let all = window.viewport_size().width;
-        COLUMN.min(all - page_margin(all) * 2.0)
+        grown(COLUMN, cx).min(all - page_margin(all) * 2.0)
     }
 
     fn body(&mut self, share: &[f32], window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let page = div().w_full().max_w(COLUMN).flex().flex_col().items_center();
+        let page = div().w_full().max_w(grown(COLUMN, cx)).flex().flex_col().items_center();
         match self.shown {
             0 => self.hello(page, share, window, cx),
             1 => self.what(page, share, window, cx),
@@ -265,8 +265,8 @@ impl Welcome {
             demo::playing(&examples, heads, clock, cx)
         };
         page.child(self.piece(share[0], title(t.onboarding_what_title)))
-            .child(self.piece(share[1], paragraph("what", t.onboarding_what_body, self.width(window), window, cx)).pt(ROW_GAP))
-            .child(self.piece(share[2], demo.max_w(PICTURE)).pt(APART))
+            .child(self.piece(share[1], paragraph("what", t.onboarding_what_body, self.width(window, cx), window, cx)).pt(ROW_GAP))
+            .child(self.piece(share[2], demo.max_w(grown(PICTURE, cx))).pt(APART))
     }
 
     fn try_it(&mut self, page: Div, share: &[f32], window: &Window, cx: &mut Context<Self>) -> Div {
@@ -289,9 +289,9 @@ impl Welcome {
             .grid()
             .grid_cols(1)
             .child(place(said, div().text_center().child(success).into_any_element()))
-            .child(place(hint, sentence("astray", t.onboarding_try_hint, hint > 0.0, self.width(window), window, cx).into_any_element()));
+            .child(place(hint, sentence("astray", t.onboarding_try_hint, hint > 0.0, self.width(window, cx), window, cx).into_any_element()));
         page.child(self.piece(share[0], title(t.onboarding_try_title)))
-            .child(self.piece(share[1], sentence("try", t.onboarding_try_body, true, self.width(window), window, cx)).pt(ROW_GAP))
+            .child(self.piece(share[1], sentence("try", t.onboarding_try_body, true, self.width(window, cx), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[2], self.trial.clone()).pt(APART))
             .child(self.piece(share[2], answers).pt(SECTION_GAP))
     }
@@ -301,8 +301,8 @@ impl Welcome {
         let moment = if cx.reduce_motion() { Moment::STILL } else { gesture::moment(self.reel.frame(gesture::rest, window, cx)) };
         let quit = fill(t.onboarding_quit_body, &[("quit", t.tray_quit)]);
         page.child(self.piece(share[0], title(t.onboarding_close_title)))
-            .child(self.piece(share[1], paragraph("where", t.onboarding_where_body, self.width(window), window, cx)).pt(ROW_GAP))
-            .child(self.piece(share[1], paragraph("quit", &quit, self.width(window), window, cx)).pt(ROW_GAP))
+            .child(self.piece(share[1], paragraph("where", t.onboarding_where_body, self.width(window, cx), window, cx)).pt(ROW_GAP))
+            .child(self.piece(share[1], paragraph("quit", &quit, self.width(window, cx), window, cx)).pt(ROW_GAP))
             .child(self.piece(share[2], Tray::new(moment).scale(enlarged(window))).pt(APART))
     }
 
@@ -319,7 +319,7 @@ impl Welcome {
             _ if model.autostart_enabled => t.onboarding_autostart_note.to_owned(),
             _ => t.onboarding_autostart_off_note.to_owned(),
         };
-        let most = TIP.min(window.viewport_size().width - page_margin(window.viewport_size().width) * 2.0);
+        let most = grown(TIP, cx).min(window.viewport_size().width - page_margin(window.viewport_size().width) * 2.0);
         let wide = Face::CAPTION.balanced(&tip, most, window, cx);
         self.piece(share, div().w(wide).text_center().child(Label::caption(tip).ink(Ink::Secondary).wrap().spoken("tip")))
     }
@@ -350,8 +350,8 @@ impl Welcome {
         let going_on = Button::new("next", on).accent().focus(&self.next).on_click(cx.listener(|welcome, _, window, cx| welcome.forward(window, cx)));
         div()
             .w_full()
-            .max_w(COLUMN)
-            .h(CONTROL)
+            .max_w(grown(COLUMN, cx))
+            .h(control_height(cx))
             .flex()
             .items_center()
             .child(div().flex_1().flex().children((back > 0.0).then(|| div().opacity(back).child(going_back.disabled(step == 0)))))

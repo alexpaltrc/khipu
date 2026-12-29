@@ -7,6 +7,9 @@ was published.
 
 ### Changed
 
+- Khipu follows the text size of Windows (Accessibility › Text size), and changes with it while open.
+  Letters, icons, controls, rows and the title bar grow together, and what no longer fits scrolls or goes
+  to another line. No text is under 12 px, not even on a short screen.
 - One theme turns into the next in 260 ms, as Mica does (`crates/kit/src/turn.rs`). Every colour goes its
   own way, and words change at once at the moment the new ones read better. It is immediate in a contrast
   theme and without Windows' animations, goes on from the colours seen if it changes its mind, and leaves

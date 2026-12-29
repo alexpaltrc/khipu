@@ -34,10 +34,10 @@ use gpui::{
 };
 
 use crate::button::Button;
-use crate::frame::BAR;
+use crate::frame::bar;
 use crate::keys::{Accept, Dismiss, Trap};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{CONTROL, GAP, RADIUS_LARGE, SECTION_GAP, TIGHT};
+use crate::metrics::{GAP, RADIUS_LARGE, SECTION_GAP, TIGHT, control_height, grown};
 use crate::motion::{Presence, span};
 use crate::scroll::Scrolling;
 use crate::theme::{Theme, faint};
@@ -227,12 +227,12 @@ impl RenderOnce for Dialog {
             .flex_col()
             .gap(TIGHT)
             // Level with what is at the other end.
-            .when(!self.header.is_empty(), |el| el.min_h(CONTROL).justify_center())
+            .when(!self.header.is_empty(), |el| el.min_h(control_height(cx)).justify_center())
             .child(Label::new(self.title.clone()).silent().face(self.face).wrap())
             .children(self.about.map(|about| voice::read(&said, Label::new(about).ink(Ink::Secondary).wrap())));
         let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
         // Level with the first line of the title.
-        let line = self.face.line_height(cx).max(CONTROL);
+        let line = self.face.line_height(cx).max(control_height(cx));
         let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().h(line).flex().items_center().gap(TIGHT).children(self.header)));
         // The bar goes in the margin of the card, not over what it scrolls.
         let body = (!self.body.is_empty()).then(|| {
@@ -241,7 +241,7 @@ impl RenderOnce for Dialog {
             div().relative().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(page)
         });
         let actions = (!self.actions.is_empty())
-            .then(|| div().flex_none().pt(px(8.0)).flex().justify_end().gap(GAP).opacity(part(0.5, 1.0)).children(self.actions));
+            .then(|| div().flex_none().pt(px(8.0)).flex().flex_wrap().justify_end().gap(GAP).opacity(part(0.5, 1.0)).children(self.actions));
 
         let dismiss = std::rc::Rc::new(self.on_dismiss);
         let outside = dismiss.clone();
@@ -261,7 +261,7 @@ impl RenderOnce for Dialog {
             })
             .relative()
             .top(window.pixel_snap(self.rise * (1.0 - phase)))
-            .w(self.width.min(view.width - (PAD + CLEAR) * 2.0))
+            .w(grown(self.width, cx).min(view.width - (PAD + CLEAR) * 2.0))
             .max_h(view.height - CLEAR * 2.0)
             .p(PAD)
             .flex()
@@ -292,7 +292,7 @@ impl RenderOnce for Dialog {
                 }
             });
 
-        let behind = cover().top(BAR).when(open, |el| {
+        let behind = cover().top(bar(cx)).when(open, |el| {
             el.occlude().on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.prevent_default();
                 if let Some(dismiss) = outside.as_ref() {

@@ -34,7 +34,7 @@ use gpui::{
 
 use crate::keys::is_keyed;
 use crate::label::{Ink, Label};
-use crate::metrics::{GAP, RADIUS};
+use crate::metrics::{GAP, RADIUS, grown};
 use crate::motion::Presence;
 use crate::theme::Theme;
 
@@ -117,7 +117,7 @@ impl Tip {
                 .child(Label::caption(name.clone()).silent().wrap())
                 .when_some(keys, |el, keys| el.child(Label::caption(format!(" ({keys})")).silent().ink(Ink::Secondary)));
             let bubble = div()
-                .max_w(WIDEST)
+                .max_w(grown(WIDEST, cx))
                 .px(GAP)
                 .py(px(5.0))
                 .rounded(RADIUS)

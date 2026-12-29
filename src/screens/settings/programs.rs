@@ -23,7 +23,7 @@
 //! **Not here:** which windows are programs, and what keeping quiet is (`crate::exclusions`).
 
 use gpui::{Context, FocusHandle, Subscription, Window, div, prelude::*, px};
-use khipu_kit::metrics::{CARD_X, CONTROL, GAP};
+use khipu_kit::metrics::{CARD_X, GAP, control_height, grown};
 use khipu_kit::motion::{LEAVE, SETTLE, Spring, span};
 use khipu_kit::{Button, CardRow, Icon, Ink, Item, Label, Place, Popup, Unfold, glyph};
 
@@ -114,7 +114,7 @@ impl Programs {
             .gap(GAP)
             .child(div().min_w_0().child(Label::new(app.name.clone()).truncate().spoken("name")))
             .child(div().flex_1().min_w_0().child(Label::caption(app.exe.clone()).ink(Ink::Secondary).truncate()));
-        let line = div().h(CONTROL).flex().items_center().gap(GAP).opacity(span(share, 0.55, 1.0)).child(names).child(cross);
+        let line = div().h(control_height(cx)).flex().items_center().gap(GAP).opacity(span(share, 0.55, 1.0)).child(names).child(cross);
         Unfold::new(app.exe.clone(), share).child(line)
     }
 }
@@ -147,7 +147,7 @@ impl Render for Programs {
                 programs.offer(open, window, cx);
             }));
         let (open, khipu) = (self.open.clone(), self.khipu.clone());
-        let menu = self.menu.menu(Place::below().end().width(MENU), window, cx, move |menu, _, _| {
+        let menu = self.menu.menu(Place::below().end().width(MENU), window, cx, move |menu, _, cx| {
             let menu = menu.named(title);
             if open.is_empty() {
                 return menu.item(Item::new(none).disabled(true));
@@ -156,7 +156,7 @@ impl Render for Programs {
                 let khipu = khipu.clone();
                 Item::new(app.name.clone()).detail(app.exe.clone()).on_pick(move |_, _, cx| khipu.change(cx, |model| model.exclude_app(app.clone())))
             });
-            menu.items(items).scrolling(LONGEST)
+            menu.items(items).scrolling(grown(LONGEST, cx))
         });
         let add = div().relative().child(self.menu.anchor(cx)).child(add).children(menu);
         div()
