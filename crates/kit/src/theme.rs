@@ -26,6 +26,9 @@
 
 use gpui::{App, BoxShadow, Global, HighlightStyle, Hsla, Rgba, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, black, px, white};
 
+/// How much of a surface there is over Mica.
+const LAID: f32 = 0.7;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Palette {
     pub light: bool,
@@ -164,7 +167,7 @@ impl Palette {
             stroke: hex(0x868686),
             text: hex(0x1B1B1B),
             secondary: hex(0x5F5F5F),
-            tertiary: hex(0x707070),
+            tertiary: hex(0x696969),
             disabled: hex(0xA0A0A0),
             hover: wash(6.0),
             selected: wash(9.0),
@@ -432,13 +435,19 @@ impl Theme {
         if self.mica && self.palette.mica { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque }
     }
 
-    /// The page: nine tenths of the window's colour over Mica, or all of it without.
-    pub fn page(&self) -> Hsla {
-        self.page_over(self.backdrop())
+    /// Whether a page has Mica behind it instead of a colour.
+    fn on_mica(&self) -> bool {
+        self.backdrop() != WindowBackgroundAppearance::Opaque
     }
 
-    pub(crate) fn page_over(&self, backdrop: WindowBackgroundAppearance) -> Hsla {
-        self.palette.window.opacity(if backdrop == WindowBackgroundAppearance::Opaque { 1.0 } else { 0.9 })
+    /// What a page is painted with: over Mica, nothing.
+    pub fn page(&self) -> Hsla {
+        if self.on_mica() { self.palette.window.opacity(0.0) } else { self.palette.window }
+    }
+
+    /// One of the palette's surfaces as it lies on a page: over Mica, some of it comes through.
+    pub fn laid(&self, surface: Hsla) -> Hsla {
+        if self.on_mica() { surface.opacity(LAID) } else { surface }
     }
 }
 
@@ -466,6 +475,45 @@ mod tests {
         assert_eq!((bytes_of(p.control), bytes_of(p.on_control(p.danger))), (button_face, button_text));
     }
 
+    /// What Mica makes of a wallpaper of one colour: as light as the theme's own page, with some of its hue.
+    fn mica_over(wallpaper: Hsla, p: &Palette) -> Hsla {
+        let light = |c: [f32; 3]| 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+        let rgb = |c: Hsla| { let c = c.to_rgb(); [c.r, c.g, c.b] };
+        let (page, paper) = (light(rgb(p.window)), rgb(wallpaper));
+        let moved = paper.map(|v| v + page - light(paper));
+        let (least, most) = (moved.iter().copied().fold(f32::MAX, f32::min), moved.iter().copied().fold(f32::MIN, f32::max));
+        let fit = moved.map(|v| {
+            let v = if least < 0.0 { page + (v - page) * page / (page - least) } else { v };
+            if most > 1.0 { page + (v - page) * (1.0 - page) / (most - page) } else { v }
+        });
+        let tinted = Hsla::from(Rgba { r: fit[0], g: fit[1], b: fit[2], a: 1.0 });
+        mix(tinted, p.window, if p.light { 0.5 } else { 0.8 })
+    }
+
+    /// Whatever the wallpaper, on the page itself and on a card that lets it through.
+    #[test]
+    fn words_can_be_read_over_mica() {
+        let wallpapers = [0xFFFFFF, 0x000000, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x7A1FA2].map(hex);
+        for palette in [Theme::default().palette, Palette::dark([0x4C, 0xC2, 0xFF])] {
+            let theme = Theme { palette, mica: true, ..Theme::default() };
+            assert_eq!(theme.page().a, 0.0, "nothing is over Mica");
+            for ground in wallpapers.map(|wallpaper| mica_over(wallpaper, &palette)) {
+                let laid = [palette.card, palette.sunken, palette.paper].map(|surface| mix(ground, surface, theme.laid(surface).a));
+                for ink in [palette.text, palette.secondary, palette.tertiary, palette.danger, palette.caution, palette.success, palette.accent_text] {
+                    for ground in [ground, laid[0], laid[1], laid[2]] {
+                        let ratio = apart(ink, ground);
+                        assert!(ratio >= 4.5, "{:?} on {:?}: {ratio}", ink.to_rgb(), ground.to_rgb());
+                    }
+                }
+            }
+        }
+        // The themes that are a colour of their own, and a Windows without it, have all of theirs.
+        for (palette, mica) in [(Palette::khipu(), true), (Palette::ultra_dark([0; 3]), true), (Theme::default().palette, false)] {
+            let theme = Theme { palette, mica, ..Theme::default() };
+            assert_eq!((theme.page(), theme.laid(palette.card)), (palette.window, palette.card));
+        }
+    }
+
     fn bytes_of(color: Hsla) -> [u8; 3] {
         let c = color.to_rgb();
         assert_eq!(c.a, 1.0);
@@ -479,7 +527,7 @@ mod tests {
             for ink in [p.text, p.secondary, p.tertiary, p.danger, p.caution, p.success] {
                 for (ink, surface) in [(ink, p.window), (ink, p.card), (ink, p.paper), (p.on_control(ink), p.control)] {
                     let ratio = apart(ink, surface);
-                    assert!(ratio >= 4.4, "{:?} on {:?}: {ratio}", ink.to_rgb(), surface.to_rgb());
+                    assert!(ratio >= 4.5, "{:?} on {:?}: {ratio}", ink.to_rgb(), surface.to_rgb());
                 }
             }
         }

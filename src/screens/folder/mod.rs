@@ -433,6 +433,6 @@ impl Render for Folder {
             .px(margin)
             .pt(margin - TIGHT)
             .child(header.min_h(CONTROL))
-            .child(Scrolling::new("page", &self.scroll).melting(Theme::of(cx).palette.window).flex_1().mx(-WIDE).child(page))
+            .child(Scrolling::new("page", &self.scroll).melting(Theme::of(cx).page()).flex_1().mx(-WIDE).child(page))
     }
 }

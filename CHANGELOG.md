@@ -7,6 +7,9 @@ was published.
 
 ### Changed
 
+- Mica shows whole behind the pages and the title bar: nothing is painted over it, and the cards that
+  lie on it let some through. What scrolls under an edge is cut at a line there, as Mica has no colour
+  to melt into. The faintest grey on light goes a step darker, to stay above 4.5:1 over any wallpaper.
 - The theme is chosen from a menu, like the language, instead of going round with each press.
 - Page titles, and the name on the welcome screen, are 28/36, the size Windows gives a title.
 - Words and icons in the accent take the shade Windows means for text (Dark2 on light, Light3 on dark),

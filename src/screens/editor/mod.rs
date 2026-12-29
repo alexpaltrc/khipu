@@ -368,7 +368,7 @@ impl Render for Editor {
         self.foot.update(cx, |foot, _| foot.width = whole);
         let scroll = self.khipu.memory.editor.read(cx).scroll.clone();
         // The bar and the rings of the keyboard go in the margin.
-        let form = Scrolling::new("form", &scroll).melting(Theme::of(cx).palette.window).flex_1().mx(-WIDE).child(
+        let form = Scrolling::new("form", &scroll).melting(Theme::of(cx).page()).flex_1().mx(-WIDE).child(
             div().px(WIDE).pt(TIGHT).pb(px(8.0)).flex().flex_col().gap(PART).child(step("1", first, boxes, cx)).child(second),
         );
         let columns = div()

@@ -24,7 +24,7 @@
 
 use gpui::{AnyElement, App, BoxShadow, Div, Hsla, Pixels, Point, black, div, prelude::*, px, relative};
 use khipu_kit::metrics::{CARD_X, CARD_Y, GAP, RADIUS, TIGHT, WIDE};
-use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph};
+use khipu_kit::{Face, Icon, Ink, Label, Palette, Theme, Tick, Tipped, glyph, mix};
 
 use super::Entry;
 use super::plan::{CARD_LINES, Look, Plan};
@@ -86,7 +86,8 @@ pub fn spoken(model: &AppState, row: &Entry) -> String {
 
 /// Fills the place it is put in.
 pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Div {
-    let p = Theme::of(cx).palette;
+    let theme = Theme::of(cx);
+    let p = theme.palette;
     let grid = dress.plan.look == Look::Grid;
     let face = div()
         .absolute()
@@ -96,7 +97,8 @@ pub fn face(row: &Entry, dress: &Dress, cx: &App) -> Div {
         .when(grid, |el| {
             let shadow = black().opacity(dress.raised * if p.light { 22.0 } else { 70.0 } / 255.0);
             let shadow = (!p.contrast && dress.raised > 0.0).then(|| BoxShadow::new(px(0.0), px(2.0), shadow).blur_radius(px(8.0)));
-            el.rounded(RADIUS).bg(p.card).border_1().border_color(p.hairline).shadow(shadow.into_iter().collect())
+            // Whole once it is up: its shadow is under it.
+            el.rounded(RADIUS).bg(mix(theme.laid(p.card), p.card, dress.raised)).border_1().border_color(p.hairline).shadow(shadow.into_iter().collect())
         })
         .children(washes(dress, &p));
     match dress.plan.look {

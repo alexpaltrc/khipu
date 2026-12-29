@@ -43,13 +43,15 @@ fn frame(cx: &App) -> Div {
 
 /// A part of a page with a box of its own.
 pub fn section(cx: &App) -> Div {
-    frame(cx).bg(Theme::of(cx).palette.card).p(SECTION_PAD)
+    let theme = Theme::of(cx);
+    frame(cx).bg(theme.laid(theme.palette.card)).p(SECTION_PAD)
 }
 
 /// A sample, sunk into what it is in.
 pub fn inset(cx: &App) -> Div {
-    let p = Theme::of(cx).palette;
-    div().rounded(RADIUS).bg(p.sunken).border_1().border_color(p.hairline).px(WIDE).py(ROW_GAP)
+    let theme = Theme::of(cx);
+    let p = theme.palette;
+    div().rounded(RADIUS).bg(theme.laid(p.sunken)).border_1().border_color(p.hairline).px(WIDE).py(ROW_GAP)
 }
 
 /// A few words in a box, such as the way to somewhere.
@@ -78,9 +80,10 @@ impl ParentElement for Card {
 
 impl RenderOnce for Card {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = Theme::of(cx).palette;
+        let theme = Theme::of(cx);
+        let p = theme.palette;
         let rows = self.rows.into_iter().enumerate().map(|(i, row)| div().when(i > 0, |el| el.border_t_1().border_color(p.hairline)).child(row));
-        div().flex().flex_col().gap(GAP).children(self.title.map(heading)).child(frame(cx).bg(p.paper).children(rows))
+        div().flex().flex_col().gap(GAP).children(self.title.map(heading)).child(frame(cx).bg(theme.laid(p.paper)).children(rows))
     }
 }
 

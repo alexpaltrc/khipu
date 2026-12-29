@@ -72,7 +72,10 @@ impl Library {
         }
         let scrolling = Scrolling::rows("list", &self.scroll, lines).size_full();
         let above = (-self.scroll.0.borrow().base_handle.offset().y / TOP_FADE).clamp(0.0, 1.0);
-        let fades = p.ring().is_none().then(|| [edge(p.window, above, true), edge(p.window, 1.0, false)]);
+        let page = Theme::of(cx).page();
+        let fades = (!p.contrast && page.a > 0.0).then(|| [edge(page, above, true), edge(page, 1.0, false)]);
+        // Mica has no colour to melt into. The foot of the list is the foot of the window.
+        let line = (page.a == 0.0).then(|| div().absolute().top_0().left(WIDE).right(WIDE).h(px(1.0)).bg(p.hairline.opacity(above)));
 
         div()
             .flex_1()
@@ -91,6 +94,7 @@ impl Library {
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::pressed_beside)),
             )
             .children(fades.into_iter().flatten())
+            .children(line)
             // Whole, over the rows that fade under it.
             .children((text_over > 0.0).then(|| div().absolute().top_0().bottom(WIDE).left(WIDE).right(WIDE).child(face::accent_wash(text_over, true, &p))))
             .children((count == 0).then(|| self.nothing(shown, cx)))

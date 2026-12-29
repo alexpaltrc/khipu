@@ -340,7 +340,8 @@ impl Scrolling {
     }
 
     /// What there is beyond an edge melts there into what is behind, of this colour, instead of being
-    /// cut. For an area; not in a contrast theme, which has no colours in between.
+    /// cut. Over Mica, which has no colour to paint, a line says that there is more. For an area; not in
+    /// a contrast theme, which has no colours in between.
     pub fn melting(mut self, into: Hsla) -> Self {
         self.melting = Some(into);
         self
@@ -372,7 +373,7 @@ impl RenderOnce for Scrolling {
         let (wheel, thumb) = rail((self.id.clone(), "bar"), self.scroll.clone(), self.always, window, cx);
         let id = self.id.clone();
         let edges = match (self.melting, &self.scroll) {
-            (Some(into), Scroll::Area(handle)) if !Theme::of(cx).palette.contrast => Some(edges(handle.clone(), into)),
+            (Some(into), Scroll::Area(handle)) if !Theme::of(cx).palette.contrast => Some(edges(handle.clone(), into, Theme::of(cx).palette.hairline)),
             _ => None,
         };
         let content = match (self.content, &self.scroll) {
@@ -414,8 +415,9 @@ impl RenderOnce for Scrolling {
 }
 
 /// `into` over each edge that has something beyond it, coming in as the first of it goes out of sight.
-/// As high as what the keyboard keeps in sight, so nothing it comes to is ever under one.
-fn edges(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
+/// As high as what the keyboard keeps in sight, so nothing it comes to is ever under one. Where there is
+/// nothing to melt into, a line of `hairline`.
+fn edges(scroll: ScrollHandle, into: Hsla, hairline: Hsla) -> impl IntoElement {
     // As much of it as a capital is high: of a line that only peeks in, no stray tips are seen.
     const SOLID: f32 = 0.4;
     let paint = move |area: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
@@ -425,7 +427,14 @@ fn edges(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
         let below = scroll.max_offset().y - above;
         let size = size(area.size.width, px(AROUND).min(area.size.height / 2.0));
         for (beyond, at, angle) in [(above, area.origin, 180.0), (below, point(area.left(), area.bottom() - size.height), 0.0)] {
-            let there = into.opacity((beyond / px(4.0)).clamp(0.0, 1.0));
+            let share = (beyond / px(4.0)).clamp(0.0, 1.0);
+            if into.a == 0.0 {
+                let line = Bounds::new(at, gpui::size(size.width, px(1.0)));
+                let line = if angle == 0.0 { line + point(px(0.0), size.height - px(1.0)) } else { line };
+                window.paint_quad(fill(line, hairline.opacity(share)));
+                continue;
+            }
+            let there = into.opacity(share);
             let shade = linear_gradient(angle, linear_color_stop(there, SOLID), linear_color_stop(into.opacity(0.0), 1.0));
             window.paint_quad(fill(Bounds::new(at, size), shade));
         }

@@ -425,7 +425,7 @@ impl Render for Welcome {
             .items_center()
             .px(margin)
             .pb(margin)
-            .child(Scrolling::new(("step", self.shown), &self.scroll).melting(Theme::of(cx).palette.window).flex_1().self_stretch().mx(-WIDE).child(step))
+            .child(Scrolling::new(("step", self.shown), &self.scroll).melting(Theme::of(cx).page()).flex_1().self_stretch().mx(-WIDE).child(step))
             .child(tip.flex_none().pt(SECTION_GAP).pb(px(22.0)))
             .child(self.foot(window, cx).flex_none())
     }
