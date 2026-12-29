@@ -35,6 +35,7 @@
 //! once recognized (the worker in `typing_watch`).
 
 use super::{LIBRARY, Library, REVISION, Stats, STATS};
+use crate::hook::Hook;
 use khipu_typing::{Run, compose};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -46,9 +47,9 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, EVENT_OBJECT_FOCUS, EVENT_SYSTEM_FOREGROUND, GetForegroundWindow, GetMessageW,
-    GetWindowThreadProcessId, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP, MSG,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT,
-    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+    GetWindowThreadProcessId, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP, MSG,
+    PostThreadMessageW, WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_APP, WM_LBUTTONDOWN,
+    WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 
 /// Marks the keys Khipu sends itself, so the watch can tell them from anyone else's.
@@ -505,7 +506,7 @@ struct Watch {
     writer: Writer,
     window: isize,
     revision: usize,
-    mouse: Option<HHOOK>,
+    mouse: Hook,
 }
 
 thread_local! {
@@ -522,11 +523,10 @@ impl Watch {
     /// A click in the middle of a trigger moves the caret away from it. The mouse is only listened
     /// to while a trigger is half typed: at any other time Khipu has no part in its movements.
     fn watch_mouse(&mut self, on: bool) {
-        if on && self.mouse.is_none() {
-            let module = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None) }.ok();
-            self.mouse = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), module.map(Into::into), 0) }.ok();
-        } else if !on && let Some(hook) = self.mouse.take() {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
+        if on && !self.mouse.is_set() {
+            self.mouse.set(WH_MOUSE_LL, Some(mouse_hook));
+        } else if !on {
+            self.mouse.unset();
         }
     }
 
@@ -637,52 +637,59 @@ unsafe extern "system" fn focus_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i3
     if !FOCUS_TOLD.swap(true, Ordering::AcqRel) && !tell(Event::Focus) {
         focus_heard();
     }
-    keep_hook();
+    if HOOK.with_borrow(|hook| hook.is_old(Instant::now())) {
+        set_hook();
+        crate::hotkey::renew_hooks();
+    }
 }
 
 thread_local! {
-    static HOOK: RefCell<Option<(HHOOK, Instant)>> = const { RefCell::new(None) };
+    static HOOK: RefCell<Hook> = const { RefCell::new(Hook::none()) };
 }
 
-/// Windows silently drops a hook whose thread was once too slow to answer (a computer waking up,
-/// a processor at its limit), and says nothing. Setting it again now and then, as the person
-/// moves between windows, brings it back.
-fn keep_hook() -> bool {
-    const RENEW: Duration = Duration::from_secs(60);
+/// The thread to tell, once there is one.
+static THREAD: AtomicU32 = AtomicU32::new(0);
+/// Posted by [`renew_hook`].
+const WM_RENEW: u32 = WM_APP + 1;
+
+/// The computer woke up, or the session was unlocked: the hook may be gone. See [`crate::hook`].
+pub(super) fn renew_hook() {
+    let thread = THREAD.load(Ordering::Acquire);
+    if thread != 0 {
+        let _ = unsafe { PostThreadMessageW(thread, WM_RENEW, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+fn set_hook() -> bool {
     HOOK.with_borrow_mut(|hook| {
-        if hook.is_some_and(|(_, since)| since.elapsed() < RENEW) {
-            return true;
-        }
-        let module = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None) }.ok();
-        // The new one first: no key goes unseen in between.
-        let Ok(new) = (unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module.map(Into::into), 0) })
-            else { return hook.is_some() };
-        if let Some((old, _)) = hook.replace((new, Instant::now())) {
-            let _ = unsafe { UnhookWindowsHookEx(old) };
-        }
-        true
+        hook.set(WH_KEYBOARD_LL, Some(keyboard_hook));
+        hook.is_set()
     })
 }
 
 /// Watches the keyboard from this thread until it is told to quit. Asleep while nobody types.
 pub(super) fn run() {
-    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
+    use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
     // Every key in Windows waits for this thread, so it goes first when the processor is busy.
     let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
-    if !keep_hook() {
+    if !set_hook() {
         return;
     }
+    THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
     let notices = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_FOCUS].map(|event| unsafe {
         SetWinEventHook(event, event, None, Some(focus_changed), 0, 0, WINEVENT_OUTOFCONTEXT)
     });
     let mut msg = MSG::default();
-    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {}
+    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
+        if msg.message == WM_RENEW {
+            set_hook();
+        }
+    }
+    THREAD.store(0, Ordering::Release);
     for notice in notices.into_iter().filter(|n| !n.is_invalid()) {
         let _ = unsafe { UnhookWinEvent(notice) };
     }
-    if let Some((hook, _)) = HOOK.take() {
-        let _ = unsafe { UnhookWindowsHookEx(hook) };
-    }
+    HOOK.with_borrow_mut(Hook::unset);
 }
 
 #[cfg(test)]

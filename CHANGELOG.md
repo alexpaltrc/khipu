@@ -39,6 +39,8 @@ was published.
 
 ### Fixed
 
+- A shortcut that is a mouse button comes back if Windows drops its hook, as the keyboard already did,
+  and both do at once when the computer wakes up or the session is unlocked (`hook.rs`). No timers.
 - A library that is cut short, empty or unreadable at startup goes back whole to the newest healthy backup,
   and a note says from when it is (`yaml/recover.rs`). The damaged files stay beside it, under another name
   that no rotation knows. Without a healthy backup nothing is touched or saved over, and the message says

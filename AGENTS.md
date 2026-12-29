@@ -186,6 +186,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `app/trial.rs` · `app/welcome.rs` · `app/news.rs` · `app/secret.rs` | Probar un activador dentro de Khipu; los ejemplos de la bienvenida; lo que dice «Novedades» y de qué versión es (`RELEASE`); las flechas del tema oculto |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
+| `hook.rs` | Los ganchos de teclado y ratón, puestos otra vez por si Windows los quitó: al cambiar de ventana (una vez por minuto como mucho), al despertar el equipo y al desbloquear la sesión |
 | `wake.rs` | Cómo un hilo del motor avisa de que hay algo que recoger, sin saber quién lo recoge |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó; cuánto encoge la letra en una pantalla baja |
 | `crates/i18n` | Las cadenas en cuatro idiomas |

@@ -34,6 +34,9 @@
 //! registry **once**, in response to something that really happened, instead of every two seconds
 //! on the chance that it might have.
 //!
+//! The same window hears that the computer woke up or the session was unlocked, and has the hooks set
+//! again (`hook.rs`).
+//!
 //! If any of this fails — a class that will not register, a window that will not create — the
 //! caller gets `None` and falls back to the timer it used before. An appearance that updates a
 //! couple of seconds late is a far better outcome than one that never updates at all.
@@ -45,6 +48,7 @@ use std::sync::{Arc, OnceLock};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
     TranslateMessage, MSG, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
@@ -59,6 +63,13 @@ const WM_THEMECHANGED: u32 = 0x031A;
 /// Sent by the desktop window manager when the user picks a different accent colour.
 const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 0x0320;
 const WM_DISPLAYCHANGE: u32 = 0x007E;
+const WM_POWERBROADCAST: u32 = 0x0218;
+const PBT_APMRESUMEAUTOMATIC: usize = 0x12;
+/// Only sent to a window that asked, with `WTSRegisterSessionNotification`.
+const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
+const WTS_CONSOLE_CONNECT: usize = 1;
+const WTS_REMOTE_CONNECT: usize = 3;
+const WTS_SESSION_UNLOCK: usize = 8;
 
 /// The name Windows uses for "the light/dark and accent colour set changed".
 const IMMERSIVE_COLOR_SET: &str = "ImmersiveColorSet";
@@ -149,7 +160,7 @@ unsafe fn create_listener_window() -> Option<HWND> {
             return None;
         }
 
-        CreateWindowExW(
+        let window = CreateWindowExW(
             // A tool window never appears in the taskbar or in Alt-Tab, which is what keeps this
             // invisible to the user despite being a real top-level window.
             WS_EX_TOOLWINDOW,
@@ -166,7 +177,19 @@ unsafe fn create_listener_window() -> Option<HWND> {
             Some(hinstance.into()),
             None,
         )
-        .ok()
+        .ok()?;
+        // Without it, the hooks are still renewed as the person moves between windows.
+        let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
+        Some(window)
+    }
+}
+
+/// The computer woke up, or the person is back in this session.
+fn is_return(message: u32, wparam: usize) -> bool {
+    match message {
+        WM_POWERBROADCAST => wparam == PBT_APMRESUMEAUTOMATIC,
+        WM_WTSSESSION_CHANGE => matches!(wparam, WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT | WTS_SESSION_UNLOCK),
+        _ => false,
     }
 }
 
@@ -224,6 +247,25 @@ unsafe extern "system" fn wndproc(
             shared.wake.wake();
         }
 
+        if is_return(message, wparam.0) {
+            crate::typing_watch::renew_hook();
+            crate::hotkey::renew_hooks();
+        }
+
         DefWindowProcW(hwnd, message, wparam, lparam)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_waking_up_and_coming_back_renew_the_hooks() {
+        assert!(is_return(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC));
+        assert!(is_return(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK));
+        // Going to sleep, locking, and the battery.
+        assert!(!is_return(WM_POWERBROADCAST, 0x4) && !is_return(WM_WTSSESSION_CHANGE, 0x7) && !is_return(WM_POWERBROADCAST, 0xA));
+        assert!(!is_return(WM_SETTINGCHANGE, WTS_SESSION_UNLOCK));
     }
 }

@@ -43,10 +43,13 @@ use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
+use crate::hook::Hook;
 use crate::i18n::Lang;
 use crate::typing_watch::Hold;
 use crate::wake::Wake;
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_NONAME;
+use windows::Win32::UI::WindowsAndMessaging::{WH_KEYBOARD_LL, WH_MOUSE_LL};
 
 /// Arbitrary; only has to be unique within this process.
 const HOTKEY_ID: i32 = 0xE59A;
@@ -70,6 +73,9 @@ const WM_CAPTURE_DRAINED: u32 = 0x8000 + 0x53;
 /// Posted by [`step_aside`]: give the shortcut up, or take it back, as [`ASIDE`] now says.
 const WM_STEP_ASIDE: u32 = 0x8000 + 0x54;
 
+/// Posted by [`renew_hooks`].
+const WM_RENEW: u32 = 0x8000 + 0x55;
+
 /// Set while Khipu Dev is open (see `coexist`): the shortcut is left free for it. Read by the
 /// thread when it starts, so a step aside that comes first is not missed.
 static ASIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -79,12 +85,19 @@ static THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 /// Lets go of the shortcut while Khipu Dev is open, and takes it back when Dev closes.
 pub fn step_aside(aside: bool) {
     use std::sync::atomic::Ordering;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
     ASIDE.store(aside, Ordering::SeqCst);
-    let thread = THREAD.load(Ordering::SeqCst);
+    tell_thread(WM_STEP_ASIDE);
+}
+
+/// The hooks may be gone: see [`crate::hook`]. Nothing to do unless the shortcut is a mouse button.
+pub fn renew_hooks() {
+    tell_thread(WM_RENEW);
+}
+
+fn tell_thread(message: u32) {
+    let thread = THREAD.load(std::sync::atomic::Ordering::SeqCst);
     if thread != 0 {
-        let _ = unsafe { PostThreadMessageW(thread, WM_STEP_ASIDE, WPARAM(0), LPARAM(0)) };
+        post_to(thread, message);
     }
 }
 
@@ -678,37 +691,34 @@ unsafe extern "system" fn mouse_hook(
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+type Called = unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT;
+
 /// The hooks this thread has installed, kept to what is needed right now.
 #[derive(Default)]
 struct Hooks {
-    keyboard: Option<windows::Win32::UI::WindowsAndMessaging::HHOOK>,
-    mouse: Option<windows::Win32::UI::WindowsAndMessaging::HHOOK>,
+    keyboard: Hook,
+    mouse: Hook,
 }
 
 impl Hooks {
-    fn sync(&mut self) {
-        use windows::Win32::UI::WindowsAndMessaging::{SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL};
+    /// `again`: also those that are there, which Windows may have dropped (see [`crate::hook`]).
+    fn sync(&mut self, again: bool) {
         let (want_keyboard, want_mouse) = HOOK.with_borrow(|state| {
             let state = state.as_ref();
             let capturing = state.is_some_and(|s| s.capture.is_some());
             (capturing, capturing || state.is_some_and(|s| s.trigger.is_some()))
         });
-        let module = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None) }
-            .ok()
-            .map(|m| m.into());
-        let set = |slot: &mut Option<_>, want: bool, id, proc_: windows::Win32::UI::WindowsAndMessaging::HOOKPROC| {
-            match (slot.is_some(), want) {
-                (false, true) => *slot = unsafe { SetWindowsHookExW(id, proc_, module, 0) }.ok(),
-                (true, false) => {
-                    if let Some(hook) = slot.take() {
-                        let _ = unsafe { UnhookWindowsHookEx(hook) };
-                    }
-                }
+        for (hook, want, id, called) in [
+            (&mut self.keyboard, want_keyboard, WH_KEYBOARD_LL, keyboard_hook as Called),
+            (&mut self.mouse, want_mouse, WH_MOUSE_LL, mouse_hook),
+        ] {
+            match (hook.is_set(), want) {
+                (false, true) => hook.set(id, Some(called)),
+                (true, false) => hook.unset(),
+                (true, true) if again => hook.set(id, Some(called)),
                 _ => {}
             }
-        };
-        set(&mut self.keyboard, want_keyboard, WH_KEYBOARD_LL, Some(keyboard_hook));
-        set(&mut self.mouse, want_mouse, WH_MOUSE_LL, Some(mouse_hook));
+        }
     }
 }
 
@@ -780,7 +790,7 @@ pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
         THREAD.store(thread, std::sync::atomic::Ordering::SeqCst);
         // Stepped aside already: the preferred one is the shortcut, taken once Dev closes.
         let won = if aside() { wanted.first().copied() } else { wanted.into_iter().find(|shortcut| take(*shortcut)) };
-        hooks.sync();
+        hooks.sync(false);
         let _ = ready_tx.send((thread, won));
         let mut current = won;
         let mut held = !aside();
@@ -814,8 +824,9 @@ pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
                     }
                     held = !aside();
                     HOLDING.store(held, std::sync::atomic::Ordering::SeqCst);
-                    hooks.sync();
+                    hooks.sync(false);
                 }
+                WM_RENEW => hooks.sync(true),
                 WM_CAPTURE_DRAINED => {
                     HOOK.with_borrow_mut(|state| {
                         if let Some(state) = state.as_mut()
@@ -824,7 +835,7 @@ pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
                             state.capture = None;
                         }
                     });
-                    hooks.sync();
+                    hooks.sync(false);
                 }
                 WM_COMMAND_READY => {
                     for command in inbox.try_iter() {
@@ -874,7 +885,7 @@ pub fn start(wake: &Wake, preferred: Option<Shortcut>) -> HotkeyWatch {
                             }),
                         }
                     }
-                    hooks.sync();
+                    hooks.sync(false);
                 }
                 _ => {}
             }

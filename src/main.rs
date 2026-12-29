@@ -45,6 +45,7 @@ mod disk;
 mod display;
 mod exclusions;
 mod folders;
+mod hook;
 mod hotkey;
 use khipu_i18n as i18n;
 mod icons;

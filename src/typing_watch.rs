@@ -389,6 +389,12 @@ pub fn start(wake: Wake) -> Receiver<Questions> {
     inbox
 }
 
+
+/// The computer woke up, or the session was unlocked. See [`crate::hook`].
+pub fn renew_hook() {
+    keyboard::renew_hook();
+}
+
 /// Triggers recognized in the text alone. Fires when the text before the caret ends with one and
 /// did not a moment ago.
 #[derive(Default)]
