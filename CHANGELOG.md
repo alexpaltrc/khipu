@@ -37,6 +37,11 @@ was published.
 - The edge of an empty box, of a switch that is off and the foot of a field have a colour of their own
   (`Palette::stroke`), at least 3:1 against every surface. Boxes and circles are 20 px, up from 18.
 
+### Security
+
+- Khipu loads libraries only from the folder of Windows (`SetDefaultDllDirectories`, and
+  `/DEPENDENTLOADFLAG` for those the exe names), so one left beside a portable copy is not picked up.
+
 ### Fixed
 
 - A shortcut that is a mouse button comes back if Windows drops its hook, as the keyboard already did,

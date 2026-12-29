@@ -102,7 +102,17 @@ fn report_startup_failure(err: &std::io::Error) {
     say(rfd::MessageLevel::Error, &i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, err))]));
 }
 
+/// Every library Khipu loads from here on comes from the folder of Windows, and never from the one
+/// Khipu is in: the portable copy lives wherever it was unzipped, often among other downloads. Those
+/// the exe names itself are loaded before this, and `build.rs` says the same for them.
+fn load_from_windows_only() {
+    use windows::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories};
+    // It only fails on a Windows older than any Khipu runs on.
+    let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
+}
+
 fn main() {
+    load_from_windows_only();
     let exe_path = match std::env::current_exe() {
         Ok(path) => path,
         Err(err) => return report_startup_failure(&err),

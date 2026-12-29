@@ -17,7 +17,8 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Stamps Windows version metadata and the multi-size application icon onto the executable.
+//! Stamps Windows version metadata and the multi-size application icon onto the executable, and has
+//! Windows load its libraries only from its own folder.
 //!
 //! Without it the binary reports **nothing** — no company, no product, no description, no
 //! version. Measured on the 0.0.1 build: every one of those fields came back empty. An
@@ -39,6 +40,12 @@ fn main() {
     // The crate is Windows-only, but a build script still runs wherever cargo runs.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
+    }
+
+    // The libraries the exe names itself are loaded from the folder of Windows and nowhere else
+    // (LOAD_LIBRARY_SEARCH_SYSTEM32). `main` says the same for those loaded later.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     }
 
     let mut res = winresource::WindowsResource::new();
