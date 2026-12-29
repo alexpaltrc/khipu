@@ -51,7 +51,7 @@ use history::History;
 use super::draft::EditState;
 use super::news::RELEASE;
 use crate::autostart;
-use crate::i18n::{Lang, Strings, fill};
+use crate::i18n::{Strings, fill};
 use crate::settings::{Settings, SettingsStore};
 use crate::typing_watch::Health;
 use crate::yaml::model::MatchFile;
@@ -125,6 +125,8 @@ pub struct AppState {
     pub folder: Option<String>,
     /// Whether it shows only the starred ones, on top of the folder and not instead of it.
     pub favorites_only: bool,
+    /// The one kind it shows, on top of the other two.
+    pub kind: Option<Kind>,
     /// Text from another program is being held over the window, and the list would take it.
     pub text_over: bool,
     pub banner: Option<Banner>,
@@ -239,6 +241,7 @@ impl AppState {
             search: String::new(),
             folder: None,
             favorites_only: false,
+            kind: None,
             text_over: false,
             banner: None,
             load_error,
@@ -376,7 +379,7 @@ pub fn sample(name: &str, triggers: &[&str]) -> AppState {
         match_file: MatchFile { entries, ..Default::default() },
         match_file_path: dir.join("expansions.yml"),
         backups_dir: dir.join("backups"),
-        settings: Settings { onboarding_done: true, whats_new_seen: Some(RELEASE.into()), lang: Lang::Es, ..Default::default() },
+        settings: Settings { onboarding_done: true, whats_new_seen: Some(RELEASE.into()), lang: crate::i18n::Lang::Es, ..Default::default() },
         settings_store,
         exe_path: dir.join("Khipu.exe"),
         warnings: vec![],

@@ -127,6 +127,18 @@ impl State {
         self.targets.iter().find(|target| target.key == key).map(|target| edges(target.at))
     }
 
+    /// The nearest to `key` in the line above it, or under it.
+    fn beside(&self, key: usize, under: bool) -> Option<usize> {
+        let from = self.targets.iter().find(|target| target.key == key)?.at;
+        let apart = |to: &Target| {
+            let (dx, dy) = (to.at.center().x - from.center().x, to.at.center().y - from.center().y);
+            (dy.abs(), dx.abs())
+        };
+        let there = |to: &&Target| if under { to.at.top() >= from.bottom() } else { to.at.bottom() <= from.top() };
+        let near = |a: &&Target, b: &&Target| apart(a).partial_cmp(&apart(b)).unwrap_or(std::cmp::Ordering::Equal);
+        self.targets.iter().filter(there).min_by(near).map(|target| target.key)
+    }
+
     fn put(&mut self, at: Edges) {
         self.at = at.map(|position| SpringState { position, velocity: 0.0 });
     }
@@ -252,6 +264,16 @@ impl Glide {
         if state.keyed == Some(key) {
             state.keyed = None;
         }
+    }
+
+    /// Where a target was drawn last, in the window.
+    pub fn bounds(&self, key: usize) -> Option<Bounds<Pixels>> {
+        self.0.borrow().targets.iter().find(|target| target.key == key).map(|target| target.at)
+    }
+
+    /// The nearest to `key` in the line above it, or `under` it, for a group that is several lines.
+    pub fn beside(&self, key: usize, under: bool) -> Option<usize> {
+        self.0.borrow().beside(key, under)
     }
 
     /// Which target is under a point of the window.
@@ -486,6 +508,19 @@ mod tests {
         }
         assert!(!state.step(Some(2), now, true));
         assert_eq!(top(&state), 2.0 * 56.0 - 20.0);
+    }
+
+    /// Up and down go by where things are and not by their order.
+    #[test]
+    fn the_line_above_and_the_one_under() {
+        let chip = |(key, left, top): (usize, f32, f32)| {
+            let at = Bounds::new(point(px(left), px(top)), size(px(80.0), px(32.0)));
+            Target { key, at, within: at, filled: false }
+        };
+        let targets = [(0, 0.0, 0.0), (1, 84.0, 0.0), (2, 168.0, 0.0), (3, 0.0, 36.0), (4, 84.0, 36.0), (5, 0.0, 100.0)].map(chip).into();
+        let state = State { targets, ..State::default() };
+        assert_eq!([0, 1, 2, 4, 5].map(|key| state.beside(key, true)), [Some(3), Some(4), Some(4), Some(5), None]);
+        assert_eq!([1, 4, 5].map(|key| state.beside(key, false)), [None, Some(1), Some(3)]);
     }
 
     #[test]

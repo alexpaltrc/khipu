@@ -13,6 +13,8 @@ fechas) y no quiere aprender a configurar nada.
 - Pregunta lo que cambia cada vez, como un nombre, y lo pone en su lugar.
 - Con un atajo desde cualquier programa, busca entre tus expansiones, pone la elegida o crea la que falta.
 - Ordena en carpetas, marca favoritas, enciende y apaga expansiones, y deshace.
+- Un solo campo busca y deja a la vista una carpeta, un tipo (con fecha u hora, con preguntas, solo
+  texto) o las favoritas.
 - Se pausa cuando estorba y no se mete en los programas que elijas ni en las contraseñas que reconoce.
 - Guarda copias de seguridad sola, y exporta e importa para pasar de una computadora a otra.
 

@@ -27,7 +27,7 @@
 //! - [`ground`]: in a contrast theme, the ink of everything on what is chosen or pointed at.
 //! - [`Button`]: everything that is pressed, with its tooltip, its shortcut and its focus ring.
 //! - [`Popup`] and [`Flyout`]: what opens over the page, with a [`Menu`] or anything else in it.
-//! - [`Select`], [`Segmented`], [`Switch`] and [`Tick`]: choosing, and turning on and off.
+//! - [`Select`], [`Segmented`], [`Chip`], [`Switch`] and [`Tick`]: choosing, and turning on and off.
 //! - [`Dialog`]: a card over the dimmed window, open while its [`Modal`] is.
 //! - [`Scrolling`]: every area and list that scrolls, with its bar and its wheel.
 //! - [`Card`], [`Expander`], [`InfoBar`], [`Notice`] and [`Badge`]: what a page is laid out with.
@@ -78,7 +78,7 @@ mod shots;
 pub use button::Button;
 pub use card::{Badge, Card, CardRow, heading, inset, section, tag};
 pub use chips::{paint_pill, stretches};
-pub use choice::{Segmented, Select};
+pub use choice::{Chip, Segmented, Select};
 pub use count::Count;
 pub use dialog::{Dialog, Modal};
 pub use field::{Editor, FieldEvent, LONGEST_TEXT, Lit, Pill, TextField, TooLong};

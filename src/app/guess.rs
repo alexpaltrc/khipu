@@ -36,19 +36,9 @@ pub fn suggest_word(text: &str, prefix: &str, taken: &[String]) -> String {
         "hello", "dear", "thanks", "thank", "that", "this", "these", "those", "with", "from", "your",
         "have", "will", "would", "please", "regards", "there", "here", "what", "when", "where",
     ];
-    let plain = |c: char| match c {
-        'á' | 'à' | 'ä' | 'â' => 'a',
-        'é' | 'è' | 'ë' | 'ê' => 'e',
-        'í' | 'ì' | 'ï' | 'î' => 'i',
-        'ó' | 'ò' | 'ö' | 'ô' => 'o',
-        'ú' | 'ù' | 'ü' | 'û' => 'u',
-        'ñ' => 'n',
-        'ç' => 'c',
-        c => c,
-    };
     let Some(word) = text
         .split(|c: char| !c.is_alphanumeric())
-        .map(|w| w.chars().flat_map(char::to_lowercase).map(plain).collect::<String>())
+        .map(words::folded)
         .find(|w| w.len() >= 4 && w.chars().all(|c| c.is_ascii_lowercase()) && !PLAIN.contains(&w.as_str()))
     else {
         return String::new();

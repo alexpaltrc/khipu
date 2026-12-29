@@ -38,7 +38,7 @@ use khipu_kit::{Button, Icon, Ink, Label, Look as Highlight, Scrolling, Theme, g
 use super::face::{self, Dress};
 use super::plan::{Area, Look};
 use super::{Entry, Library, drag};
-use crate::app::words;
+use crate::app::{Kind, words};
 use crate::screens::keys;
 
 /// The lines that come one by one the first time. Those after them come with the last.
@@ -202,7 +202,7 @@ impl Library {
         let selected = model.selected.contains(trigger);
         let ticked = model.picking.then_some(selected);
         let query = model.search.trim().to_lowercase();
-        let form_tip = (!busy).then(|| words::text(model, "Con preguntas", "With questions", "May mga tanong", "सवालों के साथ"));
+        let form_tip = (!busy).then(|| super::filter::kind_name(model, Kind::Questions));
         let current = match &subject {
             Some(subject) => subject == trigger,
             None => self.khipu.memory.library.read(cx).current.as_ref() == Some(trigger),
@@ -234,6 +234,11 @@ impl Library {
             (t.empty_title, Some(t.empty_hint))
         } else if now.is_searched() {
             (t.no_matches, None)
+        } else if now.kind.is_some() {
+            (
+                text("Aquí no hay ninguna de este tipo.", "There are none of this kind here.", "Walang ganitong uri rito.", "यहाँ इस तरह का कोई नहीं है।"),
+                None,
+            )
         } else if now.favorites {
             (
                 text("Aquí no hay favoritos todavía.", "No favorites here yet.", "Wala pang paborito rito.", "यहाँ अभी कोई पसंदीदा नहीं है।"),
@@ -258,10 +263,10 @@ impl Library {
                 Some(_) => (
                     text("Esta carpeta está vacía.", "This folder is empty.", "Walang laman ang folder na ito.", "यह फ़ोल्डर खाली है।"),
                     Some(text(
-                        "En «Todas las carpetas», arrastra una expansión y suéltala en esta, o usa Mover en su clic derecho.",
-                        "In “All folders”, drag an expansion and drop it on this one, or right-click it and choose Move.",
-                        "Sa “Lahat ng folder”, i-drag ang isang expansion at bitawan ito rito, o i-right-click ito at piliin ang Ilipat.",
-                        "“सभी फ़ोल्डर” में किसी विस्तार को खींचकर इस पर छोड़ें, या उस पर दायाँ क्लिक करके “ले जाएँ” चुनें।",
+                        "Con todas a la vista, arrastra una expansión y suéltala en esta carpeta, o usa Mover en su clic derecho.",
+                        "With all of them in view, drag an expansion and drop it on this folder, or right-click it and choose Move.",
+                        "Habang nakikita ang lahat, i-drag ang isang expansion at bitawan ito sa folder na ito, o i-right-click ito at piliin ang Ilipat.",
+                        "जब सभी दिख रहे हों, किसी विस्तार को खींचकर इस फ़ोल्डर पर छोड़ें, या उस पर दायाँ क्लिक करके “ले जाएँ” चुनें।",
                     )),
                 ),
                 None => (t.no_matches, None),
@@ -279,6 +284,8 @@ impl Library {
             .items_center()
             .text_center()
             .gap(px(8.0))
+            // A folder found by its name says more than that no expansion was.
+            .when(now.is_searched() && self.is_offering(cx), |el| el.invisible())
             .child(div().max_w(px(440.0)).child(Label::new(title).ink(Ink::Secondary).wrap().spoken("nothing")))
             .children(hint.map(|hint| div().max_w(px(440.0)).child(Label::caption(hint).ink(Ink::Secondary).wrap().spoken("hint"))))
             .children(now.is_searched().then(|| self.clear_button(cx)))

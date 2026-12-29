@@ -18,34 +18,118 @@
  */
 
 //! One among several: [`Select`] when there are many or their names are long, [`Segmented`] when all
-//! of them fit in sight.
+//! of them fit in sight, and [`Chip`] for each of those a field offers while it is written in.
 //!
-//! Both are a single stop for Tab, and the arrows go from one choice to the next without opening
-//! anything. What is chosen belongs to the view: these say what was asked for, and draw what they
-//! are told.
+//! The first two are a single stop for Tab, and the arrows go from one choice to the next without
+//! opening anything; the chips are none, since the keyboard stays in their field. What is chosen
+//! belongs to the view: these say what was asked for, and draw what they are told.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ElementId, FocusHandle, IntoElement, Pixels, RenderOnce, Role, SharedString, Toggled, Window, canvas, div, fill, prelude::*, px,
+    App, Bounds, CursorStyle, ElementId, FocusHandle, IntoElement, Pixels, RenderOnce, Role, SharedString, Toggled, Window, canvas, div, fill, prelude::*, px,
 };
 
 use crate::button::Button;
 use crate::glide::{Glide, Look};
 use crate::glyph;
-use crate::ground::turned;
+use crate::ground::{on, turned};
 use crate::icon::Icon;
 use crate::keys::{Down, First, Last, Left, Right, Up, focus_ring, is_keyed};
 use crate::label::{Face, Ink, Label};
 use crate::menu::Item;
-use crate::metrics::{RADIUS, WIDE, control_height};
+use crate::metrics::{GAP, RADIUS, WIDE, control_height};
 use crate::motion::{ARRIVE, GLIDE, LEAVE, Spring};
 use crate::popover::{Flyout, Place};
 use crate::theme::Theme;
 use crate::voice;
 
 type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+
+type OnPick = Box<dyn Fn(&(), &mut Window, &mut App)>;
+
+/// One of several things to choose from that go one after another and on to the next line. It is lit by
+/// the [`Glide`] of its group, in which it is `key`.
+#[derive(IntoElement)]
+pub struct Chip {
+    id: ElementId,
+    name: SharedString,
+    glide: Glide,
+    key: usize,
+    icon: Option<Icon>,
+    detail: Option<SharedString>,
+    boxed: bool,
+    lit: bool,
+    on_pick: Option<OnPick>,
+}
+
+impl Chip {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, glide: &Glide, key: usize) -> Self {
+        Self { id: id.into(), name: name.into(), glide: glide.clone(), key, icon: None, detail: None, boxed: true, lit: false, on_pick: None }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Small and after the name, such as how many there are.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    /// No box: it does something instead of being chosen.
+    pub fn plain(mut self) -> Self {
+        self.boxed = false;
+        self
+    }
+
+    /// What Enter takes.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
+
+    pub fn on_pick(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Box::new(f));
+        self
+    }
+}
+
+impl RenderOnce for Chip {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let lit = self.lit;
+        on(self.glide.lit(self.key, cx), || {
+            let p = Theme::of(cx).palette;
+            let ink = if self.boxed { Ink::Text } else { Ink::Secondary };
+            div()
+                .relative()
+                .flex_none()
+                .max_w_full()
+                .h(control_height(cx))
+                .px(WIDE)
+                .flex()
+                .items_center()
+                .gap(GAP)
+                .rounded(RADIUS)
+                .when(self.boxed, |el| el.border_1().border_color(p.line_strong))
+                .child(self.glide.target(self.key))
+                .children(self.icon.map(|icon| icon.ink(Ink::Secondary)))
+                .child(div().min_w_0().child(Label::new(self.name.clone()).silent().ink(ink).truncate()))
+                .children(self.detail.clone().map(|detail| Label::caption(detail).silent().ink(Ink::Tertiary)))
+                .id(self.id)
+                .role(Role::ListBoxOption)
+                .aria_label(self.name)
+                .when_some(self.detail, |el, detail| el.aria_description(detail))
+                .aria_selected(lit)
+                .when(lit, |el| el.aria_active_descendant())
+                .cursor(CursorStyle::PointingHand)
+                .when_some(self.on_pick, |el, run| el.on_click(move |_, window, cx| run(&(), window, cx)))
+        })
+    }
+}
 
 /// A box, as wide as what it is in, that says what is chosen, and opens the rest as wide as itself.
 #[derive(IntoElement)]

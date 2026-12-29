@@ -17,26 +17,19 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The bars at the top: what can be done with the list, a warning if Khipu stopped, and under them
-//! the search, the folder and the star.
+//! The bar at the top: what can be done with the list, and a warning if Khipu stopped.
 
-use gpui::{Context, MouseButton, Pixels, Window, div, prelude::*, px};
+use gpui::{Context, Pixels, Window, div, prelude::*, px};
 use khipu_kit::metrics::{GAP, TIGHT, control_height, grown, page_margin};
-use khipu_kit::motion::{ARRIVE, LEAVE};
-use khipu_kit::{Badge, Button, Face, Flyout, Icon, Ink, Item, Label, Place, TextField, Tipped, glyph};
+use khipu_kit::{Badge, Button, Face, Flyout, Ink, Item, Label, Place, Tipped, glyph};
 
 use super::Library;
 use super::plan::Look;
-use crate::app::{AppState, View, truncate, words};
+use crate::app::{AppState, View, words};
 use crate::screens::keys;
 
 pub const MENU: Pixels = px(240.0);
-const SEARCH: (f32, f32) = (180.0, 340.0);
-/// How much of the name of a folder is shown, on its button and in the menu.
-const NAME: usize = 28;
-const NAME_IN_MENU: usize = 32;
-/// The button of the folder without its name, the star, and what is between them.
-const ROUND_NAME: Pixels = px(100.0);
+
 /// The dot of the status, and what is between it and its word.
 const DOT: Pixels = px(16.0);
 
@@ -134,117 +127,5 @@ impl Library {
                 .item(Item::new(news).icon(glyph::NEWS).on_pick(move |_, _, cx| whats_new.change(cx, |model| model.whats_new_open = true)))
                 .item(Item::new(t.settings_button).icon(glyph::SETTINGS).on_pick(move |_, _, cx| settings.change(cx, |model| model.open_settings())))
         })
-    }
-
-    /// Empties the search and leaves the keyboard in it, ready for another.
-    pub(super) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.khipu.change(cx, |model| model.search_for(""));
-        self.search.update(cx, |search, cx| search.focus(window, cx));
-    }
-
-    pub(super) fn clear_name(&self, cx: &Context<Self>) -> &'static str {
-        words::text(self.khipu.model.read(cx), "Borrar búsqueda", "Clear search", "I-clear ang paghahanap", "खोज साफ़ करें")
-    }
-
-    /// The cross at the end of the field, there while something is written in it.
-    fn cross(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let written = !self.search.read(cx).text().is_empty();
-        self.crossed.to(f32::from(written), if written { ARRIVE } else { LEAVE });
-        let share = self.crossed.frame(window, cx).clamp(0.0, 1.0);
-        let cross = Button::icon("clear", glyph::CLOSE, self.clear_name(cx))
-            .disabled(!written)
-            .on_click(cx.listener(|library, _, window, cx| library.clear_search(window, cx)));
-        // Its press is not one on the letters.
-        (share > 0.0).then(|| div().flex_none().opacity(share).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(cross))
-    }
-
-    pub(super) fn search_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let cross = self.cross(window, cx);
-        let empty = self.search.read(cx).text().is_empty();
-        let model = self.khipu.model.read(cx);
-        let hint = words::text(model, "Buscar", "Search", "Maghanap", "खोजें");
-        let tip = khipu_kit::keys::shortcut(&keys::Find, cx).map_or(model.t().search_label.to_owned(), |keys| format!("{} ({keys})", model.t().search_label));
-        let glass = Icon::new(glyph::SEARCH).size(px(14.0)).ink(Ink::Secondary);
-        let field = TextField::new(&self.search, model.t().search_label).placeholder(hint).leading(glass);
-        let field = match cross {
-            Some(cross) => field.trailing(cross),
-            None => field,
-        };
-        // As wide as it would be for the longest name it could show, so that the search stays where it
-        // is whatever the folder.
-        let names = self.shown.list.folder_names.iter().map(|name| truncate(name, NAME)).chain([None, Some("")].map(|folder| self.folder_name(folder, cx)));
-        let under = grown(ROUND_NAME, cx);
-        let room = self.room_for_name(window, cx);
-        let widest = names.map(move |name| div().h_0().max_w(under + room).overflow_hidden().pl(under).child(Label::new(name).silent()));
-        let most = grown(px(SEARCH.1), cx);
-        div().flex_none().flex().justify_center().gap(GAP).child(
-            Tipped::new("find", tip).only(move || empty).flex_1().min_w(px(SEARCH.0)).max_w(most).child(field),
-        ).child(
-            div().flex_none().flex().flex_col().child(div().flex().gap(TIGHT).child(self.folder_button(window, cx)).child(self.star_button(cx))).children(widest),
-        )
-    }
-
-    /// How wide the name of the folder may be for the search to keep its least.
-    fn room_for_name(&self, window: &Window, cx: &Context<Self>) -> Pixels {
-        (page_width(window) - px(SEARCH.0) - GAP - grown(ROUND_NAME, cx)).max(px(0.0))
-    }
-
-    /// As its button says it: every folder, the expansions in none, or one.
-    fn folder_name(&self, folder: Option<&str>, cx: &Context<Self>) -> String {
-        let model = self.khipu.model.read(cx);
-        match folder {
-            None => words::text(model, "Todas las carpetas", "All folders", "Lahat ng folder", "सभी फ़ोल्डर").to_owned(),
-            Some("") => model.t().no_folder.to_owned(),
-            Some(name) => truncate(name, NAME),
-        }
-    }
-
-    fn folder_button(&self, window: &mut Window, cx: &mut Context<Self>) -> Flyout {
-        let shown = &self.shown;
-        let model = self.khipu.model.read(cx);
-        let options = words::text(model, "Opciones de carpeta", "Folder options", "Mga opsyon ng folder", "फ़ोल्डर विकल्प");
-        let new_folder = model.t().new_folder;
-        let count = |name: &str| shown.list.grouped.iter().find(|(folder, _)| folder == name).map_or(0, |(_, rows)| rows.len());
-        // While something is being looked for, how many were found in each.
-        let mut folders = vec![(None, self.folder_name(None, cx), shown.list.all.len())];
-        folders.extend(shown.list.folder_names.iter().map(|name| (Some(name.clone()), truncate(name, NAME_IN_MENU), count(name))));
-        if !shown.list.ungrouped.is_empty() || shown.folder.as_deref() == Some("") {
-            folders.push((Some(String::new()), self.folder_name(Some(""), cx), shown.list.ungrouped.len()));
-        }
-        let chosen = shown.folder.clone();
-        let is_real = chosen.as_ref().is_some_and(|folder| !folder.is_empty());
-        let khipu = self.khipu.clone();
-        let create = cx.listener(|library, _: &(), window, cx| library.ask_name(super::dialogs::Naming::Folder, window, cx));
-        let room = (window.viewport_size().height - px(300.0)).clamp(px(96.0), px(320.0));
-        let (name, most) = (self.folder_name(chosen.as_deref(), cx), self.room_for_name(window, cx));
-        let tight = Face::BODY.width(&name, window, cx) > most;
-        let button = Button::new("folder", name).subtle().when(tight, |button| button.words(1.0, most));
-        let button = button.leading(Icon::new(glyph::FOLDER)).trailing(Icon::new(glyph::CHEVRON_DOWN).size(px(12.0)));
-        Flyout::new(button).place(Place::below().width(MENU)).menu(move |menu, _, _| {
-            let folders = folders.into_iter().map(|(folder, name, count)| {
-                let khipu = khipu.clone();
-                let item = Item::new(name).checked(folder == chosen).detail(count.to_string());
-                item.on_pick(move |_, _, cx| khipu.change(cx, |model| model.show_folder(folder.clone())))
-            });
-            menu.items(folders)
-                .scrolling(room)
-                .separator()
-                .item(Item::new(new_folder).icon(glyph::ADD).on_pick(create))
-                .item(Item::new(options).icon(glyph::RENAME).action(keys::Rename).disabled(!is_real))
-        })
-    }
-
-    fn star_button(&self, cx: &mut Context<Self>) -> Button {
-        let model = self.khipu.model.read(cx);
-        let on = model.favorites_only;
-        let name = if on {
-            words::text(model, "Mostrar todas", "Show all", "Ipakita lahat", "सभी दिखाएँ")
-        } else {
-            words::text(model, "Mostrar solo favoritos", "Show favorites only", "Mga paborito lang", "केवल पसंदीदा दिखाएँ")
-        };
-        let icon = if on { glyph::STAR_FILLED } else { glyph::STAR };
-        Button::icon("favorites", icon, name)
-            .toggled(on)
-            .on_click(cx.listener(move |library, _, _, cx| library.khipu.change(cx, |model| model.show_favorites(!on))))
     }
 }

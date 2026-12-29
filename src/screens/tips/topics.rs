@@ -110,15 +110,15 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     }
 
     let folders = say(
-        "El selector {all}, junto al buscador, muestra solo una carpeta o {none}. Para mover varias expansiones de una vez, elige {select} en el menú «…»; para mover una sola, arrástrala: abajo aparecen tus carpetas para soltarla en una, y también está Mover en su clic derecho. En el mismo selector están {new} y {options}, donde puedes cambiarle el nombre o el prefijo, apagarla, exportarla o eliminarla.",
-        "The {all} picker, beside the search box, shows just one folder or {none}. To move several expansions at once, choose {select} in the “…” menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. The same picker holds {new} and {options}, where you can rename a folder, change its prefix, turn it off, export it or delete it.",
-        "Ang {all} na pagpipilian, katabi ng paghahanap, ay nagpapakita ng isang folder lang o {none}. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na “…”; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa parehong pagpipilian ang {new} at {options}, kung saan mapapalitan ang pangalan o prefix, mapapatay, mai-e-export o matatanggal ang folder.",
-        "खोज के बगल वाला {all} चयनकर्ता केवल एक फ़ोल्डर या {none} दिखाता है। एक साथ कई विस्तार ले जाने के लिए “…” मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में “ले जाएँ” भी है। उसी चयनकर्ता में {new} और {options} हैं, जहाँ फ़ोल्डर का नाम या उपसर्ग बदल सकते हैं, उसे बंद, निर्यात या हटा सकते हैं।",
+        "Haz clic en el buscador de la lista y debajo salen tus carpetas: elige una, o {none}, y la lista muestra solo lo que hay ahí. También la encuentras escribiendo su nombre, y con la × vuelves a verlo todo. Para mover varias expansiones de una vez, elige {select} en el menú «…»; para mover una sola, arrástrala: abajo aparecen tus carpetas para soltarla en una, y también está Mover en su clic derecho. Debajo del buscador están además {new} y, con una carpeta elegida, {options}, donde puedes cambiarle el nombre o el prefijo, apagarla, exportarla o eliminarla.",
+        "Click the list's search box and your folders come out under it: choose one, or {none}, and the list shows only what is in there. Typing its name finds it too, and the × brings everything back. To move several expansions at once, choose {select} in the “…” menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. Under the search box there is also {new} and, with a folder chosen, {options}, where you can rename a folder, change its prefix, turn it off, export it or delete it.",
+        "I-click ang search box ng listahan at lalabas sa ilalim nito ang mga folder mo: pumili ng isa, o ng {none}, at ang laman lang nito ang ipapakita ng listahan. Mahahanap din ito kapag tinype ang pangalan nito, at ibinabalik ng × ang lahat. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na “…”; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa ilalim din ng search box ang {new} at, kapag may napiling folder, ang {options}, kung saan mapapalitan ang pangalan o prefix, mapapatay, mai-e-export o matatanggal ang folder.",
+        "सूची के खोज बॉक्स पर क्लिक करें और उसके नीचे आपके फ़ोल्डर दिखेंगे: एक चुनें, या {none}, और सूची केवल उसी की चीज़ें दिखाएगी। उसका नाम लिखने से भी वह मिल जाता है, और × से सब कुछ फिर दिखता है। एक साथ कई विस्तार ले जाने के लिए “…” मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में “ले जाएँ” भी है। खोज बॉक्स के नीचे {new} भी है और फ़ोल्डर चुनने पर {options}, जहाँ फ़ोल्डर का नाम या उपसर्ग बदल सकते हैं, उसे बंद, निर्यात या हटा सकते हैं।",
     );
     let folders = fill(
         folders,
         &[
-            ("all", say("Todas las carpetas", "All folders", "Lahat ng folder", "सभी फ़ोल्डर")),
+
             ("none", t.no_folder),
             ("select", say("Seleccionar varias", "Select several", "Pumili ng ilan", "कई चुनें")),
             ("new", t.new_folder),
@@ -196,10 +196,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
         topic(
             say("Encontrar y editar", "Find and edit", "Hanapin at i-edit", "खोजें और संपादित करें"),
             vec![Text(say(
-                "Busca por el activador, por su nombre o por el texto que inserta; Ctrl+F lleva el cursor al buscador. Haz clic en una fila para editarla; al volver, la lista sigue donde estaba. Con clic derecho la marcas como favorita, la mueves a otra carpeta, le cambias el activador, la apagas o la eliminas. La estrella de arriba muestra solo tus favoritas.",
-                "Search by the trigger, by its name or by the text it inserts; Ctrl+F puts the cursor in the search box. Click a row to edit it; when you come back, the list is where you left it. Right-click it to make it a favorite, move it to another folder, change its trigger, turn it off or delete it. The star at the top shows only your favorites.",
-                "Maghanap gamit ang trigger, ang pangalan nito o ang tekstong ipinapasok nito; dinadala ng Ctrl+F ang cursor sa paghahanap. I-click ang isang row para i-edit ito; pagbalik mo, nasa dati pa rin ang listahan. I-right-click ito para gawing paborito, ilipat sa ibang folder, palitan ang trigger, patayin o tanggalin. Ang bituin sa itaas ay nagpapakita lang ng mga paborito mo.",
-                "ट्रिगर से, उसके नाम से या उसके डाले जाने वाले टेक्स्ट से खोजें; Ctrl+F कर्सर को खोज बॉक्स में ले जाता है। किसी पंक्ति को संपादित करने के लिए उस पर क्लिक करें; लौटने पर सूची वहीं रहती है जहाँ आपने छोड़ी थी। दायाँ क्लिक करके उसे पसंदीदा बनाएँ, दूसरे फ़ोल्डर में ले जाएँ, ट्रिगर बदलें, बंद करें या हटाएँ। ऊपर का तारा केवल आपके पसंदीदा दिखाता है।",
+                "Busca por el activador, por su nombre o por el texto que inserta; Ctrl+F lleva el cursor al buscador. Haz clic en una fila para editarla; al volver, la lista sigue donde estaba. Con clic derecho la marcas como favorita, la mueves a otra carpeta, le cambias el activador, la apagas o la eliminas. Al hacer clic en el buscador puedes pedir solo tus favoritas, o solo las que tienen fecha u hora, preguntas o nada más que texto.",
+                "Search by the trigger, by its name or by the text it inserts; Ctrl+F puts the cursor in the search box. Click a row to edit it; when you come back, the list is where you left it. Right-click it to make it a favorite, move it to another folder, change its trigger, turn it off or delete it. Click the search box to ask for only your favorites, or only those with a date or time, with questions or with nothing but text.",
+                "Maghanap gamit ang trigger, ang pangalan nito o ang tekstong ipinapasok nito; dinadala ng Ctrl+F ang cursor sa paghahanap. I-click ang isang row para i-edit ito; pagbalik mo, nasa dati pa rin ang listahan. I-right-click ito para gawing paborito, ilipat sa ibang folder, palitan ang trigger, patayin o tanggalin. I-click ang search box para ipakita lang ang mga paborito mo, o ang mga may petsa o oras, may mga tanong o text lang.",
+                "ट्रिगर से, उसके नाम से या उसके डाले जाने वाले टेक्स्ट से खोजें; Ctrl+F कर्सर को खोज बॉक्स में ले जाता है। किसी पंक्ति को संपादित करने के लिए उस पर क्लिक करें; लौटने पर सूची वहीं रहती है जहाँ आपने छोड़ी थी। दायाँ क्लिक करके उसे पसंदीदा बनाएँ, दूसरे फ़ोल्डर में ले जाएँ, ट्रिगर बदलें, बंद करें या हटाएँ। खोज बॉक्स पर क्लिक करके केवल अपने पसंदीदा देखें, या केवल वे जिनमें तारीख या समय, सवाल या सिर्फ़ टेक्स्ट है।",
             ).into())],
         ),
         topic(
@@ -223,10 +223,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
             vec![
                 Text(list),
                 Text(say(
-                    "Si además los guardas en una carpeta propia, el selector de carpetas te los muestra todos juntos.",
-                    "If you also keep them in a folder of their own, the folder picker shows them all together.",
-                    "Kung ilalagay mo rin sila sa sariling folder, ipapakita silang lahat nang magkakasama ng pagpipilian ng folder.",
-                    "अगर आप उन्हें अपने अलग फ़ोल्डर में भी रखें, तो फ़ोल्डर चयनकर्ता उन्हें एक साथ दिखाता है।",
+                    "Si además los guardas en una carpeta propia, elígela en el buscador y los ves todos juntos.",
+                    "If you also keep them in a folder of their own, choose it in the search box and you see them all together.",
+                    "Kung ilalagay mo rin sila sa sarili nilang folder, piliin ito sa kahon ng paghahanap at makikita mo silang lahat nang magkakasama.",
+                    "अगर आप उन्हें अपने अलग फ़ोल्डर में भी रखें, तो खोज बॉक्स में उसे चुनें और सभी एक साथ दिखेंगे।",
                 ).into()),
             ],
         ),

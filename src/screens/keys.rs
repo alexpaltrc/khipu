@@ -71,6 +71,8 @@ actions!(
         Insert,
         /// On from a choice, as Enter goes on from what is written.
         Next,
+        /// Let go of the last thing that narrows the list.
+        DropToken,
     ]
 );
 
@@ -92,10 +94,14 @@ pub fn bind(cx: &mut App) {
     cx.bind_keys(table());
 }
 
-/// What the search of the launcher takes, which keeps the keyboard in its field, and what questions
-/// do wherever they are asked. Not in the table: they are no command of the window.
-fn launcher() -> [KeyBinding; 4] {
+/// What the search of the launcher takes, which keeps the keyboard in its field, and that of the list
+/// with it; and what questions do wherever they are asked. Not in the table: they are no command of
+/// the window.
+fn launcher() -> [KeyBinding; 7] {
     [
+        KeyBinding::new("left", Left, Some("Chips > Field")),
+        KeyBinding::new("right", Right, Some("Chips > Field")),
+        KeyBinding::new("backspace", DropToken, Some("Tokens > Field")),
         KeyBinding::new("up", Up, Some("Search")),
         KeyBinding::new("down", Down, Some("Search")),
         KeyBinding::new("ctrl-enter", Insert, Some("Questions")),

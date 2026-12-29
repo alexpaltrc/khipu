@@ -68,12 +68,12 @@ struct Gallery {
 }
 
 const WORDS: [&str; 4] = ["Expansiones · Añadir pregunta", "Expansions · Add a question", "Mga expansion · Magdagdag", "विस्तार · प्रश्न जोड़ें"];
-const ICONS: [&str; 46] = {
+const ICONS: [&str; 47] = {
     use glyph::*;
     [
         ADD, MORE, SEARCH, PLAY, PAUSE, CLOSE, DELETE, FOLDER, MOVE_TO_FOLDER, CUT, COPY, PASTE, BACK, SETTINGS, HELP, CHEVRON_DOWN, CHEVRON_RIGHT, CHECK,
         MULTI_SELECT, SELECT_ALL, CLEAR_SELECTION, POWER, RENAME, TAG, INFO, ERROR, UNDO, REDO, WIFI, VOLUME, STAR, STAR_FILLED, VIEW, VIEW_COMFORTABLE,
-        VIEW_COMPACT, VIEW_GRID, NEWS, CALENDAR, CLOCK, SUN, MOON, MOON_FILLED, THEME_SYSTEM, SPARKLE, LANGUAGE, LOCK,
+        VIEW_COMPACT, VIEW_GRID, NEWS, TEXT, CALENDAR, CLOCK, SUN, MOON, MOON_FILLED, THEME_SYSTEM, SPARKLE, LANGUAGE, LOCK,
     ]
 };
 const ARROW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="black" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
@@ -197,7 +197,14 @@ impl Render for Gallery {
                             Label::caption("Con su sombra, su borde y una explicación que da la vuelta porque no cabe en una sola línea de la tarjeta.")
                                 .ink(Ink::Secondary)
                                 .wrap(),
-                        )),
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(8.0))
+                                .child(Button::new("token", "Clientes").token().leading(Icon::new(glyph::FOLDER)))
+                                .child(Button::new("token-bare", "Favoritas").token().leading(Icon::new(glyph::STAR_FILLED)).words(0.0, px(0.0))),
+                        ),
                 ),
         )
     }

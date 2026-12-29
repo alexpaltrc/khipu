@@ -26,7 +26,7 @@ use khipu_kit::Palette;
 use khipu_kit::studio::{SCALES, Stage, at, put_on, save, themes};
 
 use super::Library;
-use crate::app::{AppState, View, sample};
+use crate::app::{AppState, Kind, View, sample};
 use crate::i18n::Lang;
 use crate::screens::shots::{WINDOW, library, open};
 use crate::screens::{Khipu, main_window::MainWindow};
@@ -229,9 +229,23 @@ fn the_list_is_one_stop() {
         stops.push(stage.focused_name(&mut cx));
     }
     let from = stops.iter().position(|stop| stop.starts_with("Vista")).unwrap_or_default();
-    let names: Vec<_> = stops[from..].iter().take(6).map(|stop| stop.split(['·', ',', '(']).next().unwrap_or_default().trim().to_owned()).collect();
+    let names: Vec<_> = stops[from..].iter().take(4).map(|stop| stop.split(['·', ',', '(']).next().unwrap_or_default().trim().to_owned()).collect();
     let t = khipu.model.read_with(&cx, |model, _| model.t());
-    assert_eq!(names, [t.view_label, "Más opciones", t.search_label, "Todas las carpetas", "Mostrar solo favoritos", ";firma"]);
+    assert_eq!(names, [t.view_label, "Más opciones", t.search_label, ";firma"]);
+}
+
+/// Presses what is called this, once it is where it goes.
+fn pick(cx: &mut TestAppContext, stage: &Stage<MainWindow>, name: &str) {
+    stage.settle(cx);
+    let scale = f64::from(stage.with(cx, |window, _| window.scale_factor()));
+    let all = stage.told(cx).nodes;
+    let chip = all.iter().filter(|(_, node)| node.label().is_some_and(|label| label.split(',').next() == Some(name))).find_map(|(_, node)| node.bounds());
+    let Some(at) = chip else {
+        let names: Vec<_> = all.iter().filter_map(|(_, node)| node.label().map(str::to_owned)).collect();
+        panic!("{name} is not there: {names:?}");
+    };
+    stage.click(cx, ((at.x0 + at.x1) / 2.0 / scale) as f32, ((at.y0 + at.y1) / 2.0 / scale) as f32);
+    stage.settle(cx);
 }
 
 /// Whether something in the window is called this.
@@ -335,6 +349,148 @@ fn a_search_is_emptied_from_the_field_and_from_the_end() {
     }
 }
 
+/// What the field offers, by name. The rows are options too, and start with their trigger; and the one
+/// that is lit is said again from inside the field.
+fn offered(cx: &mut TestAppContext, stage: &Stage<MainWindow>) -> Vec<String> {
+    stage.settle(cx);
+    let options = stage.told(cx).nodes.into_iter().filter(|(_, node)| node.role() == Role::ListBoxOption);
+    let mut names: Vec<_> = options.filter_map(|(_, node)| node.label().map(str::to_owned)).filter(|name| !name.starts_with(';')).collect();
+    let mut seen = std::collections::HashSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    names
+}
+
+type Narrowed = (Option<String>, Option<Kind>, bool, String);
+
+fn narrowed(khipu: &Khipu, cx: &TestAppContext) -> Narrowed {
+    khipu.model.read_with(cx, |model, _| (model.folder.clone(), model.kind, model.favorites_only, model.search.clone()))
+}
+
+const EVERYTHING: Narrowed = (None, None, false, String::new());
+
+/// What is taken goes into the field and out of what is offered, one on top of another, with the keyboard
+/// always in the letters; Backspace lets go of the last, a press of any, and the cross of all.
+#[test]
+fn the_field_narrows_by_folder_kind_and_star() {
+    let (mut cx, khipu, stage) = whole(library("lib-field"), 1.0);
+    assert!(offered(&mut cx, &stage).is_empty());
+    stage.keys(&mut cx, "ctrl-f");
+    let all = ["Clientes", "Reuniones", "Sin carpeta", "Nueva carpeta", "Con fecha u hora", "Con preguntas", "Solo texto", "Favoritas"];
+    assert_eq!(offered(&mut cx, &stage), all);
+    // A press on the letters does not close it, and one on what is offered does not take the keyboard.
+    stage.click(&mut cx, 450.0, 120.0);
+    assert_eq!(offered(&mut cx, &stage), all);
+    pick(&mut cx, &stage, "Clientes");
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), None, false, String::new()));
+    assert!(offered(&mut cx, &stage).is_empty(), "it goes once something is taken");
+    stage.write(&mut cx, "gra");
+    assert_eq!(narrowed(&khipu, &cx).3, "gra", "the keyboard is still in the field");
+    stage.keys(&mut cx, "backspace backspace backspace");
+    assert_eq!(narrowed(&khipu, &cx).0, Some("Clientes".into()), "the letters go first");
+    // None of its three is starred or has a date.
+    assert_eq!(offered(&mut cx, &stage), ["Reuniones", "Sin carpeta", "Nueva carpeta", "Opciones de carpeta", "Con preguntas", "Solo texto"]);
+    pick(&mut cx, &stage, "Con preguntas");
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), Some(Kind::Questions), false, String::new()));
+    stage.keys(&mut cx, "backspace");
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), None, false, String::new()));
+    stage.keys(&mut cx, "backspace");
+    assert_eq!(narrowed(&khipu, &cx), EVERYTHING);
+    stage.keys(&mut cx, "backspace");
+    assert_eq!(narrowed(&khipu, &cx), EVERYTHING);
+
+    // A press on one lets go of it, and leaves the other and what is written.
+    pick(&mut cx, &stage, "Favoritas");
+    cx.update(|cx| khipu.change(cx, |model| model.show_folder(Some(String::new()))));
+    stage.write(&mut cx, "firma");
+    stage.settle(&mut cx);
+    assert_eq!(narrowed(&khipu, &cx), (Some(String::new()), None, true, "firma".into()));
+    pick(&mut cx, &stage, "Sin carpeta");
+    assert_eq!(narrowed(&khipu, &cx), (None, None, true, "firma".into()));
+    pick(&mut cx, &stage, "Borrar búsqueda");
+    assert_eq!(narrowed(&khipu, &cx), EVERYTHING);
+}
+
+/// With letters, only what is called so, and only if it would leave something; Enter takes the first,
+/// and the arrows any other. Esc closes it and leaves what was there.
+#[test]
+fn the_field_finds_a_folder_by_its_name() {
+    let (mut cx, khipu, stage) = whole(library("lib-field-keys"), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    stage.write(&mut cx, "CLIEN");
+    assert_eq!(offered(&mut cx, &stage), ["Clientes"]);
+    stage.keys(&mut cx, "enter");
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), None, false, String::new()));
+    stage.write(&mut cx, "fav");
+    assert!(offered(&mut cx, &stage).is_empty(), "none of them is starred");
+    stage.keys(&mut cx, "enter ctrl-a");
+    stage.write(&mut cx, "con");
+    assert_eq!(offered(&mut cx, &stage), ["Con preguntas"]);
+    stage.keys(&mut cx, "escape");
+    assert!(offered(&mut cx, &stage).is_empty());
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), None, false, "con".into()));
+    stage.keys(&mut cx, "escape");
+    assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), None, false, String::new()), "the letters, and then the folder");
+    stage.settle(&mut cx);
+
+    // Down goes in, by lines, and up comes out of the first.
+    cx.update(|cx| khipu.change(cx, |model| model.show_everything()));
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "ctrl-f down right enter");
+    assert_eq!(narrowed(&khipu, &cx).0, Some("Reuniones".into()));
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "down down up up");
+    stage.write(&mut cx, "a");
+    stage.keys(&mut cx, "left");
+    stage.write(&mut cx, "b");
+    assert_eq!(narrowed(&khipu, &cx).3, "ba", "left is of the letters again");
+}
+
+/// What was just saved is seen, even if what the field asks for would leave it out.
+#[test]
+fn what_was_saved_is_seen_whatever_the_field_asks_for() {
+    let (mut cx, khipu, stage) = whole(library("lib-field-saved"), 1.0);
+    cx.update(|cx| khipu.change(cx, |model| model.show_kind(Some(Kind::Dates))));
+    stage.settle(&mut cx);
+    cx.update(|cx| khipu.change(cx, |model| model.saved = Some(";hoy".into())));
+    assert_eq!(narrowed(&khipu, &cx).1, Some(Kind::Dates), "it is there");
+    cx.update(|cx| khipu.change(cx, |model| model.saved = Some(";banco".into())));
+    assert_eq!(narrowed(&khipu, &cx), EVERYTHING);
+}
+
+/// The field with all it can hold, and what it offers, however little room there is.
+#[test]
+fn the_field_in_every_size_and_language() {
+    for lang in [Lang::Es, Lang::En, Lang::Fil, Lang::Hi] {
+        for (size, wide) in [("narrow", 420.0), ("wide", 900.0)] {
+            let mut state = library("lib-field-langs");
+            state.settings.lang = lang;
+            state.settings.folder_by_trigger.insert(";banco".into(), "Condiciones generales y mantenimiento de la sede norte".into());
+            for i in 0..30 {
+                state.settings.folders.insert(format!("Zona {i}"));
+            }
+            let (mut cx, khipu, stage) = open(state, (wide, 600.0), 1.0, MainWindow::new);
+            stage.settle(&mut cx);
+            stage.keys(&mut cx, "ctrl-f");
+            stage.settle(&mut cx);
+            save(&stage.shoot(&mut cx), &format!("offered-{lang:?}-{size}"));
+            cx.update(|cx| khipu.change(cx, |model| {
+                model.show_folder(Some("Condiciones generales y mantenimiento de la sede norte".into()));
+                model.show_kind(Some(Kind::Plain));
+                model.show_favorites(true);
+            }));
+            stage.keys(&mut cx, "escape");
+            stage.settle(&mut cx);
+            save(&stage.shoot(&mut cx), &format!("tokens-{lang:?}-{size}"));
+        }
+    }
+    // What was taken goes from its place to the field.
+    let (mut cx, _khipu, stage) = whole(library("lib-field-film"), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "down right enter");
+    save(&stage.film(&mut cx, [190.0, 90.0, 520.0, 290.0], 12, 4), "film-token");
+}
+
 /// Tab brings the button after the last row into sight, and Enter presses it.
 #[test]
 fn the_end_of_a_search_is_reached_by_keyboard() {
@@ -342,8 +498,8 @@ fn the_end_of_a_search_is_reached_by_keyboard() {
     stage.keys(&mut cx, "ctrl-f");
     stage.write(&mut cx, "a");
     stage.settle(&mut cx);
-    // The field, its cross, the folder, the star, the list and the button.
-    stage.keys(&mut cx, "tab tab tab tab tab");
+    // The field, its cross, the list and the button.
+    stage.keys(&mut cx, "tab tab tab");
     stage.settle(&mut cx);
     let on = stage.focused(&mut cx);
     assert_eq!(on.as_ref().and_then(|node| node.label()), Some("Borrar búsqueda"));
@@ -516,7 +672,7 @@ fn everything_that_opens() {
             stage.settle(cx);
             save(&stage.shoot(cx), &format!("{name}-{theme}"));
         };
-        stage.keys(&mut cx, "tab tab tab tab tab tab down down");
+        stage.keys(&mut cx, "tab tab tab tab down down");
         shoot(&mut cx, "current");
         stage.keys(&mut cx, "shift-f10");
         shoot(&mut cx, "menu");
@@ -549,15 +705,14 @@ fn everything_that_opens() {
         shoot(&mut cx, "picking");
         stage.point_at(&mut cx, 760.0, 68.0);
         stage.keys(&mut cx, "escape");
-        for (i, x) in [860.0, 600.0].into_iter().enumerate() {
-            stage.click(&mut cx, x, [68.0, 120.0][i]);
-            shoot(&mut cx, ["more", "folders"][i]);
-            if i == 0 {
-                stage.keys(&mut cx, "escape");
-            }
-        }
-        // «Nueva carpeta», the last that can be chosen.
-        stage.keys(&mut cx, "up enter");
+        stage.click(&mut cx, 860.0, 68.0);
+        shoot(&mut cx, "more");
+        stage.keys(&mut cx, "escape");
+        stage.click(&mut cx, 450.0, 120.0);
+        shoot(&mut cx, "field");
+        stage.keys(&mut cx, "down right");
+        shoot(&mut cx, "field-walked");
+        pick(&mut cx, &stage, "Nueva carpeta");
         stage.write(&mut cx, "Clientes");
         shoot(&mut cx, "folder-taken");
         stage.write(&mut cx, " nuevos");
@@ -709,7 +864,7 @@ fn with_nothing_to_show() {
 #[test]
 fn a_name_half_written_waits_for_the_list() {
     let (mut cx, khipu, stage) = whole(library("lib-name-kept"), 1.0);
-    stage.keys(&mut cx, "tab tab tab tab tab tab down down shift-f10 down down enter");
+    stage.keys(&mut cx, "tab tab tab tab down down shift-f10 down down enter");
     stage.settle(&mut cx);
     let trigger = current(&khipu, &cx).unwrap_or_default();
     stage.write(&mut cx, "medio");

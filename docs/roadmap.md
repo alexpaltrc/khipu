@@ -100,14 +100,3 @@ piezas nuevas (C: saludo según la hora, día y año en palabras, otro día). Y 
 **12 · Edita lo que saldrá**. Recomendado: A2 + B2.
 
 No construir nada de esto hasta que se decida.
-
-## Pendiente: carpetas y tipos
-
-Cómo se elige una carpeta en la ventana principal y cómo se filtra por tipo (con fecha u hora, con
-preguntas, solo texto). En `docs/disenos/carpetas-y-pausa.html` hay cuatro caminos (2026-12-29) para
-probar en la propia página, junto al de hoy:
-
-1. **Un solo campo** (recomendado): buscar, carpetas, tipos y favoritas en la misma caja.
-2. **Cuerdas**: cada carpeta es una cuerda y cada nudo, una expansión.
-3. **Alejar**: la lista va por carpetas y, al tocar un título, se aleja hasta verlas todas.
-4. **Adelanto**: carpetas y tipos a la vista; al pasar el puntero, sus expansiones suben.

@@ -43,6 +43,7 @@ pub const SELECT_ALL: &str = "\u{E8B3}";
 pub const CLEAR_SELECTION: &str = "\u{E8E6}";
 pub const POWER: &str = "\u{E7E8}";
 pub const RENAME: &str = "\u{E8AC}";
+pub const TEXT: &str = "\u{E8E4}";
 pub const TAG: &str = "\u{E8EC}";
 pub const INFO: &str = "\u{E946}";
 pub const ERROR: &str = "\u{EA39}";

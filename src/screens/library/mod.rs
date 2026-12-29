@@ -17,11 +17,12 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The library: the bar with the folder, the search and the look, and the expansions as rows or as
+//! The library: the bar with the look, the search and what narrows it, and the expansions as rows or as
 //! cards; ticking, dragging, their menus and the dialogs about a folder.
 //!
-//! What is shown is [`Khipu::list`], cut by `AppState::folder` and `AppState::favorites_only`, and
-//! kept as [`Shown`] until the model changes. The list is a `uniform_list`: only what is in sight is
+//! What is shown is [`Khipu::list`], cut by `AppState::folder`, `AppState::kind` and
+//! `AppState::favorites_only`, which [`filter`] draws inside the search, and kept as [`Shown`] until
+//! the model changes. The list is a `uniform_list`: only what is in sight is
 //! ever made, and [`plan`] says where everything else is. Whatever is not in its place for a moment
 //! has one owner: [`travel`] for rows on their way to another, [`drag`] for those in the hand.
 //!
@@ -36,6 +37,7 @@
 mod dialogs;
 mod drag;
 mod face;
+mod filter;
 mod header;
 mod marquee;
 mod menu;
@@ -60,7 +62,7 @@ use khipu_kit::metrics::page_margin;
 use khipu_kit::motion::{ARRIVE, Cascade, Spring};
 use khipu_kit::{Editor, FieldEvent, Glide, Popup};
 
-use crate::app::{ListCache, ListRow, View, seconds_to_next_minute};
+use crate::app::{Kind, ListCache, ListRow, View, seconds_to_next_minute};
 use crate::screens::{Khipu, keys};
 
 use plan::{Area, Look, Plan};
@@ -108,17 +110,18 @@ struct Shown {
     /// Where each trigger is.
     places: Rc<HashMap<String, usize>>,
     folder: Option<String>,
+    kind: Option<Kind>,
     favorites: bool,
     search: String,
 }
 
 impl Shown {
     fn new(list: Rc<ListCache>, model: &crate::app::AppState) -> Self {
-        let rows: Rc<[usize]> = list.shown(model.folder.as_deref(), model.favorites_only).into();
+        let rows: Rc<[usize]> = list.shown(model.folder.as_deref(), model.kind, model.favorites_only).into();
         // The first of two with the same trigger, as everywhere.
         let places = rows.iter().enumerate().rev().map(|(place, &row)| (list.rows[row].trigger.clone(), place)).collect();
         let (folder, favorites, search) = (model.folder.clone(), model.favorites_only, model.search.clone());
-        Self { list, rows, places: Rc::new(places), folder, favorites, search }
+        Self { list, rows, places: Rc::new(places), folder, kind: model.kind, favorites, search }
     }
 
     fn len(&self) -> usize {
@@ -177,6 +180,7 @@ pub struct Library {
     /// The list is one stop for Tab. The arrows walk it from there.
     list: FocusHandle,
     search: Entity<Editor>,
+    filter: filter::Filter,
     /// How much there is of the cross that empties the search.
     crossed: Spring,
     /// The button after the last that was found, and whether the keyboard was on it.
@@ -211,7 +215,7 @@ pub struct Library {
     dialogs: dialogs::Dialogs,
     /// Until the minute turns, while a date is shown.
     minute: Option<Task<()>>,
-    _watching: [Subscription; 4],
+    _watching: [Subscription; 5],
 }
 
 impl Library {
@@ -219,6 +223,7 @@ impl Library {
         let search = khipu.model.read(cx).search.clone();
         let search = cx.new(|cx| Editor::line(window, cx).with_text(&search));
         let shown = Shown::new(khipu.list(cx), khipu.model.read(cx));
+        let letters = search.focus_handle(cx);
         let entered = khipu.memory.library.update(cx, |memory, _| std::mem::replace(&mut memory.entered, true));
         let entrance = (!entered).then(|| {
             let mut entrance = Cascade::new(TURN);
@@ -254,12 +259,16 @@ impl Library {
             _watching: [
                 cx.observe_in(&khipu.model, window, |library, _, window, cx| library.follow(window, cx)),
                 cx.observe(&khipu.memory.library, |_, _, cx| cx.notify()),
-                cx.subscribe(&search, |library: &mut Self, search, event: &FieldEvent, cx| {
-                    if *event == FieldEvent::Changed {
+                cx.subscribe_in(&search, window, |library: &mut Self, search, event: &FieldEvent, window, cx| match event {
+                    FieldEvent::Changed => {
                         let text = search.read(cx).text().to_owned();
                         library.khipu.change(cx, |model| model.search_for(&text));
+                        library.offer(window, cx);
                     }
+                    FieldEvent::Enter { .. } => library.take_lit(window, cx),
+                    _ => {}
                 }),
+                cx.on_blur(&letters, window, |library, window, cx| library.stop_offering(window, cx)),
                 cx.observe_window_activation(window, |library, window, cx| {
                     // Let go of in another window, nobody would say so.
                     if !window.is_window_active() {
@@ -269,13 +278,16 @@ impl Library {
                 }),
             ],
             khipu: khipu.clone(),
-            crossed: Spring::phase(f32::from(!shown.search.is_empty())),
+            filter: filter::Filter::new(cx),
+            crossed: Spring::phase(0.0),
             clear: (cx.focus_handle(), false),
             search,
             shown,
         };
         library.scroll = library.scroll_of_folder(cx);
         library.reveal = library.current(cx).and_then(|trigger| library.shown.place_of(&trigger));
+        library.crossed.jump(f32::from(library.is_narrowed() || !library.shown.search.is_empty()));
+        library.follow_tokens(true, cx);
         library.follow(window, cx);
         library.recall_name(window, cx);
         library
@@ -327,8 +339,18 @@ impl Library {
         if self.current(cx).is_some_and(|trigger| self.shown.place_of(&trigger).is_none()) {
             self.set_current(None, cx);
         }
+        self.follow_tokens(false, cx);
+        self.follow_offer(window, cx);
         self.follow_dialogs(window, cx);
-        if let Some(trigger) = self.khipu.model.update(cx, |model, _| model.saved.take()) {
+        if let Some(trigger) = self.khipu.model.read(cx).saved.clone() {
+            if self.shown.place_of(&trigger).is_none() && (self.shown.kind.is_some() || self.shown.favorites) {
+                // What was just saved is seen, whatever was being shown. Its notice brings this here again.
+                return self.khipu.change(cx, |model| {
+                    model.show_kind(None);
+                    model.show_favorites(false);
+                });
+            }
+            self.khipu.model.update(cx, |model, _| model.saved = None);
             self.light(trigger, cx);
         }
         self.minute = self.shown.list.live.then(|| {
@@ -345,13 +367,14 @@ impl Library {
         // A tick or a dialog changes the model without moving a single row.
         if Rc::ptr_eq(&list, &self.shown.list)
             && model.folder == self.shown.folder
+            && model.kind == self.shown.kind
             && model.favorites_only == self.shown.favorites
         {
             return;
         }
         let now = Shown::new(list, model);
         let before = std::mem::replace(&mut self.shown, now);
-        if before.folder != self.shown.folder || before.favorites != self.shown.favorites {
+        if before.folder != self.shown.folder || before.kind != self.shown.kind || before.favorites != self.shown.favorites {
             self.scroll = self.scroll_of_folder(cx);
             self.travel = Default::default();
             self.fade.jump(0.0);
@@ -436,9 +459,10 @@ impl Library {
             search.focus(window, cx);
             search.select_all(window, cx);
         });
+        self.offer(window, cx);
     }
 
-    /// One layer at a time: what is in the hand, the search, the current row, the ticks.
+    /// One layer at a time: what is in the hand, what is offered, the search, the current row, the ticks.
     fn back(&mut self, _: &keys::Back, window: &mut Window, cx: &mut Context<Self>) {
         let search = self.search.read(cx);
         if self.carry.as_ref().is_some_and(|carry| carry.is_held()) {
@@ -448,7 +472,9 @@ impl Library {
         } else if self.pairing.is_some() {
             self.stop_pairing(window, cx);
         } else if search.focus_handle(cx).is_focused(window) {
-            if search.text().is_empty() {
+            if self.is_offering(cx) {
+                self.stop_offering(window, cx);
+            } else if search.text().is_empty() {
                 window.focus(&self.root, cx);
             } else {
                 self.khipu.change(cx, |model| model.search_for(""));
@@ -578,6 +604,7 @@ impl Render for Library {
             .on_action(cx.listener(|library, _: &keys::Right, _, cx| library.walk(1, 0, cx)))
             .child(self.header(window, cx))
             .child(self.search_row(window, cx))
+            .children(self.offered(window, cx))
             .child(self.rows(window, cx))
             .child(self.follow_pointer(cx))
             .children(self.row_menu(window, cx))

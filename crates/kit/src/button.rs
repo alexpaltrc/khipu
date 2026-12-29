@@ -32,11 +32,12 @@ use gpui::{
 };
 
 use crate::glide::Glide;
+use crate::glyph;
 use crate::ground::{self, turned};
 use crate::icon::Icon;
 use crate::keys::{focus_ring, is_keyed, shortcut};
 use crate::label::{Face, Ink, Label};
-use crate::metrics::{GAP, RADIUS, ROW_GAP, WIDE, control_height};
+use crate::metrics::{GAP, RADIUS, ROW_GAP, TIGHT, WIDE, control_height, grown};
 use crate::motion::{ARRIVE, BOUNCE, LEAVE, Spring, span};
 use crate::theme::{Palette, Theme, mix};
 use crate::tip::Tip;
@@ -51,6 +52,8 @@ const POP: f32 = -75.0;
 const SMALL: f32 = 0.55;
 const GOES: f32 = 0.55;
 const COMES: f32 = 0.35;
+/// How high a token is: one line of text and a little air.
+const TOKEN: Pixels = px(24.0);
 /// Round an icon that is alone.
 const ICON_PAD: Pixels = px(8.0);
 
@@ -60,6 +63,7 @@ enum Kind {
     Accent,
     Subtle,
     Danger,
+    Token,
     Icon(&'static str),
 }
 
@@ -140,6 +144,21 @@ impl Button {
     /// Erases something.
     pub fn danger(self) -> Self {
         self.kind(Kind::Danger)
+    }
+
+    /// Something that was chosen and can be let go of, small enough to go inside a field.
+    pub fn token(self) -> Self {
+        self.kind(Kind::Token).round().trailing(Icon::new(glyph::CLOSE).size(px(8.0)))
+    }
+
+    /// How wide a token is with this much of its name.
+    pub fn token_width(name: Pixels, cx: &App) -> Pixels {
+        let pad = if name > px(0.0) { ROW_GAP + GAP } else { ICON_PAD + TIGHT };
+        pad * 2.0 + grown(px(16.0 + 8.0), cx) + name
+    }
+
+    pub fn token_height(cx: &App) -> Pixels {
+        Face::BODY.around(TOKEN, cx)
     }
 
     /// With round ends, inside something that has them.
@@ -303,6 +322,7 @@ impl Kind {
             Self::Accent => Ink::OnAccent,
             Self::Danger => Ink::Danger,
             Self::Icon(_) if on => Ink::Accent,
+            Self::Token => Ink::Accent,
             Self::Standard | Self::Subtle | Self::Icon(_) => Ink::Text,
         };
         let (fill, edge) = match self {
@@ -310,6 +330,8 @@ impl Kind {
                 let toward = |share: f32| if p.contrast { p.accent_fill } else { mix(p.accent_fill, p.window, share) };
                 (melt(p.accent_fill, toward(0.1), toward(0.2)), None)
             }
+            Self::Token if p.contrast => (Some(p.paper), Some(p.accent)),
+            Self::Token => (melt(p.pill(), p.pill().alpha(p.pill().a * 1.5), p.pill().alpha(p.pill().a * 2.0)), None),
             Self::Standard | Self::Danger | Self::Accent if disabled => (Some(p.control_pressed), Some(if p.contrast { p.disabled } else { p.hairline })),
             Self::Standard | Self::Danger | Self::Accent => (melt(p.control, p.control_hover, p.control_pressed), Some(p.line_strong)),
             Self::Subtle | Self::Icon(_) if !disabled && !p.contrast => (melt(p.selected_hover.alpha(0.0), p.selected_hover, p.hover), None),
@@ -362,7 +384,9 @@ impl RenderOnce for Button {
         let own = self.glide.is_none();
         // There or not, and never halfway: that would be a colour the user did not choose.
         let over = p.contrast && enabled && self.glide.as_ref().map_or(hover >= 0.5, |(glide, key)| glide.lit(*key, cx));
-        let ring = keyed.then(|| focus_ring(if self.round { control_height(cx) / 2.0 } else { RADIUS }, cx));
+        let height = if self.kind == Kind::Token { Self::token_height(cx) } else { control_height(cx) };
+        let radius = if self.round { height / 2.0 } else { RADIUS };
+        let ring = keyed.then(|| focus_ring(radius, cx));
         let main = self.kind == Kind::Accent;
         let build = || {
             let edge = p.accent_fill;
@@ -375,7 +399,6 @@ impl RenderOnce for Button {
                 () if self.offers && enabled => p.accent_text,
                 () => ink,
             };
-            let radius = if self.round { control_height(cx) / 2.0 } else { RADIUS };
             let ink = if boxed { p.on_control(ink) } else { ink };
             // In a contrast theme, what is in the box is in the only ink that can be read there.
             let inside = |icon: Icon| if boxed && p.contrast { icon.plain() } else { icon };
@@ -397,12 +420,14 @@ impl RenderOnce for Button {
                 kind => {
                     let (share, most) = self.words.unwrap_or((1.0, Pixels::MAX));
                     // As an icon alone, it has the margin of one.
-                    let pad = if kind == Kind::Subtle { ROW_GAP } else { WIDE };
+                    let pad = if matches!(kind, Kind::Subtle | Kind::Token) { ROW_GAP } else { WIDE };
                     let pad = ICON_PAD + (pad - ICON_PAD) * share;
+                    // With no words, there are still the two sides of where they were.
+                    let least = if kind == Kind::Token { TIGHT } else { px(0.0) };
                     button
-                        .h(control_height(cx))
+                        .h(height)
                         .px(pad)
-                        .gap(GAP * share)
+                        .gap(least + (GAP - least) * share)
                         .children(self.leading.map(inside))
                         .map(|el| match &self.value {
                             Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),

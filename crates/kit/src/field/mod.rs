@@ -78,6 +78,7 @@ pub struct TextField {
     rows: (usize, usize),
     page: Option<ScrollHandle>,
     leading: Option<Icon>,
+    before: Vec<AnyElement>,
     trailing: Option<AnyElement>,
     lit: Option<Lit>,
 }
@@ -96,6 +97,7 @@ impl TextField {
             rows: (1, usize::MAX),
             page: None,
             leading: None,
+            before: Vec::new(),
             trailing: None,
             lit: None,
         }
@@ -158,6 +160,12 @@ impl TextField {
 
     pub fn leading(mut self, icon: Icon) -> Self {
         self.leading = Some(icon);
+        self
+    }
+
+    /// Inside the box and ahead of what is written, such as what already narrows a search.
+    pub fn before<E: IntoElement>(mut self, elements: impl IntoIterator<Item = E>) -> Self {
+        self.before.extend(elements.into_iter().map(IntoElement::into_any_element));
         self
     }
 
@@ -272,6 +280,7 @@ impl View for TextField {
                 .children(wheel)
                 .child(surface.on_scroll(window.listener_for(&editor, Editor::scroll_by)))
                 .children(self.leading.map(|icon| icon.ink(Ink::Secondary)))
+                .children(self.before)
                 .child(room)
                 .children(self.trailing)
                 .children(outline)

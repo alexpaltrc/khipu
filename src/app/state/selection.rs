@@ -17,12 +17,12 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! What the list shows and what is chosen in it: the folder, the star and the search, the rows ticked
+//! What the list shows and what is chosen in it: the folder, the kind, the star and the search, the rows ticked
 //! and the ones held by the pointer. Nothing here reaches the disk but what is dropped on a folder.
 
 use std::collections::BTreeSet;
 
-use super::{AppState, ListCache, View};
+use super::{AppState, Kind, ListCache, View};
 use crate::app::words;
 
 impl AppState {
@@ -142,6 +142,18 @@ impl AppState {
         self.clear_selection();
     }
 
+    /// Shows those of one kind, or of any.
+    pub fn show_kind(&mut self, kind: Option<Kind>) {
+        self.kind = kind;
+        self.clear_selection();
+    }
+
+    /// Every expansion again: no folder, no kind, no star, nothing looked for.
+    pub fn show_everything(&mut self) {
+        (self.kind, self.favorites_only) = (None, false);
+        self.show_folder(None);
+    }
+
     /// Every row gets its box. Deleting, moving or taking back what is ticked does not end it.
     pub fn start_picking(&mut self) {
         self.picking = true;
@@ -256,13 +268,18 @@ mod tests {
         assert_eq!(state.selected.len(), 2);
         state.show_favorites(true);
         assert!(state.picking && state.selected.is_empty() && state.banner.is_none());
+        state.toggle_selected(";a");
+        state.show_kind(Some(Kind::Plain));
+        assert!(state.picking && state.selected.is_empty() && state.banner.is_none());
         state.search_for("text");
         assert!(state.picking && state.banner.is_none(), "nothing was lost");
         state.toggle_selected(";a");
         state.search_for("tex");
         assert!(!state.picking && state.selected.is_empty() && state.banner.is_some());
         state.start_picking();
-        state.show_folder(None);
-        assert!(!state.picking);
+        state.show_folder(Some("Casa".into()));
+        assert!(!state.picking && state.kind.is_some() && state.favorites_only, "one narrows what the others show");
+        state.show_everything();
+        assert_eq!((&state.folder, state.kind, state.favorites_only, state.search.as_str()), (&None, None, false, ""));
     }
 }

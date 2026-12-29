@@ -30,6 +30,21 @@ pub fn text<'a>(state: &AppState, es: &'a str, en: &'a str, fil: &'a str, hi: &'
     in_lang(state.settings.lang, es, en, fil, hi)
 }
 
+/// In small letters and without accents, so that two ways of typing the same word are one.
+pub fn folded(text: &str) -> String {
+    let plain = |c: char| match c {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c => c,
+    };
+    text.chars().flat_map(char::to_lowercase).map(plain).collect()
+}
+
 /// [`text`] for the one window that has no [`AppState`]: the launcher, with its questions.
 pub fn in_lang<'a>(lang: Lang, es: &'a str, en: &'a str, fil: &'a str, hi: &'a str) -> &'a str {
     match lang {

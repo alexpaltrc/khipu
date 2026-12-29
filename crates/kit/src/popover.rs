@@ -26,7 +26,7 @@
 //!
 //! It takes the keyboard while it is open and gives it back to whoever had it. Esc closes it, and so
 //! does a press anywhere else, which does nothing more than that; only a right click goes on, to
-//! open the next menu at once.
+//! open the next menu at once. One made with [`Popup::beneath`] leaves the keyboard where it is.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -121,6 +121,8 @@ pub(crate) struct State {
     focus: FocusHandle,
     /// A press outside is heard by what it falls on.
     light: bool,
+    /// The keyboard stays with who has it.
+    aside: bool,
     /// Who had the keyboard.
     opener: Option<FocusHandle>,
     /// What it hangs from: a control, or a point.
@@ -131,7 +133,7 @@ pub(crate) struct State {
 
 impl State {
     fn new(cx: &App) -> Self {
-        Self { presence: Presence::default(), focus: cx.focus_handle(), light: false, opener: None, at: Rc::default(), lines: Lines::default() }
+        Self { presence: Presence::default(), focus: cx.focus_handle(), light: false, aside: false, opener: None, at: Rc::default(), lines: Lines::default() }
     }
 }
 
@@ -148,6 +150,14 @@ impl Popup {
     pub fn light<V: 'static>(cx: &mut Context<V>) -> Self {
         let popup = Self::new(cx);
         popup.0.update(cx, |state, _| state.light = true);
+        popup
+    }
+
+    /// The same, for what a field offers while it is written in: the keyboard stays in the field, whose
+    /// owner says what the keys do in here and closes it with Esc.
+    pub fn beneath<V: 'static>(cx: &mut Context<V>) -> Self {
+        let popup = Self::light(cx);
+        popup.0.update(cx, |state, _| state.aside = true);
         popup
     }
 
@@ -185,9 +195,11 @@ impl Popup {
             state.lines = Lines::opened(keyed);
             state.presence.show(());
             cx.notify();
-            state.focus.clone()
+            (!state.aside).then(|| state.focus.clone())
         });
-        window.focus(&focus, cx);
+        if let Some(focus) = focus {
+            window.focus(&focus, cx);
+        }
     }
 
     /// Opens it at a point of the window. Open somewhere else, it does not travel: it opens anew.
@@ -220,11 +232,12 @@ impl Popup {
     /// own place, and is nothing while it is closed.
     pub fn card<E: IntoElement>(&self, place: Place, window: &mut Window, cx: &mut App, content: impl FnOnce(&mut Window, &mut App) -> E) -> Option<Deferred> {
         let state = self.0.read(cx);
-        let (within, scroll) = (state.focus.clone(), state.lines.scroll.clone());
+        let (within, scroll, aside) = (state.focus.clone(), state.lines.scroll.clone(), state.aside);
         self.draw(place, window, cx, |root, window, cx| {
             let content = voice::read(&Words::default(), div().p(WIDE).child(content(window, cx)));
             let content = Scrolling::new("content", &scroll).child(content);
-            keep_tab(&within, root).key_context("Popup").child(content).id("card").role(Role::Group)
+            let root = if aside { root } else { keep_tab(&within, root).key_context("Popup") };
+            root.child(content).id("card").role(Role::Group)
         })
     }
 
@@ -241,13 +254,12 @@ impl Popup {
     fn draw(&self, place: Place, window: &mut Window, cx: &mut App, fill: impl FnOnce(Div, &mut Window, &mut App) -> Stateful<Div>) -> Option<Deferred> {
         let (phase, focus) = self.0.update(cx, |state, cx| {
             let phase = state.presence.frame(window, cx).map(|(_, phase)| phase);
-            phase.map(|phase| (phase, state.focus.clone()))
+            phase.map(|phase| (phase, (!state.aside).then(|| state.focus.clone())))
         })?;
         let open = self.is_open(cx);
         let popup = self.clone();
         let root = div()
-            .track_focus(&focus)
-            .on_action(move |_: &Dismiss, window, cx| popup.close(window, cx))
+            .when_some(focus, |el, focus| el.track_focus(&focus).on_action(move |_: &Dismiss, window, cx| popup.close(window, cx)))
             .w_full()
             .max_h_full()
             .flex()

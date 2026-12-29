@@ -45,6 +45,14 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
     out
 }
 
+/// What an expansion does besides writing its text. One that asks and has a date is of both.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Dates,
+    Questions,
+    Plain,
+}
+
 /// One expansion as the list draws it.
 #[derive(Default)]
 pub struct ListRow {
@@ -64,6 +72,18 @@ pub struct ListRow {
     pub form: bool,
     /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
     pub live: bool,
+    /// There is a date in it, whether or not it is all there is.
+    pub dated: bool,
+}
+
+impl ListRow {
+    pub fn is(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Dates => self.dated,
+            Kind::Questions => self.form,
+            Kind::Plain => !self.dated && !self.form,
+        }
+    }
 }
 
 /// Everything the list screen needs, derived once from the expansions and the folder assignments.
@@ -95,9 +115,9 @@ pub struct ListCache {
 impl ListCache {
     /// Which rows are shown, in the order the file has them: with a folder picked its own, and with
     /// an empty name the ones in none. Lent from the cache's own grouping, so a frame costs neither
-    /// a scan of the expansions nor a copy of the indices; `favorites` narrows whatever the folder
-    /// shows, and only then is a list of its own built.
-    pub fn shown(&self, folder: Option<&str>, favorites: bool) -> Cow<'_, [usize]> {
+    /// a scan of the expansions nor a copy of the indices; `favorites` and `kind` narrow whatever the
+    /// folder shows, and only then is a list of its own built.
+    pub fn shown(&self, folder: Option<&str>, kind: Option<Kind>, favorites: bool) -> Cow<'_, [usize]> {
         let shown: &[usize] = match folder {
             None => &self.all,
             Some("") => &self.ungrouped,
@@ -105,8 +125,9 @@ impl ListCache {
                 self.grouped.iter().find(|(name, _)| name == folder).map_or(&[], |(_, rows)| rows)
             }
         };
-        if favorites {
-            shown.iter().copied().filter(|&i| self.rows[i].favorite).collect()
+        if favorites || kind.is_some() {
+            let stays = |row: &ListRow| (!favorites || row.favorite) && kind.is_none_or(|kind| row.is(kind));
+            shown.iter().copied().filter(|&i| stays(&self.rows[i])).collect()
         } else {
             shown.into()
         }
@@ -219,6 +240,17 @@ impl AppState {
         list
     }
 
+    /// Whether there is any of these in the whole library, whatever is being looked for.
+    pub fn has_any(&self, folder: Option<&str>, kind: Option<Kind>, favorites: bool) -> bool {
+        self.match_file.entries.iter().filter(|entry| entry.is_safely_editable()).any(|entry| {
+            let form = matches!(entry, MatchEntry::Simple(m) if m.as_form().is_some());
+            let row = ListRow { form, dated: entry.is_dated(), ..ListRow::default() };
+            folder.is_none_or(|folder| self.settings.folder_of(entry.trigger_str()).unwrap_or_default() == folder)
+                && kind.is_none_or(|kind| row.is(kind))
+                && (!favorites || self.settings.is_favorite(entry.trigger_str()))
+        })
+    }
+
     fn build_list(&self) -> ListCache {
         let t = self.t();
         let query = self.search.trim().to_lowercase();
@@ -245,6 +277,7 @@ impl AppState {
                 favorite: self.settings.is_favorite(entry.trigger_str()),
                 form: matches!(entry, MatchEntry::Simple(m) if m.as_form().is_some()),
                 live: entry.is_live(),
+                dated: entry.is_dated(),
             });
         }
 
@@ -318,20 +351,25 @@ mod tests {
     }
 
     #[test]
-    fn the_list_shows_what_the_folder_and_the_star_leave() {
-        let row = |trigger: &str, favorite| ListRow { trigger: trigger.into(), favorite, ..Default::default() };
+    fn the_list_shows_what_the_folder_the_star_and_the_kind_leave() {
+        let row = |trigger: &str, favorite, dated, form| ListRow { trigger: trigger.into(), favorite, dated, form, ..Default::default() };
         let list = ListCache {
-            rows: vec![row(":a", true), row(":b", false), row(":c", true)],
+            rows: vec![row(":a", true, true, true), row(":b", false, false, false), row(":c", true, false, true)],
             all: vec![0, 1, 2],
             grouped: vec![("Casa".into(), vec![1, 2])],
             ungrouped: vec![0],
             ..Default::default()
         };
-        let shown = |folder, favorites| list.triggers(&list.shown(folder, favorites));
+        let shown = |folder, favorites| list.triggers(&list.shown(folder, None, favorites));
         assert_eq!(shown(None, false), [":a", ":b", ":c"]);
         assert_eq!(shown(None, true), [":a", ":c"]);
         assert_eq!(shown(Some(""), false), [":a"]);
         assert_eq!(shown(Some("Casa"), true), [":c"]);
         assert!(shown(Some("Borrada"), false).is_empty());
+        let of = |kind, folder| list.triggers(&list.shown(folder, Some(kind), false));
+        assert_eq!(of(Kind::Dates, None), [":a"]);
+        assert_eq!(of(Kind::Questions, None), [":a", ":c"], "one with a date and questions is of both");
+        assert_eq!(of(Kind::Questions, Some("Casa")), [":c"]);
+        assert_eq!(of(Kind::Plain, None), [":b"]);
     }
 }

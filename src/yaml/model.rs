@@ -195,6 +195,11 @@ impl MatchEntry {
         matches!(self, MatchEntry::Simple(m) if m.is_only_date())
     }
 
+    /// Whether a date goes somewhere in what it writes, be it all of it, in a text or among questions.
+    pub fn is_dated(&self) -> bool {
+        matches!(self, MatchEntry::Simple(m) if m.vars.iter().any(is_editor_date) || m.as_form().is_some_and(|form| form.date.is_some()))
+    }
+
     pub fn preview(&self, t: &'static Strings) -> String {
         match self {
             MatchEntry::Simple(m) => {

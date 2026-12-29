@@ -125,7 +125,7 @@ diálogos y el foco está en la cabecera de `screens/mod.rs`.
 |---|---|
 | `main_window.rs` | El marco, el icono y el nombre, la página que toca, los mensajes de arriba y lo que va encima |
 | `keys.rs` | Todos los atajos de teclado en una tabla |
-| `library/` | La pantalla principal: `header.rs` la barra, `rows.rs` y `face.rs` las filas y tarjetas, `plan.rs` dónde va cada una, `travel.rs` cómo viajan, `drag.rs` arrastrar, `pair.rs` juntar dos, `marquee.rs` elegir varias, `menu.rs` y `dialogs.rs` |
+| `library/` | La pantalla principal: `header.rs` la barra, `filter.rs` el campo de buscar y lo que ofrece, `rows.rs` y `face.rs` las filas y tarjetas, `plan.rs` dónde va cada una, `travel.rs` cómo viajan, `drag.rs` arrastrar, `pair.rs` juntar dos, `marquee.rs` elegir varias, `menu.rs` y `dialogs.rs` |
 | `editor/` | Crear y editar una expansión: `writing.rs` el texto con sus píldoras, `question.rs` y `date.rs` sus burbujas, `blocks.rs` la fecha por bloques, `preview.rs` la vista previa, `foot.rs` lo de abajo |
 | `island/` | La isla del pie: el «+», los mensajes con Deshacer o con ✕, las acciones sobre lo elegido y las carpetas donde soltar. Un solo cuerpo cuyo contenido cambia |
 | `folder/` | Las opciones de una carpeta: renombrar, borrar |

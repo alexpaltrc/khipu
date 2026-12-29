@@ -15,6 +15,11 @@ was published.
 
 ### Changed
 
+- One field does it all over the list (`src/screens/library/filter.rs`): it searches, and offers under it the
+  folders and what else narrows them (with date or time, with questions, text only, favorites), each with how
+  many it would leave. What is taken stays inside as a pill, on top of the others; Backspace lets go of the
+  last, a press of any, and the cross of all. A folder is also found by its name, with Enter. The folder
+  picker and the star button are gone.
 - Pausing and resuming moved from above the list to «More options»; the tray keeps its own. The word and
   the dot for on and paused are gone from the page: only a watch that stopped is said there, with what to do.
 - Khipu is built with one exact version of Rust everywhere (`rust-toolchain.toml`).

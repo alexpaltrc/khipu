@@ -73,7 +73,7 @@ impl Selection {
     fn look(&mut self, cx: &mut App) {
         let list = self.khipu.list(cx);
         let model = self.khipu.model.read(cx);
-        let shown = list.triggers(&list.shown(model.folder.as_deref(), model.favorites_only));
+        let shown = list.triggers(&list.shown(model.folder.as_deref(), model.kind, model.favorites_only));
         self.ticked = Ticked {
             count: model.selected.len(),
             all: !shown.is_empty() && shown.iter().all(|trigger| model.selected.contains(trigger)),
@@ -184,7 +184,7 @@ fn ticked(model: &AppState) -> Vec<String> {
 fn tick_every(khipu: &Khipu, cx: &mut App) {
     let list = khipu.list(cx);
     khipu.change(cx, |model| {
-        let shown = list.shown(model.folder.as_deref(), model.favorites_only);
+        let shown = list.shown(model.folder.as_deref(), model.kind, model.favorites_only);
         if list.triggers(&shown).iter().all(|trigger| model.selected.contains(trigger)) {
             model.clear_selection();
         } else {
