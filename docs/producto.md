@@ -12,7 +12,7 @@ fechas) y no quiere aprender a configurar nada.
 - Pone la fecha y la hora del momento, en la forma y el idioma que elijas.
 - Pregunta lo que cambia cada vez, como un nombre, y lo pone en su lugar.
 - Con un atajo desde cualquier programa, busca entre todas tus expansiones o solo en una carpeta, un tipo o
-  las favoritas, y pone la elegida o crea la que falta.
+  las favoritas, y pone la elegida o crea la que falta. No importan los acentos ni el orden de las palabras.
 - Ordena en carpetas, marca favoritas, enciende y apaga expansiones, y deshace.
 - Un solo campo busca y deja a la vista una carpeta, un tipo (con fecha u hora, con preguntas, solo
   texto) o las favoritas.

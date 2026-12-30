@@ -38,7 +38,7 @@ use khipu_kit::{Button, Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, 
 
 use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
-use crate::app::search::{Narrow, find_ignoring_case};
+use crate::app::search::{Narrow, find_words};
 use crate::app::words::in_lang;
 use crate::i18n::fill;
 use crate::screens::{keys, live, tokens};
@@ -327,8 +327,9 @@ impl Search {
 
     /// What was found from `from` to `to`, or the one line that offers to make it.
     fn said(session: &Session, range: std::ops::Range<usize>) -> Vec<Said> {
-        if let Some(trigger) = session.new_trigger() {
-            return vec![Said { trigger: trigger.into(), name: None, text: session.lang.strings().new_expansion.into(), live: false }];
+        if let Some(new) = session.proposed() {
+            let (trigger, name) = (new.trigger.clone().into(), new.name.clone().map(Into::into));
+            return vec![Said { trigger, name, text: session.lang.strings().new_expansion.into(), live: false }];
         }
         let said = |hit: &crate::app::search::Hit| Said {
             trigger: hit.trigger.clone().into(),
@@ -339,12 +340,12 @@ impl Search {
         range.filter_map(|row| session.hit(row)).map(said).collect()
     }
 
-    fn row(&self, i: usize, said: Said, needle: &str, count: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&self, i: usize, said: Said, query: &str, count: usize, cx: &mut Context<Self>) -> AnyElement {
         ground::on(self.glide.lit(i, cx), || {
             let lit = self.session.read(cx).selected == i;
             let handed = self.handed && lit;
             let whole = said.whole();
-            let found = |text: &str| find_ignoring_case(text, needle);
+            let found = |text: &str| find_words(text, query);
             let trigger = Label::code(said.trigger.clone()).truncate().silent().marked(found(&said.trigger));
             let named = said.name.is_some();
             let name = said.name.map(|name| Label::new(name.clone()).truncate().silent().marked(found(&name)));
@@ -408,7 +409,7 @@ impl Render for Search {
         let session = self.session.read(cx);
         let words = session.lang.strings();
         let (selected, found) = (session.selected, session.hit_count());
-        let count = if session.new_trigger().is_some() { 1 } else { found };
+        let count = if session.proposed().is_some() { 1 } else { found };
         let lit = Self::said(session, selected..selected + 1).pop().map(|said| Lit::new(said.whole(), selected, count));
         self.glide.tell(lit.is_some().then_some(selected));
         let narrowed = session.narrowed().each().iter().any(Option::is_some);
@@ -433,8 +434,8 @@ impl Render for Search {
                 let session = search.session.read(cx);
                 let said = Self::said(session, range.clone());
                 // In what it offers to make, nothing was found.
-                let needle = if found > 0 { session.query.trim().to_lowercase() } else { String::new() };
-                said.into_iter().zip(range).map(|(said, i)| search.row(i, said, &needle, count, cx)).collect()
+                let query = if found > 0 { session.query.clone() } else { String::new() };
+                said.into_iter().zip(range).map(|(said, i)| search.row(i, said, &query, count, cx)).collect()
             });
             let list = Scrolling::rows("results", &self.scroll, uniform_list("rows", count, draw)).by_rows(tall).h(tall * count.min(MOST_ROWS));
             let look = Look { wash: p.selected, mark: Some(p.accent), ..Look::rows(&p) };

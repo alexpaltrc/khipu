@@ -200,7 +200,7 @@ impl Library {
         let model = self.khipu.model.read(cx);
         let selected = model.selected.contains(trigger);
         let ticked = model.picking.then_some(selected);
-        let query = model.search.trim().to_lowercase();
+        let query = model.search.clone();
         let form_tip = (!busy).then(|| words::kind_name(model.settings.lang, Kind::Questions));
         let current = match &subject {
             Some(subject) => subject == trigger,

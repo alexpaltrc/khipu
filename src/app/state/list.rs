@@ -26,7 +26,7 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::AppState;
-use crate::app::search::Hit;
+use crate::app::search::{self, Hit};
 use crate::folders::{self, FolderInfo};
 use crate::i18n::Lang;
 use crate::yaml::model::MatchEntry;
@@ -213,6 +213,11 @@ impl AppState {
         hits
     }
 
+    /// The triggers of what is switched off, which [`AppState::list_all`] leaves out.
+    pub fn off_triggers(&self) -> Vec<String> {
+        self.match_file.entries.iter().map(MatchEntry::trigger_str).filter(|trigger| self.match_file.is_off(trigger)).map(str::to_owned).collect()
+    }
+
     /// The list as it should be drawn, rebuilding it only if something it depends on has changed.
     /// Nothing but the copy it keeps is touched, so asking for it is no change of the model: a screen
     /// asks through [`crate::screens::Khipu::list`].
@@ -261,7 +266,7 @@ impl AppState {
 
     fn build_list(&self) -> ListCache {
         let t = self.t();
-        let query = self.search.trim().to_lowercase();
+        let wanted = search::wanted(&self.search);
 
         // Only text, date and form expansions are ever surfaced — anything else (shell commands, regex
         // matches, per-app conditionals, ...) stays untouched in the YAML file but out of this
@@ -269,13 +274,8 @@ impl AppState {
         let mut rows: Vec<ListRow> = Vec::new();
         for entry in self.match_file.entries.iter().filter(|e| e.is_safely_editable()) {
             let preview = entry.preview(t);
-            if !query.is_empty() {
-                let matches = entry.trigger_str().to_lowercase().contains(&query)
-                    || entry.name().is_some_and(|name| name.to_lowercase().contains(&query))
-                    || preview.to_lowercase().contains(&query);
-                if !matches {
-                    continue;
-                }
+            if !wanted.is_empty() && search::depth(&wanted, [entry.trigger_str(), entry.name().unwrap_or_default(), &preview]).is_none() {
+                continue;
             }
             rows.push(ListRow {
                 trigger: entry.trigger_label(),
@@ -347,6 +347,20 @@ mod tests {
             assert_eq!(list.live, live);
             assert!(Rc::ptr_eq(&list, &state.list_at(10)));
             assert_eq!(!Rc::ptr_eq(&list, &state.list_at(11)), live);
+        }
+    }
+
+    #[test]
+    fn the_list_is_searched_by_words_without_accents_or_order() {
+        let mut state = super::super::sample("list-words", &[]);
+        state.match_file = crate::yaml::model::MatchFile::from_str(r#"matches:
+- {trigger: ";lunes", replace: "Nos vemos a las diez", label: "Reunión del lunes"}
+- {trigger: ";prop", replace: "Quedo atento", label: "Seguimiento de propuesta"}
+"#).unwrap();
+        for (query, found) in [("reunion", vec![";lunes"]), ("propuesta seguimiento", vec![";prop"]), ("reunion propuesta", vec![])] {
+            state.search_for(query);
+            let list = state.list();
+            assert_eq!(list.rows.iter().map(|row| row.trigger.as_str()).collect::<Vec<_>>(), found, "{query}");
         }
     }
 

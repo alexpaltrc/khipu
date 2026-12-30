@@ -221,11 +221,11 @@ fn tick(dress: &Dress) -> Option<Tick> {
 
 fn name(row: &Entry, dress: &Dress) -> Option<Label> {
     let name = row.name.as_ref()?;
-    Some(Label::strong(name).silent().truncate().marked(search::find_ignoring_case(name, &dress.query)))
+    Some(Label::strong(name).silent().truncate().marked(search::find_words(name, &dress.query)))
 }
 
 fn trigger(row: &Entry, dress: &Dress) -> Label {
-    let found = search::find_ignoring_case(&row.trigger, &dress.query);
+    let found = search::find_words(&row.trigger, &dress.query);
     // It is in the accent already: the rest of it steps back for what was found.
     let ink = match (row.off, found.is_empty()) {
         (true, _) => Ink::Disabled,
@@ -264,7 +264,7 @@ fn marks(row: &Entry, dress: &Dress) -> Option<Div> {
 
 fn preview(row: &Entry, dress: &Dress, lines: usize, cx: &App) -> AnyElement {
     let ink = if row.off { Ink::Disabled } else { Ink::Secondary };
-    let found = search::find_ignoring_case(&row.preview, &dress.query);
+    let found = search::find_words(&row.preview, &dress.query);
     if row.live {
         let ink = if row.off { Ink::Disabled } else { Ink::Accent };
         let words = Label::new(&row.preview).silent().truncate().whole("preview");

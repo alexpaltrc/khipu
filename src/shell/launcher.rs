@@ -95,7 +95,7 @@ impl Shell {
             return;
         }
         let model = self.khipu.model.read(cx);
-        let (lang, prefix, entries) = (model.settings.lang, model.settings.prefix.clone(), model.list_all());
+        let (lang, prefix, entries, off) = (model.settings.lang, model.settings.prefix.clone(), model.list_all(), model.off_triggers());
         let field = target
             .filter(|target| !target.direct())
             .map(|target| cx.background_executor().spawn(async move { typing_watch::bind_launcher(target, revision) }));
@@ -104,7 +104,9 @@ impl Shell {
                 Some(field) => field.await,
                 None => None,
             };
-            Session::search(lang, prefix, entries, target, reply, revision)
+            let mut session = Session::search(lang, prefix, entries, target, reply, revision);
+            session.off = off;
+            session
         });
     }
 
@@ -228,8 +230,8 @@ impl Shell {
             Some(After::Write { target, text, launcher, revision }) => {
                 std::thread::spawn(move || target.insert_after_launcher(launcher, &text, revision));
             }
-            Some(After::Create { trigger, folder }) => {
-                self.khipu.change(cx, |model| model.start_from_trigger(folder.or_else(|| model.folder.clone()), &trigger));
+            Some(After::Create { new, folder }) => {
+                self.khipu.change(cx, |model| model.start_from_trigger(folder.or_else(|| model.folder.clone()), new));
                 self.show(cx);
             }
             None => {}

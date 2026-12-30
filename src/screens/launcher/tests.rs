@@ -30,7 +30,7 @@ use khipu_kit::studio::{self, SCALES, Stage, TEXT_SIZES, put_on, save, themes};
 use super::*;
 use crate::app::Kind;
 use crate::app::launcher::Form;
-use crate::app::search::{Hit, Narrow};
+use crate::app::search::{Hit, Narrow, New};
 use crate::i18n::Lang;
 use crate::yaml::form::{FieldKind, FormField, FormSpec};
 use crate::yaml::model::SimpleMatch;
@@ -230,7 +230,22 @@ fn the_search_looks_right_in_every_theme_scale_and_language() {
         bench.write("nada");
         bench.shoot(&format!("search-create-{lang:?}"));
         bench.write(" de nada");
+        bench.shoot(&format!("search-create-named-{lang:?}"));
+        let mut bench = Bench::new(library(lang), 1.0);
+        bench.write("de la x");
         bench.shoot(&format!("search-empty-{lang:?}"));
+    }
+    let mut bench = Bench::new(library(Lang::Es), 1.5);
+    bench.write("aviso de entrega");
+    for (name, palette) in themes() {
+        bench.cx.update(|cx| put_on(palette, cx));
+        bench.shoot(&format!("search-create-named-{name}"));
+    }
+    let mut bench = Bench::new(library(Lang::Es), 1.5);
+    bench.write("correo firma");
+    for (name, palette) in themes() {
+        bench.cx.update(|cx| put_on(palette, cx));
+        bench.shoot(&format!("search-words-{name}"));
     }
 }
 
@@ -376,6 +391,12 @@ fn escape_leaves_and_a_search_that_found_nothing_makes_its_trigger() {
     bench.keys("enter escape");
     assert_eq!(decided(&bench), [Outcome::Create(";nada".into()), Outcome::Dismiss]);
     bench.write(" de");
+    let whole = format!(";nada, Nada de, {}", Lang::Es.strings().new_expansion);
+    assert!(bench.stage.heard(&mut bench.cx, &whole).is_some());
+    bench.keys("enter");
+    assert_eq!(decided(&bench), [Outcome::Create(New { trigger: ";nada".into(), name: Some("Nada de".into()) })]);
+    let mut bench = Bench::new(library(Lang::Es), 1.0);
+    bench.write("de la x");
     bench.keys("enter");
     assert!(decided(&bench).is_empty());
     assert_eq!(bench.stage.focused_name(&mut bench.cx), Lang::Es.strings().search_window_hint);

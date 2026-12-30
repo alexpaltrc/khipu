@@ -14,6 +14,12 @@ was published.
   (`src/screens/tokens.rs`, the same as over the list), on top of the others; Backspace with nothing written
   lets go of the last and a click of any. What is created from there goes into the folder, with its prefix,
   and a trigger that already exists out of what is searched is not offered to be created.
+- A search finds what has all its words, in any order, with accents or without, wherever they are of the
+  trigger, the name and the text (`search::depth`): the same in the launcher and over the list. Each word is
+  marked where it is.
+- Several words that found nothing in the launcher are offered as an expansion too (`search::new_expansion`):
+  the words are its name, and its trigger comes from them, never one that is taken, not even by an
+  expansion that is off. Enter opens it with both written and the keyboard in its text.
 - A search is emptied with a cross at the end of its field, there while there is something in it. It leaves the
   keyboard in the field. Enter on a button inside a field presses it; the field kept it for itself.
 
@@ -92,8 +98,8 @@ was published.
   legacy backup files, skipping reparse points and mixed folders without recursive deletion.
 - Reserve a separate file with exclusive creation for each atomic save. A neighbouring
   `.tmp` file survives both a successful save and a failed rename.
-- Highlight matching date text in the launcher and library, and use the same contextual
-  lowercase conversion for filtering and highlighting (including Greek final sigma).
+- Highlight matching date text in the launcher and library, folding the text the same way for
+  filtering and for highlighting.
 
 ### Performance
 
@@ -106,8 +112,8 @@ was published.
   and the separate unfiled selection.
 - Index disabled triggers once when deciding which library file to save first.
 - Limit launcher results during ranking, skip lower-priority fields once their slots are
-  filled and look up only the rows requested by GPUI. Skip the byte offset table when
-  lowercasing preserves character widths.
+  filled and look up only the rows requested by GPUI. With 5,000 expansions of 300 accented
+  characters a search goes from 5.7–6.6 to 3.6–3.8 ms.
 - Reuse library row positions on selection changes, stamp the cache according to the
   newly filtered date rows and stop scanning previews at the character limit.
 

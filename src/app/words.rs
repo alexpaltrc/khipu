@@ -46,17 +46,28 @@ pub fn begins(name: &str, typed: &str) -> bool {
 
 /// In small letters and without accents, so that two ways of typing the same word are one.
 pub fn folded(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii() { plain.push(c.to_ascii_lowercase()) } else { plain.extend(fold(c)) }
+    }
+    plain
+}
+
+/// One letter as [`folded`] leaves it: more than one, or none if it is an accent on its own, as some
+/// programs write them. Only accents of these letters go: the signs of Hindi are part of the word.
+pub fn fold(c: char) -> impl Iterator<Item = char> {
     let plain = |c: char| match c {
-        'á' | 'à' | 'ä' | 'â' => 'a',
+        'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' => 'a',
         'é' | 'è' | 'ë' | 'ê' => 'e',
         'í' | 'ì' | 'ï' | 'î' => 'i',
-        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
         'ú' | 'ù' | 'ü' | 'û' => 'u',
         'ñ' => 'n',
         'ç' => 'c',
+        'ς' => 'σ',
         c => c,
     };
-    text.chars().flat_map(char::to_lowercase).map(plain).collect()
+    c.to_lowercase().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).map(plain)
 }
 
 /// [`text`] for the one window that has no [`AppState`]: the launcher, with its questions.

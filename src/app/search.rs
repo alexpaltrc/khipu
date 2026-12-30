@@ -17,17 +17,19 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Searching the library by hand: what the launcher shows for a query and in what order, the trigger
-//! it offers when nothing is found, and where in a text a search found its words.
+//! Searching the library by hand: whether an expansion has the words typed, what the launcher shows for
+//! them and in what order, the trigger it offers when nothing is found, and where in a text they are.
 //!
-//! **Not here:** gathering what can be searched ([`super::AppState::list_all`]), the list screen's own
-//! filter ([`super::AppState::list`]), and drawing either.
+//! **Not here:** gathering what can be searched ([`super::AppState::list_all`]), what else narrows the
+//! list screen ([`super::AppState::list`]), and drawing either.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use super::Kind;
 use super::draft::split_trigger;
-use super::words::{begins, folded, in_lang, kind_name};
+use super::guess::suggest_word;
+use super::words::{begins, fold, folded, in_lang, kind_name};
 use crate::i18n::Lang;
 use crate::yaml::model::SimpleMatch;
 
@@ -112,16 +114,34 @@ pub struct Hit {
     pub folder: Option<String>,
 }
 
+/// The words of a query, as they are looked for: every one has to be there, whole or as part of another,
+/// in any order and with accents or without.
+pub fn wanted(query: &str) -> Vec<String> {
+    folded(query).split_whitespace().map(str::to_owned).collect()
+}
+
+/// How many of `parts`, from the first, it takes to have all the `wanted` words. `None` if they do not
+/// have them.
+pub fn depth<'a>(wanted: &[String], parts: impl IntoIterator<Item = &'a str>) -> Option<usize> {
+    let mut missing: Vec<&str> = wanted.iter().map(String::as_str).collect();
+    parts.into_iter().position(|part| {
+        let part = folded(part);
+        missing.retain(|word| !part.contains(word));
+        missing.is_empty()
+    })
+}
+
 /// Where the expansions matching the query are among those of `entries` that it is narrowed to, best first.
 ///
 /// Matches on the trigger, on the name *and* on the replacement text, because half the time you
 /// remember what the expansion says or what it is for rather than what you type. A trigger match
 /// sorts first: if you typed something that looks like a trigger, that is almost certainly what you
-/// meant. A name comes next, because you chose it to find this by.
+/// meant. A name comes next, because you chose it to find this by. Words shared out among them count as
+/// the last one it took.
 pub fn hits(entries: &[Hit], narrowed: &Narrowed, query: &str) -> Vec<usize> {
-    let needle = query.trim().to_lowercase();
+    let words = wanted(query);
     let among = entries.iter().enumerate().filter(|(_, hit)| narrowed.keeps(hit));
-    if needle.is_empty() {
+    if words.is_empty() {
         return among.map(|(at, _)| at).take(MAX_RESULTS).collect();
     }
     let mut by_trigger = Vec::new();
@@ -129,19 +149,18 @@ pub fn hits(entries: &[Hit], narrowed: &Narrowed, query: &str) -> Vec<usize> {
     let mut by_text = Vec::new();
 
     for (at, hit) in among {
-        if hit.trigger.to_lowercase().contains(&needle) {
-            by_trigger.push(at);
-            if by_trigger.len() == MAX_RESULTS {
-                return by_trigger;
-            }
-        } else if by_trigger.len() + by_name.len() >= MAX_RESULTS {
-            continue;
-        } else if hit.name.as_ref().is_some_and(|name| name.to_lowercase().contains(&needle)) {
-            by_name.push(at);
-        } else if by_trigger.len() + by_name.len() + by_text.len() < MAX_RESULTS
-            && hit.preview.to_lowercase().contains(&needle)
-        {
-            by_text.push(at);
+        // Not further than where there is still room for what is found.
+        let named = by_trigger.len() + by_name.len();
+        let parts = if named >= MAX_RESULTS { 1 } else if named + by_text.len() >= MAX_RESULTS { 2 } else { 3 };
+        let all = [hit.trigger.as_str(), hit.name.as_deref().unwrap_or_default(), &hit.preview];
+        match depth(&words, all.into_iter().take(parts)) {
+            Some(0) => by_trigger.push(at),
+            Some(1) => by_name.push(at),
+            Some(_) => by_text.push(at),
+            None => {}
+        }
+        if by_trigger.len() == MAX_RESULTS {
+            return by_trigger;
         }
     }
 
@@ -175,6 +194,36 @@ pub fn shared_prefix(entries: &[Hit], folder: &str) -> Option<String> {
     prefixes.all(|prefix| prefix == first).then_some(first)
 }
 
+/// The expansion a search that found nothing could become.
+#[derive(Clone, Debug, PartialEq)]
+pub struct New {
+    pub trigger: String,
+    /// What was typed, when it was words and not a trigger.
+    pub name: Option<String>,
+}
+
+#[cfg(test)]
+impl From<&str> for New {
+    fn from(trigger: &str) -> Self {
+        Self { trigger: trigger.to_owned(), name: None }
+    }
+}
+
+/// What was typed made into an expansion: one word is its trigger, and several are its name, with a
+/// trigger out of them that is not among `taken`. `None` when neither can be.
+pub fn new_expansion(query: &str, prefix: &str, taken: &[String]) -> Option<New> {
+    if let Some(trigger) = new_trigger(query, prefix) {
+        return (!taken.contains(&trigger)).then_some(New { trigger, name: None });
+    }
+    let typed = query.trim();
+    let words: Vec<&str> = typed.strip_prefix(prefix).unwrap_or(typed).split_whitespace().collect();
+    let name = words.join(" ");
+    let word = suggest_word(&name, prefix, taken);
+    let mut letters = name.chars();
+    let first = letters.next().filter(|_| !word.is_empty())?;
+    Some(New { trigger: format!("{prefix}{word}"), name: Some(first.to_uppercase().chain(letters).collect()) })
+}
+
 /// The trigger a search that found nothing could become: what was typed, with `prefix` ahead of it
 /// when it has none of its own. `None` when it could not be one: empty, or with a space in it,
 /// which is someone looking for words, not typing a trigger.
@@ -187,30 +236,43 @@ pub fn new_trigger(query: &str, prefix: &str) -> Option<String> {
     Some(if own.is_empty() { format!("{prefix}{typed}") } else { typed.to_owned() })
 }
 
-/// Where `needle`, already lowercased, turns up in `text` when case is ignored: byte ranges of
-/// `text`, in order and never overlapping. The same test the lists filter by, so a row that a search
-/// kept shows where it was found.
-///
-/// Use the same contextual lowercasing as the filter (including Greek final sigma).
-/// Only map offsets back for letters that change length when lowercased.
-pub fn find_ignoring_case(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
-    if needle.is_empty() {
+/// Where the words of `query` turn up in `text`: byte ranges of `text`, in order and never overlapping.
+/// The same test the lists filter by, so a row that a search kept shows where it was found.
+pub fn find_words(text: &str, query: &str) -> Vec<Range<usize>> {
+    let words = wanted(query);
+    if words.is_empty() {
         return Vec::new();
     }
-    let lower = text.to_lowercase();
-    if text.is_ascii() || text.chars().all(|c| c.to_lowercase().map(char::len_utf8).sum::<usize>() == c.len_utf8()) {
-        return lower.match_indices(needle).map(|(at, found)| at..at + found.len()).collect();
+    let plain = folded(text);
+    let mut found: Vec<Range<usize>> = words.iter().flat_map(|word| plain.match_indices(word.as_str()).map(|(at, word)| at..at + word.len())).collect();
+    if found.is_empty() {
+        return found;
     }
-    let mut from: Vec<(usize, usize)> = Vec::with_capacity(text.len());
-    for (at, c) in text.char_indices() {
-        for l in c.to_lowercase() {
-            from.extend(std::iter::repeat_n((at, at + c.len_utf8()), l.len_utf8()));
+    found.sort_by_key(|at| (at.start, at.end));
+    if !text.is_ascii() {
+        // The letter of `text` that each byte of `plain` comes from, with the accents written after it.
+        let mut from: Vec<Range<usize>> = Vec::with_capacity(plain.len());
+        for (at, c) in text.char_indices() {
+            let letter = at..at + c.len_utf8();
+            let wide = fold(c).map(char::len_utf8).sum();
+            if wide == 0 {
+                let last = from.last().map_or(0, |last| last.start);
+                from.iter_mut().rev().take_while(|before| before.start == last).for_each(|before| before.end = letter.end);
+            }
+            from.extend(std::iter::repeat_n(letter, wide));
+        }
+        for at in &mut found {
+            *at = from[at.start].start..from[at.end - 1].end;
         }
     }
-    lower
-        .match_indices(needle)
-        .map(|(at, found)| from[at].0..from[at + found.len() - 1].1)
-        .collect()
+    found.dedup_by(|next, before| {
+        let over = next.start < before.end;
+        if over {
+            before.end = before.end.max(next.end);
+        }
+        over
+    });
+    found
 }
 
 #[cfg(test)]
@@ -315,21 +377,70 @@ mod tests {
     }
 
     #[test]
+    fn words_that_found_nothing_become_a_name_with_its_trigger() {
+        let taken = [";aviso".to_owned(), ";firma".to_owned()];
+        let made = |query| new_expansion(query, ";", &taken).map(|new| (new.trigger, new.name.unwrap_or_default()));
+        let is = |trigger: &str, name: &str| Some((trigger.to_owned(), name.to_owned()));
+        assert_eq!(made("recordatorio"), is(";recordatorio", ""));
+        assert_eq!(made("firma"), None, "there is one already");
+        assert_eq!(made("  cobro  de abril "), is(";cobro", "Cobro de abril"));
+        assert_eq!(made("aviso de entrega"), is(";aviso2", "Aviso de entrega"));
+        assert_eq!(made(";último pago"), is(";ultimo", "Último pago"));
+        assert_eq!(made("de la"), None, "nothing to type it with");
+        assert_eq!(made(";"), is(";;", ""), "a symbol is a word too");
+        assert_eq!(made("   "), None);
+    }
+
+    #[test]
     fn finds_every_match_ignoring_case() {
-        assert_eq!(find_ignoring_case("ΟΣ ΟΣ", "ος"), vec![0..4, 5..9]);
-        assert_eq!(find_ignoring_case("Firma: firma", "firma"), vec![0..5, 7..12]);
-        assert_eq!(find_ignoring_case("abc", ""), Vec::<std::ops::Range<usize>>::new());
-        assert_eq!(find_ignoring_case("abc", "x"), Vec::<std::ops::Range<usize>>::new());
+        assert_eq!(find_words("ΟΣ ΟΣ", "ος"), vec![0..4, 5..9]);
+        assert_eq!(find_words("Firma: firma", "firma"), vec![0..5, 7..12]);
+        assert_eq!(find_words("abc", ""), Vec::<Range<usize>>::new());
+        assert_eq!(find_words("abc", "x"), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn what_is_typed_without_accents_or_in_another_order_is_found() {
+        let entries = [
+            hit(";lunes", Some("Reunión del lunes"), "Nos vemos a las diez."),
+            hit(";prop", Some("Seguimiento de propuesta"), "Quedo atento a su respuesta."),
+            hit(";sol", None, "La re\u{75}nio\u{301}n es mañana"),
+            hit(";hi", None, "नमस्ते, कल मिलते हैं"),
+        ];
+        let found = |query| hits(&entries, &Narrowed::default(), query);
+        assert_eq!(found("reunion"), [0, 2], "also when the accent is written on its own");
+        assert_eq!(found("REUNIÓN"), [0, 2]);
+        assert_eq!(found("propuesta seguimiento"), [1]);
+        assert_eq!(found("respuesta propuesta"), [1], "one in the name and one in the text");
+        assert_eq!(found("prop atento"), [1], "one in the trigger and one in the text");
+        assert!(found("propuesta lunes").is_empty(), "every word has to be there");
+        assert_eq!(found("कल"), [3]);
+        assert!(found("मलत").is_empty(), "the signs of Hindi are letters");
+    }
+
+    #[test]
+    fn words_shared_out_come_after_those_that_are_together() {
+        let entries = [hit(";a", Some("Cobro"), "de abril"), hit(";b", Some("Abril, cobro"), ""), hit(";cobro-abril", None, "")];
+        assert_eq!(hits(&entries, &Narrowed::default(), "cobro abril"), [2, 1, 0]);
+    }
+
+    #[test]
+    fn every_word_found_is_marked_in_the_letters_there_are() {
+        let marked = |text: &str, query| find_words(text, query).into_iter().map(|at| text[at].to_owned()).collect::<Vec<_>>();
+        assert_eq!(marked("Reunión del lunes", "lunes reunion"), ["Reunión", "lunes"]);
+        assert_eq!(marked("reunio\u{301}n", "reunio"), ["reunio\u{301}"]);
+        assert_eq!(marked("Mañana", "man anan"), ["Mañan"], "one over the other is one");
+        assert_eq!(marked("Seguimiento", "propuesta seguim"), ["Seguim"]);
     }
 
     #[test]
     fn ranges_land_on_the_original_text_when_lowercasing_changes_lengths() {
         // «İ» is two bytes and lowercases to three: the range must still cut the original cleanly.
         let text = "İstanbul Ñandú";
-        let found = find_ignoring_case(text, "ñandú");
+        let found = find_words(text, "ñandú");
         assert_eq!(found.len(), 1);
         assert_eq!(&text[found[0].clone()], "Ñandú");
-        let found = find_ignoring_case(text, "stan");
+        let found = find_words(text, "stan");
         assert_eq!(&text[found[0].clone()], "stan");
     }
 }

@@ -45,12 +45,12 @@ evaluación y las propuestas, con vista previa; se construye solo lo que se elij
 |---|---|---|---|
 | 1 | Accesibilidad comprobada | En parte | AccessKit está encendido y ya no hay cierre con lector de pantalla (0.0.10). Teclado y escalado a 125, 150 y 200 % revisados (0.0.12). Falta una pasada con Narrador. |
 | 2 | Deshacer y recuperar | Casi todo | La isla con Deshacer (0.0.8) y Ctrl+Z / Ctrl+Y hasta 50 pasos (0.0.10). Falta «Recuperar» desde un respaldo. |
-| 3 | Nombres, favoritas y búsqueda | Casi todo | Nombre opcional, favoritas y búsqueda por disparador, nombre y texto. Falta que la búsqueda ignore acentos («reunion» encuentra «Reunión») y acepte palabras en otro orden. |
+| 3 | Nombres, favoritas y búsqueda | Hecho | Nombre opcional, favoritas y búsqueda por disparador, nombre y texto, sin importar acentos ni el orden de las palabras (0.0.14). |
 | 4 | Refinar la biblioteca | Hecho, por otro camino | Sin panel de detalle: un clic abre el editor (0.0.10); el «+» se quedó, con la isla. |
 | 5 | Campos rellenables | Hecho | Preguntas en el editor (0.0.9) y la ventana propia de Khipu para responderlas. |
 | 6 | Fecha dentro del texto y cursor | En parte | La fecha va dentro del texto como píldora. Pendiente cómo se elige su forma (ver «Pendiente: elementos»). «Dejar el cursor aquí» se descartó. |
 | 7 | Crear desde texto copiado | Hecho | Ctrl+V en la lista crea una expansión con lo copiado, y soltar texto de otro programa también (0.0.11). |
-| 8 | Buscador global más rico | En parte | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). Falta la búsqueda que perdona (ver 3). |
+| 8 | Buscador global más rico | Hecho | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). |
 | 9 | Importar con revisión de cambios | No | Importar sigue saltándose los disparadores que ya existen. |
 | 10 | No expandir en ciertos programas | Hecho | Ajustes › «No expandir en», con los programas abiertos para elegir. |
 
@@ -58,12 +58,9 @@ evaluación y las propuestas, con vista previa; se construye solo lo que se elij
 
 De más a menos útil para quien usa Khipu cada día:
 
-1. **Búsqueda que perdona** (de 3). «reunion» encuentra «Reunión», y «propuesta seguimiento»
-   encuentra «Seguimiento de propuesta». Es pequeño, no añade nada a la pantalla y se nota cada
-   día: es magia de la buena, de la que no se ve. **Recomendado.**
-2. **Pasada con Narrador** (de 1). Recorrer crear, buscar, editar, pausar y usar con el lector de
+1. **Pasada con Narrador** (de 1). Recorrer crear, buscar, editar, pausar y usar con el lector de
    pantalla. No es una función nueva, pero lo que encuentre suele mejorar la app para todos.
-3. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
+2. **Importar con revisión** (9) y **Recuperar desde un respaldo** (de 2). Sirven sobre todo si
    un equipo comparte plantillas o si alguien pierde mucho de golpe; con Deshacer de 50 pasos
    y los respaldos automáticos, hoy casi nadie lo necesita. Esperaría a que alguien lo pida.
 

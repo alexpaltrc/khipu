@@ -27,6 +27,7 @@ use khipu_kit::studio::{FRAME, SCALES, Stage, put_on, save, themes};
 
 use super::*;
 use crate::app::sample;
+use crate::app::search::New;
 use crate::screens::main_window::MainWindow;
 use crate::screens::shots;
 use crate::yaml::form::{self, FieldKind, FormField};
@@ -247,6 +248,10 @@ fn what_is_typed_is_what_is_saved() {
 fn the_keyboard_goes_to_what_is_missing() {
     assert_eq!(open(DEFAULT, 1.0, |state| state.start_creating(None)).focused(), "Activador");
     assert_eq!(open(DEFAULT, 1.0, |state| state.start_from_trigger(None, ";nueva")).focused(), "Texto");
+    let mut named = open(DEFAULT, 1.0, |state| state.start_from_trigger(None, New { trigger: ";aviso".into(), name: Some("Aviso de entrega".into()) }));
+    assert_eq!(named.focused(), "Texto");
+    named.khipu.model.read_with(&named.cx, |state, _| assert!(matches!(&state.view, View::Edit(edit) if edit.name == "Aviso de entrega")));
+    named.shoot("from-words");
     assert_eq!(open(DEFAULT, 1.0, |state| state.start_from_text(None, "Un saludo muy cordial.")).focused(), "Activador");
     let mut page = open(DEFAULT, 1.0, |state| state.start_editing(";hola"));
     assert_ne!(page.focused(), "Activador");

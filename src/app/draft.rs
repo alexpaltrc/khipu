@@ -40,6 +40,7 @@ mod problem;
 pub use date::DateChoice;
 pub use problem::{Problem, problem_text, problem_with, shadowing_pair};
 
+use super::search::New;
 use super::{AppState, View, guess, words};
 use khipu_kit::LONGEST_TEXT;
 
@@ -459,17 +460,19 @@ impl AppState {
         self.set_error_banner(self.t().text_too_long);
     }
 
-    /// Opens it already answering to `trigger`: a search that found nothing, left with Enter. An
-    /// expansion already being written, the welcome, or a dialog that asks something stays as it is:
+    /// Opens it already with its trigger, and its name if it has one: a search that found nothing, left with
+    /// Enter. An expansion already being written, the welcome, or a dialog that asks something stays as it is:
     /// nothing is ever lost to something done in the launcher. Ajustes, which keeps every change as it
     /// is made, closes, so that the form is not under it.
-    pub fn start_from_trigger(&mut self, folder: Option<String>, trigger: &str) {
+    pub fn start_from_trigger(&mut self, folder: Option<String>, new: impl Into<New>) {
         if matches!(self.view, View::Edit(_) | View::Onboarding) || self.asking() {
             return;
         }
         self.close_settings();
         let mut edit = self.new_draft(folder);
-        (edit.prefix, edit.word) = split_trigger(trigger);
+        let new = new.into();
+        (edit.prefix, edit.word) = split_trigger(&new.trigger);
+        edit.name = new.name.unwrap_or_default();
         self.open_draft(edit);
     }
 

@@ -28,7 +28,7 @@
 
 use std::sync::mpsc::Sender;
 
-use super::search::{Hit, Narrow, Narrowed, hits, named, new_trigger, shared_prefix};
+use super::search::{Hit, Narrow, Narrowed, New, hits, named, new_expansion, shared_prefix};
 use super::words::in_lang;
 use crate::i18n::Lang;
 use crate::native_insert::Target;
@@ -55,8 +55,12 @@ pub struct Session {
     pub lang: Lang,
     /// A copy of the expansions, taken when it opened.
     pub entries: Vec<Hit>,
+    /// The triggers of those that are switched off, which are not searched.
+    pub off: Vec<String>,
     /// What was found of them, in order: searched once for each query, and read all through a frame.
     found: Vec<usize>,
+    /// What could be made of the query, if nothing was.
+    new: Option<New>,
     pub query: String,
     narrowed: Narrowed,
     /// What the letters typed name, which it could be narrowed to.
@@ -84,7 +88,7 @@ pub enum Outcome {
     Dismiss,
     /// One of [`Session::entries`], by its place: a file edited by hand can have two with one trigger.
     Pick(usize),
-    Create(String),
+    Create(New),
     Insert(String),
 }
 
@@ -93,8 +97,8 @@ pub enum Outcome {
 pub enum After {
     /// Write into a native field, off the interface's thread: [`Target::insert_after_launcher`].
     Write { target: Target, text: String, launcher: isize, revision: usize },
-    /// Make an expansion with this trigger, in the folder that was being searched.
-    Create { trigger: String, folder: Option<String> },
+    /// Make this expansion, in the folder that was being searched.
+    Create { new: New, folder: Option<String> },
 }
 
 /// What the window should do about where the keyboard is.
@@ -148,16 +152,19 @@ impl Session {
         self.found = hits(&self.entries, &self.narrowed, &self.query);
         self.offered = named(&self.entries, &self.narrowed, &self.query, self.lang);
         self.selected = 0;
+        self.new = if self.found.is_empty() { self.imagine() } else { None };
     }
 
-    /// The expansion a search that found nothing could become, with the prefix of its folder. Not one
-    /// that there is already, out of what is searched.
-    pub fn new_trigger(&self) -> Option<String> {
-        if !self.found.is_empty() {
-            return None;
-        }
+    /// With the prefix of its folder, and not a trigger that there is already, out of what is searched.
+    fn imagine(&self) -> Option<New> {
         let own = self.narrowed.folder.as_ref().and_then(|folder| shared_prefix(&self.entries, folder));
-        new_trigger(&self.query, own.as_ref().unwrap_or(&self.prefix)).filter(|new| self.entries.iter().all(|hit| hit.trigger != *new))
+        let taken: Vec<String> = self.entries.iter().map(|hit| &hit.trigger).chain(&self.off).cloned().collect();
+        new_expansion(&self.query, own.as_ref().unwrap_or(&self.prefix), &taken)
+    }
+
+    /// The expansion a search that found nothing could become.
+    pub fn proposed(&self) -> Option<&New> {
+        self.new.as_ref()
     }
 
     pub fn narrowed(&self) -> &Narrowed {
@@ -212,7 +219,7 @@ impl Session {
         } else if let Some(&place) = self.found.get(self.selected) {
             Outcome::Pick(place)
         } else {
-            self.new_trigger().map_or(Outcome::Stay, Outcome::Create)
+            self.new.clone().map_or(Outcome::Stay, Outcome::Create)
         }
     }
 
@@ -292,8 +299,8 @@ impl Session {
     /// Ends it, in the order Windows needs: the program it came from is given the keyboard back
     /// while this window still has the right to, then the text goes; the window closes after.
     pub fn leave(self, outcome: Outcome, launcher: isize) -> Option<After> {
-        if let Outcome::Create(trigger) = outcome {
-            return Some(After::Create { trigger, folder: self.narrowed.folder });
+        if let Outcome::Create(new) = outcome {
+            return Some(After::Create { new, folder: self.narrowed.folder });
         }
         // Also with nothing chosen: whoever pressed Escape goes on writing where they were.
         if let Some(target) = self.target {
@@ -415,8 +422,20 @@ mod tests {
         assert_eq!(session.selected, 0);
         let chosen = session.accept();
         assert_eq!(chosen, Outcome::Create(";nada".into()));
-        assert!(matches!(session.leave(chosen, 0), Some(After::Create { trigger, folder: None }) if trigger == ";nada"));
+        assert!(matches!(session.leave(chosen, 0), Some(After::Create { new, folder: None }) if new == ";nada".into()));
         assert_eq!(receive.try_recv(), Err(TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn what_is_switched_off_keeps_its_trigger() {
+        let (mut session, _receive) = over_a_field();
+        session.off = vec![";aviso".into()];
+        session.set_query("aviso");
+        assert_eq!(session.accept(), Outcome::Stay);
+        session.set_query("aviso de entrega");
+        assert_eq!(session.accept(), Outcome::Create(New { trigger: ";aviso2".into(), name: Some("Aviso de entrega".into()) }));
+        session.set_query("uno");
+        assert_eq!(session.proposed(), None, "something was found");
     }
 
     #[test]
