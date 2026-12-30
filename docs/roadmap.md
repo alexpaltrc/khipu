@@ -32,8 +32,7 @@ evaluación y las propuestas, con vista previa; se construye solo lo que se elij
   bienvenida, exportar e importar.
 - **Contra qué se compara**: las apps de Windows 11 bien hechas y sus guías de diseño (materiales,
   jerarquía, espacios, controles y movimiento).
-- **Ya propuesto, en espera**: esconder las piezas de UTC de la fecha tras un «Más», y llamar a
-  «Registros» algo como «Informe para pedir ayuda».
+- **Ya propuesto, en espera**: esconder las piezas de UTC de la fecha tras un «Más».
 - **Va junto**: cómo se elige la fecha y la hora (ver «Pendiente: elementos»).
 
 ## Estado de la propuesta de octubre

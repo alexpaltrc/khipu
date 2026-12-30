@@ -24,7 +24,7 @@
 
 use super::field::{self, Way, Written};
 use super::keyboard::{self, Hold};
-use super::{BACK, STATS, still_active, with_separator};
+use super::{BACK, still_active, with_separator};
 use crate::native_insert::Target;
 use crate::wake::Wake;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -157,7 +157,7 @@ impl Prompts {
 
 pub(super) fn ask(uia: &IUIAutomation, prompts: &Prompts, entry: &crate::yaml::model::SimpleMatch, revision: usize, place: field::Place, separator: Option<char>, hold: Hold) {
     let Some((value, place)) = prompts.resolve(entry, revision, place, uia, hold) else { return };
-    STATS.wrote(put_answer(uia, &with_separator(&value, separator), place, revision));
+    put_answer(uia, &with_separator(&value, separator), place, revision);
 }
 
 /// Finds the trigger again where it was, and only then puts the answer there.

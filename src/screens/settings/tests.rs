@@ -194,7 +194,7 @@ fn the_keyboard_goes_through_all_of_it() {
     }
     let wanted = [
         "Apariencia: Sistema", "Idioma: Español", "Cerrar", ":", "Añadir", "Quitar: Dibujo", "Quitar: Terminal",
-        "Prueba un activador de texto o fecha", "Atajo de la barra rápida", "Exportar", "Importar", "Guardar",
+        "Prueba un activador de texto o fecha", "Atajo de la barra rápida", "Exportar", "Importar", "Apariencia: Sistema",
     ];
     assert_eq!(heard, wanted);
     stage.keys(&mut cx, "escape");
@@ -407,7 +407,7 @@ fn what_is_said_is_said_at_the_foot() {
     save(&stage.film(&mut cx, [186.0, 440.0, 528.0, 160.0], 18, 3), "film-dicho");
     stage.settle(&mut cx);
     assert!(stage.heard(&mut cx, "No se pudo guardar").is_some());
-    stage.tab_to(&mut cx, "Guardar");
+    stage.tab_to(&mut cx, "Importar");
     stage.keys(&mut cx, "tab enter");
     stage.settle(&mut cx);
     assert!(khipu.model.read_with(&cx, |model, _| model.note(true).is_none()));

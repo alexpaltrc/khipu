@@ -56,7 +56,9 @@ use khipu_typing::{Run, Triggers};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{
@@ -146,54 +148,6 @@ impl Revision {
 }
 
 static REVISION: Revision = Revision(AtomicUsize::new(0));
-
-/// How the watch has fared since Khipu started: counts and milliseconds only, for the support
-/// file. Never a key, a character, a trigger or a program's name.
-struct Stats {
-    matched: AtomicUsize,
-    selected: AtomicUsize,
-    erased: AtomicUsize,
-    refused: AtomicUsize,
-    unwritten: AtomicUsize,
-    slowest_ms: AtomicUsize,
-}
-
-static STATS: Stats = Stats {
-    matched: AtomicUsize::new(0),
-    selected: AtomicUsize::new(0),
-    erased: AtomicUsize::new(0),
-    refused: AtomicUsize::new(0),
-    unwritten: AtomicUsize::new(0),
-    slowest_ms: AtomicUsize::new(0),
-};
-
-impl Stats {
-    fn found(&self, took: Duration) {
-        self.slowest_ms.fetch_max(took.as_millis() as usize, Ordering::Relaxed);
-    }
-
-    fn wrote(&self, how: Written) {
-        Self::bump(match how {
-            Written::Selected => &self.selected,
-            Written::Erased => &self.erased,
-            Written::Moved | Written::No => &self.unwritten,
-        });
-    }
-
-    fn bump(counter: &AtomicUsize) {
-        counter.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-/// One line for the support file.
-pub fn report() -> String {
-    let n = |a: &AtomicUsize| a.load(Ordering::Relaxed);
-    let s = &STATS;
-    format!(
-        "Typing: matched {}, replaced in the text {}, replaced with keys {}, not where expected {}, not written {}, slowest check {} ms",
-        n(&s.matched), n(&s.selected), n(&s.erased), n(&s.refused), n(&s.unwritten), n(&s.slowest_ms),
-    )
-}
 
 /// Paused from the tray, or stepped aside for Khipu Dev ([`set_yielded`]): either one stops the
 /// watch, and it runs again only once neither holds.
@@ -365,7 +319,6 @@ fn watch(events: Receiver<Event>, prompts: Prompts) {
         if wrote {
             std::thread::sleep(SETTLE);
             if let Some((rule, text)) = composed.look(&uia, &library) {
-                Stats::bump(&STATS.matched);
                 expand_composed(&uia, &prompts, &library, revision, rule, &text);
                 composed.before = None;
             }
@@ -394,12 +347,10 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
     if lead.is_empty() && stroke == last.stroke + text.chars().count() {
         (lead, previous) = (std::mem::take(&mut last.end), std::mem::take(&mut last.typed));
     }
-    let started = Instant::now();
     let valid = || still_active(revision) && hold.active();
     let clue = Clue { typed: &text, lead: &lead, previous: &previous, undone: &undone, stroke, earlier };
     let place = field::find(uia, clue, &|target| allowed_in(target, &library), &valid);
-    STATS.found(started.elapsed());
-    let Some(place) = place else { return Stats::bump(&STATS.refused) };
+    let Some(place) = place else { return };
     let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule) else { return };
     if let Some(value) = entry.literal_text() {
         let value = with_separator(&value, separator);
@@ -414,7 +365,7 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
             let from = value.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
             *last = Last { end: value[from..].to_owned(), typed: lead + &text, stroke };
         }
-        return STATS.wrote(written);
+        return;
     }
     ask(uia, prompts, entry, revision, place, separator, hold);
 }
@@ -424,11 +375,13 @@ fn expand(uia: &IUIAutomation, prompts: &Prompts, typed: Typed, earlier: Option<
 fn expand_composed(uia: &IUIAutomation, prompts: &Prompts, library: &Library, revision: usize, rule: usize, text: &str) {
     let valid = || still_active(revision);
     let clue = Clue { typed: text, ..Clue::default() };
-    let Some(place) = field::find(uia, clue, &|target| allowed_in(target, library), &valid) else { return Stats::bump(&STATS.refused) };
+    let Some(place) = field::find(uia, clue, &|target| allowed_in(target, library), &valid) else { return };
     let Some(crate::yaml::model::MatchEntry::Simple(entry)) = library.file.entries.get(rule) else { return };
     let separator = text.chars().last().filter(|c| c.is_whitespace() && !entry.trigger.ends_with(*c));
     match entry.literal_text() {
-        Some(value) => STATS.wrote(place.write(uia, &with_separator(&value, separator), &valid, &|| ())),
+        Some(value) => {
+            place.write(uia, &with_separator(&value, separator), &valid, &|| ());
+        }
         None => ask(uia, prompts, entry, revision, place, separator, Hold::begin(0)),
     }
 }

@@ -78,7 +78,6 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa. `field/put.rs` pone el texto |
 | `typing_watch/bench.rs` · `desktop_test.rs` | Las pruebas con teclas de verdad, un programa de cada clase (se corren a mano, con el equipo libre) |
 | `native_insert.rs` | Dónde va el texto: el destino capturado, la edición directa en controles EDIT y la vuelta tras las preguntas |
-| `support.rs` | El archivo de «Registros», en Ajustes › Ayuda: versión, edición, Windows y conteos; nunca texto del usuario |
 | `exclusions.rs` | «No expandir en»: los programas abiertos para elegir |
 | `tray.rs` | Icono, menú y los dos hilos que siguen vivos cuando no hay ventana |
 | `icons.rs` | El pájaro de Khipu rasterizado desde el vector al tamaño de cada superficie, y sus tonos |

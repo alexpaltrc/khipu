@@ -56,7 +56,6 @@ mod paste;
 mod screens;
 mod settings;
 mod shell;
-mod support;
 mod sysevents;
 mod textdrop;
 mod theme;

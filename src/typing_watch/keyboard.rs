@@ -34,7 +34,7 @@
 //! Not here: anything that reads or writes a document (`field`), and what to do with a trigger
 //! once recognized (the worker in `typing_watch`).
 
-use super::{LIBRARY, Library, REVISION, Stats, STATS};
+use super::{LIBRARY, Library, REVISION};
 use crate::hook::Hook;
 use khipu_typing::{Run, compose};
 use std::cell::RefCell;
@@ -574,7 +574,6 @@ impl Watch {
                 continue;
             }
             self.forget();
-            Stats::bump(&STATS.matched);
             let separator = (hit.separator_bytes > 0).then_some(c);
             let mut text = hit.original;
             text.extend(separator);

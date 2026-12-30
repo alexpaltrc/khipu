@@ -162,15 +162,6 @@ impl Render for Settings {
         });
         let yours = Card::new(text("Tus expansiones", "Your expansions", "Ang iyong mga expansion", "आपके विस्तार")).child(transfer).children(review);
 
-        let logs = CardRow::new(text("Registros", "Logs", "Mga log", "लॉग"))
-            .about(text(
-                "Si algo falla, guárdalos en un archivo y envíalo a quien te ayuda.",
-                "If something goes wrong, save them to a file and send it to whoever is helping you.",
-                "Kung may mali, i-save sa isang file at ipadala sa tumutulong sa iyo.",
-                "कुछ गड़बड़ हो तो इन्हें फ़ाइल में सहेजें और उसे भेजें जो आपकी मदद कर रहा है।",
-            ))
-            .control(Button::new("logs", text("Guardar", "Save", "I-save", "सहेजें")).on_click(run(|model| model.save_logs())));
-        let help = Card::new(text("Ayuda", "Help", "Tulong", "सहायता")).child(logs);
 
         let foot = div()
             .flex()
@@ -179,7 +170,7 @@ impl Render for Settings {
             .gap(TIGHT)
             .child(Label::new(install::version_label()).ink(Ink::Secondary))
             .child(Label::caption(t.made_by).ink(Ink::Secondary));
-        let page = div().flex().flex_col().gap(APART).child(typing).children(search).child(yours).child(help).child(foot);
+        let page = div().flex().flex_col().gap(APART).child(typing).children(search).child(yours).child(foot);
 
         let close = Button::icon("close", glyph::CLOSE, t.banner_close_tip).action(keys::Back);
         let dialog = Dialog::new("settings", t.settings_title, stage)

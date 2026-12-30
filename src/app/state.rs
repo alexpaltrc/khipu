@@ -86,7 +86,6 @@ pub enum Ask {
 pub enum FileFor {
     /// To write these to. `folder` is the one they are all of, when there is one.
     Export { export: crate::transfer::Export, folder: Option<String> },
-    Logs,
     Import,
 }
 

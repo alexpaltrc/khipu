@@ -17,7 +17,7 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! Files that come and go: exporting, importing with its choice of folders, and the logs.
+//! Files that come and go: exporting, and importing with its choice of folders.
 //!
 //! **Not here:** the format and what an import may add (`crate::transfer`), and Windows' own dialogs
 //! (`crate::shell`).
@@ -25,7 +25,6 @@
 use std::path::Path;
 
 use super::{AppState, Ask, FileFor};
-use crate::app::words;
 use crate::i18n::{explain_io, fill};
 use crate::transfer::{self, Export, ImportIssue, TransferError};
 
@@ -114,11 +113,6 @@ impl AppState {
         ));
     }
 
-    /// Asks where to write the logs file: see [`crate::support`].
-    pub fn save_logs(&mut self) {
-        self.ask(Ask::File(FileFor::Logs));
-    }
-
     /// Asks for a file to add the expansions of. Never replaces anything: see
     /// [`crate::transfer::merge`].
     pub fn import_expansions(&mut self) {
@@ -130,7 +124,6 @@ impl AppState {
     pub fn picked(&mut self, file: FileFor, path: &Path) {
         match file {
             FileFor::Export { export, .. } => self.write_export(path, &export),
-            FileFor::Logs => self.write_logs(path),
             FileFor::Import => self.read_import(path),
         }
     }
@@ -141,24 +134,6 @@ impl AppState {
         match transfer::write(path, export) {
             Ok(()) => self.set_info_banner(fill(t.export_done, &[("n", &count.to_string())])),
             Err(e) => self.set_error_banner(fill(t.export_error, &[("err", &explain_io(t, &e))])),
-        }
-    }
-
-    fn write_logs(&mut self, path: &Path) {
-        let t = self.t();
-        let report = crate::support::report(&self.match_file, self.paused, self.settings.excluded_apps.len());
-        match std::fs::write(path, report) {
-            Ok(()) => {
-                let done = words::text(
-                    self,
-                    "Registros guardados. Envía el archivo a quien te ayuda.",
-                    "Logs saved. Send the file to whoever is helping you.",
-                    "Na-save ang mga log. Ipadala ang file sa tumutulong sa iyo.",
-                    "लॉग सहेजे गए। फ़ाइल उसे भेजें जो आपकी मदद कर रहा है।",
-                );
-                self.set_info_banner(done);
-            }
-            Err(e) => self.set_error_banner(explain_io(t, &e)),
         }
     }
 

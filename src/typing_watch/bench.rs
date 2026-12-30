@@ -935,7 +935,6 @@ fn bench() {
         bench.run("here", &mut here, &[], false);
         here.front();
         here.clear();
-        println!("{}", report());
         assert!(clipboard == crate::paste::clipboard_text(), "The clipboard did not come back");
         assert_eq!(bench.failed, 0);
         return;
@@ -972,7 +971,6 @@ fn bench() {
         println!("clipboard given back: {}", clipboard == crate::paste::clipboard_text());
         return;
     }
-    println!("{}", report());
     let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("khipu-bench-{}-profile", std::process::id())));
     assert!(clipboard == crate::paste::clipboard_text(), "The clipboard did not come back");
     assert_eq!(bench.failed, 0, "\n{}", bench.lines.join("\n"));
