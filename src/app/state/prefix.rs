@@ -116,10 +116,9 @@ impl AppState {
         }
         self.match_file
             .rename_triggers(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
-        for (old, new) in &renamed {
-            self.settings.rename_trigger(old, new);
-            self.selection_rename(old, new);
-        }
+        self.settings
+            .rename_triggers(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
+        self.selection_rename_all(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
         let persisted = self.save_settings();
         self.touch_list();
         // From here on the expansions carry the new prefix.
@@ -128,9 +127,7 @@ impl AppState {
         if !persisted || !self.save_and_announce(fill_count(t.prefix_applied, renamed.len(), &[])) {
             // Still the old prefix on disk, so still the old one here, and the offer still to be made.
             self.put_back(before);
-            for (old, new) in &renamed {
-                self.selection_rename(new, old);
-            }
+            self.selection_rename_all(renamed.iter().map(|(old, new)| (new.as_str(), old.as_str())));
             self.prefix_before = prefix_before;
         }
     }
@@ -165,7 +162,7 @@ impl AppState {
             if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.rename(&change.new); }
         }
         candidate.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
-        folders::apply_assignments(&mut settings, &changes);
+        settings.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         let warnings = match yaml_io::save(&self.match_file_path, &candidate, &self.backups_dir) {
             Ok(warnings) => warnings,
             Err(error) => { self.set_error_banner(error.friendly_message(self.t())); return; }
@@ -192,5 +189,52 @@ impl AppState {
         let message = fill_count(t.prefix_applied, changes.len(), &[]);
         self.announce(message, warnings.message(t));
         self.record(before, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::state::sample;
+    use crate::app::state::SettingsStore;
+    use crate::settings::Settings;
+
+    fn on_disk(state: &crate::app::state::AppState) -> Settings {
+        SettingsStore::new(state.match_file_path.parent().unwrap()).load().0
+    }
+
+    #[test]
+    fn a_prefix_change_that_chains_keeps_every_folder_star_and_tick() {
+        // `;a` becomes `;;a` while `;;a` becomes `;;;a`.
+        let mut state = sample("prefix-chain", &[";a", ";;a", ";b"]);
+        state.settings.set_folder(";a", Some("Uno".into()));
+        state.settings.set_folder(";;a", Some("Dos".into()));
+        state.settings.set_favorite(";a", true);
+        state.toggle_selected(";a");
+        state.set_prefix(";;".into());
+        state.offer_prefix_rename();
+        assert_eq!(state.prefix_rename.as_ref().map(Vec::len), Some(3));
+        state.accept_prefix_rename();
+
+        let triggers: Vec<_> = state.match_file.entries.iter().map(|e| e.trigger_label()).collect();
+        assert_eq!(triggers, [";;a", ";;;a", ";;b"]);
+        for settings in [&state.settings, &on_disk(&state)] {
+            assert_eq!(settings.folder_of(";;a"), Some("Uno"));
+            assert_eq!(settings.folder_of(";;;a"), Some("Dos"));
+            assert_eq!(settings.favorites.iter().collect::<Vec<_>>(), [";;a"]);
+        }
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";;a"]);
+    }
+
+    #[test]
+    fn a_chained_prefix_change_that_cannot_be_written_leaves_the_ticks_alone() {
+        let mut state = sample("prefix-chain-back", &[";a", ";;a"]);
+        state.toggle_selected(";a");
+        state.set_prefix(";;".into());
+        state.offer_prefix_rename();
+        std::fs::create_dir_all(&state.match_file_path).unwrap();
+        state.accept_prefix_rename();
+        assert_eq!(state.match_file.entries[0].trigger_str(), ";a");
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";a"]);
+        assert_eq!(state.selection_anchor.as_deref(), Some(";a"));
     }
 }

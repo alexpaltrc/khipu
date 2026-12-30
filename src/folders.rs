@@ -22,7 +22,7 @@
 //! Matches the editor cannot safely represent are preserved and still reserve their triggers.
 
 use crate::{settings::Settings, yaml::model::MatchEntry};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// The key two triggers share when the typing watch would treat them as one.
 pub fn reservation(trigger: &str) -> String {
@@ -148,17 +148,6 @@ pub fn plan(entries: &[MatchEntry], settings: &Settings, folder: &str, new_prefi
         if !reserved.insert(reservation(&rename.new)) { return Err(PrefixError::Collision(rename.new.clone())); }
     }
     Ok(renames)
-}
-
-/// Rebuilds assignments from a snapshot: chained renames must not overwrite another assignment.
-pub fn apply_assignments(settings: &mut Settings, renames: &[Rename]) {
-    let map: HashMap<&str, &str> = renames.iter().map(|r| (r.old.as_str(), r.new.as_str())).collect();
-    settings.folder_by_trigger = settings.folder_by_trigger.iter().map(|(trigger, folder)| {
-        (map.get(trigger.as_str()).copied().unwrap_or(trigger).to_owned(), folder.clone())
-    }).collect();
-    settings.favorites = settings.favorites.iter()
-        .map(|trigger| map.get(trigger.as_str()).copied().unwrap_or(trigger).to_owned())
-        .collect();
 }
 
 /// The folder a new trigger looks like it belongs in: the one whose expansions start with the most
@@ -296,7 +285,7 @@ mod tests {
         assert_eq!(info["A"].prefixes.len(), 2);
         let changes = plan(&entries, &settings, "A", "//").unwrap();
         assert_eq!(changes.iter().map(|r| r.new.as_str()).collect::<Vec<_>>(), ["//hola", "//adiós"]);
-        apply_assignments(&mut settings, &changes);
+        settings.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         assert_eq!(settings.folder_of("//adiós"), Some("A"));
         assert_eq!(settings.folder_of(":fuera"), Some("B"));
         assert_eq!(settings.folder_of("::adiós"), None);

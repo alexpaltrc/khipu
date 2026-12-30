@@ -197,14 +197,23 @@ impl Settings {
     /// Keeps a folder assignment attached to its match when the trigger text itself changes
     /// (editing a trigger, or a bulk prefix rename).
     pub fn rename_trigger(&mut self, old: &str, new: &str) {
-        if old == new {
-            return;
-        }
-        if let Some(folder) = self.folder_by_trigger.remove(old) {
-            self.folder_by_trigger.insert(new.to_string(), folder);
-        }
-        if self.favorites.remove(old) {
-            self.favorites.insert(new.to_string());
+        self.rename_triggers([(old, new)]);
+    }
+
+    /// The same for many renames made at once. Everything is lifted before any of it is set down,
+    /// so a chain (`;a` becomes `;;a` while `;;a` becomes `;;;a`) moves each one step and no further.
+    pub fn rename_triggers<'a>(&mut self, renames: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let moving: Vec<_> = renames
+            .into_iter()
+            .map(|(old, new)| (new, self.folder_by_trigger.remove(old), self.favorites.remove(old)))
+            .collect();
+        for (new, folder, favorite) in moving {
+            if let Some(folder) = folder {
+                self.folder_by_trigger.insert(new.to_string(), folder);
+            }
+            if favorite {
+                self.favorites.insert(new.to_string());
+            }
         }
     }
 
