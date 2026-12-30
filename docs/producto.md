@@ -11,8 +11,8 @@ fechas) y no quiere aprender a configurar nada.
 - Cambia el activador por su texto mientras escribes, en correo, chat, documentos y el navegador.
 - Pone la fecha y la hora del momento, en la forma y el idioma que elijas.
 - Pregunta lo que cambia cada vez, como un nombre, y lo pone en su lugar.
-- Con un atajo desde cualquier programa, busca entre tus expansiones, o solo en una carpeta, pone la elegida
-  o crea la que falta.
+- Con un atajo desde cualquier programa, busca entre todas tus expansiones o solo en una carpeta, un tipo o
+  las favoritas, y pone la elegida o crea la que falta.
 - Ordena en carpetas, marca favoritas, enciende y apaga expansiones, y deshace.
 - Un solo campo busca y deja a la vista una carpeta, un tipo (con fecha u hora, con preguntas, solo
   texto) o las favoritas.

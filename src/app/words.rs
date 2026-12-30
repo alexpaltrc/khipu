@@ -22,7 +22,7 @@
 //! For words that belong to a single place and are easier to read where they are used; what is said
 //! in many lives in `crates/i18n`. Not here: which screen says what.
 
-use super::AppState;
+use super::{AppState, Kind};
 use crate::folders::PrefixError;
 use crate::i18n::{Lang, fill};
 
@@ -66,6 +66,14 @@ pub fn in_lang<'a>(lang: Lang, es: &'a str, en: &'a str, fil: &'a str, hi: &'a s
         Lang::En => en,
         Lang::Fil => fil,
         Lang::Hi => hi,
+    }
+}
+
+pub fn kind_name(lang: Lang, kind: Kind) -> &'static str {
+    match kind {
+        Kind::Dates => in_lang(lang, "Con fecha u hora", "With date or time", "May petsa o oras", "तारीख या समय के साथ"),
+        Kind::Questions => in_lang(lang, "Con preguntas", "With questions", "May mga tanong", "सवालों के साथ"),
+        Kind::Plain => in_lang(lang, "Solo texto", "Text only", "Text lang", "केवल टेक्स्ट"),
     }
 }
 

@@ -24,7 +24,7 @@ use crate::Strings;
 pub static EN: Strings = Strings {
     settings_button: "Settings",
     tips_button_tip: "Tips",
-    tip_search_body: "Press {keys} in any program and a search box appears. Type part of a trigger, its name or its text, pick one with the arrows and Enter — or a click — and it is written where your cursor was. To search in just one folder, type its name and press Tab. Esc closes it.",
+    tip_search_body: "Press {keys} in any program and a search box appears. Type part of a trigger, its name or its text, pick one with the arrows and Enter — or a click — and it is written where your cursor was. To see only a folder, a type or your favorites, type its name and press Tab. Esc closes it.",
     onboarding_version: "Version {version}",
     onboarding_welcome_tip: "Free forever and private: no account, no internet, and everything stays on this computer.",
     onboarding_what_title: "What is an expansion?",

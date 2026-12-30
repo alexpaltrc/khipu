@@ -201,7 +201,7 @@ impl Library {
         let selected = model.selected.contains(trigger);
         let ticked = model.picking.then_some(selected);
         let query = model.search.trim().to_lowercase();
-        let form_tip = (!busy).then(|| super::filter::kind_name(model, Kind::Questions));
+        let form_tip = (!busy).then(|| words::kind_name(model.settings.lang, Kind::Questions));
         let current = match &subject {
             Some(subject) => subject == trigger,
             None => self.khipu.memory.library.read(cx).current.as_ref() == Some(trigger),

@@ -37,15 +37,13 @@ use khipu_kit::motion::{ARRIVE, LEAVE, Presence};
 use khipu_kit::{Button, Chip, Face, Glide, Icon, Ink, Label, Lit, Look, Place, Popup, Scrolling, TextField, Theme, Tipped, glyph};
 
 use super::Library;
+use crate::app::search::{Narrow, Narrowed};
 use crate::app::{AppState, Kind, words};
-use crate::i18n::fill;
-use crate::screens::keys;
+use crate::screens::{keys, tokens};
 
 const FIELD: (f32, f32) = (180.0, 480.0);
 /// What is always left to write in, however long the name of the folder.
 const WRITING: Pixels = px(120.0);
-/// The least that is seen of the name of a folder.
-const NAME: Pixels = px(48.0);
 /// How high the folders are before they scroll: five lines and a half.
 const FOLDERS: Pixels = px(196.0);
 /// Over the panel it comes out of.
@@ -54,12 +52,9 @@ const FLYING: usize = 60;
 /// Something that can be picked under the field.
 #[derive(Clone, PartialEq)]
 enum What {
-    /// With an empty name, what is in none.
-    Folder(String),
+    Only(Narrow),
     NewFolder,
     FolderOptions,
-    Kind(Kind),
-    Favorites,
 }
 
 struct Choice {
@@ -71,21 +66,14 @@ struct Choice {
 impl Choice {
     /// With the folders, or with what narrows whatever they show. Found by its name, it is all one.
     fn is_first_group(&self) -> bool {
-        self.count.is_none() || matches!(self.what, What::Folder(_))
+        self.count.is_none() || matches!(self.what, What::Only(Narrow::Folder(_)))
     }
-}
-
-/// What narrows the list, as it stands in the field.
-#[derive(Clone, PartialEq)]
-struct Token {
-    name: String,
-    icon: &'static str,
 }
 
 /// The place of each of the three, and where it was drawn.
 #[derive(Default)]
 struct Slot {
-    token: Presence<Token>,
+    token: Presence<Narrow>,
     at: Rc<Cell<Bounds<Pixels>>>,
     /// Where it comes from, while it is on its way.
     from: Option<Point<Pixels>>,
@@ -121,67 +109,22 @@ impl Filter {
     }
 }
 
-pub(super) fn kind_name(model: &AppState, kind: Kind) -> &'static str {
-    match kind {
-        Kind::Dates => words::text(model, "Con fecha u hora", "With date or time", "May petsa o oras", "तारीख या समय के साथ"),
-        Kind::Questions => words::text(model, "Con preguntas", "With questions", "May mga tanong", "सवालों के साथ"),
-        Kind::Plain => words::text(model, "Solo texto", "Text only", "Text lang", "केवल टेक्स्ट"),
-    }
-}
-
-fn kind_icon(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Dates => glyph::CALENDAR,
-        Kind::Questions => glyph::RENAME,
-        Kind::Plain => glyph::TEXT,
-    }
-}
-
-fn favorites(model: &AppState) -> &'static str {
-    words::text(model, "Favoritas", "Favorites", "Mga paborito", "पसंदीदा")
-}
-
 impl What {
     fn name(&self, model: &AppState) -> String {
         match self {
-            Self::Folder(name) if name.is_empty() => model.t().no_folder.to_owned(),
-            Self::Folder(name) => name.clone(),
+            Self::Only(narrow) => narrow.name(model.settings.lang).to_owned(),
             Self::NewFolder => model.t().new_folder.to_owned(),
             Self::FolderOptions => words::text(model, "Opciones de carpeta", "Folder options", "Mga opsyon ng folder", "फ़ोल्डर विकल्प").to_owned(),
-            Self::Kind(kind) => kind_name(model, *kind).to_owned(),
-            Self::Favorites => favorites(model).to_owned(),
         }
     }
 
     fn icon(&self) -> &'static str {
         match self {
-            Self::Folder(_) => glyph::FOLDER,
+            Self::Only(narrow) => tokens::icon(narrow),
             Self::NewFolder => glyph::ADD,
             Self::FolderOptions => glyph::SETTINGS,
-            Self::Kind(kind) => kind_icon(*kind),
-            Self::Favorites => glyph::STAR,
         }
     }
-}
-
-
-/// What there is of each token, from the room there is: the folder keeps its name the longest.
-fn share_room(room: Pixels, bare: Pixels, names: [Option<Pixels>; 3]) -> [Pixels; 3] {
-    let mut names = names.map(|name| name.map(|name| (name, bare + name)));
-    let whole = |names: &[Option<(Pixels, Pixels)>; 3]| names.iter().flatten().fold(px(0.0), |sum, (_, wide)| sum + *wide);
-    // The star first, then the kind: their icons say it too.
-    for last in [2, 1] {
-        if whole(&names) > room
-            && let Some(name) = &mut names[last]
-        {
-            *name = (px(0.0), bare);
-        }
-    }
-    let over = (whole(&names) - room).max(px(0.0));
-    if let Some((name, _)) = &mut names[0] {
-        *name = (*name - over).max(NAME.min(*name));
-    }
-    names.map(|name| name.map_or(px(0.0), |(name, _)| name))
 }
 
 impl Library {
@@ -192,9 +135,7 @@ impl Library {
     /// The tokens as the model has them. `at_once`, with nothing seen to come.
     pub(super) fn follow_tokens(&mut self, at_once: bool, cx: &mut Context<Self>) {
         let model = self.khipu.model.read(cx);
-        let folder = model.folder.clone().map(What::Folder);
-        let wanted = [folder, model.kind.map(What::Kind), model.favorites_only.then_some(What::Favorites)];
-        let wanted = wanted.map(|what| what.map(|what| Token { name: what.name(model), icon: if what == What::Favorites { glyph::STAR_FILLED } else { what.icon() } }));
+        let wanted = Narrowed { folder: model.folder.clone(), kind: model.kind, favorites: model.favorites_only }.each();
         let taken = self.filter.taken.take();
         for (slot, wanted) in self.filter.slots.iter_mut().zip(wanted) {
             match wanted {
@@ -218,31 +159,32 @@ impl Library {
         let typed = self.search.read(cx).text().trim();
         let (now, list) = (&self.shown, &self.shown.list);
         let folder = now.folder.as_deref();
-        let others = || list.folder_names.iter().filter(|name| folder != Some(name)).map(|name| What::Folder(name.clone()));
-        let kinds = [Kind::Dates, Kind::Questions, Kind::Plain].into_iter().filter(|kind| now.kind != Some(*kind)).map(What::Kind);
-        let narrower = kinds.chain((!now.favorites).then_some(What::Favorites));
+        let others = || list.folder_names.iter().filter(|name| folder != Some(name)).map(|name| Narrow::Folder(name.clone()));
+        let kinds = Kind::ALL.into_iter().filter(|kind| now.kind != Some(*kind)).map(Narrow::Kind);
+        let narrower = kinds.chain((!now.favorites).then_some(Narrow::Favorites));
         if !typed.is_empty() {
-            let named = |what: &What| words::begins(&what.name(model), typed);
-            let some = |what: &What| match what {
-                What::Folder(name) => !name.is_empty() || model.has_any(Some(""), None, false),
-                What::Kind(kind) => model.has_any(folder, Some(*kind), now.favorites),
-                _ => model.has_any(folder, now.kind, true),
+            let named = |narrow: &Narrow| words::begins(narrow.name(model.settings.lang), typed);
+            let some = |narrow: &Narrow| match narrow {
+                Narrow::Folder(name) => !name.is_empty() || model.has_any(Some(""), None, false),
+                Narrow::Kind(kind) => model.has_any(folder, Some(*kind), now.favorites),
+                Narrow::Favorites => model.has_any(folder, now.kind, true),
             };
-            let loose = (folder != Some("")).then(|| What::Folder(String::new()));
-            return others().chain(loose).chain(narrower).filter(|what| named(what) && some(what)).map(|what| Choice { what, count: None }).collect();
+            let loose = (folder != Some("")).then(|| Narrow::Folder(String::new()));
+            let found = others().chain(loose).chain(narrower).filter(|narrow| named(narrow) && some(narrow));
+            return found.map(|narrow| Choice { what: What::Only(narrow), count: None }).collect();
         }
-        let count = |what: &What| match what {
-            What::Folder(name) => list.shown(Some(name), now.kind, now.favorites).len(),
-            What::Kind(kind) => list.shown(folder, Some(*kind), now.favorites).len(),
-            _ => list.shown(folder, now.kind, true).len(),
+        let count = |narrow: &Narrow| match narrow {
+            Narrow::Folder(name) => list.shown(Some(name), now.kind, now.favorites).len(),
+            Narrow::Kind(kind) => list.shown(folder, Some(*kind), now.favorites).len(),
+            Narrow::Favorites => list.shown(folder, now.kind, true).len(),
         };
-        let loose = (folder != Some("") && !list.ungrouped.is_empty()).then(|| What::Folder(String::new()));
-        let folders = others().chain(loose).map(|what| Choice { count: Some(count(&what)), what });
+        let loose = (folder != Some("") && !list.ungrouped.is_empty()).then(|| Narrow::Folder(String::new()));
+        let folders = others().chain(loose).map(|narrow| Choice { count: Some(count(&narrow)), what: What::Only(narrow) });
         let real = folder.is_some_and(|name| !name.is_empty());
         let doing = [Some(What::NewFolder), real.then_some(What::FolderOptions)].into_iter().flatten().map(|what| Choice { what, count: None });
         // One that would leave none, or all of them, is no choice.
-        let narrower = narrower.map(|what| (count(&what), what)).filter(|(count, _)| *count > 0 && *count < now.len());
-        folders.chain(doing).chain(narrower.map(|(count, what)| Choice { what, count: Some(count) })).collect()
+        let narrower = narrower.map(|narrow| (count(&narrow), narrow)).filter(|(count, _)| *count > 0 && *count < now.len());
+        folders.chain(doing).chain(narrower.map(|(count, narrow)| Choice { what: What::Only(narrow), count: Some(count) })).collect()
     }
 
     /// Opens what is offered for what is written, or closes it if there is nothing to offer.
@@ -298,16 +240,9 @@ impl Library {
             return;
         };
         self.stop_offering(window, cx);
-        // What was written was to find this.
-        let narrow = |change: fn(&mut AppState, &What)| {
-            let what = what.clone();
-            move |model: &mut AppState| {
-                model.search_for("");
-                change(model, &what);
-            }
-        };
+
         self.filter.taken = self.filter.glide.bounds(choice).map(|chip| chip.origin + point(px(0.0), (chip.size.height - Button::token_height(cx)) / 2.0));
-        match &what {
+        match what {
             What::NewFolder => {
                 self.filter.taken = None;
                 return self.ask_name(super::dialogs::Naming::Folder, window, cx);
@@ -316,12 +251,15 @@ impl Library {
                 self.filter.taken = None;
                 return self.folder_options(&keys::Rename, window, cx);
             }
-            What::Folder(name) => {
-                let name = name.clone();
-                self.khipu.change(cx, |model| model.show_folder(Some(name)));
-            }
-            What::Kind(_) => self.khipu.change(cx, narrow(|model, what| if let What::Kind(kind) = what { model.show_kind(Some(*kind)) })),
-            What::Favorites => self.khipu.change(cx, narrow(|model, _| model.show_favorites(true))),
+            // What was written was to find this.
+            What::Only(narrow) => self.khipu.change(cx, |model| {
+                model.search_for("");
+                match narrow {
+                    Narrow::Folder(name) => model.show_folder(Some(name)),
+                    Narrow::Kind(kind) => model.show_kind(Some(kind)),
+                    Narrow::Favorites => model.show_favorites(true),
+                }
+            }),
         }
         self.search.update(cx, |search, cx| search.focus(window, cx));
     }
@@ -394,7 +332,6 @@ impl Library {
         self.search.update(cx, |search, cx| search.focus(window, cx));
     }
 
-
     /// The cross at the end of the field, there while there is something in it.
     fn cross(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let full = !self.search.read(cx).text().is_empty() || self.is_narrowed();
@@ -410,12 +347,11 @@ impl Library {
 
     /// The tokens, and the one that is still on its way to its place.
     fn tokens(&mut self, field: Pixels, window: &mut Window, cx: &mut Context<Self>) -> (Option<AnyElement>, Option<AnyElement>) {
-        let bare = Button::token_width(px(0.0), cx) + TIGHT;
+        let lang = self.khipu.model.read(cx).settings.lang;
         // The margins of the field, its glass and its cross.
         let room = field - WIDE - grown(px(14.0), cx) - GAP * 3.0 - control_height(cx) - WRITING;
-        let names = [0, 1, 2].map(|i| self.filter.slots[i].token.content().map(|token| Face::BODY.width(&token.name, window, cx)));
-        let most = share_room(room, bare, names);
-        let hold = |i: usize| ["token folder", "token kind", "token favorites"][i];
+        let names = [0, 1, 2].map(|i| self.filter.slots[i].token.content().map(|token| Face::BODY.width(token.name(lang), window, cx)));
+        let most = tokens::share_room(room, tokens::bare(cx), names);
         let (mut row, mut flying, mut there) = (Vec::new(), None, 0.0_f32);
         for i in 0..3 {
             let slot = &mut self.filter.slots[i];
@@ -429,26 +365,18 @@ impl Library {
             }
             let (from, at) = (slot.from, slot.at.clone());
             there = there.max(share);
-            let words = if most[i] > px(0.0) { 1.0 } else { 0.0 };
-            let model = self.khipu.model.read(cx);
-            let let_go = fill(
-                words::text(model, "Dejar de filtrar por {name}", "Stop filtering by {name}", "Ihinto ang pag-filter sa {name}", "{name} से फ़िल्टर हटाएँ"),
-                &[("name", &token.name)],
-            );
-            let looks = |id: &'static str| Button::new(id, token.name.clone()).token().leading(Icon::new(token.icon)).words(words, most[i]);
+
             if let Some(from) = from {
                 let to = at.get().origin;
                 let position = from + (to - from) * share;
-                flying = Some(deferred(anchored().position(position).child(looks("token flying"))).with_priority(FLYING).into_any_element());
+                flying = Some(deferred(anchored().position(position).child(div().id("flying").child(tokens::token(&token, most[i], lang)))).with_priority(FLYING).into_any_element());
             }
-            let button = looks(hold(i)).tip(let_go).disabled(!staying).on_click(cx.listener(move |library, _, window, cx| {
+            let button = tokens::token(&token, most[i], lang).disabled(!staying).on_click(cx.listener(move |library, _, window, cx| {
                 library.stop_offering(window, cx);
                 library.let_token_go(i, cx);
                 library.search.update(cx, |search, cx| search.focus(window, cx));
             }));
-            let wide = Button::token_width(most[i], cx);
-            let place = div().relative().flex_none().child(canvas(move |bounds, _, _| at.set(bounds), |_, _, _, _| {}).absolute().inset_0());
-            let place = place.when(share < 1.0, |el| el.w(window.pixel_snap(wide * share)).overflow_x_hidden()).mr(TIGHT * share);
+            let place = tokens::place(most[i], share, window, cx).child(canvas(move |bounds, _, _| at.set(bounds), |_, _, _, _| {}).absolute().inset_0());
             row.push(place.opacity(if from.is_some() { 0.0 } else { share }).child(button));
         }
         // Its press is not one on the letters.
@@ -467,7 +395,7 @@ impl Library {
         let empty = self.search.read(cx).text().is_empty();
         let model = self.khipu.model.read(cx);
         let hint = if narrowed {
-            words::text(model, "Buscar aquí", "Search here", "Maghanap dito", "यहाँ खोजें")
+            tokens::hint(model.settings.lang)
         } else {
             words::text(model, "Buscar", "Search", "Maghanap", "खोजें")
         };
@@ -545,24 +473,5 @@ impl Library {
             self.filter.choices.clear();
         }
         card
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-
-    /// The star gives its name up first, then the kind, and the folder only what is still missing.
-    #[test]
-    fn the_folder_keeps_its_name_the_longest() {
-        let names = [Some(px(200.0)), Some(px(100.0)), Some(px(60.0))];
-        let shared = |room: f32| share_room(px(room), px(50.0), names).map(f32::from);
-        assert_eq!(shared(510.0), [200.0, 100.0, 60.0]);
-        assert_eq!(shared(509.0), [200.0, 100.0, 0.0]);
-        assert_eq!(shared(449.0), [200.0, 0.0, 0.0]);
-        assert_eq!(shared(300.0), [150.0, 0.0, 0.0]);
-        assert_eq!(shared(10.0), [48.0, 0.0, 0.0]);
-        assert_eq!(share_room(px(300.0), px(50.0), [None, None, Some(px(60.0))]).map(f32::from), [0.0, 0.0, 60.0]);
     }
 }

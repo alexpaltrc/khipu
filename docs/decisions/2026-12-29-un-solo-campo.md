@@ -36,13 +36,18 @@ Se eligió entre cuatro, probándolas en una página (está en el historial de G
 
 ## En el buscador de Alt + Espacio
 
-Al escribir el nombre de una carpeta, el final del campo la ofrece y Tab la toma: queda dentro como la misma
-etiqueta y se busca solo en ella. Retroceso, sin nada escrito, o un clic en la etiqueta la quitan. Lo que se
-crea desde ahí va a esa carpeta, con su prefijo si todos sus activadores lo comparten.
+Al escribir el nombre de una carpeta, de un tipo o «favoritas», el final del campo lo ofrece y Tab lo toma:
+queda dentro como la misma etiqueta y se busca solo ahí. Se suman igual que en la ventana principal, con las
+mismas palabras y los mismos iconos (`src/screens/tokens.rs`). Retroceso, sin nada escrito, quita la última
+etiqueta; un clic quita la que se toque. Lo que se crea desde ahí va a la carpeta elegida, con su prefijo si
+todos sus activadores lo comparten.
 
-- Se ofrece una sola, la que se llama justo así o la primera por orden: una lista ahí movería los resultados.
-- Intro sigue siendo del resultado marcado, y por eso la carpeta se toma con otra tecla.
-- Los tipos y las favoritas se quedan solo en la ventana principal: aquí se viene a escribir algo ya.
+- Se ofrece uno solo: el que se llama justo así o, si no, el primero entre las carpetas, los tipos y las
+  favoritas. Una lista ahí movería los resultados.
+- Intro sigue siendo del resultado marcado, y por eso lo ofrecido se toma con otra tecla.
+- Las etiquetas miden lo mismo con algo ofrecido y sin nada: no se mueven mientras se escribe.
+- Los tipos y las favoritas estuvieron primero solo en la ventana principal. Se añadieron el mismo día para
+  que los dos buscadores funcionen igual.
 
 ## La pausa
 

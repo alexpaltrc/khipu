@@ -59,6 +59,7 @@ pub mod settings;
 #[cfg(test)]
 pub mod shots;
 pub mod tips;
+pub mod tokens;
 pub mod transfer;
 pub mod trial;
 pub mod welcome;

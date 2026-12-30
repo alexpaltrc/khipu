@@ -28,7 +28,7 @@
 
 use std::sync::mpsc::Sender;
 
-use super::search::{Hit, folder_named, hits, new_trigger, shared_prefix};
+use super::search::{Hit, Narrow, Narrowed, hits, named, new_trigger, shared_prefix};
 use super::words::in_lang;
 use crate::i18n::Lang;
 use crate::native_insert::Target;
@@ -58,10 +58,9 @@ pub struct Session {
     /// What was found of them, in order: searched once for each query, and read all through a frame.
     found: Vec<usize>,
     pub query: String,
-    /// The only one that is searched.
-    folder: Option<String>,
-    /// The one that what is typed names, which could be.
-    offered: Option<String>,
+    narrowed: Narrowed,
+    /// What the letters typed name, which it could be narrowed to.
+    offered: Option<Narrow>,
     pub selected: usize,
     /// In place of the search.
     pub form: Option<Form>,
@@ -145,40 +144,41 @@ impl Session {
     }
 
     fn look(&mut self) {
-        self.found = hits(&self.entries, self.folder.as_deref(), &self.query);
-        self.offered = if self.folder.is_none() { folder_named(&self.entries, &self.query) } else { None };
+        self.found = hits(&self.entries, &self.narrowed, &self.query);
+        self.offered = named(&self.entries, &self.narrowed, &self.query, self.lang);
         self.selected = 0;
     }
 
-    /// The expansion a search that found nothing could become, with the prefix of its folder.
+    /// The expansion a search that found nothing could become, with the prefix of its folder. Not one
+    /// that there is already, out of what is searched.
     pub fn new_trigger(&self) -> Option<String> {
         if !self.found.is_empty() {
             return None;
         }
-        let own = self.folder.as_ref().and_then(|folder| shared_prefix(&self.entries, folder));
-        new_trigger(&self.query, own.as_ref().unwrap_or(&self.prefix))
+        let own = self.narrowed.folder.as_ref().and_then(|folder| shared_prefix(&self.entries, folder));
+        new_trigger(&self.query, own.as_ref().unwrap_or(&self.prefix)).filter(|new| self.entries.iter().all(|hit| hit.trigger != *new))
     }
 
-    pub fn folder(&self) -> Option<&str> {
-        self.folder.as_deref()
+    pub fn narrowed(&self) -> &Narrowed {
+        &self.narrowed
     }
 
-    pub fn offered(&self) -> Option<&str> {
-        self.offered.as_deref()
+    pub fn offered(&self) -> Option<&Narrow> {
+        self.offered.as_ref()
     }
 
-    /// Searches only in the folder that is offered. What was typed was to find it.
-    pub fn take_folder(&mut self) -> bool {
-        let Some(folder) = self.offered.take() else { return false };
-        self.folder = Some(folder);
+    /// Narrows it to what is offered. What was typed was to find that.
+    pub fn take_offered(&mut self) -> bool {
+        let Some(narrow) = self.offered.take() else { return false };
+        self.narrowed.take(narrow);
         self.query.clear();
         self.look();
         true
     }
 
-    /// Searches in all of them again, for what is typed.
-    pub fn let_folder_go(&mut self) {
-        self.folder = None;
+    /// Goes on searching for what is typed, without this.
+    pub fn let_go(&mut self, narrow: &Narrow) {
+        self.narrowed.let_go(narrow);
         self.look();
     }
 
@@ -291,7 +291,7 @@ impl Session {
     /// while this window still has the right to, then the text goes; the window closes after.
     pub fn leave(self, outcome: Outcome, launcher: isize) -> Option<After> {
         if let Outcome::Create(trigger) = outcome {
-            return Some(After::Create { trigger, folder: self.folder });
+            return Some(After::Create { trigger, folder: self.narrowed.folder });
         }
         // Also with nothing chosen: whoever pressed Escape goes on writing where they were.
         if let Some(target) = self.target {
@@ -316,7 +316,7 @@ mod tests {
 
     fn hit(trigger: &str, text: &str) -> Hit {
         let entry = SimpleMatch { trigger: trigger.into(), replace: text.into(), vars: vec![], label: None };
-        Hit { entry: Some(entry), trigger: trigger.into(), name: None, preview: text.into(), live: false, folder: None }
+        Hit { entry: Some(entry), trigger: trigger.into(), name: None, preview: text.into(), ..Hit::default() }
     }
 
     #[test]
@@ -324,19 +324,23 @@ mod tests {
         let mut entries = vec![hit("/a", "uno"), hit(";b", "dos")];
         entries[0].folder = Some("Clientes".into());
         let mut session = Session::search(Lang::Es, ";".into(), entries, None, None, 0);
-        assert!(!session.take_folder());
+        assert!(!session.take_offered());
+        let clients = Narrow::Folder("Clientes".into());
         session.set_query("clien");
-        assert_eq!((session.offered(), session.hit_count()), (Some("Clientes"), 0));
-        assert!(session.take_folder());
-        assert_eq!((session.folder(), session.offered(), session.query.as_str()), (Some("Clientes"), None, ""));
+        assert_eq!((session.offered(), session.hit_count()), (Some(&clients), 0));
+        assert!(session.take_offered());
+        assert_eq!((session.narrowed().each(), session.offered(), session.query.as_str()), ([Some(clients.clone()), None, None], None, ""));
         assert_eq!(session.accept(), Outcome::Pick("/a".into()));
         session.set_query("dos");
         let chosen = session.accept();
         assert_eq!(chosen, Outcome::Create("/dos".into()), "with the prefix of the folder");
-        session.let_folder_go();
+        session.set_query(";b");
+        assert_eq!(session.accept(), Outcome::Stay, "there is one already, in no folder");
+        session.set_query("dos");
+        session.let_go(&clients);
         assert_eq!(session.accept(), Outcome::Pick(";b".into()), "what was typed stays");
         session.set_query("clien");
-        session.take_folder();
+        session.take_offered();
         assert!(matches!(session.leave(chosen, 0), Some(After::Create { folder: Some(folder), .. }) if folder == "Clientes"));
     }
 

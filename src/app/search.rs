@@ -25,15 +25,75 @@
 
 use std::collections::BTreeSet;
 
+use super::Kind;
 use super::draft::split_trigger;
-use super::words::{begins, folded};
+use super::words::{begins, folded, in_lang, kind_name};
+use crate::i18n::Lang;
 use crate::yaml::model::SimpleMatch;
 
 /// An upper bound on how many matches are held at once. High enough that no real search ever meets
 /// it, low enough that one keystroke can never turn into thousands of rows.
 const MAX_RESULTS: usize = 200;
 
+/// Something that a search can be narrowed to.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Narrow {
+    /// With an empty name, what is in none.
+    Folder(String),
+    Kind(Kind),
+    Favorites,
+}
+
+impl Narrow {
+    pub fn name(&self, lang: Lang) -> &str {
+        match self {
+            Self::Folder(name) if name.is_empty() => lang.strings().no_folder,
+            Self::Folder(name) => name,
+            Self::Kind(kind) => kind_name(lang, *kind),
+            Self::Favorites => in_lang(lang, "Favoritas", "Favorites", "Mga paborito", "पसंदीदा"),
+        }
+    }
+}
+
+/// What a search is narrowed to: one of each at most, on top of the others.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Narrowed {
+    pub folder: Option<String>,
+    pub kind: Option<Kind>,
+    pub favorites: bool,
+}
+
+impl Narrowed {
+    /// In the order they stand in the field.
+    pub fn each(&self) -> [Option<Narrow>; 3] {
+        [self.folder.clone().map(Narrow::Folder), self.kind.map(Narrow::Kind), self.favorites.then_some(Narrow::Favorites)]
+    }
+
+    pub fn take(&mut self, narrow: Narrow) {
+        match narrow {
+            Narrow::Folder(name) => self.folder = Some(name),
+            Narrow::Kind(kind) => self.kind = Some(kind),
+            Narrow::Favorites => self.favorites = true,
+        }
+    }
+
+    pub fn let_go(&mut self, narrow: &Narrow) {
+        match narrow {
+            Narrow::Folder(_) => self.folder = None,
+            Narrow::Kind(_) => self.kind = None,
+            Narrow::Favorites => self.favorites = false,
+        }
+    }
+
+    fn keeps(&self, hit: &Hit) -> bool {
+        self.folder.as_deref().is_none_or(|folder| hit.folder.as_deref().unwrap_or_default() == folder)
+            && self.kind.is_none_or(|kind| kind.is(hit.dated, hit.form))
+            && (!self.favorites || hit.favorite)
+    }
+}
+
 /// One expansion as the launcher shows it.
+#[derive(Default)]
 pub struct Hit {
     /// The expansion itself. Only the tests of the search have none.
     pub entry: Option<SimpleMatch>,
@@ -43,19 +103,24 @@ pub struct Hit {
     pub preview: String,
     /// A date: `preview` is what it writes right now, drawn as a pill led by a clock.
     pub live: bool,
+    /// There is a date in it, whether or not it is all there is.
+    pub dated: bool,
+    /// It asks before it writes.
+    pub form: bool,
+    pub favorite: bool,
     /// The folder it is in, if any.
     pub folder: Option<String>,
 }
 
-/// Where the expansions matching the query are among `entries`, or among those of a `folder`, best first.
+/// Where the expansions matching the query are among those of `entries` that it is narrowed to, best first.
 ///
 /// Matches on the trigger, on the name *and* on the replacement text, because half the time you
 /// remember what the expansion says or what it is for rather than what you type. A trigger match
 /// sorts first: if you typed something that looks like a trigger, that is almost certainly what you
 /// meant. A name comes next, because you chose it to find this by.
-pub fn hits(entries: &[Hit], folder: Option<&str>, query: &str) -> Vec<usize> {
+pub fn hits(entries: &[Hit], narrowed: &Narrowed, query: &str) -> Vec<usize> {
     let needle = query.trim().to_lowercase();
-    let among = entries.iter().enumerate().filter(|(_, hit)| folder.is_none() || hit.folder.as_deref() == folder);
+    let among = entries.iter().enumerate().filter(|(_, hit)| narrowed.keeps(hit));
     if needle.is_empty() {
         return among.map(|(at, _)| at).take(MAX_RESULTS).collect();
     }
@@ -84,13 +149,23 @@ pub fn hits(entries: &[Hit], folder: Option<&str>, query: &str) -> Vec<usize> {
     by_trigger
 }
 
-/// The folder that what is typed names: the one called just that, or else the first in order. Not one
-/// that has everything in it, which would leave the same.
-pub fn folder_named(entries: &[Hit], query: &str) -> Option<String> {
+/// What the letters typed name and a search could be narrowed to: what is called just that, or else the
+/// first of the folders, the kinds and the favorites. Not one that would leave none, or the same.
+pub fn named(entries: &[Hit], narrowed: &Narrowed, query: &str, lang: Lang) -> Option<Narrow> {
     let typed = folded(query.trim());
-    let names: BTreeSet<&str> = entries.iter().filter_map(|hit| hit.folder.as_deref()).collect();
-    let named = names.into_iter().filter(|name| begins(name, query)).min_by_key(|name| (folded(name) != typed, folded(name)))?;
-    entries.iter().any(|hit| hit.folder.as_deref() != Some(named)).then(|| named.to_owned())
+    let mut folders: Vec<&str> = entries.iter().filter_map(|hit| hit.folder.as_deref()).collect::<BTreeSet<_>>().into_iter().collect();
+    folders.sort_by_cached_key(|name| folded(name));
+    let folders = folders.into_iter().chain([""]).map(|name| Narrow::Folder(name.to_owned()));
+    let changes = |narrow: &Narrow| {
+        let mut then = narrowed.clone();
+        then.take(narrow.clone());
+        entries.iter().any(|hit| then.keeps(hit)) && entries.iter().any(|hit| then.keeps(hit) != narrowed.keeps(hit))
+    };
+    folders
+        .chain(Kind::ALL.map(Narrow::Kind))
+        .chain([Narrow::Favorites])
+        .filter(|narrow| begins(narrow.name(lang), query) && changes(narrow))
+        .min_by_key(|narrow| folded(narrow.name(lang)) != typed)
 }
 
 /// The prefix that all the triggers of a folder have, if it is one.
@@ -143,7 +218,7 @@ mod tests {
     use super::*;
 
     fn hit(trigger: &str, name: Option<&str>, preview: &str) -> Hit {
-        Hit { entry: None, trigger: trigger.into(), name: name.map(Into::into), preview: preview.into(), live: false, folder: None }
+        Hit { entry: None, trigger: trigger.into(), name: name.map(Into::into), preview: preview.into(), ..Hit::default() }
     }
 
     fn inside(folder: &str, trigger: &str) -> Hit {
@@ -153,17 +228,52 @@ mod tests {
     #[test]
     fn a_folder_is_found_by_its_name_and_searched_by_itself() {
         let mut entries = vec![inside("Clientes nuevos", "/a"), inside("Clientes", ";b"), inside("Clientes nuevos", "/c"), inside("Casa", ";d")];
-        let named = |query| folder_named(&entries, query);
-        assert_eq!(named("cl").as_deref(), Some("Clientes"));
-        assert_eq!(named("NUEV").as_deref(), Some("Clientes nuevos"));
-        assert_eq!(named("clientes ").as_deref(), Some("Clientes"));
-        assert_eq!(named("c"), None);
-        assert_eq!(hits(&entries, Some("Clientes nuevos"), ""), [0, 2]);
-        assert_eq!(hits(&entries, Some("Clientes nuevos"), "c"), [2]);
+        let folder = |name: &str| Narrow::Folder(name.into());
+        let everything = Narrowed::default();
+        let find = |query| named(&entries, &everything, query, Lang::Es);
+        assert_eq!(find("cl"), Some(folder("Clientes")));
+        assert_eq!(find("NUEV"), Some(folder("Clientes nuevos")));
+        assert_eq!(find("clientes "), Some(folder("Clientes")));
+        assert_eq!(find("c"), None);
+        let new = Narrowed { folder: Some("Clientes nuevos".into()), ..everything.clone() };
+        assert_eq!(hits(&entries, &new, ""), [0, 2]);
+        assert_eq!(hits(&entries, &new, "c"), [2]);
+        assert_eq!(named(&entries, &new, "clientes", Lang::Es), Some(folder("Clientes")), "another folder comes in its place");
+        assert_eq!(named(&entries, &new, "nuevos", Lang::Es), None);
         assert_eq!(shared_prefix(&entries, "Clientes nuevos").as_deref(), Some("/"));
         entries.push(inside("Clientes nuevos", ";e"));
         assert_eq!(shared_prefix(&entries, "Clientes nuevos"), None);
-        assert_eq!(folder_named(&[inside("Casa", ";d")], "casa"), None, "it would leave the same");
+        assert_eq!(named(&[inside("Casa", ";d")], &everything, "casa", Lang::Es), None, "it would leave the same");
+    }
+
+    #[test]
+    fn kinds_and_favorites_are_found_by_their_name_and_add_up() {
+        let entries = [
+            Hit { dated: true, favorite: true, ..hit(";a", None, "") },
+            Hit { form: true, ..inside("Preguntas", ";b") },
+            Hit { form: true, favorite: true, ..hit(";c", None, "") },
+            hit(";d", None, ""),
+        ];
+        let mut now = Narrowed::default();
+        let find = |now: &Narrowed, query| named(&entries, now, query, Lang::Es);
+        assert_eq!(find(&now, "fecha"), Some(Narrow::Kind(Kind::Dates)));
+        assert_eq!(find(&now, "hora"), Some(Narrow::Kind(Kind::Dates)));
+        assert_eq!(find(&now, "solo"), Some(Narrow::Kind(Kind::Plain)));
+        assert_eq!(find(&now, "sin c"), Some(Narrow::Folder(String::new())));
+        assert_eq!(find(&now, "preg"), Some(Narrow::Folder("Preguntas".into())), "folders go first");
+        assert_eq!(find(&now, "con preguntas"), Some(Narrow::Kind(Kind::Questions)));
+        assert_eq!(named(&entries, &now, "favo", Lang::En), Some(Narrow::Favorites));
+        now.take(find(&now, "fav").unwrap());
+        assert_eq!(hits(&entries, &now, ""), [0, 2]);
+        assert_eq!(find(&now, "fav"), None);
+        assert_eq!(find(&now, "solo"), None, "it would leave none");
+        now.take(find(&now, "con preg").unwrap());
+        assert_eq!(hits(&entries, &now, ""), [2]);
+        assert_eq!(now.each(), [None, Some(Narrow::Kind(Kind::Questions)), Some(Narrow::Favorites)]);
+        now.let_go(&Narrow::Favorites);
+        assert_eq!(hits(&entries, &now, ""), [1, 2]);
+        now.take(Narrow::Folder(String::new()));
+        assert_eq!(hits(&entries, &now, ""), [2]);
     }
 
     /// What was typed as a trigger comes first, then a name, then the text, and the order given
@@ -177,7 +287,7 @@ mod tests {
             hit(":Firma", None, "firma"),
             hit(":c", None, "otra cosa"),
         ];
-        let found = |query| hits(&entries, None, query).iter().map(|&at| entries[at].trigger.as_str()).collect::<Vec<_>>();
+        let found = |query| hits(&entries, &Narrowed::default(), query).iter().map(|&at| entries[at].trigger.as_str()).collect::<Vec<_>>();
         assert_eq!(found(" firma "), [":firma2", ":Firma", ":b", ":a"]);
         assert_eq!(found("").len(), entries.len(), "nothing typed shows everything");
         assert!(found("nada").is_empty());
@@ -198,10 +308,10 @@ mod tests {
         let mut rows: Vec<_> = (0..MAX_RESULTS + 1).map(|_| hit(":a", None, "match")).collect();
         rows.push(hit(":b", Some("Match"), ""));
         rows.push(hit(":match", None, ""));
-        let found = hits(&rows, None, "match");
+        let found = hits(&rows, &Narrowed::default(), "match");
         assert_eq!(found.len(), MAX_RESULTS);
         assert_eq!(&found[..3], &[MAX_RESULTS + 2, MAX_RESULTS + 1, 0]);
-        assert_eq!(hits(&rows, None, " "), (0..MAX_RESULTS).collect::<Vec<_>>());
+        assert_eq!(hits(&rows, &Narrowed::default(), " "), (0..MAX_RESULTS).collect::<Vec<_>>());
     }
 
     #[test]

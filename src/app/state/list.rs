@@ -53,6 +53,19 @@ pub enum Kind {
     Plain,
 }
 
+impl Kind {
+    pub const ALL: [Self; 3] = [Self::Dates, Self::Questions, Self::Plain];
+
+    /// Whether an expansion is of this kind, from what there is in it.
+    pub fn is(self, dated: bool, form: bool) -> bool {
+        match self {
+            Self::Dates => dated,
+            Self::Questions => form,
+            Self::Plain => !dated && !form,
+        }
+    }
+}
+
 /// One expansion as the list draws it.
 #[derive(Default)]
 pub struct ListRow {
@@ -76,15 +89,6 @@ pub struct ListRow {
     pub dated: bool,
 }
 
-impl ListRow {
-    pub fn is(&self, kind: Kind) -> bool {
-        match kind {
-            Kind::Dates => self.dated,
-            Kind::Questions => self.form,
-            Kind::Plain => !self.dated && !self.form,
-        }
-    }
-}
 
 /// Everything the list screen needs, derived once from the expansions and the folder assignments.
 ///
@@ -126,7 +130,7 @@ impl ListCache {
             }
         };
         if favorites || kind.is_some() {
-            let stays = |row: &ListRow| (!favorites || row.favorite) && kind.is_none_or(|kind| row.is(kind));
+            let stays = |row: &ListRow| (!favorites || row.favorite) && kind.is_none_or(|kind| kind.is(row.dated, row.form));
             shown.iter().copied().filter(|&i| stays(&self.rows[i])).collect()
         } else {
             shown.into()
@@ -195,6 +199,9 @@ impl AppState {
                         // the way the editor and the list draw them.
                         preview: entry.preview(t),
                         live: entry.is_live(),
+                        dated: entry.is_dated(),
+                        form: m.as_form().is_some(),
+                        favorite: self.settings.is_favorite(&m.trigger),
                         folder: self.settings.folder_of(&m.trigger).map(str::to_owned),
                     })
                 }
@@ -202,7 +209,7 @@ impl AppState {
             })
             .collect();
         // Stable, so each half keeps the file's order.
-        hits.sort_by_key(|hit| !self.settings.is_favorite(&hit.trigger));
+        hits.sort_by_key(|hit| !hit.favorite);
         hits
     }
 
@@ -245,9 +252,9 @@ impl AppState {
     pub fn has_any(&self, folder: Option<&str>, kind: Option<Kind>, favorites: bool) -> bool {
         self.match_file.entries.iter().filter(|entry| entry.is_safely_editable()).any(|entry| {
             let form = matches!(entry, MatchEntry::Simple(m) if m.as_form().is_some());
-            let row = ListRow { form, dated: entry.is_dated(), ..ListRow::default() };
+
             folder.is_none_or(|folder| self.settings.folder_of(entry.trigger_str()).unwrap_or_default() == folder)
-                && kind.is_none_or(|kind| row.is(kind))
+                && kind.is_none_or(|kind| kind.is(entry.is_dated(), form))
                 && (!favorites || self.settings.is_favorite(entry.trigger_str()))
         })
     }

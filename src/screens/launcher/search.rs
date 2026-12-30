@@ -22,8 +22,8 @@
 //! One line is always lit, and it is the one Enter takes, so pointing at another lights it. Only a
 //! pointer that moves does: the list may open or scroll under one that is still.
 //!
-//! What is typed may name a folder: the end of the field offers it, and Tab takes it. It stays in the
-//! field as a pill, as in the one over the list, and only what is in it is searched.
+//! What is typed may name a folder, a kind or the favorites: the end of the field offers it, and Tab takes
+//! it. It stays in the field as a pill, as in the one over the list, and only what is of it is searched.
 //!
 //! **Not here:** what is found and in what order (`crate::app::search`).
 
@@ -38,18 +38,21 @@ use khipu_kit::{Button, Editor, Face, FieldEvent, Glide, Icon, Ink, Label, Lit, 
 
 use crate::app::launcher::Session;
 use crate::app::markers::pill_spans;
-use crate::app::search::find_ignoring_case;
+use crate::app::search::{Narrow, find_ignoring_case};
 use crate::app::words::in_lang;
 use crate::i18n::fill;
-use crate::screens::{keys, live};
+use crate::screens::{keys, live, tokens};
 
 const PAD: Pixels = px(8.0);
 const UNDER_FIELD: Pixels = px(6.0);
 const MOST_ROWS: usize = 5;
 /// The triggers have a column of their own, as wide as the longest within these.
 const COLUMN: (Pixels, Pixels) = (px(92.0), px(174.0));
-/// The most that is seen of the name of a folder.
+/// The most that is seen of the name of what narrows it.
 const NAME: Pixels = px(140.0);
+/// What the pills always leave, to write in and for what is offered.
+const WRITING: Pixels = px(72.0);
+const OFFER: Pixels = px(124.0);
 
 /// The line that says there is nothing, and the one that offers to create, are as tall as a row.
 pub fn height(session: &Session, cx: &App) -> Pixels {
@@ -85,9 +88,9 @@ pub struct Search {
     way: Spring,
     left_at: Pixels,
     column: Pixels,
-    /// The folder that is searched, and the one that is offered.
-    token: Presence<String>,
-    offer: Presence<String>,
+    /// What narrows it, each in its place, and what is offered.
+    tokens: [Presence<Narrow>; 3],
+    offer: Presence<Narrow>,
     pointer: Option<Point<Pixels>>,
     /// The words of the lit row are now the title of what comes in place of this.
     handed: bool,
@@ -118,7 +121,7 @@ impl Search {
             way: Spring::length(0.0),
             left_at: px(0.0),
             column,
-            token: Presence::default(),
+            tokens: Default::default(),
             offer: Presence::default(),
             pointer: None,
             handed: false,
@@ -156,10 +159,10 @@ impl Search {
         self.go_to(px(0.0));
     }
 
-    fn take_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn take_offered(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let taken = self.session.update(cx, |session, cx| {
             cx.notify();
-            session.take_folder()
+            session.take_offered()
         });
         if taken {
             self.editor.update(cx, |editor, cx| {
@@ -171,70 +174,86 @@ impl Search {
         taken
     }
 
-    fn let_folder_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn drop_last(&mut self, _: &keys::DropToken, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(last) = self.session.read(cx).narrowed().each().into_iter().flatten().last() {
+            self.let_go(&last, window, cx);
+        }
+    }
+
+    fn let_go(&mut self, narrow: &Narrow, window: &mut Window, cx: &mut Context<Self>) {
         self.session.update(cx, |session, cx| {
-            session.let_folder_go();
+            session.let_go(narrow);
             cx.notify();
         });
         self.editor.update(cx, |editor, cx| editor.focus(window, cx));
         self.start_over();
     }
 
-    /// The folder that is searched, ahead of what is typed.
-    fn token(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session.read(cx);
-        follow(&mut self.token, session.folder());
-        let lang = session.lang;
-        let (name, share) = self.token.frame(window, cx).map(|(name, share)| (name.clone(), share))?;
-        let staying = self.token.is_shown();
-        let most = Face::BODY.width(&name, window, cx).min(grown(NAME, cx));
-        let let_go = in_lang(lang, "Dejar de filtrar por {name}", "Stop filtering by {name}", "Ihinto ang pag-filter sa {name}", "{name} से फ़िल्टर हटाएँ");
-        let button = Button::new("folder", name.clone())
-            .token()
-            .leading(Icon::new(glyph::FOLDER))
-            .words(1.0, most)
-            .tip(fill(let_go, &[("name", &name)]))
-            .disabled(!staying)
-            .on_click(cx.listener(|search, _, window, cx| search.let_folder_go(window, cx)));
-        let wide = Button::token_width(most, cx);
-        let place = div().flex_none().when(share < 1.0, |el| el.w(window.pixel_snap(wide * share)).overflow_x_hidden());
-        // Its press is not one on the letters, and its gap comes with it.
-        let place = place.mr(-GAP * (1.0 - share)).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        Some(place.flex().opacity(share).child(div().flex_none().child(button)).into_any_element())
+    /// What there is of the field for the pills and for what is offered, besides what is left to write in.
+    fn room(&self, window: &Window, cx: &App) -> Pixels {
+        window.viewport_size().width - PAD * 2.0 - WIDE - grown(px(14.0), cx) - GAP * 3.0 - grown(WRITING, cx)
     }
 
-    /// What is done with the folder that is offered, and with what key.
-    fn offered(&self, name: &str, cx: &App) -> SharedString {
-        let only = in_lang(
-            self.session.read(cx).lang,
-            "Buscar solo en {name} ({keys})",
-            "Search only in {name} ({keys})",
-            "Maghanap lang sa {name} ({keys})",
-            "केवल {name} में खोजें ({keys})",
-        );
-        fill(only, &[("name", name), ("keys", &khipu_kit::keys::shortcut(&NextControl, cx).unwrap_or_default())]).into()
+    /// What narrows it, ahead of what is typed, and how much of the field it has.
+    fn tokens(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Option<AnyElement>, Pixels) {
+        let session = self.session.read(cx);
+        let lang = session.lang;
+        for (shown, now) in self.tokens.iter_mut().zip(session.narrowed().each()) {
+            follow(shown, now.as_ref());
+        }
+        let bare = tokens::bare(cx);
+        let names = [0, 1, 2].map(|i| self.tokens[i].content().map(|token| Face::BODY.width(token.name(lang), window, cx).min(grown(NAME, cx))));
+        // The same with something offered and without, or they would move while it is typed.
+        let most = tokens::share_room(self.room(window, cx) - grown(OFFER, cx), bare, names);
+        let (mut row, mut there, mut wide) = (Vec::new(), 0.0_f32, px(0.0));
+        for (shown, most) in self.tokens.iter_mut().zip(most) {
+            let Some((token, share)) = shown.frame(window, cx).map(|(token, share)| (token.clone(), share)) else { continue };
+            let staying = shown.is_shown();
+            there = there.max(share);
+            if staying {
+                wide += Button::token_width(most, cx) + TIGHT;
+            }
+            let button = tokens::token(&token, most, lang).disabled(!staying).on_click(cx.listener(move |search, _, window, cx| search.let_go(&token, window, cx)));
+            row.push(tokens::place(most, share, window, cx).flex().opacity(share).child(div().flex_none().child(button)));
+        }
+        // Its press is not one on the letters, and its gap comes with it.
+        let row = (!row.is_empty()).then(|| {
+            div().flex_none().flex().mr(-GAP * (1.0 - there)).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).children(row).into_any_element()
+        });
+        (row, wide)
+    }
+
+    /// What taking what is offered does, and with what key.
+    fn offered(&self, narrow: &Narrow, cx: &App) -> SharedString {
+        let lang = self.session.read(cx).lang;
+        let only = in_lang(lang, "Mostrar solo: {name} ({keys})", "Show only: {name} ({keys})", "Ipakita lang: {name} ({keys})", "केवल दिखाएँ: {name} ({keys})");
+        fill(only, &[("name", narrow.name(lang)), ("keys", &khipu_kit::keys::shortcut(&NextControl, cx).unwrap_or_default())]).into()
     }
 
     /// Says it to who does not see it. There from the start, or the first one would not be heard.
     fn announced(&self, cx: &App) -> impl IntoElement + use<> {
-        let said = self.session.read(cx).offered().map(|name| self.offered(name, cx)).unwrap_or_default();
+        let said = self.session.read(cx).offered().map(|narrow| self.offered(narrow, cx)).unwrap_or_default();
         div().id("offered").absolute().role(Role::Status).aria_label(said).a11y_synthetic_children(|b| b.parent_node().set_live(Live::Polite))
     }
 
-    /// The folder that what is typed names, at the end of the field.
-    fn offer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        follow(&mut self.offer, self.session.read(cx).offered());
-        let (name, share) = self.offer.frame(window, cx).map(|(name, share)| (name.clone(), share))?;
+    /// What the letters typed name, at the end of the field, after what the pills have `taken` of it.
+    fn offer(&mut self, taken: Pixels, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let session = self.session.read(cx);
+        let lang = session.lang;
+        follow(&mut self.offer, session.offered());
+        let (narrow, share) = self.offer.frame(window, cx).map(|(narrow, share)| (narrow.clone(), share))?;
         let keys = khipu_kit::keys::shortcut(&NextControl, cx).unwrap_or_default();
-        let only = self.offered(&name, cx);
-        let most = Face::BODY.width(&name, window, cx).min(grown(NAME, cx));
+        let only = self.offered(&narrow, cx);
+        let name = narrow.name(lang).to_owned();
+        let left = self.room(window, cx) - taken - Face::BODY.width(&keys, window, cx) - TIGHT - Button::token_width(px(1.0), cx);
+        let most = Face::BODY.width(&name, window, cx).min(grown(NAME, cx)).min(left).max(px(0.0));
         let button = Button::new("offer", name)
             .subtle()
-            .leading(Icon::new(glyph::FOLDER))
+            .leading(Icon::new(tokens::icon(&narrow)))
             .words(1.0, most)
             .tip(only)
             .on_click(cx.listener(|search, _, window, cx| {
-                search.take_folder(window, cx);
+                search.take_offered(window, cx);
             }));
         let offer = div()
             .flex_none()
@@ -371,9 +390,9 @@ impl Search {
 }
 
 /// Brings what there is now, or lets go of what there was.
-fn follow(shown: &mut Presence<String>, now: Option<&str>) {
+fn follow(shown: &mut Presence<Narrow>, now: Option<&Narrow>) {
     match now {
-        Some(now) if !shown.is_shown() || shown.content().is_none_or(|before| before != now) => shown.show(now.to_owned()),
+        Some(now) if !shown.is_shown() || shown.content().is_none_or(|before| before != now) => shown.show(now.clone()),
         Some(_) => {}
         None => shown.hide(),
     }
@@ -382,7 +401,8 @@ fn follow(shown: &mut Presence<String>, now: Option<&str>) {
 impl Render for Search {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.travel(window, cx);
-        let (token, offer) = (self.token(window, cx), self.offer(window, cx));
+        let (pills, taken) = self.tokens(window, cx);
+        let offer = self.offer(taken, window, cx);
         let p = Theme::of(cx).palette;
         let tall = row_height(cx);
         let session = self.session.read(cx);
@@ -391,14 +411,14 @@ impl Render for Search {
         let count = if session.new_trigger().is_some() { 1 } else { found };
         let lit = Self::said(session, selected..selected + 1).pop().map(|said| Lit::new(said.whole(), selected, count));
         self.glide.tell(lit.is_some().then_some(selected));
-        let narrowed = session.folder().is_some();
-        let hint = if narrowed { in_lang(session.lang, "Buscar aquí", "Search here", "Maghanap dito", "यहाँ खोजें") } else { words.search_window_hint };
+        let narrowed = session.narrowed().each().iter().any(Option::is_some);
+        let hint = if narrowed { tokens::hint(session.lang) } else { words.search_window_hint };
         let context = if narrowed && session.query.is_empty() { "Search Tokens" } else { "Search" };
 
         let field = TextField::new(&self.editor, words.search_window_hint)
             .placeholder(hint)
             .leading(Icon::new(glyph::SEARCH).size(px(14.0)))
-            .before(token)
+            .before(pills)
             .lit(lit);
         let field = match offer {
             Some(offer) => field.trailing(offer),
@@ -424,11 +444,11 @@ impl Render for Search {
         div()
             .key_context(context)
             .on_action(cx.listener(|search, _: &NextControl, window, cx| {
-                if !search.take_folder(window, cx) {
+                if !search.take_offered(window, cx) {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|search, _: &keys::DropToken, window, cx| search.let_folder_go(window, cx)))
+            .on_action(cx.listener(Self::drop_last))
             .on_action(cx.listener(|search, _: &keys::Up, _, cx| search.step(false, cx)))
             .on_action(cx.listener(|search, _: &keys::Down, _, cx| search.step(true, cx)))
             .on_mouse_move(cx.listener(|search, event, _, cx| search.point_at(event, cx)))

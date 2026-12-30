@@ -28,8 +28,9 @@ use gpui::{ScrollDelta, TestAppContext, point};
 use khipu_kit::studio::{self, SCALES, Stage, TEXT_SIZES, put_on, save, themes};
 
 use super::*;
+use crate::app::Kind;
 use crate::app::launcher::Form;
-use crate::app::search::Hit;
+use crate::app::search::{Hit, Narrow};
 use crate::i18n::Lang;
 use crate::yaml::form::{FieldKind, FormField, FormSpec};
 use crate::yaml::model::SimpleMatch;
@@ -133,12 +134,12 @@ impl Bench {
 
 fn plain(trigger: &str, name: Option<&str>, text: &str) -> Hit {
     let entry = SimpleMatch { trigger: trigger.into(), replace: text.into(), vars: vec![], label: name.map(Into::into) };
-    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: text.into(), live: false, folder: None }
+    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: text.into(), ..Hit::default() }
 }
 
 fn asking(trigger: &str, name: Option<&str>, spec: &FormSpec) -> Hit {
     let entry = SimpleMatch { trigger: trigger.into(), replace: "{{khipu}}".into(), vars: vec![spec.questions()], label: name.map(Into::into) };
-    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: spec.template.replace('\n', " "), live: false, folder: None }
+    Hit { entry: Some(entry), trigger: trigger.into(), name: name.map(Into::into), preview: spec.template.replace('\n', " "), form: true, ..Hit::default() }
 }
 
 fn question(name: &str, options: &[&str]) -> FormField {
@@ -179,6 +180,9 @@ fn library_after(lang: Lang, first: Option<Hit>) -> Session {
         plain(";hindi", None, "नमस्ते, आप कैसे हैं?"),
     ];
     entries[1].live = true;
+    entries[1].dated = true;
+    entries[2].favorite = true;
+    entries[7].favorite = true;
     entries[2].folder = Some("Clientes".into());
     entries[3].folder = Some("Clientes".into());
     entries[5].folder = Some("Direcciones y teléfonos de todas las oficinas del norte".into());
@@ -380,13 +384,13 @@ fn escape_leaves_and_a_search_that_found_nothing_makes_its_trigger() {
 #[test]
 fn a_folder_is_taken_with_tab_and_let_go_with_backspace() {
     let mut bench = Bench::new(library(Lang::Es), 1.0);
-    let narrowed = |bench: &Bench| bench.session.read_with(&bench.cx, |session, _| (session.folder().map(str::to_owned), session.hit_count(), session.query.clone()));
+    let narrowed = |bench: &Bench| bench.session.read_with(&bench.cx, |session, _| (session.narrowed().folder.clone(), session.hit_count(), session.query.clone()));
     let clients = || Some("Clientes".to_owned());
     // With nothing to take, Tab is what it was.
     bench.keys("tab");
     bench.write("cli");
     let tall = bench.wanted();
-    assert!(bench.stage.heard(&mut bench.cx, "Buscar solo en Clientes (Tab)").is_some());
+    assert!(bench.stage.heard(&mut bench.cx, "Mostrar solo: Clientes (Tab)").is_some());
     assert_eq!(bench.wanted(), tall);
     bench.keys("tab");
     assert_eq!(narrowed(&bench), (clients(), 2, String::new()));
@@ -449,6 +453,72 @@ fn a_folder_looks_right_in_every_theme_scale_and_language() {
     bench.shoot("folder-taken-long");
     bench.write("jón");
     bench.shoot("folder-create");
+}
+
+#[test]
+fn kinds_and_favorites_are_taken_with_tab_and_let_go_of_one_by_one() {
+    let mut bench = Bench::new(library(Lang::Es), 1.0);
+    let now = |bench: &Bench| bench.session.read_with(&bench.cx, |session, _| (session.narrowed().each().map(|narrow| narrow.is_some()), session.hit_count()));
+    bench.write("fav");
+    assert!(bench.stage.heard(&mut bench.cx, "Mostrar solo: Favoritas (Tab)").is_some());
+    bench.keys("tab");
+    assert_eq!(now(&bench), ([false, false, true], 2));
+    bench.write("preg");
+    bench.keys("tab");
+    assert_eq!(now(&bench), ([false, true, true], 1));
+    bench.write("cli");
+    assert!(bench.session.read_with(&bench.cx, |session, _| session.offered().is_none()), "it would leave the same");
+    bench.keys("backspace backspace backspace backspace");
+    assert_eq!(now(&bench), ([false, true, false], 2), "the last in the field goes first");
+    bench.write("cli");
+    bench.keys("tab");
+    assert_eq!(now(&bench), ([true, true, false], 1));
+    bench.keys("backspace");
+    assert_eq!(now(&bench), ([true, false, false], 2));
+    bench.keys("backspace backspace");
+    assert_eq!(now(&bench), ([false; 3], 8));
+}
+
+#[test]
+fn kinds_and_favorites_look_right_in_every_theme_scale_and_language() {
+    let shoot = |bench: &mut Bench, name: &str| {
+        // Enough of them for the three at once, and then for another folder.
+        let lang = bench.session.update(&mut bench.cx, |session, _| {
+            session.entries[4].folder = Some("Clientes".into());
+            (session.entries[5].form, session.entries[5].favorite) = (true, true);
+            session.lang
+        });
+        let word = |narrow: Narrow| narrow.name(lang).to_owned();
+        bench.write(&word(Narrow::Favorites));
+        bench.shoot(&format!("narrow-star-offered-{name}"));
+        bench.keys("tab");
+        bench.write(&word(Narrow::Kind(Kind::Questions)));
+        bench.shoot(&format!("narrow-kind-offered-{name}"));
+        bench.keys("tab");
+        bench.shoot(&format!("narrow-both-{name}"));
+        bench.keys("backspace");
+        bench.write("cli");
+        bench.keys("tab");
+        bench.write(&word(Narrow::Favorites));
+        bench.shoot(&format!("narrow-three-{name}"));
+        bench.keys("tab");
+        bench.write("oficinas");
+        bench.shoot(&format!("narrow-crowded-{name}"));
+    };
+    for scale in SCALES {
+        shoot(&mut Bench::new(library(Lang::Es), scale), &scale.to_string());
+    }
+    for (name, palette) in themes() {
+        let mut bench = Bench::new(library(Lang::Es), 1.5);
+        bench.cx.update(|cx| put_on(palette, cx));
+        shoot(&mut bench, name);
+    }
+    for lang in LANGS {
+        shoot(&mut Bench::new(library(lang), 1.5), &format!("{lang:?}"));
+    }
+    let mut bench = Bench::new(library(Lang::Es), 1.5);
+    bench.cx.update(|cx| Theme { text_scale: 2.25, ..Theme::of(cx) }.install(cx));
+    shoot(&mut bench, "large");
 }
 
 #[test]
