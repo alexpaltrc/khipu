@@ -125,7 +125,7 @@ Van en inglés porque los leen los certificadores.
 - **Texto dentro de las capturas.** Microsoft pide capturas de la app y deja la explicación a la
   leyenda, pero las apps grandes (Microsoft 365, Notion, Spotify) ponen un titular encima y la
   Store lo acepta. Desde 2026-11-21 son cuatro ilustraciones con cordones de khipu (portada,
-  formulario, buscador, carpetas y «No expandir en»), con los textos y botones reales de la app.
+  formulario, barra rápida, carpetas y «No expandir en»), con los textos y botones reales de la app.
 - **Cuatro y no siete**: cada imagen cuenta una sola cosa; lo demás se descubre usando la app.
 - **Lo importante va en los dos tercios de arriba**, que es lo que enseñan las miniaturas.
 - **Datos de demostración, nunca los tuyos**: Dafne Ruiz y Alex Ortega en los cuatro idiomas, con

@@ -128,7 +128,7 @@ impl Render for Settings {
             .child(parts.prefix.clone())
             .child(parts.programs.clone())
             .child(trial);
-        let search = model.hotkey.is_some().then(|| Card::new(text("Buscador", "Search", "Paghahanap", "खोज")).child(parts.shortcut.clone()));
+        let search = model.hotkey.is_some().then(|| Card::new(text("Barra rápida", "Quick bar", "Quick bar", "क्विक बार")).child(parts.shortcut.clone()));
 
         let run = |f: fn(&mut crate::app::AppState)| {
             let khipu = self.khipu.clone();

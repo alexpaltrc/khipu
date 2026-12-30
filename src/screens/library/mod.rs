@@ -27,13 +27,13 @@
 //! has one owner: [`travel`] for rows on their way to another, [`drag`] for those in the hand.
 //!
 //! The dialogs about a folder are drawn here, whoever asks for them: moving (`AppState::moving`, also
-//! from the island) and naming a new one. While one is open, and so while its `khipu_kit::Modal` is, no
-//! shortcut is answered.
+//! from the island), naming one, new or not, and its prefix ([`bar`] asks for them). While one is
+//! open, and so while its `khipu_kit::Modal` is, no shortcut is answered.
 //!
-//! **Not here:** the options of one folder ([`super::folder`]), the messages at the foot and where an
-//! expansion can be dropped ([`super::island`]), and the question about a new prefix
-//! ([`super::settings`]).
+//! **Not here:** the messages at the foot and where an expansion can be dropped ([`super::island`]),
+//! and the question about a new prefix ([`super::settings`]).
 
+mod bar;
 mod dialogs;
 mod drag;
 mod face;
@@ -62,7 +62,7 @@ use khipu_kit::metrics::page_margin;
 use khipu_kit::motion::{ARRIVE, Cascade, Spring};
 use khipu_kit::{Editor, FieldEvent, Glide, Popup};
 
-use crate::app::{Kind, ListCache, ListRow, View, seconds_to_next_minute};
+use crate::app::{Kind, ListCache, ListRow, seconds_to_next_minute};
 use crate::screens::{Khipu, keys};
 
 use plan::{Area, Look, Plan};
@@ -267,7 +267,11 @@ impl Library {
                     FieldEvent::Enter { .. } => library.take_lit(window, cx),
                     _ => {}
                 }),
-                cx.on_blur(&letters, window, |library, window, cx| library.stop_offering(window, cx)),
+                cx.on_blur(&letters, window, |library, window, cx| {
+                    if !library.filter.bar.has_keyboard(window, cx) {
+                        library.stop_offering(window, cx);
+                    }
+                }),
                 cx.observe_window_activation(window, |library, window, cx| {
                     // Let go of in another window, nobody would say so.
                     if !window.is_window_active() {
@@ -277,7 +281,7 @@ impl Library {
                 }),
             ],
             khipu: khipu.clone(),
-            filter: filter::Filter::new(cx),
+            filter: filter::Filter::new(window, cx),
             crossed: Spring::phase(0.0),
 
             search,
@@ -501,10 +505,11 @@ impl Library {
         });
     }
 
-    fn folder_options(&mut self, _: &keys::Rename, _: &mut Window, cx: &mut Context<Self>) {
+    fn rename_folder(&mut self, _: &keys::Rename, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self.shown.folder.clone().filter(|folder| !folder.is_empty());
         if let Some(folder) = folder {
-            self.khipu.change(cx, |model| model.view = View::FolderOptions(folder));
+            self.stop_offering(window, cx);
+            self.ask_name(dialogs::Naming::Rename(folder), window, cx);
         }
     }
 
@@ -591,7 +596,7 @@ impl Render for Library {
             .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::delete))
-            .on_action(cx.listener(Self::folder_options))
+            .on_action(cx.listener(Self::rename_folder))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::open_current))
             .on_action(cx.listener(Self::open_menu))
@@ -604,6 +609,7 @@ impl Render for Library {
             .child(self.header(window, cx))
             .child(self.search_row(window, cx))
             .children(self.offered(window, cx))
+            .children(self.folder_bar(window, cx))
             .child(self.rows(window, cx))
             .child(self.follow_pointer(cx))
             .children(self.row_menu(window, cx))

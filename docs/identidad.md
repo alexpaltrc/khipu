@@ -22,7 +22,9 @@ texto se mira aquí; si falta una palabra, se añade. Las novedades ya publicada
 | Lo que se guarda: un activador y su texto | expansión | expansion | expansion | विस्तार | plantilla, fragmento, snippet |
 | Lo corto que se escribe | activador | trigger | trigger | ट्रिगर | disparador, abreviatura, atajo |
 | Lo que va antes de cada activador | prefijo | prefix | prefix | उपसर्ग | |
-| Las teclas que abren el buscador | atajo | shortcut | shortcut | शॉर्टकट | |
+| La ventana pequeña que se abre desde cualquier programa | barra rápida | quick bar | quick bar | क्विक बार | launcher, lanzador, buscador |
+| Donde se busca en la ventana principal | buscador | search box | search box | खोज बॉक्स | |
+| Las teclas que abren la barra rápida | atajo | shortcut | shortcut | शॉर्टकट | |
 | Lo que Khipu pide al usar una expansión | pregunta | question | tanong | सवाल | campo, variable, formulario |
 | Donde se agrupan | carpeta | folder | folder | फ़ोल्डर | grupo, categoría |
 | Los demás programas | programa | program | program | प्रोग्राम | aplicación, app |

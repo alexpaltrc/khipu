@@ -13,7 +13,7 @@ it never connects to the internet. Everything you create in it stays on your com
 ## What Khipu keeps, and where
 
 - **Your expansions** (each trigger and its text), your **folders** and your **settings**
-  (language, theme, prefix, search shortcut, the programs in "Don't expand in").
+  (language, theme, prefix, quick bar shortcut, the programs in "Don't expand in").
 - **Backups** of your expansions, one per save; the last 20 are kept.
 - **A support file**, only if you choose to save one from Settings › Help. It holds the
   version, the edition, the version of Windows, the date, how many expansions and excluded
@@ -82,7 +82,7 @@ conecta a internet. Todo lo que creas en él se queda en tu equipo.
 ## Qué guarda Khipu y dónde
 
 - **Tus expansiones** (cada activador y su texto), tus **carpetas** y tus **ajustes** (idioma, tema,
-  prefijo, atajo del buscador, los programas de «No expandir en»).
+  prefijo, atajo de la barra rápida, los programas de «No expandir en»).
 - **Respaldos** de tus expansiones, uno por cada vez que guardas; se conservan los últimos 20.
 - **Un archivo para soporte**, solo si eliges guardarlo desde Ajustes › Ayuda. Lleva la versión,
   la edición, la versión de Windows, la fecha, cuántas expansiones y programas excluidos tienes, y

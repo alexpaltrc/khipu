@@ -91,18 +91,6 @@ impl PendingTransfer {
 }
 
 impl AppState {
-    /// Writes one folder's expansions out to a file, with nothing to choose between first: the
-    /// folder was already named by the screen this came from.
-    pub fn export_folder(&mut self, folder: &str) {
-        let export = transfer::build_export(&self.match_file.entries, |trigger| {
-            self.settings.folder_of(trigger).map(str::to_owned)
-        }, |trigger| self.match_file.is_off(trigger), |trigger| self.settings.is_favorite(trigger));
-        let export = transfer::retain_folders(export, &[Some(folder.to_owned())]);
-        if !export.expansions.is_empty() {
-            self.ask(Ask::File(FileFor::Export { export, folder: Some(folder.to_owned()) }));
-        }
-    }
-
     /// Writes the expansions the list shows out to a file the user picks.
     ///
     /// With two or more folders in play the picker comes first, so that sending one folder to a

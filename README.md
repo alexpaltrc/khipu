@@ -63,7 +63,7 @@ expansions from one to the other.
 
 |  |  |
 |---|---|
-| 🚀 | Press **Alt+Space** in any program, type a few letters, and the expansion you pick is written where your cursor was. |
+| 🚀 | Press **Alt+Space** in any program to open the quick bar, type a few letters, and the expansion you pick is written where your cursor was. |
 | ✏️ | Create and edit expansions without ever opening a file. |
 | 📁 | Keep them tidy in folders, and find any of them as you type. |
 | ⌨️ | Work from the keyboard: new, search, the list, delete and save all have a shortcut. |

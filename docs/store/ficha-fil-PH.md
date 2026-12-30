@@ -15,7 +15,7 @@ Ang Khipu ay isang text expander para sa Windows. Mag-type ng maikling trigger t
 Kasing-dali ng paggamit ang pag-set up ng mga expansion. Isulat ang maikli, isulat ang mahaba, at handa na. Walang configuration file, walang syntax na kailangang pag-aralan.
 
 LAHAT NG EXPANSION MO, ISANG SHORTCUT LANG
-Hindi maalala ang trigger? Pindutin ang Alt+Space sa anumang program, mag-type ng ilang letra, at pumili. Lalabas ang teksto kung saan ka mismo nagta-type.
+Hindi maalala ang trigger? Pindutin ang Alt+Space sa anumang program: sa quick bar, mag-type ng ilang letra at pumili. Lalabas ang teksto kung saan ka mismo nagta-type.
 
 MGA PETSANG KUSANG NAISUSULAT
 Pumili ng format at makikita mo agad ang itsura ng petsa ngayon habang sine-set up mo ito. Maaaring isulat ang buwan sa Filipino, English, Spanish o Hindi, anuman ang wika ng Windows mo.
@@ -39,7 +39,7 @@ Libre at open source ang Khipu, sa ilalim ng GNU GPL.
 
 ## Mga feature (isa bawat linya, hanggang 20; 200 character bawat isa) · «Características del producto»
 Mag-type ng maikling trigger tulad ng ;sig at lalabas ang buong teksto, sa halos anumang app.
-Pindutin ang Alt+Space sa anumang program para hanapin ang lahat ng expansion mo at pumili.
+Buksan ang quick bar gamit ang Alt+Space sa anumang program, maghanap sa lahat ng expansion mo at pumili.
 Gumawa at mag-edit ng mga expansion sa isang simpleng form, walang configuration file.
 Gawing tanong ang anumang salita sa teksto, na itatanong ng Khipu kapag ginamit mo ang expansion.
 Piliin ang mga program kung saan tahimik ang mga expansion mo, gaya ng laro o terminal.
@@ -60,10 +60,10 @@ Nasa isang simple at nababasang file sa sarili mong PC ang mga expansion mo.
 Libre at open source, sa ilalim ng GNU GPL.
 
 ## Mga caption ng screenshot (parehong pagkakasunod ng mga larawan sa capturas/) · «Capturas de pantalla › leyendas»
-01. Mag-type ng maikling shortcut at Khipu na ang susulat ng iba: ang pirma mo, isang sagot, isang address. Gumagana sa email, dokumento at chat.
+01. Mag-type ng maikling trigger at Khipu na ang susulat ng iba: ang pirma mo, isang sagot, isang address. Gumagana sa email, dokumento at chat.
 02. Mga expansion na nagtatanong: hinihingi ng Khipu ang mga detalyeng nagbabago at binubuo nito ang buong mensahe para sa iyo.
-03. Nakalimutan ang shortcut? Pindutin ang Alt+Space sa anumang app, hanapin ito, at lalabas ito kung saan ka nagta-type.
-04. Igrupo sa mga folder ang mga shortcut mo at piliin ang mga app kung saan sila hindi gagana. Maayos ang lahat, sa paraan mo.
+03. Nakalimutan ang trigger? Pindutin ang Alt+Space sa anumang program, hanapin ito sa quick bar, at lalabas ito kung saan ka nagta-type.
+04. Igrupo sa mga folder ang mga expansion mo at piliin ang mga program kung saan sila hindi gagana. Maayos ang lahat, sa paraan mo.
 
 ## Maikling paglalarawan · «Campos complementarios › Descripción corta»
 Mag-type ng maikling trigger at isusulat ng Khipu ang buong teksto, sa halos anumang app. Ang pirma mo, ang address mo, ang petsa ngayon: i-set up nang isang beses sa isang malinis na window, handa na saanman ka mag-type. Libre, pribado, walang account.
@@ -89,11 +89,12 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## Ano ang bago sa bersyong ito (0.0.14) · «Novedades de esta versión»
+## Ano ang bago sa bersyong ito (0.0.15) · «Novedades de esta versión»
 - Maghanap gamit ang mga salitang naaalala mo, sa kahit anong ayos, may tuldik man o wala.
-- Iisang field para maghanap at pumili ng folder, ng uri o ng mga paborito mo. Nililinis ng ekis ang lahat.
-- Sa search box na bumubukas sa Alt + Space, i-type ang pangalan ng folder at pindutin ang Tab para makita lang ang mga expansion nito.
-- Kapag walang nahanap ang search box na iyon, pindutin ang Enter at magiging bagong expansion ang isinulat mo.
+- Quick bar na ang tawag sa window na bumubukas sa Alt + Space, o sa shortcut na pinili mo. I-type doon ang pangalan ng folder at pindutin ang Tab para makita lang ang mga expansion nito.
+- Kapag walang nahanap ang quick bar, pindutin ang Enter at magiging bagong expansion ang isinulat mo.
+- Sa pangunahing window, iisang field para maghanap at pumili ng folder, ng uri o ng mga paborito mo. Nililinis ng ekis ang lahat.
+- Itapat ang pointer sa isang folder sa field na iyon at lalabas ang mga icon nito: palitan ang pangalan o prefix nito, patayin o tanggalin ito.
 - Nasa “Iba pang opsyon” na ang “I-pause”, at nasa tray pa rin.
 - Sinusunod ng Khipu ang laki ng text na pinili mo sa Windows.
 - Kapag nasira ang mga expansion mo sa disk, ibinabalik ng Khipu ang mga ito pagbukas nito, mula sa pinakabagong maayos na backup, at sinasabi kung kailan iyon ginawa.

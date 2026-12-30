@@ -17,34 +17,60 @@
  * along with Khipu.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! The dialogs the list opens: where to move some expansions, and the two that ask for a name: of a
-//! new folder, and the trigger of an expansion.
+//! The dialogs the list opens: where to move some expansions, and the one that asks for a name: of a
+//! folder, new or not, of an expansion, which is its trigger, or what every trigger of a folder starts
+//! with.
 //!
 //! What can be said without drawing is elsewhere: which folders there are to go to and in what order
 //! ([`crate::folders::places`]), and what each answer does (`AppState`).
 
 use gpui::{Context, Entity, Pixels, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{GAP, TIGHT, control_height, grown};
-use khipu_kit::motion::Presence;
-use khipu_kit::{Button, Dialog, Editor, Face, FieldEvent, Glide, Icon, Ink, Item, Label, Line, Lit, Look, Modal, Scrolling, TextField, Theme, Unfold, glyph};
+use khipu_kit::motion::{Presence, span};
+use khipu_kit::{Button, Dialog, Editor, Face, FieldEvent, Glide, Icon, Ink, Item, Label, Line, Lit, Look, Modal, Scrolling, TextField, Theme, Unfold, glyph, inset};
 
 use super::Library;
+use super::bar;
 use crate::app::{draft, truncate, words};
 use crate::folders::{self, Place};
 use crate::i18n::fill;
 use crate::screens::keys;
+use crate::screens::settings::question::{column, renamed};
 
 /// What of the list of folders can be seen at most.
 const LIST: Pixels = px(260.0);
 /// How much of a trigger fits under a title.
 const TRIGGER: usize = 48;
+/// How many triggers are shown with what they would be, before the rest is only counted.
+const SHOWN: usize = 6;
 
 /// What a name is asked for.
 #[derive(Clone, PartialEq)]
 pub enum Naming {
     Folder,
+    /// A folder that has this one now.
+    Rename(String),
+    /// What the triggers of this folder start with.
+    Prefix(String),
     /// The trigger of an expansion, which is this one now.
     Trigger(String),
+}
+
+/// What a new prefix would do: how many triggers it changes, and the first of them as they are and as
+/// they would be.
+#[derive(Clone)]
+struct Plan {
+    count: usize,
+    shown: Vec<(String, String)>,
+}
+
+/// What there is to say about the name that is written.
+#[derive(Default)]
+struct Verdict {
+    why: Option<String>,
+    /// It can be given.
+    ready: bool,
+    plan: Option<Plan>,
 }
 
 /// What is being moved, and how high the list of folders was when it opened: it stays so while it is
@@ -65,6 +91,9 @@ pub struct Dialogs {
     name: Entity<Editor>,
     /// Why the name that is written cannot be.
     why: Presence<SharedString>,
+    plan: Presence<Plan>,
+    /// What is said under the title, which stays as it was while the dialog goes.
+    about: Option<String>,
     _told: [Subscription; 2],
 }
 
@@ -92,6 +121,8 @@ impl Dialogs {
             naming: Modal::default(),
             name,
             why: Presence::default(),
+            plan: Presence::default(),
+            about: None,
             _told: told,
         }
     }
@@ -231,17 +262,64 @@ impl Library {
     pub(super) fn ask_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
         let (text, from) = match &naming {
             Naming::Folder => (String::new(), 0),
+            Naming::Rename(folder) => (folder.clone(), 0),
+            Naming::Prefix(folder) => {
+                let list = self.khipu.list(cx);
+                let own = list.folders.get(folder).and_then(|info| info.prefixes.first()).filter(|prefix| !prefix.is_empty());
+                (own.unwrap_or(&self.khipu.model.read(cx).settings.prefix).clone(), 0)
+            }
             // The word, and not what every trigger starts with.
             Naming::Trigger(trigger) => (trigger.clone(), draft::split_trigger(trigger).0.len()),
         };
-        self.dialogs.naming.open(naming, window, cx);
+        self.dialogs.about = self.about(&naming, cx);
+        self.dialogs.naming.open(naming.clone(), window, cx);
         self.dialogs.why = Presence::default();
         self.dialogs.name.update(cx, |name, cx| {
             name.set_text(&text, cx);
             name.focus(window, cx);
             name.select(from..text.len(), window, cx);
         });
+        self.dialogs.plan = self.judge_name(&naming, cx).plan.map_or_else(Presence::default, Presence::of);
         self.keep_name(cx);
+    }
+
+    fn about(&self, naming: &Naming, cx: &mut Context<Self>) -> Option<String> {
+        let list = self.khipu.list(cx);
+        let model = self.khipu.model.read(cx);
+        let text = |es, en, fil, hi| words::text(model, es, en, fil, hi);
+        match naming {
+            Naming::Folder => Some(
+                text(
+                    "Las carpetas solo ordenan tu lista. No cambian los activadores ni el texto.",
+                    "Folders only tidy your list. They change neither the triggers nor the text.",
+                    "Inaayos lang ng folder ang listahan mo. Walang binabago sa trigger o teksto.",
+                    "फ़ोल्डर केवल सूची व्यवस्थित करते हैं। ट्रिगर या टेक्स्ट नहीं बदलते।",
+                )
+                .to_owned(),
+            ),
+            Naming::Prefix(folder) => {
+                let name = truncate(folder, TRIGGER);
+                let Some(prefixes) = list.folders.get(folder).map(|info| &info.prefixes).filter(|prefixes| prefixes.len() > 1) else {
+                    let one = text(
+                        "Lo que va antes de cada activador de «{name}». El texto no cambia.",
+                        "What comes before each trigger in “{name}”. The text stays the same.",
+                        "Ang nauuna sa bawat trigger sa “{name}”. Hindi nagbabago ang teksto.",
+                        "“{name}” के हर ट्रिगर से पहले आने वाला। टेक्स्ट नहीं बदलता।",
+                    );
+                    return Some(fill(one, &[("name", &name)]));
+                };
+                let none = text("sin prefijo", "no prefix", "walang prefix", "कोई उपसर्ग नहीं");
+                let each: Vec<_> = prefixes.iter().map(|prefix| if prefix.is_empty() { none } else { prefix.as_str() }).collect();
+                let several = text(
+                    "«{name}» usa varios: {list}. Uno nuevo los une a todos.",
+                    "“{name}” uses several: {list}. A new one joins them all.",
+                    "Iba-iba ang gamit ng “{name}”: {list}. Pag-iisahin sila ng bago.",
+                    "“{name}” में कई उपयोग में हैं: {list}। नया सबको एक कर देगा।",
+                );
+                Some(fill(several, &[("name", &name), ("list", &each.join("  "))]))
+            }
+            Naming::Rename(_) | Naming::Trigger(_) => None,
+        }
     }
 
     /// What is being written is still there if the list goes with its window, or gives its place.
@@ -256,8 +334,10 @@ impl Library {
     /// Opens again the one that was open when the list went, if it still has something to name.
     pub(super) fn recall_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let kept = self.khipu.memory.library.update(cx, |memory, _| memory.naming.take());
+        let list = self.khipu.list(cx);
         let is_there = |naming: &Naming| match naming {
             Naming::Folder => true,
+            Naming::Rename(folder) | Naming::Prefix(folder) => list.folder_names.contains(folder),
             Naming::Trigger(trigger) => self.khipu.model.read(cx).entry_index(trigger).is_some(),
         };
         if let Some((naming, typed)) = kept.filter(|(naming, _)| is_there(naming)) {
@@ -279,24 +359,36 @@ impl Library {
         cx.notify();
     }
 
-    /// Why the name that is written cannot be, if there is something to say about it, and whether it
-    /// can.
-    fn judge_name(&self, naming: &Naming, cx: &Context<Self>) -> (Option<String>, bool) {
+    fn judge_name(&self, naming: &Naming, cx: &Context<Self>) -> Verdict {
         let model = self.khipu.model.read(cx);
         let typed = self.dialogs.name.read(cx).text().trim();
+        let is_folder = || model.settings.all_folder_names().iter().any(|folder| folder == typed);
         let (old, taken, why) = match naming {
-            Naming::Folder => ("", model.settings.all_folder_names().iter().any(|folder| folder == typed), model.t().folder_name_taken),
+            Naming::Folder => ("", is_folder(), model.t().folder_name_taken),
+            Naming::Rename(old) => (old.as_str(), is_folder(), model.t().folder_name_taken),
             Naming::Trigger(old) => (old.as_str(), model.trigger_taken(typed, model.entry_index(old)), model.t().trigger_duplicate),
+            Naming::Prefix(_) if typed.is_empty() => return Verdict::default(),
+            Naming::Prefix(folder) => {
+                return match folders::plan(&model.match_file.entries, &model.settings, folder, typed) {
+                    Ok(renames) if renames.is_empty() => Verdict::default(),
+                    Ok(renames) => {
+                        let count = renames.len();
+                        let shown = renames.into_iter().take(SHOWN).map(|rename| (rename.old, rename.new)).collect();
+                        Verdict { why: None, ready: true, plan: Some(Plan { count, shown }) }
+                    }
+                    Err(error) => Verdict { why: Some(words::prefix_error(model, &error)), ..Verdict::default() },
+                };
+            }
         };
         let is_new = !typed.is_empty() && typed != old;
-        ((is_new && taken).then(|| fill(why, &[("name", typed)])), is_new && !taken)
+        Verdict { why: (is_new && taken).then(|| fill(why, &[("name", typed)])), ready: is_new && !taken, plan: None }
     }
 
     fn accept_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(naming) = self.dialogs.naming.content().filter(|_| self.dialogs.naming.is_open()).cloned() else {
             return;
         };
-        if !self.judge_name(&naming, cx).1 {
+        if !self.judge_name(&naming, cx).ready {
             return;
         }
         let typed = self.dialogs.name.read(cx).text().trim().to_owned();
@@ -308,6 +400,8 @@ impl Library {
                 }
                 made
             }),
+            Naming::Rename(old) => self.khipu.change(cx, |model| model.rename_folder(old, &typed)),
+            Naming::Prefix(folder) => self.khipu.change(cx, |model| model.apply_folder_prefix(folder, &typed)),
             Naming::Trigger(old) => self.khipu.change(cx, |model| model.rename_expansion(old, &typed)),
         };
         if done {
@@ -325,39 +419,65 @@ impl Library {
         let (naming, stage) = self.dialogs.naming.frame(window, cx)?;
         let naming = naming.clone();
         // Once it is given the name exists: on its way out there is nothing left to say about it.
-        let (error, ready) = if self.dialogs.naming.is_open() { self.judge_name(&naming, cx) } else { (None, true) };
-        let error = error.map(SharedString::from);
-        match &error {
-            Some(error) => self.dialogs.why.show(error.clone()),
-            None => self.dialogs.why.hide(),
-        }
+        let ready = if self.dialogs.naming.is_open() {
+            let Verdict { why, ready, plan } = self.judge_name(&naming, cx);
+            match why {
+                Some(why) => self.dialogs.why.show(why.into()),
+                None => self.dialogs.why.hide(),
+            }
+            match plan {
+                Some(plan) => self.dialogs.plan.show(plan),
+                None => self.dialogs.plan.hide(),
+            }
+            ready
+        } else {
+            self.dialogs.why.hide();
+            true
+        };
+        let error = self.dialogs.why.content().filter(|_| self.dialogs.why.is_shown()).cloned();
+        let changes = self.dialogs.plan.content().filter(|_| self.dialogs.plan.is_shown()).map(|plan| plan.count);
         let why = self.dialogs.why.frame(window, cx).map(|(why, share)| (why.clone(), share));
+        let plan = self.dialogs.plan.frame(window, cx).map(|(plan, share)| (plan.clone(), share));
         let model = self.khipu.model.read(cx);
         let (t, text) = (model.t(), |es, en, fil, hi| words::text(model, es, en, fil, hi));
+        let change = text("Cambiar", "Change", "Palitan", "बदलें");
         let (title, hint, accept) = match &naming {
-            Naming::Folder => (text("Nueva carpeta", "New folder", "Bagong folder", "नया फ़ोल्डर"), t.new_folder, text("Crear", "Create", "Gumawa", "बनाएँ")),
+            Naming::Folder => (text("Nueva carpeta", "New folder", "Bagong folder", "नया फ़ोल्डर"), t.new_folder, text("Crear", "Create", "Gumawa", "बनाएँ").to_owned()),
+            Naming::Rename(_) => (bar::rename(model), bar::rename(model), change.to_owned()),
+            Naming::Prefix(_) => {
+                let apply = text("Aplicar", "Apply", "Ilapat", "लागू करें");
+                (bar::prefix(model), bar::prefix(model), changes.map_or(apply.to_owned(), |count| format!("{apply}  ·  {count}")))
+            }
             Naming::Trigger(_) => {
                 let title = text("Cambiar activador", "Change trigger", "Palitan ang trigger", "ट्रिगर बदलें");
-                (title, title, text("Cambiar", "Change", "Palitan", "बदलें"))
+                (title, title, change.to_owned())
             }
         };
-        let about = text(
-            "Las carpetas solo ordenan tu lista. No cambian los activadores ni el texto.",
-            "Folders only tidy your list. They change neither the triggers nor the text.",
-            "Inaayos lang ng folder ang listahan mo. Walang binabago sa trigger o teksto.",
-            "फ़ोल्डर केवल सूची व्यवस्थित करते हैं। ट्रिगर या टेक्स्ट नहीं बदलते।",
-        );
         let field = TextField::new(&self.dialogs.name, hint).placeholder(hint).error(error);
-        let field = if matches!(naming, Naming::Trigger(_)) { field.code() } else { field };
+        let field = if matches!(naming, Naming::Trigger(_) | Naming::Prefix(_)) { field.code() } else { field };
         let field = div().flex().flex_col().child(field).children(why.map(|(why, share)| {
             let why = Label::new(why).face(Face::CAPTION).ink(Ink::Danger).wrap();
             Unfold::new("why", share).child(div().pt(TIGHT).opacity(share).child(why))
+        }));
+        let field = field.children(plan.map(|(plan, share)| {
+            let wide = column(plan.shown.iter().map(|(old, _)| old.as_str()), window, cx);
+            let rows = plan.shown.iter().enumerate().map(|(i, (old, new))| div().id(i).child(renamed(old, new, wide, cx)));
+            let more = plan.count.saturating_sub(SHOWN);
+            let more = (more > 0).then(|| {
+                let more = fill(text("y {n} más", "and {n} more", "at {n} pa", "और {n}"), &[("n", &more.to_string())]);
+                div().py(TIGHT).child(Label::caption(more).ink(Ink::Secondary))
+            });
+            let rows = inset(cx).flex().flex_col().py(TIGHT).children(rows).children(more);
+            Unfold::new("plan", share).child(div().pt(GAP).opacity(span(share, 0.4, 1.0)).child(rows))
         }));
         let run = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| cx.listener(move |library, _: &(), window, cx| f(library, window, cx));
         let (enter, dismiss) = (run(Self::accept_name), run(Self::close_name));
         let (go, cancel) = (run(Self::accept_name), run(Self::close_name));
         let dialog = Dialog::new("name", title, stage).width(px(380.0)).on_accept(enter).on_dismiss(dismiss).child(field);
-        let dialog = if naming == Naming::Folder { dialog.about(about) } else { dialog };
+        let dialog = match &self.dialogs.about {
+            Some(about) => dialog.about(about.clone()),
+            None => dialog,
+        };
         Some(
             dialog
                 .action(Button::new("accept", accept).accent().disabled(!ready).on_click(move |_, window, cx| go(&(), window, cx)))

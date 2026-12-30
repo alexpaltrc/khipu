@@ -98,10 +98,10 @@ impl Render for ShortcutBox {
         }
         let about = words::text(
             model,
-            "Abre el buscador desde cualquier programa.",
-            "Opens search from any program.",
-            "Binubuksan ang paghahanap mula sa kahit anong program.",
-            "किसी भी प्रोग्राम से खोज खोलता है।",
+            "Abre la barra rápida desde cualquier programa.",
+            "Opens the quick bar from any program.",
+            "Binubuksan ang quick bar mula sa kahit anong program.",
+            "किसी भी प्रोग्राम से क्विक बार खोलता है।",
         );
 
         let widest = |text: &str| Face::BODY.width(text, window, cx);

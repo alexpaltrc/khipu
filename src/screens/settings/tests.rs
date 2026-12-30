@@ -194,7 +194,7 @@ fn the_keyboard_goes_through_all_of_it() {
     }
     let wanted = [
         "Apariencia: Sistema", "Idioma: Español", "Cerrar", ":", "Añadir", "Quitar: Dibujo", "Quitar: Terminal",
-        "Prueba un activador de texto o fecha", "Atajo del buscador", "Exportar", "Importar", "Guardar",
+        "Prueba un activador de texto o fecha", "Atajo de la barra rápida", "Exportar", "Importar", "Guardar",
     ];
     assert_eq!(heard, wanted);
     stage.keys(&mut cx, "escape");
@@ -368,7 +368,7 @@ fn the_shortcut_listens_until_something_else_is_touched() {
     let (mut cx, khipu, stage) = open(full("settings-shortcut", Lang::Es), WINDOW, 1.0);
     let listens = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.shortcut_capture.is_some());
     let area = [180.0, 420.0, 540.0, 144.0];
-    stage.tab_to(&mut cx, "Atajo del buscador");
+    stage.tab_to(&mut cx, "Atajo de la barra rápida");
     stage.settle(&mut cx);
     stage.keys(&mut cx, "enter");
     assert!(listens(&cx));
@@ -396,7 +396,7 @@ fn there_is_no_shortcut_where_it_cannot_be_heard() {
     let mut state = full("settings-no-hotkey", Lang::Es);
     state.hotkey = None;
     let (mut cx, _khipu, stage) = open(state, WINDOW, 1.0);
-    assert!(stage.heard(&mut cx, "Atajo del buscador").is_none() && stage.heard(&mut cx, "Exportar").is_some());
+    assert!(stage.heard(&mut cx, "Atajo de la barra rápida").is_none() && stage.heard(&mut cx, "Exportar").is_some());
 }
 
 /// A message is heard, an error waits for its cross, and what is said to the window is not said here.

@@ -61,12 +61,16 @@ pub struct Chip {
     detail: Option<SharedString>,
     boxed: bool,
     lit: bool,
+    chosen: bool,
+    off: bool,
+    /// What Narrator says of it that is only seen.
+    said: Option<SharedString>,
     on_pick: Option<OnPick>,
 }
 
 impl Chip {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, glide: &Glide, key: usize) -> Self {
-        Self { id: id.into(), name: name.into(), glide: glide.clone(), key, icon: None, detail: None, boxed: true, lit: false, on_pick: None }
+        Self { id: id.into(), name: name.into(), glide: glide.clone(), key, icon: None, detail: None, boxed: true, lit: false, chosen: false, off: false, said: None, on_pick: None }
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -92,6 +96,21 @@ impl Chip {
         self
     }
 
+    /// The one there is already. `said` is what Narrator says for the accent.
+    pub fn chosen(mut self, said: impl Into<SharedString>) -> Self {
+        (self.chosen, self.said) = (true, Some(said.into()));
+        self
+    }
+
+    /// What it stands for is switched off, and it can be picked all the same. `said` is what Narrator
+    /// says for the pale ink.
+    pub fn off(mut self, said: impl Into<SharedString>) -> Self {
+        let said = said.into();
+        self.said = Some(self.said.map_or(said.clone(), |before| format!("{before}, {said}").into()));
+        self.off = true;
+        self
+    }
+
     pub fn on_pick(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Box::new(f));
         self
@@ -103,7 +122,22 @@ impl RenderOnce for Chip {
         let lit = self.lit;
         on(self.glide.lit(self.key, cx), || {
             let p = Theme::of(cx).palette;
-            let ink = if self.boxed { Ink::Text } else { Ink::Secondary };
+            let ink = if self.off {
+                Ink::Disabled
+            } else if self.boxed {
+                Ink::Text
+            } else {
+                Ink::Secondary
+            };
+            let icon = if self.chosen {
+                Ink::Accent
+            } else if self.off {
+                Ink::Disabled
+            } else {
+                Ink::Secondary
+            };
+            let edge = if self.chosen { p.accent } else { p.line_strong };
+            let about: Vec<_> = self.detail.iter().chain(&self.said).map(SharedString::to_string).collect();
             div()
                 .relative()
                 .flex_none()
@@ -114,15 +148,15 @@ impl RenderOnce for Chip {
                 .items_center()
                 .gap(GAP)
                 .rounded(RADIUS)
-                .when(self.boxed, |el| el.border_1().border_color(p.line_strong))
+                .when(self.boxed, |el| el.border_1().border_color(edge))
                 .child(self.glide.target(self.key))
-                .children(self.icon.map(|icon| icon.ink(Ink::Secondary)))
+                .children(self.icon.map(|drawn| drawn.ink(icon)))
                 .child(div().min_w_0().child(Label::new(self.name.clone()).silent().ink(ink).truncate()))
                 .children(self.detail.clone().map(|detail| Label::caption(detail).silent().ink(Ink::Tertiary)))
                 .id(self.id)
                 .role(Role::ListBoxOption)
                 .aria_label(self.name)
-                .when_some(self.detail, |el, detail| el.aria_description(detail))
+                .when(!about.is_empty(), |el| el.aria_description(about.join(", ")))
                 .aria_selected(lit)
                 .when(lit, |el| el.aria_active_descendant())
                 .cursor(CursorStyle::PointingHand)

@@ -38,7 +38,7 @@ use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable, RenderImage, S
 use khipu_kit::motion::Presence;
 use khipu_kit::{CaptionWords, InfoBar, Tone, WindowFrame};
 
-use super::{Khipu, editor, folder, island, keys, library, news, picture, settings, tips, transfer, welcome};
+use super::{Khipu, editor, island, keys, library, news, picture, settings, tips, transfer, welcome};
 use crate::app::{AppState, BannerKind, View, words};
 use crate::install;
 
@@ -118,7 +118,6 @@ impl MainWindow {
             View::Edit(_) => Page::of(cx.new(|cx| editor::Editor::new(khipu, window, cx)), cx),
             View::Tips => Page::of(cx.new(|cx| tips::Tips::new(khipu, window, cx)), cx),
             View::Onboarding => Page::of(cx.new(|cx| welcome::Welcome::new(khipu, window, cx)), cx),
-            View::FolderOptions(_) => Page::of(cx.new(|cx| folder::Folder::new(khipu, window, cx)), cx),
         }
     }
 

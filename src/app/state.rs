@@ -67,13 +67,6 @@ pub enum View {
     Edit(EditState),
     Tips,
     Onboarding,
-    /// Everything that can be done *to* a folder rather than inside it: rename, change the prefix
-    /// of its triggers, export it, delete it.
-    ///
-    /// A screen and not a permanent side panel, which is the whole point: these are five things a
-    /// person does to a folder perhaps twice in its life, and a panel that shows them at all times
-    /// spends a fifth of the window on them for ever. Reached from the library, one step back.
-    FolderOptions(String),
 }
 
 /// What the model wants done and only [`crate::shell`] can do. Taken with [`AppState::take_asks`]

@@ -157,10 +157,10 @@ impl Render for Foot {
         let problem = problem_with(model, &draft).map(|problem| problem_text(model, t, &problem));
 
         let star = say(
-            "Favorita: sale primero en la lista y en el buscador",
-            "Favorite: comes first in the list and in search",
-            "Paborito: nauuna sa listahan at sa paghahanap",
-            "पसंदीदा: सूची और खोज में सबसे पहले आता है",
+            "Favorita: sale primero en la lista y en la barra rápida",
+            "Favorite: comes first in the list and in the quick bar",
+            "Paborito: nauuna sa listahan at sa quick bar",
+            "पसंदीदा: सूची और क्विक बार में सबसे पहले आता है",
         );
         let star = Button::icon("star", if draft.favorite { glyph::STAR_FILLED } else { glyph::STAR }, star)
             .toggled(draft.favorite)

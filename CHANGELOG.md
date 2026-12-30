@@ -5,8 +5,26 @@ was published.
 
 ## Unreleased
 
+### Added
+
+- What can be done to a folder is beside it, under the field over the list (`src/screens/library/bar.rs`): resting
+  on it, or on the one the arrows are on, brings out four icons, to rename it, change its prefix, turn it off or
+  on, and delete it. A right click brings them at once. By keyboard, Tab goes into them and Esc back; F2 and
+  Delete work on the folder without them. An empty folder has the first and the last.
+- The folders that are off are drawn paler there, and the one being viewed stays, marked.
+
+### Changed
+
+- What opens with Alt + Space has a name, the same everywhere it is mentioned: the quick bar («barra rápida»,
+  «quick bar», «क्विक बार»).
+- **A new «Novedades» card for 0.0.15**, which says what is in the quick bar and with which keys it opens here.
+- F2 over the list renames the folder being viewed instead of opening its options.
+- The prefix of a folder is changed in a dialog that is applied when asked, with how many triggers change.
+
 ### Removed
 
+- The «Folder options» page (`src/screens/folder/`): its four actions are the icons, and exporting one folder
+  was already in Settings › Export.
 - What was left of 0.0.11: moving its library in from `.espanso/`, the `before-native-v1` copy, rewriting its
   questions at every start, its exports, and Khipu Dev waiting for it to close. A folder from 0.0.11 has to be
   opened once with any version from 0.0.12 to 0.0.14 before this one; nothing in it is deleted. Exports made up

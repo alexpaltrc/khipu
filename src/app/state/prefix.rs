@@ -156,13 +156,13 @@ impl AppState {
         }
     }
 
-    pub fn apply_folder_prefix(&mut self, folder: &str, prefix: &str) {
-        if let Some(error) = self.load_error.clone() { self.set_error_banner(error); return; }
+    pub fn apply_folder_prefix(&mut self, folder: &str, prefix: &str) -> bool {
+        if let Some(error) = self.load_error.clone() { self.set_error_banner(error); return false; }
         let changes = match folders::plan(&self.match_file.entries, &self.settings, folder, prefix) {
             Ok(changes) => changes,
-            Err(error) => { self.set_error_banner(words::prefix_error(self, &error)); return; }
+            Err(error) => { self.set_error_banner(words::prefix_error(self, &error)); return false; }
         };
-        if changes.is_empty() { self.set_info_banner(self.t().prefix_already_applied); return; }
+        if changes.is_empty() { self.set_info_banner(self.t().prefix_already_applied); return false; }
         let before = self.snapshot();
         let mut candidate = self.match_file.clone();
         let mut settings = self.settings.clone();
@@ -173,7 +173,7 @@ impl AppState {
         settings.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         let warnings = match yaml_io::save(&self.match_file_path, &candidate, &self.backups_dir) {
             Ok(warnings) => warnings,
-            Err(error) => { self.set_error_banner(error.friendly_message(self.t())); return; }
+            Err(error) => { self.set_error_banner(error.friendly_message(self.t())); return false; }
         };
         // If the folder map cannot be persisted, restore the original YAML before accepting the
         // operation. No changed trigger should be left detached from its folder after a restart.
@@ -187,7 +187,7 @@ impl AppState {
                 said = format!("{said}\n{}", e.friendly_message(t));
             }
             self.set_error_banner(said);
-            return;
+            return false;
         }
         self.match_file = candidate;
         self.settings = settings;
@@ -197,6 +197,7 @@ impl AppState {
         let message = fill_count(t.prefix_applied, changes.len(), &[]);
         self.announce(message, warnings.message(t));
         self.record(before, true);
+        true
     }
 }
 

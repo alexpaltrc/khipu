@@ -34,7 +34,7 @@ Se eligió entre cuatro, probándolas en una página (está en el historial de G
   carpeta lo conserva, recortado.
 - Lo recién guardado se ve siempre: si el filtro lo dejaría fuera, se quita el filtro.
 
-## En el buscador de Alt + Espacio
+## En la barra rápida
 
 Al escribir el nombre de una carpeta, de un tipo o «favoritas», el final del campo lo ofrece y Tab lo toma:
 queda dentro como la misma etiqueta y se busca solo ahí. Se suman igual que en la ventana principal, con las
@@ -47,7 +47,7 @@ todos sus activadores lo comparten.
 - Intro sigue siendo del resultado marcado, y por eso lo ofrecido se toma con otra tecla.
 - Las etiquetas miden lo mismo con algo ofrecido y sin nada: no se mueven mientras se escribe.
 - Los tipos y las favoritas estuvieron primero solo en la ventana principal. Se añadieron el mismo día para
-  que los dos buscadores funcionen igual.
+  que los dos sitios donde se busca funcionen igual.
 
 ## La pausa
 

@@ -88,14 +88,14 @@ fn it_goes_only_when_somebody_says_so() {
 
 #[test]
 fn it_is_read_in_a_short_window() {
-    let (mut cx, _, stage) = show("news-short", (620.0, 540.0), 1.0);
+    let (mut cx, khipu, stage) = show("news-short", (620.0, 540.0), 1.0);
     save(&stage.shoot(&mut cx), "news-short");
     stage.wheel(&mut cx, 310.0, 280.0, ScrollDelta::Pixels(point(px(0.0), px(-400.0))));
     stage.settle(&mut cx);
     save(&stage.shoot(&mut cx), "news-short-end");
     let read = stage.heard(&mut cx, "Novedades").and_then(|node| node.description().map(str::to_owned)).unwrap_or_default();
-    for item in items(Lang::Es) {
-        assert!(read.contains(item.title) && read.contains(item.line), "{}", item.title);
+    for item in khipu.model.read_with(&cx, |model, _| items(model)) {
+        assert!(read.contains(item.title) && read.contains(&item.line), "{}", item.title);
     }
 }
 

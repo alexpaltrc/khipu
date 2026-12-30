@@ -112,7 +112,6 @@ impl AppState {
             return;
         }
         self.clear_selection();
-        self.view = View::List;
         self.record(before, written);
     }
 
@@ -167,16 +166,16 @@ impl AppState {
         }
     }
 
-    /// Gives a folder another name. The same one, or none, is no change.
-    pub fn rename_folder(&mut self, old: &str, new: &str) {
+    /// Gives a folder another name, and returns whether it has it. The same one, or none, is no change.
+    pub fn rename_folder(&mut self, old: &str, new: &str) -> bool {
         let new = new.trim().to_string();
         if new.is_empty() || new == old {
-            return;
+            return false;
         }
         let t = self.t();
         if self.settings.all_folder_names().iter().any(|f| f == &new) {
             self.set_error_banner(fill(t.folder_name_taken, &[("name", &new)]));
-            return;
+            return false;
         }
         let before = self.snapshot();
         for folder in self.settings.folder_by_trigger.values_mut() {
@@ -191,17 +190,15 @@ impl AppState {
         }
         if !self.save_settings() {
             self.put_back(before);
-            return;
+            return false;
         }
         for folder in self.folder.iter_mut().chain(&mut self.recent_folders).filter(|folder| **folder == old) {
             folder.clone_from(&new);
         }
         self.touch_list();
-        if matches!(self.view, View::FolderOptions(ref f) if f == old) {
-            self.view = View::FolderOptions(new.clone());
-        }
         self.set_info_banner(fill(t.folder_renamed, &[("name", &new)]));
         self.record(before, false);
+        true
     }
 
     /// Reconciles the folder map with the file, once, at startup.

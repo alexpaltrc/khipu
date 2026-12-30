@@ -2,7 +2,7 @@
 
 Khipu vive en la bandeja, sin ventana. Mientras escribes en cualquier programa recuerda solo las últimas
 letras; cuando forman uno de tus activadores, comprueba que de verdad están ahí y las cambia por tu texto.
-La ventana, el buscador y las preguntas se abren solo cuando hacen falta y al cerrarse no dejan nada
+La ventana, la barra rápida y las preguntas se abren solo cuando hacen falta y al cerrarse no dejan nada
 encendido. Todo se guarda en archivos de tu computadora, y no hay nada que se conecte a internet.
 
 ## El camino de una expansión
@@ -50,7 +50,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
 | `shell.rs` | La vida del proceso en GPUI: arranca sin ventana ni tarjeta gráfica, un solo bucle recoge lo que dejan los hilos y hace lo que el modelo pide |
 | `shell/main_window.rs` · `place.rs` · `icons.rs` | Abrir, traer al frente y cerrar la ventana principal; dónde estaba (`.khipu/window.json`); los iconos que lleva |
-| `shell/launcher.rs` | La ventana del launcher y de las preguntas: que abra rápido, que no se pierda una letra y que el teclado vuelva |
+| `shell/launcher.rs` | La ventana de la barra rápida y de las preguntas: que abra rápido, que no se pierda una letra y que el teclado vuelva |
 | `shell/graphics.rs` | La tarjeta gráfica: se toma para las ventanas, se suelta a los diez minutos, y si deja de dibujar se vuelve a empezar |
 | `shell/appearance.rs` · `files.rs` | Qué tema se lleva puesto, leyendo Windows; los diálogos de archivos de Windows |
 | `shell/tests.rs` | La vida del proceso probada sin ventanas ni motor, con un reloj que se mueve a mano |
@@ -58,7 +58,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `app/state/` | Esos cambios, por tema: `library.rs` las expansiones y sus carpetas, `history.rs` deshacer y rehacer, `list.rs` la lista ya hecha, `selection.rs` lo que se ve y lo elegido, `prefix.rs` los prefijos, `preferences.rs` los ajustes, `transfer.rs` exportar, importar y los registros, `notes.rs` los mensajes |
 | `app/words.rs` | Lo que se dice con el idioma y el número delante: lo usan el estado y las pantallas |
 | `app/draft.rs` · `app/guess.rs` · `app/markers.rs` | La expansión que se está escribiendo: sus campos y las formas de abrir el editor (`draft/date.rs` su fecha, `draft/problem.rs` qué impide guardarla); qué palabra o pregunta propone un texto; las preguntas y la fecha como píldoras |
-| `app/launcher.rs` · `app/search.rs` | Una apertura del launcher de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
+| `app/launcher.rs` · `app/search.rs` | Una apertura de la barra rápida de principio a fin: qué lleva a qué, cuándo se cierra y qué se le debe al programa de donde vino; qué encuentra y en qué orden |
 | `app/trial.rs` · `app/welcome.rs` · `app/news.rs` · `app/secret.rs` | Probar un activador dentro de Khipu; los ejemplos de la bienvenida; lo que dice «Novedades» y de qué versión es (`RELEASE`); las flechas del tema oculto |
 | `settings.rs` | `settings.json`. Las carpetas son asignaciones **por disparador**, no contenedores |
 | `theme.rs` · `sysevents.rs` | Qué lleva puesto Windows, y enterarse de que cambió sin preguntárselo en bucle |
@@ -66,14 +66,14 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `wake.rs` | Cómo un hilo del motor avisa de que hay algo que recoger, sin saber quién lo recoge |
 | `display.rs` | Que la ventana quepa en la pantalla en la que abre, no en la que la guardó; cuánto encoge la letra en una pantalla baja |
 | `crates/i18n` | Las cadenas en cuatro idiomas, un archivo por idioma; `lib.rs` dice cuáles hay |
-| `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global del launcher y su captura en Ajustes (`hotkey/shortcut.rs`: qué atajos valen y cómo se nombran) |
+| `autostart.rs` · `hotkey.rs` | Iniciar con Windows, encendido desde el primer arranque y sin casilla: se apaga en Windows (clave Run en la portable, StartupTask en la instalada); el atajo global de la barra rápida y su captura en Ajustes (`hotkey/shortcut.rs`: qué atajos valen y cómo se nombran) |
 
 ### Expandir
 
 | Archivo | Qué manda |
 |---|---|
 | `typing_watch.rs` · `crates/typing` | Expandir al escribir en otros programas: de la tecla al texto puesto. Nada de lo escrito se guarda |
-| `typing_watch/questions.rs` · `pick.rs` | Las preguntas de una expansión escrita, de mostrarlas a poner la respuesta; lo elegido en el launcher, puesto en el campo desde el que se abrió |
+| `typing_watch/questions.rs` · `pick.rs` | Las preguntas de una expansión escrita, de mostrarlas a poner la respuesta; lo elegido en la barra rápida, puesto en el campo desde el que se abrió |
 | `typing_watch/keyboard.rs` | El gancho del teclado: descifra cada tecla, reconoce el disparador en la última, retiene las que siguen mientras se expande y envía las propias |
 | `typing_watch/field.rs` · `classic.rs` | El campo: confirma el disparador donde se puede leer, decide si se selecciona o se borra con el teclado, y no toca nada si ahí dice otra cosa. `field/put.rs` pone el texto |
 | `typing_watch/bench.rs` · `desktop_test.rs` | Las pruebas con teclas de verdad, un programa de cada clase (se corren a mano, con el equipo libre) |
@@ -110,15 +110,14 @@ diálogos y el foco está en la cabecera de `screens/mod.rs`.
 |---|---|
 | `main_window.rs` | El marco, el icono y el nombre, la página que toca, los mensajes de arriba y lo que va encima |
 | `keys.rs` | Todos los atajos de teclado en una tabla |
-| `tokens.rs` | Las etiquetas de lo que filtra una búsqueda, iguales en el campo de la ventana principal y en el del launcher |
-| `library/` | La pantalla principal: `header.rs` la barra, `filter.rs` el campo de buscar y lo que ofrece, `rows.rs` y `face.rs` las filas y tarjetas, `plan.rs` dónde va cada una, `travel.rs` cómo viajan, `drag.rs` arrastrar, `pair.rs` juntar dos, `marquee.rs` elegir varias, `menu.rs` y `dialogs.rs` |
+| `tokens.rs` | Las etiquetas de lo que filtra una búsqueda, iguales en el campo de la ventana principal y en el de la barra rápida |
+| `library/` | La pantalla principal: `header.rs` la barra, `filter.rs` el campo de buscar y lo que ofrece, `bar.rs` los iconos de una carpeta, `rows.rs` y `face.rs` las filas y tarjetas, `plan.rs` dónde va cada una, `travel.rs` cómo viajan, `drag.rs` arrastrar, `pair.rs` juntar dos, `marquee.rs` elegir varias, `menu.rs` y `dialogs.rs` |
 | `editor/` | Crear y editar una expansión: `writing.rs` el texto con sus píldoras, `question.rs` y `date.rs` sus burbujas, `blocks.rs` la fecha por bloques, `preview.rs` la vista previa, `foot.rs` lo de abajo |
 | `island/` | La isla del pie: el «+», los mensajes con Deshacer o con ✕, las acciones sobre lo elegido y las carpetas donde soltar. Un solo cuerpo cuyo contenido cambia |
-| `folder/` | Las opciones de una carpeta: renombrar, borrar |
 | `settings/` · `tips/` · `welcome/` · `news.rs` | Ajustes, Consejos, la primera vez y «Novedades» (no es el changelog) |
 | `trial.rs` | El campo para probar un activador, en Ajustes y en la bienvenida |
 | `transfer.rs` | Elegir qué se exporta o se importa, y revisar lo que no se puede usar |
-| `launcher.rs` · `questions.rs` | El launcher y las preguntas de una expansión |
+| `launcher.rs` · `questions.rs` | La barra rápida (en el código, *launcher*) y las preguntas de una expansión |
 | `shots.rs` · `journey.rs` | Las capturas y películas de las pruebas (`SHOTS=<carpeta>` las guarda), y Khipu recorrido de principio a fin en una prueba |
 
 ### La base de la interfaz

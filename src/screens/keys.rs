@@ -45,7 +45,7 @@ actions!(
         New,
         /// To the search, with what is in it selected.
         Find,
-        /// Rename the folder being looked at.
+        /// Rename the folder that is lit under the search, or the one being looked at.
         Rename,
         /// Delete what is ticked. Nothing asks first: Ctrl+Z takes it back.
         Delete,
@@ -73,6 +73,8 @@ actions!(
         Next,
         /// Let go of the last thing that narrows the list.
         DropToken,
+        /// To what can be done with the folder that is lit under the search.
+        Aside,
     ]
 );
 
@@ -97,8 +99,13 @@ pub fn bind(cx: &mut App) {
 /// What the search of the launcher takes, which keeps the keyboard in its field, and that of the list
 /// with it; and what questions do wherever they are asked. Not in the table: they are no command of
 /// the window.
-fn launcher() -> [KeyBinding; 7] {
+fn launcher() -> [KeyBinding; 12] {
     [
+        KeyBinding::new("tab", Aside, Some("Chips > Field")),
+        KeyBinding::new("menu", Aside, Some("Chips > Field")),
+        KeyBinding::new("shift-f10", Aside, Some("Chips > Field")),
+        KeyBinding::new("delete", Delete, Some("Chips > Field")),
+        KeyBinding::new("f2", Rename, Some("Search > Field")),
         KeyBinding::new("left", Left, Some("Chips > Field")),
         KeyBinding::new("right", Right, Some("Chips > Field")),
         KeyBinding::new("backspace", DropToken, Some("Tokens > Field")),

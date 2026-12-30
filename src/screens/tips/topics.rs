@@ -94,8 +94,6 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     let say = |es, en, fil, hi| text(model, es, en, fil, hi);
     let topic = |title, parts| Topic { title, parts };
     let to_search = model.search_shortcut.label(lang);
-    let options = say("Opciones de carpeta", "Folder options", "Mga opsyon ng folder", "फ़ोल्डर विकल्प");
-
     let more = say("Más opciones", "More options", "Iba pang opsyon", "और विकल्प");
 
     let mut search = fill(t.tip_search_body, &[("keys", &to_search)]);
@@ -110,30 +108,28 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     }
 
     let folders = say(
-        "Haz clic en el buscador de la lista y debajo salen tus carpetas: elige una, o {none}, y la lista muestra solo lo que hay ahí. También la encuentras escribiendo su nombre, y con la × vuelves a verlo todo. Para mover varias expansiones de una vez, elige {select} en el menú «…»; para mover una sola, arrástrala: abajo aparecen tus carpetas para soltarla en una, y también está Mover en su clic derecho. Debajo del buscador están además {new} y, con una carpeta elegida, {options}, donde puedes cambiarle el nombre o el prefijo, apagarla, exportarla o eliminarla.",
-        "Click the list's search box and your folders come out under it: choose one, or {none}, and the list shows only what is in there. Typing its name finds it too, and the × brings everything back. To move several expansions at once, choose {select} in the “…” menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. Under the search box there is also {new} and, with a folder chosen, {options}, where you can rename a folder, change its prefix, turn it off, export it or delete it.",
-        "I-click ang search box ng listahan at lalabas sa ilalim nito ang mga folder mo: pumili ng isa, o ng {none}, at ang laman lang nito ang ipapakita ng listahan. Mahahanap din ito kapag tinype ang pangalan nito, at ibinabalik ng × ang lahat. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na “…”; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa ilalim din ng search box ang {new} at, kapag may napiling folder, ang {options}, kung saan mapapalitan ang pangalan o prefix, mapapatay, mai-e-export o matatanggal ang folder.",
-        "सूची के खोज बॉक्स पर क्लिक करें और उसके नीचे आपके फ़ोल्डर दिखेंगे: एक चुनें, या {none}, और सूची केवल उसी की चीज़ें दिखाएगी। उसका नाम लिखने से भी वह मिल जाता है, और × से सब कुछ फिर दिखता है। एक साथ कई विस्तार ले जाने के लिए “…” मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में “ले जाएँ” भी है। खोज बॉक्स के नीचे {new} भी है और फ़ोल्डर चुनने पर {options}, जहाँ फ़ोल्डर का नाम या उपसर्ग बदल सकते हैं, उसे बंद, निर्यात या हटा सकते हैं।",
+        "Haz clic en el buscador de la lista y debajo salen tus carpetas: elige una, o {none}, y la lista muestra solo lo que hay ahí. También la encuentras escribiendo su nombre, y con la × vuelves a verlo todo. Pasa el puntero por una carpeta, o haz clic derecho en ella, y salen sus iconos: cambiarle el nombre o el prefijo, apagarla y eliminarla. Para mover varias expansiones de una vez, elige {select} en el menú «…»; para mover una sola, arrástrala: abajo aparecen tus carpetas para soltarla en una, y también está Mover en su clic derecho. Debajo del buscador también está {new}.",
+        "Click the list's search box and your folders come out under it: choose one, or {none}, and the list shows only what is in there. Typing its name finds it too, and the × brings everything back. Point at a folder, or right-click it, and its icons come out: rename it, change its prefix, turn it off and delete it. To move several expansions at once, choose {select} in the “…” menu; to move one, drag it: your folders appear at the bottom to drop it on, and Move is also on its right-click menu. Under the search box there is also {new}.",
+        "I-click ang search box ng listahan at lalabas sa ilalim nito ang mga folder mo: pumili ng isa, o ng {none}, at ang laman lang nito ang ipapakita ng listahan. Mahahanap din ito kapag tinype ang pangalan nito, at ibinabalik ng × ang lahat. Itapat ang pointer sa isang folder, o i-right-click ito, at lalabas ang mga icon nito: palitan ang pangalan o prefix nito, patayin ito at tanggalin ito. Para maglipat ng ilang expansion nang sabay, piliin ang {select} sa menu na “…”; para sa isa, i-drag ito: lilitaw ang mga folder mo sa ibaba para doon ito bitawan, at nasa right-click menu rin nito ang Ilipat. Nasa ilalim din ng search box ang {new}.",
+        "सूची के खोज बॉक्स पर क्लिक करें और उसके नीचे आपके फ़ोल्डर दिखेंगे: एक चुनें, या {none}, और सूची केवल उसी की चीज़ें दिखाएगी। उसका नाम लिखने से भी वह मिल जाता है, और × से सब कुछ फिर दिखता है। किसी फ़ोल्डर पर पॉइंटर ले जाएँ, या उस पर दायाँ क्लिक करें, और उसके आइकन दिखेंगे: नाम या उपसर्ग बदलना, बंद करना और हटाना। एक साथ कई विस्तार ले जाने के लिए “…” मेनू में {select} चुनें; एक को ले जाने के लिए उसे खींचें: नीचे आपके फ़ोल्डर दिखते हैं, किसी एक पर छोड़ दें; उसके दायाँ-क्लिक मेनू में “ले जाएँ” भी है। खोज बॉक्स के नीचे {new} भी है।",
     );
     let folders = fill(
         folders,
         &[
-
             ("none", t.no_folder),
             ("select", say("Seleccionar varias", "Select several", "Pumili ng ilan", "कई चुनें")),
             ("new", t.new_folder),
-            ("options", options),
         ],
     );
 
     // Letters and not a prefix, which can only be signs: what is searched for is what a word starts with.
     let list = say(
-        "Para lo que consultas a menudo —medicamentos, clientes, direcciones—, empieza todos sus activadores con las mismas letras: ddd y el nombre, como en {example}. Escribe ddd en el buscador de la lista o en el de {keys} y aparecen todos; sigue con las primeras letras del nombre y queda solo el que buscas.",
-        "For things you look up often — medicines, clients, addresses — start all their triggers with the same letters: ddd and the name, as in {example}. Type ddd in the list's search box or in the {keys} one and they all appear; go on with the first letters of the name and only the one you want is left.",
-        "Para sa mga madalas mong hanapin — gamot, kliyente, address — simulan ang lahat ng trigger nila sa parehong mga letra: ddd at ang pangalan, gaya ng {example}. I-type ang ddd sa paghahanap ng listahan o sa {keys} at lalabas silang lahat; ituloy ang unang mga letra ng pangalan at matitira na lang ang hinahanap mo.",
-        "जो चीज़ें आप अक्सर देखते हैं — दवाइयाँ, ग्राहक, पते — उनके सभी ट्रिगर एक जैसे अक्षरों से शुरू करें: ddd और फिर नाम, जैसे {example}। सूची की खोज में या {keys} वाली खोज में ddd लिखें और सभी दिख जाएँगे; नाम के शुरुआती अक्षर लिखते जाएँ और केवल वही बचेगा जो आप चाहते हैं।",
+        "Para lo que consultas a menudo —medicamentos, clientes, direcciones—, empieza todos sus activadores con las mismas letras: ddd y el nombre, como en {example}. Escribe ddd en el buscador de la lista o en la barra rápida y aparecen todos; sigue con las primeras letras del nombre y queda solo el que buscas.",
+        "For things you look up often — medicines, clients, addresses — start all their triggers with the same letters: ddd and the name, as in {example}. Type ddd in the list's search box or in the quick bar and they all appear; go on with the first letters of the name and only the one you want is left.",
+        "Para sa mga madalas mong hanapin — gamot, kliyente, address — simulan ang lahat ng trigger nila sa parehong mga letra: ddd at ang pangalan, gaya ng {example}. I-type ang ddd sa paghahanap ng listahan o sa quick bar at lalabas silang lahat; ituloy ang unang mga letra ng pangalan at matitira na lang ang hinahanap mo.",
+        "जो चीज़ें आप अक्सर देखते हैं — दवाइयाँ, ग्राहक, पते — उनके सभी ट्रिगर एक जैसे अक्षरों से शुरू करें: ddd और फिर नाम, जैसे {example}। सूची की खोज में या क्विक बार में ddd लिखें और सभी दिख जाएँगे; नाम के शुरुआती अक्षर लिखते जाएँ और केवल वही बचेगा जो आप चाहते हैं।",
     );
-    let list = fill(list, &[("example", &format!("{}dddparacetamol", model.settings.prefix)), ("keys", &to_search)]);
+    let list = fill(list, &[("example", &format!("{}dddparacetamol", model.settings.prefix))]);
 
     let pause = say(
         "{pause}, en {more}, detiene las expansiones sin cerrar nada; {resume}, en el mismo sitio, las pone otra vez en marcha.",
@@ -142,12 +138,12 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
         "{more} में {pause} बिना कुछ बंद किए विस्तार रोक देता है; उसी जगह {resume} उन्हें फिर चालू कर देता है।",
     );
     let share = say(
-        "En {settings} › {transfer} eliges qué carpetas exportar a un archivo; también puedes exportar una sola desde {options}. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
-        "In {settings} › {transfer} you choose which folders to export to a file; you can also export just one from {options}. Whoever receives it imports it from {settings}: folders are kept, and triggers they already have are skipped, never replaced.",
-        "Sa {settings} › {transfer}, pipiliin mo kung aling mga folder ang ie-export sa isang file; puwede ring isa lang mula sa {options}. Ini-import ito ng tatanggap mula sa {settings}: mananatili ang mga folder, at lalaktawan ang mga trigger na mayroon na siya — hindi pinapalitan.",
-        "{settings} › {transfer} में आप चुनते हैं कि कौन-से फ़ोल्डर फ़ाइल में निर्यात करने हैं; {options} से केवल एक भी निर्यात कर सकते हैं। पाने वाला उसे {settings} से आयात करता है: फ़ोल्डर बने रहते हैं, और जो ट्रिगर उसके पास पहले से हैं वे छोड़ दिए जाते हैं, बदले नहीं जाते।",
+        "En {settings} › {transfer} eliges qué carpetas exportar a un archivo: todas, varias o una sola. Quien lo reciba lo importa desde {settings}: se conservan las carpetas y los activadores que ya tenga se omiten, nunca se reemplazan.",
+        "In {settings} › {transfer} you choose which folders to export to a file: all of them, a few or just one. Whoever receives it imports it from {settings}: folders are kept, and triggers they already have are skipped, never replaced.",
+        "Sa {settings} › {transfer}, pipiliin mo kung aling mga folder ang ie-export sa isang file: lahat, ilan o isa lang. Ini-import ito ng tatanggap mula sa {settings}: mananatili ang mga folder, at lalaktawan ang mga trigger na mayroon na siya — hindi pinapalitan.",
+        "{settings} › {transfer} में आप चुनते हैं कि कौन-से फ़ोल्डर फ़ाइल में निर्यात करने हैं: सभी, कुछ या केवल एक। पाने वाला उसे {settings} से आयात करता है: फ़ोल्डर बने रहते हैं, और जो ट्रिगर उसके पास पहले से हैं वे छोड़ दिए जाते हैं, बदले नहीं जाते।",
     );
-    let share = fill(share, &[("settings", t.settings_title), ("transfer", t.transfer_section), ("options", options)]);
+    let share = fill(share, &[("settings", t.settings_title), ("transfer", t.transfer_section)]);
 
     // By the names they have there, and in the same order.
     let mut settings = vec![
@@ -166,10 +162,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
     ];
     if model.hotkey.is_some() {
         let how = say(
-            "Abre el buscador desde cualquier programa. Haz clic en el recuadro y presiona la combinación nueva; el botón de al lado vuelve a {keys}.",
-            "Opens the search box from any program. Click the box and press the new combination; the button beside it goes back to {keys}.",
-            "Binubuksan nito ang search box mula sa kahit anong program. I-click ang kahon at pindutin ang bagong kombinasyon; ibinabalik ng button sa tabi nito sa {keys}.",
-            "किसी भी प्रोग्राम से खोज बॉक्स खोलता है। बॉक्स पर क्लिक करें और नया संयोजन दबाएँ; बगल वाला बटन {keys} पर वापस ले जाता है।",
+            "Abre la barra rápida desde cualquier programa. Haz clic en el recuadro y presiona la combinación nueva; el botón de al lado vuelve a {keys}.",
+            "Opens the quick bar from any program. Click the box and press the new combination; the button beside it goes back to {keys}.",
+            "Binubuksan nito ang quick bar mula sa kahit anong program. I-click ang kahon at pindutin ang bagong kombinasyon; ibinabalik ng button sa tabi nito sa {keys}.",
+            "किसी भी प्रोग्राम से क्विक बार खोलता है। बॉक्स पर क्लिक करें और नया संयोजन दबाएँ; बगल वाला बटन {keys} पर वापस ले जाता है।",
         );
         settings.push(About(t.launcher_shortcut_section, fill(how, &[("keys", &hotkey::DEFAULT.label(lang))])));
     }
@@ -251,10 +247,10 @@ pub fn topics(model: &AppState, cx: &App) -> Vec<Topic> {
         topic(
             say("Apagar expansiones", "Turn expansions off", "Patayin ang mga expansion", "विस्तार बंद करना"),
             vec![Text(say(
-                "Para dejar de usar una expansión sin perderla, haz clic derecho en ella y elige Apagar. Apagada no se expande ni aparece en el buscador, pero sigue en la lista, más tenue y al final de su carpeta, lista para encenderla igual. Desde las opciones de una carpeta se apaga la carpeta entera, y con Seleccionar varias, muchas a la vez.",
-                "To stop using an expansion without losing it, right-click it and choose Turn off. Off, it neither expands nor shows in search, but it stays in the list, dimmer and at the end of its folder, ready to turn back on the same way. A folder's options turn off the whole folder, and Select several turns off many at once.",
-                "Para itigil ang paggamit ng isang expansion nang hindi ito nawawala, i-right-click ito at piliin ang Patayin. Kapag nakapatay, hindi ito nag-e-expand at hindi lumalabas sa paghahanap, pero nananatili ito sa listahan, mas malabo at nasa dulo ng folder nito, handang buksang muli sa parehong paraan. Sa mga opsyon ng isang folder, mapapatay ang buong folder, at sa Pumili ng ilan, marami nang sabay.",
-                "किसी विस्तार को खोए बिना उसका उपयोग रोकने के लिए उस पर दायाँ क्लिक करें और “बंद करें” चुनें। बंद होने पर वह न विस्तार करता है, न खोज में दिखता है, पर सूची में रहता है, हल्का और अपने फ़ोल्डर के अंत में, उसी तरह फिर चालू करने के लिए तैयार। फ़ोल्डर के विकल्पों से पूरा फ़ोल्डर बंद होता है, और “कई चुनें” से कई एक साथ।",
+                "Para dejar de usar una expansión sin perderla, haz clic derecho en ella y elige Apagar. Apagada no se expande ni aparece en la barra rápida, pero sigue en la lista, más tenue y al final de su carpeta, lista para encenderla igual. Con los iconos de una carpeta se apaga la carpeta entera, y con Seleccionar varias, muchas a la vez.",
+                "To stop using an expansion without losing it, right-click it and choose Turn off. Off, it neither expands nor shows in the quick bar, but it stays in the list, dimmer and at the end of its folder, ready to turn back on the same way. A folder's icons turn off the whole folder, and Select several turns off many at once.",
+                "Para itigil ang paggamit ng isang expansion nang hindi ito nawawala, i-right-click ito at piliin ang Patayin. Kapag nakapatay, hindi ito nag-e-expand at hindi lumalabas sa quick bar, pero nananatili ito sa listahan, mas malabo at nasa dulo ng folder nito, handang buksang muli sa parehong paraan. Sa mga icon ng isang folder, mapapatay ang buong folder, at sa Pumili ng ilan, marami nang sabay.",
+                "किसी विस्तार को खोए बिना उसका उपयोग रोकने के लिए उस पर दायाँ क्लिक करें और “बंद करें” चुनें। बंद होने पर वह न विस्तार करता है, न क्विक बार में दिखता है, पर सूची में रहता है, हल्का और अपने फ़ोल्डर के अंत में, उसी तरह फिर चालू करने के लिए तैयार। फ़ोल्डर के आइकन से पूरा फ़ोल्डर बंद होता है, और “कई चुनें” से कई एक साथ।",
             ).into())],
         ),
         topic(t.tip_undo_title, vec![Text(t.tip_undo_body.into())]),
@@ -288,10 +284,10 @@ fn table(model: &AppState, cx: &App) -> Vec<(SharedString, &'static str)> {
         (one(&keys::Open), say("Editar la expansión marcada", "Edit the marked expansion", "I-edit ang naka-markang expansion", "चिह्नित विस्तार संपादित करें")),
         (one(&keys::Delete), say("Eliminar la expansión marcada", "Delete the marked expansion", "Tanggalin ang naka-markang expansion", "चिह्नित विस्तार हटाएँ")),
         (one(&keys::Rename), say(
-            "Opciones de la carpeta que estás viendo",
-            "Options for the folder you are viewing",
-            "Mga opsyon ng folder na tinitingnan mo",
-            "जो फ़ोल्डर देख रहे हैं उसके विकल्प",
+            "Cambiar el nombre de la carpeta que estás viendo",
+            "Rename the folder you are viewing",
+            "Palitan ang pangalan ng folder na tinitingnan mo",
+            "जो फ़ोल्डर देख रहे हैं उसका नाम बदलें",
         )),
         (two(&keys::Undo, &keys::Redo).into(), say(
             "Deshacer y rehacer el último cambio",

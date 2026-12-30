@@ -133,7 +133,7 @@ pub fn count_label(state: &AppState, n: usize) -> String {
     fill(words, &[("n", &n.to_string())])
 }
 
-/// Why a prefix cannot be applied, in the user's language: said by the folder's options, and by the
+/// Why a prefix cannot be applied, in the user's language: said where the prefix of a folder is written, and by the
 /// model as a banner when a prefix typed in Ajustes collides with an existing trigger.
 pub fn prefix_error(state: &AppState, error: &PrefixError) -> String {
     match error {

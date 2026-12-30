@@ -27,6 +27,7 @@ pub const PLAY: &str = "\u{E768}";
 pub const PAUSE: &str = "\u{E769}";
 pub const CLOSE: &str = "\u{E711}";
 pub const DELETE: &str = "\u{E74D}";
+pub const EDIT: &str = "\u{E70F}";
 pub const FOLDER: &str = "\u{E8B7}";
 pub const MOVE_TO_FOLDER: &str = "\u{E8DE}";
 pub const CUT: &str = "\u{E8C6}";

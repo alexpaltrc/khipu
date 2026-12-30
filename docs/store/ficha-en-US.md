@@ -13,7 +13,7 @@ Khipu is a text expander for Windows. Type a short trigger like ;sig and your fu
 Setting expansions up is as simple as using them. Write the short thing, write the long thing, and it's ready. No configuration files, no syntax to learn.
 
 EVERY EXPANSION, ONE SHORTCUT AWAY
-Can't remember a trigger? Press Alt+Space in any program, type a few letters, and pick. The text appears right where you were typing.
+Can't remember a trigger? Press Alt+Space in any program: in the quick bar, type a few letters and pick. The text appears right where you were typing.
 
 DATES THAT WRITE THEMSELVES
 Choose a format and see a live preview of today's date as you set it up. The month can be written in English, Spanish, Filipino or Hindi, whatever language Windows is in.
@@ -37,7 +37,7 @@ Khipu is free and open source, under the GNU GPL.
 
 ## Features (one per line, up to 20; 200 characters each) · «Características del producto»
 Type a short trigger like ;sig and the full text appears, in almost any app.
-Press Alt+Space in any program to search all your expansions and pick one.
+Open the quick bar with Alt+Space in any program, search all your expansions and pick one.
 Create and edit expansions in a simple form, with no configuration files.
 Turn any word in the text into a question Khipu asks you when you use the expansion.
 Choose the programs where your expansions stay quiet, such as a game or a terminal.
@@ -60,8 +60,8 @@ Free and open source, under the GNU GPL.
 ## Screenshot captions (same order as the images in capturas/) · «Capturas de pantalla › leyendas»
 01. Type a short trigger and Khipu writes the rest: your signature, a reply, an address. Works in email, documents and chats.
 02. Expansions that ask: Khipu asks for the details that change and writes the whole message for you.
-03. Forgot a shortcut? Press Alt+Space in any app, find it, and it lands right where you were typing.
-04. Group your shortcuts in folders and choose the apps where they stay off. All in order, your way.
+03. Forgot a trigger? Press Alt+Space in any program, find it in the quick bar, and it lands right where you were typing.
+04. Group your expansions in folders and choose the programs where they stay off. All in order, your way.
 
 ## Short description · «Campos complementarios › Descripción corta»
 Type a short trigger and Khipu writes the whole text for you, in almost any app. Your signature, your address, today's date: set up once in a calm window, ready everywhere you type. Free, private, no account.
@@ -85,11 +85,12 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## What's new in this version (0.0.14) · «Novedades de esta versión»
+## What's new in this version (0.0.15) · «Novedades de esta versión»
 - Search with the words you remember, in any order, with or without accents.
-- One field to search and to pick a folder, a type or your favorites. The cross clears it all.
-- In the search box that opens with Alt + Space, type a folder's name and press Tab to see only its expansions.
-- If that search box finds nothing, press Enter and what you typed becomes a new expansion.
+- The window that opens with Alt + Space, or with the shortcut you chose, is now called the quick bar. Type a folder's name there and press Tab to see only its expansions.
+- If the quick bar finds nothing, press Enter and what you typed becomes a new expansion.
+- In the main window, one field to search and to pick a folder, a type or your favorites. The cross clears it all.
+- Point at a folder in that field and its icons come out: rename it, change its prefix, turn it off or delete it.
 - Pause is now in More options, and still in the tray.
 - Khipu follows the text size you choose in Windows.
 - If your expansions get damaged on disk, Khipu brings them back when it opens, from the newest healthy backup, and tells you when it is from.

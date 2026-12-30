@@ -106,7 +106,6 @@ fn view(khipu: &Khipu, cx: &TestAppContext) -> &'static str {
     khipu.model.read_with(cx, |model, _| match &model.view {
         View::List => "list",
         View::Edit(_) => "editor",
-        View::FolderOptions(_) => "folder",
         _ => "another",
     })
 }
@@ -418,7 +417,12 @@ fn the_field_narrows_by_folder_kind_and_star() {
     stage.keys(&mut cx, "backspace backspace backspace");
     assert_eq!(narrowed(&khipu, &cx).0, Some("Clientes".into()), "the letters go first");
     // None of its three is starred or has a date.
-    assert_eq!(offered(&mut cx, &stage), ["Reuniones", "Sin carpeta", "Nueva carpeta", "Opciones de carpeta", "Con preguntas", "Solo texto"]);
+    assert!(described(&mut cx, &stage, "Clientes").contains("la que estás viendo"));
+    assert_eq!(offered(&mut cx, &stage), ["Clientes", "Reuniones", "Sin carpeta", "Nueva carpeta", "Con preguntas", "Solo texto"]);
+    stage.keys(&mut cx, "down enter");
+    stage.settle(&mut cx);
+    assert_eq!(narrowed(&khipu, &cx).0, Some("Clientes".into()), "it already is");
+    stage.keys(&mut cx, "ctrl-f");
     pick(&mut cx, &stage, "Con preguntas");
     assert_eq!(narrowed(&khipu, &cx), (Some("Clientes".into()), Some(Kind::Questions), false, String::new()));
     stage.keys(&mut cx, "backspace");
@@ -521,6 +525,225 @@ fn the_field_in_every_size_and_language() {
     save(&stage.film(&mut cx, [190.0, 90.0, 520.0, 290.0], 12, 4), "film-token");
 }
 
+/// What Narrator adds to the name of one of what is offered.
+fn described(cx: &mut TestAppContext, stage: &Stage<MainWindow>, name: &str) -> String {
+    let all = stage.told(cx).nodes;
+    let one = all.iter().filter(|(_, node)| node.label() == Some(name)).find_map(|(_, node)| node.description());
+    one.unwrap_or_default().to_owned()
+}
+
+/// Where what is called this is, in the window.
+fn place(cx: &mut TestAppContext, stage: &Stage<MainWindow>, name: &str) -> [f32; 4] {
+    stage.settle(cx);
+    let scale = f64::from(stage.with(cx, |window, _| window.scale_factor()));
+    let all = stage.told(cx).nodes;
+    let at = all.iter().filter(|(_, node)| node.label().is_some_and(|label| label.split(',').next() == Some(name))).find_map(|(_, node)| node.bounds());
+    let at = at.unwrap_or_else(|| panic!("{name} is not there"));
+    [at.x0, at.y0, at.x1, at.y1].map(|side| (side / scale) as f32)
+}
+
+/// Stays on a folder until its icons are out.
+fn stay_on(cx: &mut TestAppContext, stage: &Stage<MainWindow>, folder: &str) {
+    let [left, top, _, bottom] = place(cx, stage, folder);
+    stage.point_at(cx, left + 16.0, (top + bottom) / 2.0);
+    stage.play(cx, Duration::from_millis(400));
+    stage.settle(cx);
+}
+
+fn off(khipu: &Khipu, cx: &TestAppContext) -> usize {
+    khipu.model.read_with(cx, |model, _| model.match_file.off.len())
+}
+
+const CLIENTES: [&str; 4] = ["Cambiar nombre", "Prefijo de carpeta", "Apagar carpeta", "Eliminar carpeta y sus 3 expansiones"];
+
+/// They come out of the folder the pointer stays on, follow it to another, and stay while it is on them.
+#[test]
+fn a_folder_brings_out_its_icons() {
+    let (mut cx, khipu, stage) = whole(library("bar-hover"), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    let [left, top, right, _] = place(&mut cx, &stage, "Clientes");
+    assert!(!says(&mut cx, &stage, CLIENTES[0]), "the first that is found is not one that was gone to");
+    stage.point_at(&mut cx, left + 16.0, top + 10.0);
+    stage.play(&mut cx, Duration::from_millis(60));
+    assert!(!says(&mut cx, &stage, CLIENTES[0]), "it may be on its way to another");
+    stay_on(&mut cx, &stage, "Clientes");
+    let icons = CLIENTES.map(|name| place(&mut cx, &stage, name));
+    assert!(icons.windows(2).all(|two| two[0][2] <= two[1][0] + 0.5), "in a row: {icons:?}");
+    assert!((icons[0][0] - right).abs() < 8.0 && (icons[0][1] - top).abs() < 1.0, "joined to the folder: {right} {top} {icons:?}");
+
+    // On them, whatever is behind, they stay.
+    for [left, top, right, bottom] in icons {
+        stage.point_at(&mut cx, (left + right) / 2.0, (top + bottom) / 2.0);
+        stage.play(&mut cx, Duration::from_millis(400));
+        assert!(says(&mut cx, &stage, CLIENTES[3]));
+    }
+    // Switched, they are still there, and say what the next press would do.
+    pick(&mut cx, &stage, CLIENTES[2]);
+    assert_eq!(off(&khipu, &cx), 4);
+    assert!(described(&mut cx, &stage, "Clientes").contains("apagada"));
+    pick(&mut cx, &stage, "Encender carpeta");
+    assert_eq!(off(&khipu, &cx), 1, "the one that was off, in no folder, is as it was");
+
+    stay_on(&mut cx, &stage, "Nueva carpeta");
+    assert!(!says(&mut cx, &stage, CLIENTES[0]), "it has nothing to change");
+    stay_on(&mut cx, &stage, "Sin carpeta");
+    assert!(!says(&mut cx, &stage, CLIENTES[0]));
+    // A right click does not wait.
+    let [left, top, _, _] = place(&mut cx, &stage, "Reuniones");
+    stage.press_with(&mut cx, MouseButton::Right, (left + 16.0, top + 10.0), 1, Default::default());
+    stage.settle(&mut cx);
+    assert!(says(&mut cx, &stage, "Eliminar carpeta y su expansión"));
+    // Deleted without a question, and brought back whole.
+    pick(&mut cx, &stage, "Eliminar carpeta y su expansión");
+    let there = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| (model.settings.folder_of(";sala").map(str::to_owned), model.match_file.entries.len()));
+    assert_eq!(there(&cx), (None, 11));
+    cx.update(|cx| khipu.change(cx, |model| model.undo(true)));
+    assert_eq!(there(&cx), (Some("Reuniones".to_owned()), 12));
+}
+
+/// All of it without the pointer: Tab goes into them from the arrows, and Esc back.
+#[test]
+fn the_icons_of_a_folder_go_by_keyboard() {
+    let (mut cx, khipu, stage) = whole(library("bar-keys"), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "down tab");
+    stage.settle(&mut cx);
+    for name in CLIENTES {
+        assert_eq!(stage.focused_name(&mut cx), name);
+        stage.keys(&mut cx, "right");
+    }
+    assert_eq!(stage.focused_name(&mut cx), CLIENTES[3], "there is no more");
+    stage.keys(&mut cx, "left space");
+    assert_eq!(off(&khipu, &cx), 4);
+    assert_eq!(stage.focused_name(&mut cx), "Encender carpeta");
+    stage.keys(&mut cx, "space escape");
+    assert_eq!(off(&khipu, &cx), 1);
+    assert!(!offered(&mut cx, &stage).is_empty(), "back to the folders");
+    stage.keys(&mut cx, "right f2");
+    stage.settle(&mut cx);
+    assert!(says(&mut cx, &stage, "Reuniones"), "asked for the one that was lit");
+    stage.keys(&mut cx, "ctrl-a");
+    stage.write(&mut cx, "Llamadas");
+    stage.keys(&mut cx, "enter");
+    stage.settle(&mut cx);
+    let folder = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.settings.folder_of(";sala").map(str::to_owned));
+    assert_eq!(folder(&cx).as_deref(), Some("Llamadas"));
+
+    // Looked at, F2 is about it, from the field too.
+    cx.update(|cx| khipu.change(cx, |model| model.show_folder(Some("Llamadas".into()))));
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "f2 ctrl-a");
+    stage.write(&mut cx, "Clientes");
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "enter");
+    stage.settle(&mut cx);
+    assert_eq!(folder(&cx).as_deref(), Some("Llamadas"), "the name is another's");
+    save(&stage.shoot(&mut cx), "bar-name-taken");
+    stage.keys(&mut cx, "escape");
+    stage.settle(&mut cx);
+    assert_eq!(narrowed(&khipu, &cx).0.as_deref(), Some("Llamadas"), "Esc was the name's");
+
+    cx.update(|cx| khipu.change(cx, |model| model.show_folder(None)));
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "ctrl-f");
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "down delete");
+    stage.settle(&mut cx);
+    assert_eq!(khipu.model.read_with(&cx, |model, _| model.match_file.entries.len()), 9, "Clientes and its three");
+}
+
+/// It says what it would do as it is typed, does it when it is applied, and waits if it is not.
+#[test]
+fn a_new_prefix_is_applied_when_asked() {
+    let mut state = sample("bar-prefix", &[":otra", ";hola", ";firma"]);
+    state.settings.prefix = ";".to_owned();
+    for trigger in [";hola", ";firma"] {
+        state.settings.folder_by_trigger.insert(trigger.to_owned(), "Trabajo".to_owned());
+    }
+    let (mut cx, khipu, stage) = whole(state, 1.0);
+    let triggers = |cx: &TestAppContext| khipu.model.read_with(cx, |model, _| model.match_file.entries.iter().map(|entry| entry.trigger_label()).collect::<Vec<_>>());
+    stage.keys(&mut cx, "ctrl-f");
+    stage.settle(&mut cx);
+    stage.keys(&mut cx, "down tab right enter");
+    stage.settle(&mut cx);
+    save(&stage.shoot(&mut cx), "prefix-asked");
+    assert!(stage.heard(&mut cx, "Aplicar").is_some_and(|button| button.is_disabled()), "nothing would change");
+    stage.keys(&mut cx, "ctrl-a");
+    stage.write(&mut cx, "a");
+    stage.settle(&mut cx);
+    save(&stage.shoot(&mut cx), "prefix-wrong");
+    assert!(stage.heard(&mut cx, "Aplicar").is_some_and(|button| button.is_disabled()));
+    stage.keys(&mut cx, "ctrl-a");
+    stage.write(&mut cx, "::");
+    save(&stage.film(&mut cx, [180.0, 120.0, 540.0, 400.0], 9, 3), "film-prefix");
+    stage.settle(&mut cx);
+    save(&stage.shoot(&mut cx), "prefix-right");
+    assert!(stage.heard(&mut cx, "Aplicar  ·  2").is_some());
+    assert_eq!(triggers(&cx), [":otra", ";hola", ";firma"], "not until it is applied");
+    stage.keys(&mut cx, "enter");
+    stage.settle(&mut cx);
+    assert_eq!(triggers(&cx), [":otra", "::hola", "::firma"]);
+}
+
+const LONG: &str = "Condiciones generales y mantenimiento de la sede norte";
+
+/// A folder with several, one with a long name and one with nothing in it.
+fn folders(name: &str, lang: Lang) -> AppState {
+    let mut state = library(name);
+    state.settings.lang = lang;
+    state.settings.folder_by_trigger.insert(";banco".into(), LONG.into());
+    state.settings.folder_by_trigger.insert(";una-abreviatura-larguisima-de-las-que-no-caben-enteras".into(), LONG.into());
+    for trigger in [";firma", ";hoy", ";fuera", ";dir", ";horario"] {
+        state.settings.folder_by_trigger.insert(trigger.into(), "Clientes".into());
+    }
+    state.settings.folders.insert("Vacía".into());
+    state
+}
+
+/// Long names, no room beside them, and the smallest window there is.
+#[test]
+fn the_icons_of_a_folder_in_every_language() {
+    for lang in [Lang::Es, Lang::En, Lang::Fil, Lang::Hi] {
+        for (size, wide) in [("small", 620.0), ("wide", 900.0)] {
+            let (mut cx, _khipu, stage) = open(folders("bar-langs", lang), (wide, 540.0), 1.0, MainWindow::new);
+            stage.settle(&mut cx);
+            stage.keys(&mut cx, "ctrl-f");
+            for folder in ["Clientes", LONG, "Vacía"] {
+                stay_on(&mut cx, &stage, folder);
+                save(&stage.shoot(&mut cx), &format!("bar-{lang:?}-{size}-{}", folder.split(' ').next().unwrap_or(folder)));
+            }
+            stay_on(&mut cx, &stage, "Clientes");
+            stage.keys(&mut cx, "down tab right enter");
+            stage.settle(&mut cx);
+            save(&stage.shoot(&mut cx), &format!("bar-{lang:?}-{size}-prefix"));
+        }
+    }
+}
+
+#[test]
+fn the_icons_of_a_folder_in_every_theme_and_scale() {
+    let (mut cx, _khipu, stage) = whole(folders("bar-themes", Lang::Es), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    for (name, palette) in themes() {
+        cx.update(|cx| put_on(palette, cx));
+        stay_on(&mut cx, &stage, "Clientes");
+        save(&stage.shoot(&mut cx), &format!("bar-{name}"));
+    }
+    for scale in SCALES {
+        let (mut cx, _khipu, stage) = whole(folders("bar-scales", Lang::Es), scale);
+        stage.keys(&mut cx, "ctrl-f");
+        stage.settle(&mut cx);
+        stage.keys(&mut cx, "down tab right");
+        stage.settle(&mut cx);
+        save(&stage.shoot(&mut cx), &format!("bar-{}", (scale * 100.0) as u32));
+    }
+    let (mut cx, _khipu, stage) = whole(folders("bar-film", Lang::Es), 1.0);
+    stage.keys(&mut cx, "ctrl-f");
+    let [left, top, _, _] = place(&mut cx, &stage, "Clientes");
+    stage.press_with(&mut cx, MouseButton::Right, (left + 16.0, top + 10.0), 1, Default::default());
+    save(&stage.film(&mut cx, [190.0, 90.0, 520.0, 160.0], 12, 3), "film-bar");
+}
 
 #[test]
 fn a_search_in_every_theme_scale_and_language() {

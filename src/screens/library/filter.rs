@@ -25,10 +25,12 @@
 //! word on it: a token is only how `AppState::folder`, `AppState::kind` and `AppState::favorites_only` are
 //! drawn, whoever changed them.
 //!
-//! The keyboard never leaves the field. Down goes into what is offered, the arrows walk it, Enter takes
-//! what is lit, and Backspace with nothing written lets go of the last token.
+//! The keyboard stays in the field. Down goes into what is offered, the arrows walk it, Enter takes
+//! what is lit, and Backspace with nothing written lets go of the last token. Only Tab leaves it, from a
+//! folder to what can be done with it ([`super::bar`]).
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Bounds, Context, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle, Window, anchored, canvas, deferred, div, point, prelude::*, px};
@@ -37,9 +39,11 @@ use khipu_kit::motion::{ARRIVE, LEAVE, Presence};
 use khipu_kit::{Button, Chip, Face, Glide, Icon, Ink, Label, Lit, Look, Place, Popup, Scrolling, TextField, Theme, Tipped, glyph};
 
 use super::Library;
+use super::bar::Bar;
 use crate::app::search::{Narrow, Narrowed};
 use crate::app::{AppState, Kind, words};
 use crate::screens::{keys, tokens};
+use crate::yaml::model::MatchEntry;
 
 const FIELD: (f32, f32) = (180.0, 480.0);
 /// What is always left to write in, however long the name of the folder.
@@ -47,20 +51,23 @@ const WRITING: Pixels = px(120.0);
 /// How high the folders are before they scroll: five lines and a half.
 const FOLDERS: Pixels = px(196.0);
 /// Over the panel it comes out of.
-const FLYING: usize = 60;
+pub(super) const FLYING: usize = 60;
 
 /// Something that can be picked under the field.
 #[derive(Clone, PartialEq)]
 enum What {
     Only(Narrow),
     NewFolder,
-    FolderOptions,
 }
 
 struct Choice {
     what: What,
     /// How many it would leave. Not while something is written, which goes when it is taken.
     count: Option<usize>,
+    /// The folder that is being looked at.
+    here: bool,
+    /// A folder with nothing on in it.
+    off: bool,
 }
 
 impl Choice {
@@ -83,11 +90,14 @@ pub(super) struct Filter {
     panel: Popup,
     /// What is offered, which stays as it was while the panel goes.
     choices: Vec<Choice>,
-    lit: Option<usize>,
+    pub(super) lit: Option<usize>,
     /// The arrows are in what is offered, and not in the letters.
     walking: bool,
-    glide: Glide,
-    scroll: ScrollHandle,
+    /// The one under the pointer.
+    over: Option<usize>,
+    pub(super) bar: Bar,
+    pub(super) glide: Glide,
+    pub(super) scroll: ScrollHandle,
     /// The folder, the kind and the star.
     slots: [Slot; 3],
     /// Where what was just taken was.
@@ -95,16 +105,36 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    pub fn new(cx: &mut Context<Library>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Library>) -> Self {
         Self {
             panel: Popup::beneath(cx),
             choices: Vec::new(),
             lit: None,
             walking: false,
+            over: None,
+            bar: Bar::new(window, cx),
             glide: Glide::default(),
             scroll: ScrollHandle::new(),
             slots: Default::default(),
             taken: None,
+        }
+    }
+
+    /// Whether what is lit is where the pointer or the arrows are.
+    pub(super) fn is_aimed(&self) -> bool {
+        self.walking || self.lit.is_some() && self.lit == self.over
+    }
+
+    /// The arrows go on from what is lit, wherever the pointer is.
+    pub(super) fn stay_on_lit(&mut self) {
+        self.walking = self.lit.is_some();
+    }
+
+    /// The folder that one of what is offered is.
+    pub(super) fn folder(&self, choice: usize) -> Option<&str> {
+        match &self.choices.get(choice)?.what {
+            What::Only(Narrow::Folder(name)) if !name.is_empty() => Some(name),
+            _ => None,
         }
     }
 }
@@ -114,7 +144,6 @@ impl What {
         match self {
             Self::Only(narrow) => narrow.name(model.settings.lang).to_owned(),
             Self::NewFolder => model.t().new_folder.to_owned(),
-            Self::FolderOptions => words::text(model, "Opciones de carpeta", "Folder options", "Mga opsyon ng folder", "फ़ोल्डर विकल्प").to_owned(),
         }
     }
 
@@ -122,7 +151,6 @@ impl What {
         match self {
             Self::Only(narrow) => tokens::icon(narrow),
             Self::NewFolder => glyph::ADD,
-            Self::FolderOptions => glyph::SETTINGS,
         }
     }
 }
@@ -159,7 +187,11 @@ impl Library {
         let typed = self.search.read(cx).text().trim();
         let (now, list) = (&self.shown, &self.shown.list);
         let folder = now.folder.as_deref();
-        let others = || list.folder_names.iter().filter(|name| folder != Some(name)).map(|name| Narrow::Folder(name.clone()));
+        let folders = || list.folder_names.iter().map(|name| Narrow::Folder(name.clone()));
+        let is_here = |narrow: &Narrow| matches!(narrow, Narrow::Folder(name) if folder == Some(name));
+        let on: HashSet<_> = model.match_file.entries.iter().map(MatchEntry::trigger_str).filter(|trigger| !model.match_file.is_off(trigger)).filter_map(|trigger| model.settings.folder_of(trigger)).collect();
+        let off = |narrow: &Narrow| matches!(narrow, Narrow::Folder(name) if list.folders.get(name).is_some_and(|info| info.count > 0) && !on.contains(name.as_str()));
+        let choice = |narrow: Narrow, count| Choice { count, here: is_here(&narrow), off: off(&narrow), what: What::Only(narrow) };
         let kinds = Kind::ALL.into_iter().filter(|kind| now.kind != Some(*kind)).map(Narrow::Kind);
         let narrower = kinds.chain((!now.favorites).then_some(Narrow::Favorites));
         if !typed.is_empty() {
@@ -170,21 +202,21 @@ impl Library {
                 Narrow::Favorites => model.has_any(folder, now.kind, true),
             };
             let loose = (folder != Some("")).then(|| Narrow::Folder(String::new()));
-            let found = others().chain(loose).chain(narrower).filter(|narrow| named(narrow) && some(narrow));
-            return found.map(|narrow| Choice { what: What::Only(narrow), count: None }).collect();
+            let found = folders().filter(|narrow| !is_here(narrow)).chain(loose).chain(narrower).filter(|narrow| named(narrow) && some(narrow));
+            return found.map(|narrow| choice(narrow, None)).collect();
         }
         let count = |narrow: &Narrow| match narrow {
             Narrow::Folder(name) => list.shown(Some(name), now.kind, now.favorites).len(),
             Narrow::Kind(kind) => list.shown(folder, Some(*kind), now.favorites).len(),
             Narrow::Favorites => list.shown(folder, now.kind, true).len(),
         };
-        let loose = (folder != Some("") && !list.ungrouped.is_empty()).then(|| Narrow::Folder(String::new()));
-        let folders = others().chain(loose).map(|narrow| Choice { count: Some(count(&narrow)), what: What::Only(narrow) });
-        let real = folder.is_some_and(|name| !name.is_empty());
-        let doing = [Some(What::NewFolder), real.then_some(What::FolderOptions)].into_iter().flatten().map(|what| Choice { what, count: None });
+        // The one being looked at is there too, for what can be done to it.
+        let loose = (!list.ungrouped.is_empty()).then(|| Narrow::Folder(String::new()));
+        let folders = folders().chain(loose).map(|narrow| (count(&narrow), narrow)).map(|(count, narrow)| choice(narrow, Some(count)));
+        let new = Choice { what: What::NewFolder, count: None, here: false, off: false };
         // One that would leave none, or all of them, is no choice.
         let narrower = narrower.map(|narrow| (count(&narrow), narrow)).filter(|(count, _)| *count > 0 && *count < now.len());
-        folders.chain(doing).chain(narrower.map(|(count, narrow)| Choice { what: What::Only(narrow), count: Some(count) })).collect()
+        folders.chain([new]).chain(narrower.map(|(count, narrow)| choice(narrow, Some(count)))).collect()
     }
 
     /// Opens what is offered for what is written, or closes it if there is nothing to offer.
@@ -198,7 +230,8 @@ impl Library {
         self.filter.choices = choices;
         if !open || !same {
             self.filter.lit = self.first(cx);
-            self.filter.walking = false;
+            (self.filter.walking, self.filter.over) = (false, None);
+            self.filter.bar.hide();
             self.filter.glide.jump();
             self.filter.scroll.set_offset(Point::default());
         }
@@ -213,7 +246,8 @@ impl Library {
     }
 
     pub(super) fn stop_offering(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.filter.walking = false;
+        (self.filter.walking, self.filter.over) = (false, None);
+        self.filter.bar.hide();
         self.filter.panel.close(window, cx);
     }
 
@@ -241,15 +275,15 @@ impl Library {
         };
         self.stop_offering(window, cx);
 
+        if matches!(&what, What::Only(Narrow::Folder(name)) if self.shown.folder.as_ref() == Some(name)) {
+            // It is the one being looked at.
+            return self.search.update(cx, |search, cx| search.focus(window, cx));
+        }
         self.filter.taken = self.filter.glide.bounds(choice).map(|chip| chip.origin + point(px(0.0), (chip.size.height - Button::token_height(cx)) / 2.0));
         match what {
             What::NewFolder => {
                 self.filter.taken = None;
                 return self.ask_name(super::dialogs::Naming::Folder, window, cx);
-            }
-            What::FolderOptions => {
-                self.filter.taken = None;
-                return self.folder_options(&keys::Rename, window, cx);
             }
             // What was written was to find this.
             What::Only(narrow) => self.khipu.change(cx, |model| {
@@ -296,24 +330,24 @@ impl Library {
         let glide = &self.filter.glide;
         match self.filter.lit {
             Some(lit) if self.filter.walking || under => match glide.beside(lit, under) {
-                Some(next) => self.walk_to(Some(next), cx),
-                None if !under => self.walk_to(None, cx),
-                None => self.walk_to(Some(lit), cx),
+                Some(next) => self.walk_to(Some(next), window, cx),
+                None if !under => self.walk_to(None, window, cx),
+                None => self.walk_to(Some(lit), window, cx),
             },
-            _ if under => self.walk_to(Some(0), cx),
+            _ if under => self.walk_to(Some(0), window, cx),
             _ => {}
         }
     }
 
-    fn step_along(&mut self, on: bool, cx: &mut Context<Self>) {
+    fn step_along(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(lit) = self.filter.lit {
             let next = if on { (lit + 1).min(self.filter.choices.len().saturating_sub(1)) } else { lit.saturating_sub(1) };
-            self.walk_to(Some(next), cx);
+            self.walk_to(Some(next), window, cx);
         }
     }
 
     /// Lights one from the keyboard and brings it into sight, or goes back to the letters.
-    fn walk_to(&mut self, next: Option<usize>, cx: &mut Context<Self>) {
+    fn walk_to(&mut self, next: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.filter.walking = next.is_some();
         self.filter.lit = next.or_else(|| self.first(cx));
         let scrolls = |i: &usize| self.filter.choices.get(*i).is_some_and(Choice::is_first_group);
@@ -322,7 +356,27 @@ impl Library {
             let by = (view.top() - chip.top()).max(px(0.0)) - (chip.bottom() - view.bottom()).max(px(0.0));
             scroll.set_offset(scroll.offset() + point(px(0.0), by));
         }
+        self.follow_bar(window, cx);
         cx.notify();
+    }
+
+    /// Lights what is under the pointer, once everything it went over has said so: a folder says that it
+    /// left before or after its icons say that it came.
+    pub(super) fn settle_pointer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |library, window, cx| {
+            if !library.is_offering(cx) {
+                return;
+            }
+            if let Some(held) = library.filter.bar.held(window, cx) {
+                (library.filter.lit, library.filter.over) = (Some(held), Some(held));
+            } else if library.filter.over.is_some() {
+                (library.filter.lit, library.filter.walking) = (library.filter.over, false);
+            } else if !library.filter.walking {
+                library.filter.lit = library.first(cx);
+            }
+            library.follow_bar(window, cx);
+            cx.notify();
+        });
     }
 
     /// Empties the field, of tokens too, and leaves the keyboard in it, ready for another search.
@@ -408,15 +462,18 @@ impl Library {
             Some(cross) => field.trailing(cross),
             None => field,
         };
-        let context = format!("Filtered{}{}", if empty && narrowed { " Tokens" } else { "" }, if open && self.filter.walking { " Chips" } else { "" });
+        let context = format!("Search Filtered{}{}", if empty && narrowed { " Tokens" } else { "" }, if open && self.filter.walking { " Chips" } else { "" });
         let field = div()
             .relative()
             .key_context(context.as_str())
             .on_action(cx.listener(|library, _: &keys::Up, window, cx| library.step_line(false, window, cx)))
             .on_action(cx.listener(|library, _: &keys::Down, window, cx| library.step_line(true, window, cx)))
-            .on_action(cx.listener(|library, _: &keys::Left, _, cx| library.step_along(false, cx)))
-            .on_action(cx.listener(|library, _: &keys::Right, _, cx| library.step_along(true, cx)))
+            .on_action(cx.listener(|library, _: &keys::Left, window, cx| library.step_along(false, window, cx)))
+            .on_action(cx.listener(|library, _: &keys::Right, window, cx| library.step_along(true, window, cx)))
             .on_action(cx.listener(Self::drop_last))
+            .on_action(cx.listener(Self::enter_bar))
+            .on_action(cx.listener(Self::rename_lit))
+            .on_action(cx.listener(Self::delete_lit))
             .on_mouse_down(MouseButton::Left, cx.listener(|library, _: &MouseDownEvent, window, cx| library.offer(window, cx)))
             .child(self.filter.panel.anchor(cx))
             .child(field);
@@ -437,25 +494,34 @@ impl Library {
         let titles = [words::text(model, "Carpetas", "Folders", "Mga folder", "फ़ोल्डर"), words::text(model, "Mostrar solo", "Show only", "Ipakita lang", "केवल दिखाएँ")];
         let mut groups = [Vec::new(), Vec::new()];
         for (i, choice) in self.filter.choices.iter().enumerate() {
-            let over = cx.listener(move |library: &mut Self, over: &bool, _, cx| {
+            let over = cx.listener(move |library: &mut Self, over: &bool, window, cx| {
                 // The one it goes to may have said so before.
-                if *over || library.filter.lit == Some(i) {
-                    library.filter.walking = false;
-                    library.filter.lit = if *over { Some(i) } else { library.first(cx) };
-                    cx.notify();
+                if *over {
+                    library.filter.over = Some(i);
+                } else if library.filter.over == Some(i) {
+                    library.filter.over = None;
                 }
+                library.settle_pointer(window, cx);
+            });
+            // At once, and with a finger too.
+            let press = cx.listener(move |library: &mut Self, _: &MouseDownEvent, _, cx| {
+                (library.filter.lit, library.filter.over, library.filter.walking) = (Some(i), Some(i), false);
+                library.show_bar(cx);
+                cx.notify();
             });
             let chip = Chip::new(("choice", i), choice.what.name(model), &glide, i)
                 .icon(Icon::new(choice.what.icon()))
                 .lit(lit == Some(i))
                 .on_pick(cx.listener(move |library, _: &(), window, cx| library.take(i, window, cx)));
             let chip = match (&choice.what, choice.count) {
-                (What::NewFolder | What::FolderOptions, _) => chip.plain(),
+                (What::NewFolder, _) => chip.plain(),
                 (_, Some(count)) => chip.detail(count.to_string()),
                 _ => chip,
             };
+            let chip = if choice.here { chip.chosen(words::text(model, "la que estás viendo", "the one you're viewing", "ang tinitingnan mo", "अभी यही खुला है")) } else { chip };
+            let chip = if choice.off { chip.off(words::text(model, "apagada", "off", "naka-off", "बंद")) } else { chip };
             let group = usize::from(!choice.is_first_group());
-            groups[group].push(div().id(("over", i)).max_w_full().on_hover(over).child(chip));
+            groups[group].push(div().id(("over", i)).max_w_full().on_hover(over).on_mouse_down(MouseButton::Right, press).child(chip));
         }
         let scroll = self.filter.scroll.clone();
         let high = grown(FOLDERS, cx);

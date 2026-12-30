@@ -21,11 +21,6 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
   composición. Fechas con días sumados («en una semana») no existen todavía en el motor.
 
-## Pendiente: renombrar y eliminar una carpeta
-
-Con un solo campo de búsqueda, las opciones de una carpeta quedaron escondidas. Cuatro formas de traerlas de
-vuelta, para elegir una, en [`disenos/carpetas.html`](disenos/carpetas.html).
-
 ## Plan a futuro: una interfaz más bella y más simple
 
 Evaluar toda la interfaz, pantalla por pantalla, para que sea más bella, más simple y esté mejor
@@ -33,7 +28,7 @@ organizada, aprovechando GPUI y lo que hace nativa a una buena app de Windows 11
 evaluación y las propuestas, con vista previa; se construye solo lo que se elija.
 
 - **Qué se mira en cada pantalla**: qué sobra, qué se puede juntar, si el orden es el que se espera y
-  si se entiende de un vistazo. Lista, editor, launcher y preguntas, Ajustes, Consejos, carpetas,
+  si se entiende de un vistazo. Lista, editor, barra rápida y preguntas, Ajustes, Consejos, carpetas,
   bienvenida, exportar e importar.
 - **Contra qué se compara**: las apps de Windows 11 bien hechas y sus guías de diseño (materiales,
   jerarquía, espacios, controles y movimiento).
@@ -52,7 +47,7 @@ evaluación y las propuestas, con vista previa; se construye solo lo que se elij
 | 5 | Campos rellenables | Hecho | Preguntas en el editor (0.0.9) y la ventana propia de Khipu para responderlas. |
 | 6 | Fecha dentro del texto y cursor | En parte | La fecha va dentro del texto como píldora. Pendiente cómo se elige su forma (ver «Pendiente: elementos»). «Dejar el cursor aquí» se descartó. |
 | 7 | Crear desde texto copiado | Hecho | Ctrl+V en la lista crea una expansión con lo copiado, y soltar texto de otro programa también (0.0.11). |
-| 8 | Buscador global más rico | Hecho | El buscador muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). |
+| 8 | Barra rápida más rica | Hecho | La barra rápida muestra lo que escribe cada una, fechas con su valor de hoy, y crea la que no encuentra (0.0.11); las preguntas se responden en su misma ventana (0.0.12). |
 | 9 | Importar con revisión de cambios | No | Importar sigue saltándose los disparadores que ya existen. |
 | 10 | No expandir en ciertos programas | Hecho | Ajustes › «No expandir en», con los programas abiertos para elegir. |
 

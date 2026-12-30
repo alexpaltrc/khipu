@@ -184,14 +184,10 @@ fn a_shortcut_is_the_pages_from_anywhere_in_the_window() {
 #[test]
 fn no_page_hears_a_shortcut_while_something_covers_it() {
     let (mut cx, khipu, stage) = open(sample("covered", &[";a", ";b"]), WINDOW, 1.0, MainWindow::new);
-    let pages: [fn(&mut AppState); 4] = [
+    let pages: [fn(&mut AppState); 3] = [
         |model| model.show_folder(None),
         |model| model.start_creating(None),
         |model| model.view = View::Tips,
-        |model| {
-            model.settings.folder_by_trigger.insert(";b".into(), "Clientes".into());
-            model.view = View::FolderOptions("Clientes".into());
-        },
     ];
     for page in pages {
         cx.update(|cx| khipu.change(cx, page));
@@ -246,14 +242,13 @@ fn every_page_turns_with_the_theme() {
 #[test]
 fn every_page_grows_with_the_text_of_windows() {
     type Change = fn(&mut AppState);
-    let pages: [(&str, &[&str], Change); 7] = [
+    let pages: [(&str, &[&str], Change); 6] = [
         ("list", &["Buscar expansiones", "Más opciones"], |_| ()),
         ("editor", &["Guardar"], |model| model.start_editing(";pedido")),
         ("editor-date", &["Nombre", "Guardar"], |model| {
             model.view = View::List;
             model.start_editing(";hoy");
         }),
-        ("folder", &[], |model| model.view = View::FolderOptions("Clientes".into())),
         ("settings", &[], |model| {
             model.view = View::List;
             model.open_settings();
@@ -297,7 +292,7 @@ fn every_page_grows_with_the_text_of_windows() {
 fn a_tour_of_every_page() {
     type Change = fn(&mut AppState);
     let groups = |names: [Option<&str>; 3]| names.map(|name| TransferGroup { folder: name.map(str::to_owned), count: 4, selected: true }).into();
-    let pages: [(&str, Change); 19] = [
+    let pages: [(&str, Change); 18] = [
         ("list", |_| ()),
         ("grid", |model| model.settings.grid_view = true),
         ("picking", |model| {
@@ -312,7 +307,6 @@ fn a_tour_of_every_page() {
             model.delete(3);
         }),
         ("folder", |model| model.show_folder(Some("Clientes".into()))),
-        ("folder-options", |model| model.view = View::FolderOptions("Clientes".into())),
         ("editor-new", |model| model.start_creating(None)),
         ("editor-questions", |model| model.start_editing(";pedido")),
         ("editor-date", |model| model.start_editing(";hoy")),

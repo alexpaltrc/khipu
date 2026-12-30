@@ -66,7 +66,8 @@ impl News {
 
 impl Render for News {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let lang = self.khipu.model.read(cx).settings.lang;
+        let model = self.khipu.model.read(cx);
+        let (lang, items) = (model.settings.lang, items(model));
         let say = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi);
         let card = self.card.frame(window, cx).map(|(_, stage)| {
             Dialog::new("news", say("Novedades", "What's new", "Mga bago", "नया क्या है"), stage)
@@ -76,7 +77,7 @@ impl Render for News {
                 .header(
                     Button::icon("close", glyph::CLOSE, lang.strings().banner_close_tip).on_click(cx.listener(|news, _, _, cx| news.seen(cx))),
                 )
-                .child(div().flex().flex_col().gap(SECTION_GAP).children(items(lang).into_iter().map(|new| item(new, cx))))
+                .child(div().flex().flex_col().gap(SECTION_GAP).children(items.into_iter().map(|new| item(new, cx))))
                 .action(Button::new("great", say("¡Genial!", "Great!", "Ayos!", "बढ़िया!")).accent().on_click(cx.listener(|news, _, _, cx| news.seen(cx))))
                 .on_accept(cx.listener(|news, _, _, cx| news.seen(cx)))
         });
