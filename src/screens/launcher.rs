@@ -37,13 +37,13 @@ mod search;
 mod tests;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Pixels, Role, SharedString, Size, Subscription, Window, canvas, div, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Pixels, Role, SharedString, Size, Subscription, Window, canvas, div, prelude::*, px,
     size as area,
 };
 use khipu_kit::keys::{NextControl, PreviousControl};
-use khipu_kit::metrics::{SECTION_GAP, SECTION_PAD, control_height, grown};
-use khipu_kit::motion::{ARRIVE, GLIDE, Spring, span};
-use khipu_kit::{Button, Face, Label, Theme};
+use khipu_kit::metrics::{SECTION_PAD, control_height, grown};
+use khipu_kit::motion::{ARRIVE, GLIDE, Spring, risen, span};
+use khipu_kit::{Button, Face, Label, Theme, answers};
 
 use self::search::Search;
 use super::keys;
@@ -61,10 +61,24 @@ impl EventEmitter<Outcome> for Session {}
 pub fn size(session: &Session, cx: &App) -> Size<Pixels> {
     let height = match (session.notice, &session.form) {
         (None, None) => search::height(session, cx),
-        (Some(_), _) => said(session).unwrap_or(SECTION_PAD * 2.0 + Face::BODY.line_height(cx) + SECTION_GAP + control_height(cx)),
+        (Some(_), _) => said(session).unwrap_or(SECTION_PAD * 2.0 + Face::BODY.line_height(cx) + foot_height(cx)),
         (None, Some(form)) => said(session).unwrap_or_else(|| questions::height(&form.spec, cx)),
     };
     area(grown(WIDTH, cx), height.min(grown(MOST, cx)).ceil())
+}
+
+/// The strip along the foot, with what can be done, `there` or on its way.
+pub(super) fn foot(buttons: Vec<Button>, there: f32, window: &Window, cx: &App) -> Div {
+    let theme = Theme::of(cx);
+    let room = window.viewport_size().width - SECTION_PAD * 2.0;
+    // Over the last line of what scrolls above, which has one of its own when there is more.
+    let ground = div().absolute().inset_0().top(px(-1.0)).bg(theme.laid(theme.palette.sunken)).border_t_1().border_color(theme.palette.hairline).opacity(there);
+    div().relative().flex_none().p(SECTION_PAD).child(ground).child(risen(answers(buttons, room, window, cx), there))
+}
+
+/// How tall it is with its buttons side by side.
+pub(super) fn foot_height(cx: &App) -> Pixels {
+    SECTION_PAD * 2.0 + control_height(cx)
 }
 
 fn said(session: &Session) -> Option<Pixels> {
@@ -147,12 +161,16 @@ impl Launcher {
         cx.notify();
     }
 
-    fn draw(&self, front: &Front, cx: &App) -> AnyElement {
+    fn draw(&self, front: &Front, window: &Window, cx: &App) -> AnyElement {
         match front {
             Front::Search(search) => search.clone().into_any_element(),
             Front::Questions(questions) => questions.clone().into_any_element(),
             Front::Notice(words, close) => {
                 let session = self.session.clone();
+                let close = Button::new("close", self.session.read(cx).lang.strings().banner_close_tip)
+                    .accent()
+                    .focus(close)
+                    .on_click(move |_, _, cx| session.update(cx, |session, cx| cx.emit(session.accept())));
                 div()
                     .id("notice")
                     .role(Role::AlertDialog)
@@ -160,16 +178,9 @@ impl Launcher {
                     .relative()
                     .flex()
                     .flex_col()
-                    .gap(SECTION_GAP)
-                    .px(SECTION_PAD)
-                    .mt(SECTION_PAD)
-                    .child(measured(&self.session, SECTION_PAD * 2.0))
-                    .child(Label::new(words.clone()).wrap().silent())
-                    .child(div().flex().justify_end().child(
-                        Button::new("close", self.session.read(cx).lang.strings().banner_close_tip)
-                            .focus(close)
-                            .on_click(move |_, _, cx| session.update(cx, |session, cx| cx.emit(session.accept()))),
-                    ))
+                    .child(measured(&self.session, px(0.0)))
+                    .child(div().p(SECTION_PAD).child(Label::new(words.clone()).wrap().silent()))
+                    .child(foot(vec![close], 1.0, window, cx))
                     .into_any_element()
             }
         }
@@ -178,17 +189,17 @@ impl Launcher {
 
 impl Render for Launcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Theme::of(cx).palette;
+        let theme = Theme::of(cx);
         let come = self.come.frame(window, cx).clamp(0.0, 1.0);
         let turn = self.turn.frame(window, cx).clamp(0.0, 1.0);
         if turn >= LEFT_BY && self.before.take().is_some() && let Front::Questions(questions) = &self.front {
             questions.update(cx, |questions, _| questions.set_off());
         }
         let layer = || div().absolute().inset_0();
-        let before = self.before.as_ref().map(|before| layer().opacity(1.0 - span(turn, 0.0, LEFT_BY)).child(self.draw(before, cx)));
+        let before = self.before.as_ref().map(|before| layer().opacity(1.0 - span(turn, 0.0, LEFT_BY)).child(self.draw(before, window, cx)));
         // A notice has nothing of its own that moves.
         let there = if matches!(self.front, Front::Notice(..)) { span(turn, LEFT_BY, 1.0) } else { 1.0 };
-        let front = layer().opacity(there).when(before.is_some(), |el| el.occlude()).child(self.draw(&self.front, cx));
+        let front = layer().opacity(there).when(before.is_some(), |el| el.occlude()).child(self.draw(&self.front, window, cx));
         let session = self.session.clone();
         div()
             .key_context("Launcher")
@@ -197,8 +208,8 @@ impl Render for Launcher {
             .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))
             .size_full()
             .overflow_hidden()
-            .bg(palette.window)
-            .text_color(palette.text)
+            .bg(theme.floating())
+            .text_color(theme.palette.text)
             .child(layer().opacity(come).children(before).child(front))
     }
 }

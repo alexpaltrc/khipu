@@ -20,3 +20,17 @@ Siguen las medidas de los diálogos de Windows 11 (`crates/kit/src/dialog.rs`), 
 - Las listas dentro de un diálogo van hundidas, como la del cambio de prefijo.
 
 El tamaño del título ya no se elige en cada diálogo (`heading` se quitó).
+
+## La barra rápida, las preguntas y su aviso
+
+- La ventana es de acrílico, que es lo que Windows pone en lo que aparece y se va (su búsqueda, sus menús);
+  Mica queda para la ventana principal. Lleva también el borde fino del sistema, que GPUI quita. GPUI no
+  ofrece acrílico: se pide a Windows en `shell/launcher.rs`.
+- El acrílico solo no basta: con el tema oscuro sobre una página blanca queda un gris medio (`#8A8483`), y
+  las palabras no se leen. Encima va un 85 % del color de la página (`Theme::floating`). Con 80 %, el texto
+  secundario de una fila elegida se quedaba en 4,48:1 en el tema claro. Lo vigila una prueba con los colores
+  medidos en ventanas reales, sobre blanco, negro y colores fuertes.
+- El `Blurred` de GPUI se descartó: es el desenfoque de Windows 10.
+- En ultra oscuro, contraste alto, el tema oculto y un Windows sin Mica sigue siendo de un solo color.
+- Los botones van en la misma franja que en los diálogos. El título de las preguntas sigue en 14, porque sale
+  volando de la fila elegida, que tiene ese tamaño.

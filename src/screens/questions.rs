@@ -30,12 +30,12 @@ use std::time::Duration;
 use gpui::{
     App, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, SharedString, SpringConfig, Subscription, Window, container_query, div, point, prelude::*, px,
 };
-use khipu_kit::metrics::{GAP, SECTION_GAP, SECTION_PAD, TIGHT, WIDE, control_height, grown};
+use khipu_kit::metrics::{SECTION_GAP, SECTION_PAD, TIGHT, WIDE, control_height, grown};
 use khipu_kit::motion::{Cascade, Spring, risen};
 use khipu_kit::{Button, Editor, Face, FieldEvent, Ink, Label, Scrolling, Segmented, Select, TextField, Theme, inset};
 
 use super::keys;
-use super::launcher::measured;
+use super::launcher::{foot, foot_height, measured};
 use crate::app::launcher::{Outcome, Session};
 use crate::app::words::{insert_label, preview_label};
 use crate::yaml::form::{FieldKind, FormField, FormSpec, Part, label};
@@ -204,7 +204,7 @@ pub(super) fn height(spec: &FormSpec, cx: &App) -> Pixels {
 
 /// What there is of the window over and under what scrolls.
 fn around(cx: &App) -> Pixels {
-    SECTION_PAD * 2.0 + Face::STRONG.line_height(cx) + WIDE + control_height(cx)
+    SECTION_PAD + Face::STRONG.line_height(cx) + WIDE + foot_height(cx)
 }
 
 pub struct Questions {
@@ -297,27 +297,21 @@ impl Render for Questions {
                     .child(Label::caption(preview_label(lang)).ink(Ink::Secondary).silent())
                     .child(inset(cx).child(text)),
             );
-        let buttons = risen(div(), come[2])
-            .flex()
-            .flex_none()
-            .justify_end()
-            .gap(GAP)
-            .px(SECTION_PAD)
-            .child(Button::new("insert", insert_label(lang)).accent().action(keys::Insert))
-            .child(Button::new("cancel", lang.strings().cancel).on_click(cx.listener(|questions, _, _, cx| {
-                questions.session.update(cx, |_, cx| cx.emit(Outcome::Dismiss));
-            })));
+        let insert = Button::new("insert", insert_label(lang)).accent().action(keys::Insert);
+        let cancel = Button::new("cancel", lang.strings().cancel).on_click(cx.listener(|questions, _, _, cx| {
+            questions.session.update(cx, |_, cx| cx.emit(Outcome::Dismiss));
+        }));
         div()
             .key_context("Questions")
             .on_action(cx.listener(|questions, _: &keys::Insert, _, cx| questions.insert(cx)))
             .size_full()
             .flex()
             .flex_col()
-            .py(SECTION_PAD)
+            .pt(SECTION_PAD)
             .child(div().relative().left(away.x).top(away.y).flex_none().pb(WIDE).px(SECTION_PAD).flex().child(title))
             .child(
-                Scrolling::new("questions", &self.scroll).flex_1().melting(Theme::of(cx).palette.window).child(content),
+                Scrolling::new("questions", &self.scroll).flex_1().melting(Theme::of(cx).page()).child(content),
             )
-            .child(buttons)
+            .child(foot(vec![insert, cancel], come[2], window, cx))
     }
 }

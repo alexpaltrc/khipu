@@ -36,7 +36,11 @@ use gpui::{
     App, Bounds, Context, DisplayId, Entity, Pixels, Subscription, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
     WindowKind, WindowOptions, point, prelude::*, size,
 };
+use khipu_kit::Theme;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Dwm::{
+    DWMSBT_TRANSIENTWINDOW, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_SYSTEMBACKDROP_TYPE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -154,6 +158,9 @@ impl Shell {
 
     fn launcher_opened(&mut self, up: (WindowHandle<Launcher>, Entity<Session>, gpui::Size<Pixels>), window: &mut Window, cx: &mut Context<Self>) {
         let (handle, session, room) = up;
+        if let Some(hwnd) = hwnd_of(window) {
+            float(hwnd, Theme::of(cx).backdrop() != WindowBackgroundAppearance::Opaque);
+        }
         let shell = cx.weak_entity();
         // Alt+F4 is one more way of leaving, and the keyboard goes back from it too.
         window.on_window_should_close(cx, move |_, cx| {
@@ -286,6 +293,21 @@ async fn open(shell: &WeakEntity<Shell>, number: u64, session: Session, over: HW
     shell.update(cx, |shell, cx| shell.look_at_launcher(cx))
 }
 
+/// Gives it what Windows gives to what comes and goes over other programs: its thin edge and, if
+/// it is `see_through`, acrylic behind.
+fn float(hwnd: HWND, see_through: bool) {
+    let set = |attribute: DWMWINDOWATTRIBUTE, value: u32| unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, attribute, (&raw const value).cast(), size_of::<u32>() as u32);
+    };
+    // WORKAROUND(gpui cdd4e3f): it takes the edge from a pop-up, and has no acrylic to ask for. It is
+    // drawn as over Mica, and Windows is told of the other one. Not needed once `WindowBackgroundAppearance`
+    // has a `DWMSBT_TRANSIENTWINDOW` and a pop-up can keep its edge.
+    set(DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT);
+    if see_through {
+        set(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW.0 as u32);
+    }
+}
+
 /// Across the middle of the screen `over` is on, a third of the way down.
 fn options(wanted: gpui::Size<Pixels>, over: HWND, cx: &App) -> (WindowOptions, gpui::Size<Pixels>) {
     let monitor = unsafe { MonitorFromWindow(over, MONITOR_DEFAULTTOPRIMARY) };
@@ -306,8 +328,7 @@ fn options(wanted: gpui::Size<Pixels>, over: HWND, cx: &App) -> (WindowOptions, 
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // Opaque, so that its letters are the ones of the person's own settings.
-        window_background: WindowBackgroundAppearance::Opaque,
+        window_background: Theme::of(cx).backdrop(),
         ..Default::default()
     };
     (options, room)

@@ -255,7 +255,18 @@ impl RenderOnce for Dialog {
             let page = Scrolling::new("body", &scroll).melting(ground).child(voice::read(&said, page));
             div().relative().flex().flex_col().min_h_0().opacity(part(0.25, 0.85)).child(page)
         });
-        let actions = foot.then(|| strip(self.actions, width - EDGE * 2.0 - PAD * 2.0, part(0.5, 1.0), window, cx));
+        let actions = foot.then(|| {
+            let room = width - EDGE * 2.0 - PAD * 2.0;
+            div()
+                .flex_none()
+                .p(PAD)
+                // Inside the edge of the card, whose corners it follows.
+                .rounded_b(RADIUS_LARGE - EDGE)
+                .bg(p.sunken)
+                .border_t_1()
+                .border_color(p.hairline)
+                .child(answers(self.actions, room, window, cx).opacity(part(0.5, 1.0)))
+        });
 
         let inside = div()
             .min_h_0()
@@ -336,24 +347,14 @@ impl RenderOnce for Dialog {
     }
 }
 
-/// The foot of the card: `buttons` side by side in `room`, or one over another if the words of any do
-/// not fit in its share.
-fn strip(buttons: Vec<Button>, room: Pixels, there: f32, window: &Window, cx: &App) -> Div {
-    let p = Theme::of(cx).palette;
+/// What can be done, as at the foot of a dialog: `buttons` side by side in `room`, or one over another if
+/// the words of any do not fit in its share.
+pub fn answers(buttons: Vec<Button>, room: Pixels, window: &Window, cx: &App) -> Div {
     let count = buttons.len().max(2) as f32;
     let share = (room - GAP * (count - 1.0)) / count;
     let stacked = buttons.iter().any(|button| button.least(window, cx) > share);
     let row = div().flex().gap(GAP).map(|el| if stacked { el.flex_col() } else { el.justify_end() });
-    let row = row.children(buttons.into_iter().map(|button| div().map(|el| if stacked { el.w_full() } else { el.flex_none().w(share) }).child(button.filling())));
-    div()
-        .flex_none()
-        .p(PAD)
-        // Inside the edge of the card, whose corners it follows.
-        .rounded_b(RADIUS_LARGE - EDGE)
-        .bg(p.sunken)
-        .border_t_1()
-        .border_color(p.hairline)
-        .child(row.opacity(there))
+    row.children(buttons.into_iter().map(|button| div().map(|el| if stacked { el.w_full() } else { el.flex_none().w(share) }).child(button.filling())))
 }
 
 fn cover() -> Div {
