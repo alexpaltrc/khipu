@@ -38,8 +38,9 @@ impl AppState {
         }
         // The first prefix left behind is the one the expansions still carry, however many are
         // tried after it (or typed a key at a time) before they are renamed.
-        if self.prefix_before.is_none() && self.settings.prefix != prefix {
-            self.prefix_before = Some(self.settings.prefix.clone());
+        if self.settings.prefix != prefix {
+            self.prefix_before.get_or_insert_with(|| self.settings.prefix.clone());
+            self.prefix_kept.get_or_insert_with(|| self.settings.prefix.clone());
         }
         self.settings.prefix = prefix;
         self.prefix_due = true;
@@ -74,6 +75,7 @@ impl AppState {
 
         let t = self.t();
         if renamed.is_empty() {
+            self.prefix_kept = None;
             return;
         }
 
@@ -89,6 +91,7 @@ impl AppState {
                 t.prefix_collision,
                 &[("list", &collisions.join(", "))],
             ));
+            self.prefix_kept = None;
             return;
         }
 
@@ -123,6 +126,7 @@ impl AppState {
         self.touch_list();
         // From here on the expansions carry the new prefix.
         let prefix_before = self.prefix_before.take();
+        self.prefix_kept = None;
 
         if !persisted || !self.save_and_announce(fill_count(t.prefix_applied, renamed.len(), &[])) {
             // Still the old prefix on disk, so still the old one here, and the offer still to be made.
@@ -135,15 +139,19 @@ impl AppState {
     /// The prefix question answered «Solo las nuevas»: the new prefix stays, and no trigger changes.
     pub fn decline_prefix_rename(&mut self) {
         self.prefix_rename = None;
+        self.prefix_kept = None;
     }
 
     /// The prefix question answered «Cancelar», or put away with Esc or a click beside it: the new
-    /// prefix was only being looked at, so the one the expansions carry comes back, and nothing
-    /// is renamed.
+    /// prefix was only being looked at, so the one in use until then comes back, and nothing is
+    /// renamed.
     pub fn cancel_prefix_change(&mut self) {
         self.prefix_rename = None;
-        if let Some(before) = self.prefix_before.take() {
-            self.settings.prefix = before;
+        if let Some(kept) = self.prefix_kept.take() {
+            if self.prefix_before.as_ref() == Some(&kept) {
+                self.prefix_before = None;
+            }
+            self.settings.prefix = kept;
             self.save_settings();
         }
     }
@@ -236,5 +244,24 @@ mod tests {
         assert_eq!(state.match_file.entries[0].trigger_str(), ";a");
         assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";a"]);
         assert_eq!(state.selection_anchor.as_deref(), Some(";a"));
+    }
+
+    #[test]
+    fn cancelling_goes_back_to_the_prefix_that_was_kept_and_not_to_an_older_one() {
+        let mut state = sample("prefix-cancel", &[";a"]);
+        state.set_prefix(":".into());
+        state.offer_prefix_rename();
+        state.decline_prefix_rename();
+        assert_eq!(state.settings.prefix, ":");
+
+        // Typed a key at a time, as Ajustes does.
+        state.set_prefix("/".into());
+        state.set_prefix("//".into());
+        state.offer_prefix_rename();
+        assert_eq!(state.prefix_rename, Some(vec![(";a".into(), "//a".into())]));
+        state.cancel_prefix_change();
+        assert_eq!(state.settings.prefix, ":");
+        assert_eq!(on_disk(&state).prefix, ":");
+        assert_eq!(state.match_file.entries[0].trigger_str(), ";a");
     }
 }

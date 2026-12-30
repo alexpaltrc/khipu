@@ -148,6 +148,9 @@ pub struct AppState {
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
     /// carry until they are renamed to the new one. See [`crate::folders::retarget`].
     prefix_before: Option<String>,
+    /// The prefix in use before the one being tried, which «Cancelar» goes back to. Not always the
+    /// one above: «Solo las nuevas» keeps a prefix the expansions do not carry.
+    prefix_kept: Option<String>,
     /// There is a new prefix, and the question about it is still to be asked ([`Self::offer_prefix_rename`]).
     pub prefix_due: bool,
     pub search: String,
@@ -263,6 +266,7 @@ impl AppState {
             settings_note: None,
             typing_trial: Default::default(),
             prefix_before: None,
+            prefix_kept: None,
             prefix_due: false,
             search: String::new(),
             folder: None,
