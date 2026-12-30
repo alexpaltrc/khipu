@@ -3,6 +3,18 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
+## Unreleased
+
+### Changed
+
+- Every dialog has the shape of those of Windows 11 (`crates/kit/src/dialog.rs`): a 20/28 title, and its buttons,
+  all as wide as each other, in a strip of their own along the foot. Settings stands on the colour of a page, so
+  that its cards are told from it.
+- The quick bar, the questions and their notice are of acrylic, with the thin edge of the system, and have their
+  buttons in the same strip (`src/shell/launcher.rs`, `Theme::floating`). Ultra dark, contrast themes, the hidden
+  theme and a Windows without Mica keep one flat colour.
+- Tooltips have the margins of those of Windows.
+
 ## 0.0.15 — 2026-12-30
 
 ### Added
