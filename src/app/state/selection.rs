@@ -33,11 +33,25 @@ impl AppState {
     /// this leaves the old name behind: the bar counts a row that is no longer there, and the next
     /// drag carries the dead name into [`AppState::assign_folder_to_triggers`].
     pub(super) fn selection_rename(&mut self, old: &str, new: &str) {
-        if self.selected.remove(old) {
-            self.selected.insert(new.to_string());
+        self.selection_rename_all([(old, new)]);
+    }
+
+    /// The same for many renames made at once, which may chain: see
+    /// [`crate::settings::Settings::rename_triggers`].
+    pub(super) fn selection_rename_all<'a>(&mut self, renames: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let mut anchor = None;
+        let mut ticked = Vec::new();
+        for (old, new) in renames {
+            if self.selected.remove(old) {
+                ticked.push(new.to_string());
+            }
+            if self.selection_anchor.as_deref() == Some(old) {
+                anchor = Some(new.to_string());
+            }
         }
-        if self.selection_anchor.as_deref() == Some(old) {
-            self.selection_anchor = Some(new.to_string());
+        self.selected.extend(ticked);
+        if anchor.is_some() {
+            self.selection_anchor = anchor;
         }
     }
 

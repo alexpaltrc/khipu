@@ -318,6 +318,7 @@ pub fn format(format: &str, now: Now, lang: Lang) -> String {
             continue;
         }
         let mut pad = Pad::Zero;
+        let has_modifier = matches!(chars.peek(), Some('-' | '_' | '0'));
         match chars.peek() {
             Some('-') => {
                 pad = Pad::None;
@@ -341,7 +342,7 @@ pub fn format(format: &str, now: Now, lang: Lang) -> String {
             'y' => pad2(&mut out, now.year % 100, pad),
             'm' => pad2(&mut out, now.month, pad),
             'd' => pad2(&mut out, now.day, pad),
-            'e' => pad2(&mut out, now.day, Pad::Space),
+            'e' => pad2(&mut out, now.day, if has_modifier { pad } else { Pad::Space }),
             'H' => pad2(&mut out, now.hour, pad),
             'I' => {
                 // A 12-hour clock has no zero: midnight and noon are both "12".
@@ -440,6 +441,13 @@ mod tests {
         assert_eq!(format("%p", at(9), Lang::En), "AM");
         assert_eq!(format("%p", at(9), Lang::Fil), "N.U.");
         assert_eq!(format("%p", at(9), Lang::Hi), "पूर्वाह्न");
+    }
+
+    #[test]
+    fn the_day_padded_with_a_space_heeds_its_modifier() {
+        // As chrono, which wrote the dates until 0.0.11.
+        let written = |code| format(code, at(9), Lang::En);
+        assert_eq!([written("%e"), written("%_e"), written("%-e"), written("%0e")], [" 5", " 5", "5", "05"]);
     }
 
     #[test]

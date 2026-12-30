@@ -94,13 +94,18 @@ impl AppState {
     /// `expansions.yml`. A change whose file could not be written comes back through here: the red
     /// banner says why, and the list never hides a row that still expands.
     pub(super) fn put_back(&mut self, snapshot: Snapshot) {
+        self.restore(snapshot);
+        let _ = self.settings_store.save(&self.settings);
+    }
+
+    /// The same in memory alone.
+    fn restore(&mut self, snapshot: Snapshot) {
         let Snapshot { entries, off, folder_by_trigger, folders, favorites, .. } = snapshot;
         self.match_file.entries = entries;
         self.match_file.off = off;
         self.settings.folder_by_trigger = folder_by_trigger;
         self.settings.folders = folders;
         self.settings.favorites = favorites;
-        let _ = self.settings_store.save(&self.settings);
         self.touch_list();
     }
 
@@ -178,7 +183,13 @@ impl AppState {
         let Step { state, file, said } = step;
         let here = self.snapshot();
         self.banner = None;
-        self.put_back(state);
+        self.restore(state);
+        if !self.save_settings() {
+            // The folders and stars are still on disk as they were, so on screen too.
+            self.restore(here);
+            self.history = History::default();
+            return;
+        }
         self.clear_selection();
         // Whatever was open was about an expansion that may no longer be there.
         self.view = View::List;

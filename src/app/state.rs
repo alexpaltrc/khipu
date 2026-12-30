@@ -118,6 +118,9 @@ pub struct AppState {
     /// The prefix in force before Ajustes changed it in this run: the one the expansions still
     /// carry until they are renamed to the new one. See [`crate::folders::retarget`].
     prefix_before: Option<String>,
+    /// The prefix in use before the one being tried, which «Cancelar» goes back to. Not always the
+    /// one above: «Solo las nuevas» keeps a prefix the expansions do not carry.
+    prefix_kept: Option<String>,
     /// There is a new prefix, and the question about it is still to be asked ([`Self::offer_prefix_rename`]).
     pub prefix_due: bool,
     pub search: String,
@@ -237,6 +240,7 @@ impl AppState {
             settings_note: None,
             typing_trial: Default::default(),
             prefix_before: None,
+            prefix_kept: None,
             prefix_due: false,
             search: String::new(),
             folder: None,
@@ -441,5 +445,72 @@ mod tests {
         assert!(matches!(state.view, View::Edit(_)) && !state.covered(), "nothing stands over the form");
         state.view = View::List;
         assert!(state.covered(), "the card waited for the list");
+    }
+
+    #[test]
+    fn an_empty_library_at_startup_leaves_the_folders_and_stars_to_be_found_again() {
+        let mut state = sample("gone-library", &[";a"]);
+        state.settings.set_folder(";a", Some("Uno".into()));
+        state.settings.set_favorite(";a", true);
+        let again = |entries| AppState::new(Loaded {
+            match_file: MatchFile { entries, ..Default::default() },
+            match_file_path: state.match_file_path.clone(),
+            backups_dir: state.backups_dir.clone(),
+            settings: state.settings.clone(),
+            settings_store: SettingsStore::new(&state.backups_dir),
+            exe_path: state.exe_path.clone(),
+            warnings: vec![],
+            load_error: None,
+        });
+        let empty = again(vec![]);
+        assert_eq!(empty.settings.folder_of(";a"), Some("Uno"));
+        assert!(empty.settings.is_favorite(";a"));
+        // With a library to compare against, what is gone from it still goes.
+        let other = again(sample("gone-library-other", &[";b"]).match_file.entries);
+        assert_eq!(other.settings.folder_of(";a"), None);
+        assert!(!other.settings.is_favorite(";a"));
+    }
+
+    #[test]
+    fn one_of_two_with_the_same_trigger_leaves_the_other_its_folder_and_star() {
+        let twins = |name: &str| {
+            let mut state = sample(name, &[";a", ";a"]);
+            state.settings.set_folder(";a", Some("Uno".into()));
+            state.settings.set_favorite(";a", true);
+            state
+        };
+        let mut state = twins("twins-delete");
+        state.delete(1);
+        assert_eq!(state.match_file.entries.len(), 1);
+        assert_eq!(state.settings.folder_of(";a"), Some("Uno"));
+        assert!(state.settings.is_favorite(";a"));
+        state.delete(0);
+        assert_eq!(state.settings.folder_of(";a"), None);
+
+        let mut state = twins("twins-rename");
+        state.toggle_selected(";a");
+        assert!(state.rename_expansion(";a", ";b"));
+        for trigger in [";a", ";b"] {
+            assert_eq!(state.settings.folder_of(trigger), Some("Uno"), "{trigger}");
+            assert!(state.settings.is_favorite(trigger), "{trigger}");
+        }
+    }
+
+    #[test]
+    fn a_star_that_cannot_be_written_is_not_shown_nor_its_undo_offered() {
+        let mut state = sample("star-unwritten", &[";a"]);
+        let settings = state.match_file_path.with_file_name("settings.json");
+        std::fs::create_dir_all(&settings).unwrap();
+        state.set_favorite(";a", true);
+        assert!(!state.settings.is_favorite(";a") && !state.can_undo());
+        assert!(state.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error));
+
+        std::fs::remove_dir(&settings).unwrap();
+        state.set_favorite(";a", true);
+        std::fs::remove_file(&settings).unwrap();
+        std::fs::create_dir_all(&settings).unwrap();
+        state.undo(false);
+        assert!(state.settings.is_favorite(";a"), "still what the disk was last given");
+        assert!(state.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error));
     }
 }

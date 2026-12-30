@@ -327,7 +327,7 @@ fn backup(files: &[&Path], backups_dir: &Path) -> std::io::Result<()> {
         // A failed backup must not age out a good one.
         std::fs::OpenOptions::new().write(true).open(&copy)?.sync_all()
     });
-    if let Err(error) = copied.and_then(|()| std::fs::rename(&staging, &folder)) {
+    if let Err(error) = copied.and_then(|()| crate::disk::rename(&staging, &folder)) {
         for name in present.iter().filter_map(|path| path.file_name()) {
             let _ = std::fs::remove_file(staging.join(name));
         }
@@ -773,5 +773,18 @@ expansions:
         save(&path, &mf, &dir.join("backups")).unwrap();
         let off = std::fs::read_to_string(off_path(&path)).unwrap();
         assert!(off.contains("otra") && !off.contains("hola"));
+    }
+
+    #[test]
+    fn a_library_saved_with_a_byte_order_mark_opens_and_saves() {
+        let dir = scratch("byte-order-mark");
+        let path = dir.join("expansions.yml");
+        std::fs::write(&path, "\u{feff}matches:\n- trigger: ;a\n  replace: A\n").unwrap();
+        std::fs::write(off_path(&path), "\u{feff}matches:\n- trigger: ;b\n  replace: B\n").unwrap();
+        let library = load(&path).unwrap();
+        assert_eq!(library.entries.len(), 2);
+        save(&path, &library, &dir.join("backups")).unwrap();
+        assert_eq!(load(&path).unwrap().entries.len(), 2);
+        assert_eq!(crate::transfer::read(&path).ok().map(|e| e.expansions.len()), Some(1));
     }
 }

@@ -346,6 +346,8 @@ pub const OFF_FILE: &str = "expansions-off.yml";
 
 impl MatchFile {
     pub fn from_str(contents: &str) -> Result<Self, serde_norway::Error> {
+        // Some editors put a mark in front of UTF-8 text, which the parser takes for a document.
+        let contents = contents.strip_prefix('\u{feff}').unwrap_or(contents);
         let root: Value = serde_norway::from_str(contents)?;
         let mut top = match root {
             Value::Mapping(m) => m,

@@ -312,14 +312,15 @@ impl EditState {
     }
 
     /// Resolves the effective folder, taking the "escribiendo una carpeta nueva" text box into
-    /// account if that's the mode the user was in when they hit Guardar.
-    pub fn resolved_folder(&self) -> Option<String> {
+    /// account if that's the mode the user was in when they hit Guardar: one of `existing`, if that is
+    /// its name in any case.
+    pub fn resolved_folder(&self, existing: &[String]) -> Option<String> {
         if self.choosing_new_folder {
             let name = self.new_folder_input.trim();
             if name.is_empty() {
                 None
             } else {
-                Some(name.to_string())
+                Some(crate::folders::named(existing, name))
             }
         } else {
             self.folder.clone()

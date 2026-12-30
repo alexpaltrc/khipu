@@ -197,14 +197,23 @@ impl Settings {
     /// Keeps a folder assignment attached to its match when the trigger text itself changes
     /// (editing a trigger, or a bulk prefix rename).
     pub fn rename_trigger(&mut self, old: &str, new: &str) {
-        if old == new {
-            return;
-        }
-        if let Some(folder) = self.folder_by_trigger.remove(old) {
-            self.folder_by_trigger.insert(new.to_string(), folder);
-        }
-        if self.favorites.remove(old) {
-            self.favorites.insert(new.to_string());
+        self.rename_triggers([(old, new)]);
+    }
+
+    /// The same for many renames made at once. Everything is lifted before any of it is set down,
+    /// so a chain (`;a` becomes `;;a` while `;;a` becomes `;;;a`) moves each one step and no further.
+    pub fn rename_triggers<'a>(&mut self, renames: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let moving: Vec<_> = renames
+            .into_iter()
+            .map(|(old, new)| (new, self.folder_by_trigger.remove(old), self.favorites.remove(old)))
+            .collect();
+        for (new, folder, favorite) in moving {
+            if let Some(folder) = folder {
+                self.folder_by_trigger.insert(new.to_string(), folder);
+            }
+            if favorite {
+                self.favorites.insert(new.to_string());
+            }
         }
     }
 
@@ -287,6 +296,11 @@ pub enum SettingsIssue {
     Damaged { kept_at: Option<PathBuf> },
 }
 
+/// The file without the mark some editors put in front of UTF-8 text, which JSON does not allow.
+fn without_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
+}
+
 pub struct SettingsStore {
     path: PathBuf,
 }
@@ -311,15 +325,15 @@ impl SettingsStore {
     /// there: it is very probably still good, and the first save would write defaults over it. One
     /// that opens but is not settings any more is copied aside first, then reported.
     pub fn load(&self) -> (Settings, Option<SettingsIssue>) {
-        let (mut settings, issue) = match std::fs::read_to_string(&self.path) {
+        let (mut settings, issue) = match std::fs::read(&self.path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return (Settings { lang: Lang::of_windows(), ..Settings::default() }, None);
             }
-            Ok(text) => match serde_json::from_str::<Settings>(&text) {
+            Ok(bytes) => match serde_json::from_slice::<Settings>(without_mark(&bytes)) {
                 Ok(mut settings) => {
                     // The grid is what a file without the field gets, since 0.0.7. Somebody who
                     // chose Compacta before the grid existed made a choice, though, and keeps it.
-                    let says_grid = serde_json::from_str::<serde_json::Value>(&text)
+                    let says_grid = serde_json::from_slice::<serde_json::Value>(without_mark(&bytes))
                         .is_ok_and(|v| v.get("grid_view").is_some());
                     if settings.compact_view && !says_grid {
                         settings.grid_view = false;
@@ -371,7 +385,7 @@ impl SettingsStore {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let target = self.path.with_extension(format!("json.{ts}.bad"));
-        std::fs::rename(&self.path, &target).ok().map(|()| target)
+        crate::disk::rename(&self.path, &target).ok().map(|()| target)
     }
 
     pub fn save(&self, settings: &Settings) -> std::io::Result<()> {
@@ -649,5 +663,30 @@ mod tests {
         // the real file without touching what was put aside.
         store.save(&settings).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), damaged);
+    }
+
+    #[test]
+    fn a_settings_file_saved_by_another_editor_still_opens() {
+        let dir = std::env::temp_dir().join(format!("khipu-test-settings-bom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let store = SettingsStore::new(&dir);
+
+        // Notepad's «UTF-8 with BOM».
+        std::fs::write(&path, "\u{feff}{\"folder_by_trigger\":{\";a\":\"Uno\"}}").unwrap();
+        let (settings, issue) = store.load();
+        assert!(issue.is_none());
+        assert_eq!(settings.folder_of(";a"), Some("Uno"));
+
+        // Bytes that are no text at all are damage, set aside like any other, and not a file that
+        // could not be opened, which stops every start from then on.
+        let garbage = b"{\"prefix\":\"\xff\xfe\"}";
+        std::fs::write(&path, garbage).unwrap();
+        let (_, issue) = store.load();
+        let Some(SettingsIssue::Damaged { kept_at: Some(kept) }) = issue else { panic!("Not set aside") };
+        assert_eq!(std::fs::read(kept).unwrap(), garbage);
+        assert!(!path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -41,8 +41,11 @@ impl AppState {
         let before = self.snapshot();
         self.settings.set_favorite(trigger, on);
         self.touch_list();
-        self.save_settings();
-        self.record(before, false);
+        if self.save_settings() {
+            self.record(before, false);
+        } else {
+            self.put_back(before);
+        }
     }
 
     /// Removes every entry whose trigger is in `triggers`, cleaning up their folder assignments
@@ -148,8 +151,11 @@ impl AppState {
         let before = self.snapshot();
         self.match_file.entries.remove(index);
         self.match_file.prune_off();
-        self.settings.remove_trigger(&trigger);
-        self.selection_forget(&trigger);
+        // Its folder and star are filed by trigger, and stay for the other one that has it.
+        if !self.match_file.entries.iter().any(|e| e.trigger_str() == trigger) {
+            self.settings.remove_trigger(&trigger);
+            self.selection_forget(&trigger);
+        }
         let _ = self.settings_store.save(&self.settings);
         self.touch_list();
         self.view = View::List;
@@ -209,8 +215,11 @@ impl AppState {
     /// pruning against that would delete every folder the user has for the one reason that is
     /// certainly not their doing — the same reasoning that stops [`Self::save_and_announce`] from
     /// writing.
+    ///
+    /// Skipped too when there is nothing in the file: a library moved away or lost for a moment looks
+    /// just like that, and its folders and stars exist nowhere else to come back with it.
     pub(super) fn drop_orphan_folders(&mut self) {
-        if self.load_error.is_some() {
+        if self.load_error.is_some() || self.match_file.entries.is_empty() {
             return;
         }
         let live: HashSet<String> = self
@@ -353,6 +362,24 @@ impl AppState {
         })
     }
 
+    /// Moves what is filed by trigger along with an expansion just renamed. In a hand-edited file
+    /// another one may still have the old trigger, and it keeps its folder, star and off mark.
+    fn follow_rename(&mut self, old: &str, new: &str) {
+        let twin = old != new && self.match_file.entries.iter().any(|e| e.trigger_str() == old);
+        let folder = self.settings.folder_of(old).map(str::to_owned);
+        let (favorite, off) = (self.settings.is_favorite(old), self.match_file.is_off(old));
+        self.match_file.rename_trigger(old, new);
+        self.settings.rename_trigger(old, new);
+        self.selection_rename(old, new);
+        if twin {
+            self.settings.set_folder(old, folder);
+            self.settings.set_favorite(old, favorite);
+            if off {
+                self.match_file.off.insert(old.to_owned());
+            }
+        }
+    }
+
     pub fn save_edit(&mut self, edit: &EditState) {
         let t = self.t();
         let new_match = edit.build_match();
@@ -383,11 +410,9 @@ impl AppState {
         }
 
         if let Some(previous_trigger) = &previous_trigger {
-            self.match_file.rename_trigger(previous_trigger, &new_match.trigger);
-            self.settings.rename_trigger(previous_trigger, &new_match.trigger);
-            self.selection_rename(previous_trigger, &new_match.trigger);
+            self.follow_rename(previous_trigger, &new_match.trigger);
         }
-        self.settings.set_folder(&new_match.trigger, edit.resolved_folder());
+        self.settings.set_folder(&new_match.trigger, edit.resolved_folder(&self.settings.all_folder_names()));
         self.settings.set_favorite(&new_match.trigger, edit.favorite);
         self.touch_list();
 
@@ -436,9 +461,7 @@ impl AppState {
         if let MatchEntry::Simple(m) = &mut self.match_file.entries[index] {
             m.rename(new);
         }
-        self.match_file.rename_trigger(old, new);
-        self.settings.rename_trigger(old, new);
-        self.selection_rename(old, new);
+        self.follow_rename(old, new);
         self.touch_list();
 
         if self.save_settings() && self.save_and_announce(t.trigger_changed) {
@@ -485,7 +508,21 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use crate::app::sample;
+    use crate::app::{View, sample};
+
+    #[test]
+    fn saving_with_a_folder_half_named_goes_to_the_one_there_is() {
+        let mut state = sample("half-named", &[";a", ";b"]);
+        state.assign_folder_to_triggers(&[";a".into()], Some("Trabajo".into()));
+        state.start_editing(";b");
+        let View::Edit(draft) = &mut state.view else { panic!("the editor is open") };
+        draft.choosing_new_folder = true;
+        draft.new_folder_input = "trabajo".into();
+        let draft = draft.clone();
+        state.save_edit(&draft);
+        assert_eq!(state.settings.all_folder_names(), ["Trabajo"]);
+        assert_eq!(state.settings.folder_by_trigger[";b"], "Trabajo");
+    }
 
     #[test]
     fn a_folder_renamed_is_still_the_one_being_shown() {

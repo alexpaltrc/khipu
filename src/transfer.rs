@@ -369,8 +369,9 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
         std::io::ErrorKind::InvalidData => TransferError::NotOurs,
         _ => TransferError::Io(e),
     })?;
-    let Ok(export) = serde_norway::from_str::<Export>(&text) else {
-        return from_library(&text);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let Ok(export) = serde_norway::from_str::<Export>(text) else {
+        return from_library(text);
     };
     if export.khipu_export != FORMAT_VERSION {
         return Err(TransferError::NotOurs);

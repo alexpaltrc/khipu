@@ -38,8 +38,9 @@ impl AppState {
         }
         // The first prefix left behind is the one the expansions still carry, however many are
         // tried after it (or typed a key at a time) before they are renamed.
-        if self.prefix_before.is_none() && self.settings.prefix != prefix {
-            self.prefix_before = Some(self.settings.prefix.clone());
+        if self.settings.prefix != prefix {
+            self.prefix_before.get_or_insert_with(|| self.settings.prefix.clone());
+            self.prefix_kept.get_or_insert_with(|| self.settings.prefix.clone());
         }
         self.settings.prefix = prefix;
         self.prefix_due = true;
@@ -74,6 +75,7 @@ impl AppState {
 
         let t = self.t();
         if renamed.is_empty() {
+            self.prefix_kept = None;
             return;
         }
 
@@ -89,6 +91,7 @@ impl AppState {
                 t.prefix_collision,
                 &[("list", &collisions.join(", "))],
             ));
+            self.prefix_kept = None;
             return;
         }
 
@@ -116,21 +119,19 @@ impl AppState {
         }
         self.match_file
             .rename_triggers(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
-        for (old, new) in &renamed {
-            self.settings.rename_trigger(old, new);
-            self.selection_rename(old, new);
-        }
+        self.settings
+            .rename_triggers(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
+        self.selection_rename_all(renamed.iter().map(|(old, new)| (old.as_str(), new.as_str())));
         let persisted = self.save_settings();
         self.touch_list();
         // From here on the expansions carry the new prefix.
         let prefix_before = self.prefix_before.take();
+        self.prefix_kept = None;
 
         if !persisted || !self.save_and_announce(fill_count(t.prefix_applied, renamed.len(), &[])) {
             // Still the old prefix on disk, so still the old one here, and the offer still to be made.
             self.put_back(before);
-            for (old, new) in &renamed {
-                self.selection_rename(new, old);
-            }
+            self.selection_rename_all(renamed.iter().map(|(old, new)| (new.as_str(), old.as_str())));
             self.prefix_before = prefix_before;
         }
     }
@@ -138,15 +139,19 @@ impl AppState {
     /// The prefix question answered «Solo las nuevas»: the new prefix stays, and no trigger changes.
     pub fn decline_prefix_rename(&mut self) {
         self.prefix_rename = None;
+        self.prefix_kept = None;
     }
 
     /// The prefix question answered «Cancelar», or put away with Esc or a click beside it: the new
-    /// prefix was only being looked at, so the one the expansions carry comes back, and nothing
-    /// is renamed.
+    /// prefix was only being looked at, so the one in use until then comes back, and nothing is
+    /// renamed.
     pub fn cancel_prefix_change(&mut self) {
         self.prefix_rename = None;
-        if let Some(before) = self.prefix_before.take() {
-            self.settings.prefix = before;
+        if let Some(kept) = self.prefix_kept.take() {
+            if self.prefix_before.as_ref() == Some(&kept) {
+                self.prefix_before = None;
+            }
+            self.settings.prefix = kept;
             self.save_settings();
         }
     }
@@ -165,7 +170,7 @@ impl AppState {
             if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.rename(&change.new); }
         }
         candidate.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
-        folders::apply_assignments(&mut settings, &changes);
+        settings.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         let warnings = match yaml_io::save(&self.match_file_path, &candidate, &self.backups_dir) {
             Ok(warnings) => warnings,
             Err(error) => { self.set_error_banner(error.friendly_message(self.t())); return; }
@@ -192,5 +197,71 @@ impl AppState {
         let message = fill_count(t.prefix_applied, changes.len(), &[]);
         self.announce(message, warnings.message(t));
         self.record(before, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::state::sample;
+    use crate::app::state::SettingsStore;
+    use crate::settings::Settings;
+
+    fn on_disk(state: &crate::app::state::AppState) -> Settings {
+        SettingsStore::new(state.match_file_path.parent().unwrap()).load().0
+    }
+
+    #[test]
+    fn a_prefix_change_that_chains_keeps_every_folder_star_and_tick() {
+        // `;a` becomes `;;a` while `;;a` becomes `;;;a`.
+        let mut state = sample("prefix-chain", &[";a", ";;a", ";b"]);
+        state.settings.set_folder(";a", Some("Uno".into()));
+        state.settings.set_folder(";;a", Some("Dos".into()));
+        state.settings.set_favorite(";a", true);
+        state.toggle_selected(";a");
+        state.set_prefix(";;".into());
+        state.offer_prefix_rename();
+        assert_eq!(state.prefix_rename.as_ref().map(Vec::len), Some(3));
+        state.accept_prefix_rename();
+
+        let triggers: Vec<_> = state.match_file.entries.iter().map(|e| e.trigger_label()).collect();
+        assert_eq!(triggers, [";;a", ";;;a", ";;b"]);
+        for settings in [&state.settings, &on_disk(&state)] {
+            assert_eq!(settings.folder_of(";;a"), Some("Uno"));
+            assert_eq!(settings.folder_of(";;;a"), Some("Dos"));
+            assert_eq!(settings.favorites.iter().collect::<Vec<_>>(), [";;a"]);
+        }
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";;a"]);
+    }
+
+    #[test]
+    fn a_chained_prefix_change_that_cannot_be_written_leaves_the_ticks_alone() {
+        let mut state = sample("prefix-chain-back", &[";a", ";;a"]);
+        state.toggle_selected(";a");
+        state.set_prefix(";;".into());
+        state.offer_prefix_rename();
+        std::fs::create_dir_all(&state.match_file_path).unwrap();
+        state.accept_prefix_rename();
+        assert_eq!(state.match_file.entries[0].trigger_str(), ";a");
+        assert_eq!(state.selected.iter().collect::<Vec<_>>(), [";a"]);
+        assert_eq!(state.selection_anchor.as_deref(), Some(";a"));
+    }
+
+    #[test]
+    fn cancelling_goes_back_to_the_prefix_that_was_kept_and_not_to_an_older_one() {
+        let mut state = sample("prefix-cancel", &[";a"]);
+        state.set_prefix(":".into());
+        state.offer_prefix_rename();
+        state.decline_prefix_rename();
+        assert_eq!(state.settings.prefix, ":");
+
+        // Typed a key at a time, as Ajustes does.
+        state.set_prefix("/".into());
+        state.set_prefix("//".into());
+        state.offer_prefix_rename();
+        assert_eq!(state.prefix_rename, Some(vec![(";a".into(), "//a".into())]));
+        state.cancel_prefix_change();
+        assert_eq!(state.settings.prefix, ":");
+        assert_eq!(on_disk(&state).prefix, ":");
+        assert_eq!(state.match_file.entries[0].trigger_str(), ";a");
     }
 }
