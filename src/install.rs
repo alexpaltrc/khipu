@@ -223,7 +223,7 @@ fn publish_set(destination: &Path, inputs: &[(&Path, &str)], marker: bool) -> st
         if marker {
             fs::File::create_new(staging.join("complete"))?.sync_all()?;
         }
-        fs::rename(&staging, destination)
+        crate::disk::rename(&staging, destination)
     };
     let result = publish();
     if result.is_err() {

@@ -56,13 +56,35 @@ pub fn replace(path: &Path, contents: &[u8]) -> Result<Option<Error>> {
             Ok(file.sync_all().err())
         })();
         drop(file);
-        let done = written.and_then(|unflushed| std::fs::rename(&beside, path).map(|()| unflushed));
+        let done = written.and_then(|unflushed| rename(&beside, path).map(|()| unflushed));
         if done.is_err() {
             let _ = std::fs::remove_file(&beside);
         }
         return done;
     }
     Err(ErrorKind::AlreadyExists.into())
+}
+
+/// Renames, waiting out whatever holds the file for a moment.
+///
+/// A scanner, an indexer or a sync client opens what has just been written, and while it does
+/// Windows refuses to rename the file, or the folder it is in. That is over in milliseconds, so a
+/// few more tries, a third of a second in all, tell it from a file that really cannot be replaced.
+pub fn rename(from: &Path, to: &Path) -> Result<()> {
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+    let mut wait = 10;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if wait <= 160
+                && [ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION]
+                    .iter().any(|code| e.raw_os_error() == Some(code.0 as i32)) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            done => return done,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -89,6 +111,35 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         assert_eq!(std::fs::read(&neighbour).unwrap(), b"unrelated");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("khipu-test-disk-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("new")).unwrap();
+        let path = dir.join("library.yml");
+        std::fs::write(&path, b"one").unwrap();
+        std::fs::write(dir.join("new").join("copy.yml"), b"copy").unwrap();
+        // What a scanner or an indexer does to a file it has just seen written.
+        let hold = |path: std::path::PathBuf| {
+            let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(path).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                drop(held);
+            })
+        };
+        let scanner = hold(path.clone());
+        let replaced = replace(&path, b"two");
+        scanner.join().unwrap();
+        let scanner = hold(dir.join("new").join("copy.yml"));
+        let renamed = rename(&dir.join("new"), &dir.join("published"));
+        scanner.join().unwrap();
+        assert!(replaced.is_ok() && renamed.is_ok(), "{replaced:?} {renamed:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+        assert_eq!(std::fs::read(dir.join("published").join("copy.yml")).unwrap(), b"copy");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

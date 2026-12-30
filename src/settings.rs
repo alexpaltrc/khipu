@@ -371,7 +371,7 @@ impl SettingsStore {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let target = self.path.with_extension(format!("json.{ts}.bad"));
-        std::fs::rename(&self.path, &target).ok().map(|()| target)
+        crate::disk::rename(&self.path, &target).ok().map(|()| target)
     }
 
     pub fn save(&self, settings: &Settings) -> std::io::Result<()> {

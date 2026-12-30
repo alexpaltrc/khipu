@@ -304,7 +304,7 @@ fn backup(files: &[&Path], backups_dir: &Path) -> std::io::Result<()> {
         // A failed backup must not age out a good one.
         std::fs::OpenOptions::new().write(true).open(&copy)?.sync_all()
     });
-    if let Err(error) = copied.and_then(|()| std::fs::rename(&staging, &folder)) {
+    if let Err(error) = copied.and_then(|()| crate::disk::rename(&staging, &folder)) {
         for name in present.iter().filter_map(|path| path.file_name()) {
             let _ = std::fs::remove_file(staging.join(name));
         }
