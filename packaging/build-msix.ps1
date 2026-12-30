@@ -148,15 +148,11 @@ if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 $outDir = Join-Path $work "out"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir "$DisplayName $msixVersion.msix"
-# Khipu.exe is the only program in the package, and nothing in it talks to the old engine. A stale build or a leftover runtime must never reach a user.
+# Khipu.exe is the only program in the package, so nothing left over in the build folder ever reaches a user.
 $programs = @(Get-ChildItem -LiteralPath $stage -Recurse -File |
     Where-Object { $_.Extension -in '.exe', '.dll', '.cmd', '.bat', '.ps1' })
 if (Compare-Object @($programs.FullName) @(Join-Path $stage $exeName)) {
     throw "Unexpected executable payload in $DisplayName"
-}
-$binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $stage $exeName)))
-foreach ($marker in 'espansoworkerv2', 'RequestMatchExpansion', 'ESPANSO_RUNTIME_DIR') {
-    if ($binary.Contains($marker)) { throw "Legacy engine marker in ${DisplayName}: $marker" }
 }
 & $sdk.FullName pack /d $stage /p $out /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }

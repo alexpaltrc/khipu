@@ -44,21 +44,14 @@ pub const PREFIX_SUGGESTIONS: [&str; 5] = [";", ":", "::", "?", "//"];
 
 /// The prefix a new install starts with.
 ///
-/// It was `:` until 0.0.7. Outlook, Teams, WhatsApp, Discord and Slack all read a colon followed by a
-/// word as the start of an emoji code, and open their emoji picker over `:hi` before it can be
-/// replaced. A semicolon followed by a letter means nothing in any of them.
+/// Not `:`, which other expanders use: Outlook, Teams, WhatsApp, Discord and Slack all read a colon
+/// followed by a word as the start of an emoji code, and open their emoji picker over `:hi` before
+/// it can be replaced. A semicolon followed by a letter means nothing in any of them.
 pub const DEFAULT_PREFIX: &str = ";";
-
-/// What a settings file written before 0.0.7 meant by saying nothing: those versions always wrote
-/// the field, but one that somehow lacks it belongs to somebody whose expansions start with `:`.
-fn legacy_prefix() -> String {
-    ":".to_string()
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    #[serde(default = "legacy_prefix")]
     pub prefix: String,
     pub window_pos: Option<(f32, f32)>,
     pub window_size: Option<(f32, f32)>,
@@ -80,8 +73,6 @@ pub struct Settings {
     pub compact_view: bool,
     /// Lays the list out as a grid of cards, as many to a line as the width allows. Wins over
     /// `compact_view`, which is kept as it was so that leaving the grid goes back to the rows it left.
-    /// On by default since 0.0.7, also for a file written before the field existed, unless that
-    /// file chose Compacta (see [`SettingsStore::load`]).
     pub grid_view: bool,
     /// Interface language. Independent of the expansions themselves, which are never translated.
     pub lang: Lang,
@@ -120,10 +111,6 @@ pub struct Settings {
     pub whats_new_seen: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub library_review_seen: bool,
-    /// Expansion files beside the library that this version does not read, already pointed out
-    /// once. See [`crate::install::Layout::unread_libraries`].
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    pub unread_libraries_seen: BTreeSet<String>,
     /// The programs expansions stay off in (see [`crate::exclusions`]), each with the name it had
     /// when chosen, so the list shows it the same way even once the program is closed.
     pub excluded_apps: Vec<crate::exclusions::ExcludedApp>,
@@ -149,7 +136,6 @@ impl Default for Settings {
             favorites: BTreeSet::new(),
             whats_new_seen: None,
             library_review_seen: false,
-            unread_libraries_seen: BTreeSet::new(),
             excluded_apps: Vec::new(),
         }
     }
@@ -330,16 +316,7 @@ impl SettingsStore {
                 return (Settings { lang: Lang::of_windows(), ..Settings::default() }, None);
             }
             Ok(bytes) => match serde_json::from_slice::<Settings>(without_mark(&bytes)) {
-                Ok(mut settings) => {
-                    // The grid is what a file without the field gets, since 0.0.7. Somebody who
-                    // chose Compacta before the grid existed made a choice, though, and keeps it.
-                    let says_grid = serde_json::from_slice::<serde_json::Value>(without_mark(&bytes))
-                        .is_ok_and(|v| v.get("grid_view").is_some());
-                    if settings.compact_view && !says_grid {
-                        settings.grid_view = false;
-                    }
-                    (settings, None)
-                }
+                Ok(settings) => (settings, None),
                 Err(_) => (
                     Settings::default(),
                     Some(SettingsIssue::Damaged {
@@ -463,13 +440,13 @@ mod tests {
         assert!(old.favorites.is_empty());
     }
 
-    /// A new install starts with `;`; a file that says nothing about the prefix keeps the `:` its
-    /// expansions were written with, and one that says something keeps what it says.
+    /// A new install and a file that says nothing about the prefix start with `;`, and one that says
+    /// something keeps what it says.
     #[test]
-    fn the_semicolon_is_only_for_new_installs() {
+    fn the_prefix_is_a_semicolon_until_another_is_chosen() {
         assert_eq!(Settings::default().prefix, ";");
         let silent: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(silent.prefix, ":");
+        assert_eq!(silent.prefix, ";");
         let said: Settings = serde_json::from_str(r#"{"prefix": "//"}"#).unwrap();
         assert_eq!(said.prefix, "//");
     }
@@ -574,22 +551,6 @@ mod tests {
         assert_eq!(older.theme_mode, ThemeMode::Dark);
     }
 
-    /// Worn means found, even when the file forgot to say so: the option must be there to leave by.
-    #[test]
-    fn the_grid_is_the_default_unless_compact_was_chosen_before_it() {
-        let read = |name: &str, json: &str| {
-            let dir = scratch(name);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("settings.json"), json).unwrap();
-            SettingsStore::new(&dir).load().0
-        };
-        assert!(Settings::default().grid_view);
-        assert!(read("grid-old-cards", r#"{"compact_view": false}"#).grid_view);
-        let compact = read("grid-old-compact", r#"{"compact_view": true}"#);
-        assert!(compact.compact_view && !compact.grid_view);
-        assert!(!read("grid-said-no", r#"{"compact_view": false, "grid_view": false}"#).grid_view);
-    }
-
     #[test]
     fn an_update_from_before_the_news_card_has_not_seen_it() {
         let dir = scratch("whats-new-seen");
@@ -603,6 +564,7 @@ mod tests {
         assert_eq!(store.load().0.whats_new_seen.as_deref(), Some("0.0.7"));
     }
 
+    /// Worn means found, even when the file forgot to say so: the option must be there to leave by.
     #[test]
     fn wearing_the_hidden_theme_shows_its_option() {
         let dir = scratch("khipu-worn");

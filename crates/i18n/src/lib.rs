@@ -318,7 +318,7 @@ pub struct Strings {
     pub import_bad_trigger: &'static str,
     pub upgrade_review: &'static str,
     pub upgrade_details: &'static str,
-    pub upgrade_failed: &'static str,
+    pub library_unavailable: &'static str,
     pub window_failed: &'static str,
     pub import_edge_space: &'static str,
     pub import_command: &'static str,
@@ -422,9 +422,6 @@ pub struct Strings {
     pub panic_title: &'static str,
     pub panic_body: &'static str,
     pub native_tray_error: &'static str,
-    /// Expansion files beside the library that this version does not read: `{files}` and the
-    /// `{folder}` they are in.
-    pub unread_libraries: &'static str,
 }
 
 impl Strings {

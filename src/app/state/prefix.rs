@@ -114,7 +114,7 @@ impl AppState {
             if let MatchEntry::Simple(m) = entry
                 && let Some(new) = by_old.get(m.trigger.as_str())
             {
-                m.rename(new);
+                m.trigger = (*new).to_owned();
             }
         }
         self.match_file
@@ -167,7 +167,7 @@ impl AppState {
         let mut candidate = self.match_file.clone();
         let mut settings = self.settings.clone();
         for change in &changes {
-            if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.rename(&change.new); }
+            if let MatchEntry::Simple(m) = &mut candidate.entries[change.index] { m.trigger = change.new.clone(); }
         }
         candidate.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));
         settings.rename_triggers(changes.iter().map(|c| (c.old.as_str(), c.new.as_str())));

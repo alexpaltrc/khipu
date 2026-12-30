@@ -459,7 +459,7 @@ impl AppState {
         let before = self.snapshot();
 
         if let MatchEntry::Simple(m) = &mut self.match_file.entries[index] {
-            m.rename(new);
+            m.trigger = new.to_owned();
         }
         self.follow_rename(old, new);
         self.touch_list();

@@ -129,7 +129,7 @@ pub static EN: Strings = Strings {
     import_bad_trigger: "Missing or invalid trigger",
     upgrade_review: "Expansions to review",
     upgrade_details: "These entries are preserved, but their triggers may not work. You can review them again in Settings.",
-    upgrade_failed: "Khipu couldn’t open your expansions safely. Your original files were left in place. Check access and available space, then reopen Khipu.\n\n{err}",
+    library_unavailable: "Khipu couldn’t open your expansions safely. Your original files were left in place. Check access and available space, then reopen Khipu.\n\n{err}",
     window_failed: "Khipu couldn’t open its window. Restart your computer and open Khipu again. If it still doesn’t open, update your graphics card’s driver.",
     import_edge_space: "The trigger starts or ends with a space",
     import_command: "External command",
@@ -214,5 +214,4 @@ pub static EN: Strings = Strings {
     panic_title: "Khipu hit an unexpected error",
     panic_body: "Khipu had to close, but your saved expansions are safe. Open it again to carry on.",
     native_tray_error: "Khipu couldn’t show its icon next to the clock ({err}). Expansions are off. Try opening Khipu again.",
-    unread_libraries: "Some of your expansions are in other files that Khipu does not read: {files}.\n\nThey are kept exactly as they were. To use them, choose “Import” in Settings and open each one from this folder:\n{folder}",
 };

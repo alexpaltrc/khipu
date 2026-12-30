@@ -22,9 +22,6 @@
 //! The list lives in `settings.json`; the typing watch reads it from there
 //! ([`crate::typing_watch::publish`]) and looks at nothing typed in a program on it. Exclusion is by
 //! program, the executable with the keyboard, so a browser counts whole, every page in it.
-//!
-//! Versions before 0.0.12 also wrote `00-khipu-excluded-apps.yml` into the old engine's `config`
-//! folder. That file is left where it is and no longer read.
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 

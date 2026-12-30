@@ -1,6 +1,6 @@
 # Khipu — Privacy policy
 
-*Effective 23 December 2026.*
+*Effective 29 December 2026.*
 
 Khipu is a text expander for Windows, made by Alex Palacios. This policy covers the Microsoft
 Store edition and the portable edition alike.
@@ -15,8 +15,6 @@ it never connects to the internet. Everything you create in it stays on your com
 - **Your expansions** (each trigger and its text), your **folders** and your **settings**
   (language, theme, prefix, search shortcut, the programs in "Don't expand in").
 - **Backups** of your expansions, one per save; the last 20 are kept.
-- **A copy of your expansions and settings as they were before 0.0.12**, taken once, the first
-  time 0.0.12 starts, so the update can always be undone.
 - **A support file**, only if you choose to save one from Settings › Help. It holds the
   version, the edition, the version of Windows, the date, how many expansions and excluded
   programs you have, and how expanding has gone since Khipu started: how many times it recognized,
@@ -71,7 +69,7 @@ Questions about this policy: https://github.com/alexpaltrc/khipu/issues
 
 # Khipu — Política de privacidad
 
-*Vigente desde el 23 de diciembre de 2026.*
+*Vigente desde el 29 de diciembre de 2026.*
 
 Khipu es un expansor de texto para Windows, hecho por Alex Palacios. Esta política aplica por
 igual a la edición de Microsoft Store y a la edición portable.
@@ -86,8 +84,6 @@ conecta a internet. Todo lo que creas en él se queda en tu equipo.
 - **Tus expansiones** (cada activador y su texto), tus **carpetas** y tus **ajustes** (idioma, tema,
   prefijo, atajo del buscador, los programas de «No expandir en»).
 - **Respaldos** de tus expansiones, uno por cada vez que guardas; se conservan los últimos 20.
-- **Una copia de tus expansiones y ajustes tal como estaban antes de la 0.0.12**, hecha una sola
-  vez, la primera vez que abre la 0.0.12, para que la actualización siempre se pueda deshacer.
 - **Un archivo para soporte**, solo si eliges guardarlo desde Ajustes › Ayuda. Lleva la versión,
   la edición, la versión de Windows, la fecha, cuántas expansiones y programas excluidos tienes, y
   cómo ha ido desde que se abrió Khipu: cuántas veces reconoció, escribió o no pudo escribir una

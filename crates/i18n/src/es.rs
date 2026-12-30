@@ -129,7 +129,7 @@ pub static ES: Strings = Strings {
     import_bad_trigger: "Activador vacío o no válido",
     upgrade_review: "Expansiones por revisar",
     upgrade_details: "Estas entradas se conservan, pero sus activadores podrían no funcionar. Puedes volver a revisarlas en Ajustes.",
-    upgrade_failed: "Khipu no pudo abrir tus expansiones de forma segura. Los archivos originales siguen en su lugar. Revisa el acceso y el espacio disponible y vuelve a abrir Khipu.\n\n{err}",
+    library_unavailable: "Khipu no pudo abrir tus expansiones de forma segura. Los archivos originales siguen en su lugar. Revisa el acceso y el espacio disponible y vuelve a abrir Khipu.\n\n{err}",
     window_failed: "Khipu no pudo abrir su ventana. Reinicia la computadora y vuelve a abrir Khipu. Si sigue sin abrir, actualiza el controlador de tu tarjeta gráfica.",
     import_edge_space: "El activador empieza o termina con un espacio",
     import_command: "Comando externo",
@@ -214,5 +214,4 @@ pub static ES: Strings = Strings {
     panic_title: "Khipu encontró un error inesperado",
     panic_body: "Khipu tuvo que cerrarse, pero tus expansiones guardadas están a salvo. Vuelve a abrirlo para continuar.",
     native_tray_error: "Khipu no pudo mostrar su icono junto al reloj ({err}). Las expansiones están apagadas. Vuelve a abrir Khipu.",
-    unread_libraries: "Algunas de tus expansiones están en otros archivos que Khipu no lee: {files}.\n\nSiguen guardadas tal como estaban. Para usarlas, elige «Importar» en Ajustes y abre cada uno desde esta carpeta:\n{folder}",
 };

@@ -98,7 +98,7 @@ fn say_panic(t: &i18n::Strings) {
 
 fn report_startup_failure(err: &std::io::Error) {
     let t = i18n::Lang::of_windows().strings();
-    say(rfd::MessageLevel::Error, &i18n::fill(t.upgrade_failed, &[("err", &i18n::explain_io(t, err))]));
+    say(rfd::MessageLevel::Error, &i18n::fill(t.library_unavailable, &[("err", &i18n::explain_io(t, err))]));
 }
 
 /// Every library Khipu loads from here on comes from the folder of Windows, and never from the one
@@ -118,8 +118,8 @@ fn main() {
     };
     // Portable or installed: see `install`. Every path below comes from here.
     let layout = install::resolve(&exe_path);
-    // The copy of the library taken before this engine first ran must exist before any settings
-    // are read or written; without it, startup stops and says why.
+    // There must be a library to open before any settings are read or written; without one, startup
+    // stops and says why.
     if let Err(err) = layout.prepare() {
         return report_startup_failure(&err);
     }
@@ -127,7 +127,7 @@ fn main() {
     // dialogs (already-running, panic) need to speak it.
     let manager_dir = layout.manager_dir();
     let settings_store = SettingsStore::new(&manager_dir);
-    let (mut settings, settings_issue) = settings_store.load();
+    let (settings, settings_issue) = settings_store.load();
     let t = settings.t();
 
     let after_crash = crash::count(std::env::args());
@@ -165,11 +165,10 @@ fn main() {
         instance::Claim::Taken => return say(rfd::MessageLevel::Info, t.already_running),
         instance::Claim::Unknown => startup_warnings.push(t.instance_guard_warning.to_string()),
     }
-    if !install::is_dev() {
+    if install::is_dev() {
+        coexist::dev_arrives();
+    } else {
         coexist::watch_for_dev();
-    } else if !coexist::dev_arrives() {
-        // An everyday copy from before 0.0.12 is open, and it cannot step aside.
-        return say(rfd::MessageLevel::Info, t.already_running);
     }
 
     // An update from the Store closes Khipu to replace it; this asks Windows to start it again
@@ -192,7 +191,7 @@ fn main() {
     // The dialog says the file could not be read; it must not then be the thing that destroys it.
     let mut load_error: Option<String> = None;
     let backups_dir = manager_dir.join("backups");
-    let mut match_file = match yaml::recover::open(&match_file_path, &backups_dir) {
+    let match_file = match yaml::recover::open(&match_file_path, &backups_dir) {
         Ok(opened) => {
             if let Some(taken) = opened.restored {
                 startup_warnings.push(app::words::restored(settings.lang, taken));
@@ -216,26 +215,6 @@ fn main() {
         }
     };
 
-    // Expansion files the engine before 0.0.12 also read, named once so none stops working unsaid.
-    let unread: Vec<String> = layout
-        .unread_libraries()
-        .into_iter()
-        .filter(|name| !settings.unread_libraries_seen.contains(name))
-        .collect();
-    if !unread.is_empty() {
-        let folder = layout.legacy_library_dir().display().to_string();
-        startup_warnings.push(i18n::fill(t.unread_libraries, &[("files", &unread.join(", ")), ("folder", &folder)]));
-        settings.unread_libraries_seen.extend(unread);
-        // A copy that cannot record it says it again next time: the better way to fail.
-        let _ = settings_store.save(&settings);
-    }
-
-    // Questions written the 0.0.11 way become data the first time this version opens them, with a
-    // backup like any save. Should the save fail, both shapes read the same: nothing is lost, and
-    // the next start tries again.
-    if load_error.is_none() && yaml::form::upgrade_questions(&mut match_file) > 0 {
-        let _ = yaml::io::save(&match_file_path, &match_file, &backups_dir);
-    }
     let tray = match tray::Tray::new(t, tray::PauseState::of(std::env::args()), matches!(claim, instance::Claim::Ours)) {
         Ok(tray) => tray,
         Err(e) => {

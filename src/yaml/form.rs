@@ -22,34 +22,6 @@
 //! They are written as data only, one variable of type `khipu.questions` whose parameters hold the
 //! text (`template`), the blanks (`fields`) and an optional date. Nothing in it is ever run.
 //!
-//! ## The format before 0.0.12
-//!
-//! Up to 0.0.11, a form was one `script` variable that ran Khipu through a helper the old engine
-//! called, `%CONFIG%\khipu-form.cmd`, with the trigger in hexadecimal as its second argument:
-//!
-//! ```yaml
-//! - trigger: ":cliente"
-//!   replace: "{{khipu}}"
-//!   vars:
-//!     - name: khipu
-//!       type: script
-//!       params:
-//!         args: ["%CONFIG%\\khipu-form.cmd", "3a636c69656e7465"]
-//!         trim: false
-//!         template: "Hola [[cliente]], …"
-//!         fields:
-//!           cliente: { type: text }
-//!           tono: { type: choice, values: [Formal, Cercano], default: Formal }
-//! ```
-//!
-//! They are recognized only when the wrapper is exactly what Khipu wrote — the helper's name and
-//! the expansion's own trigger — so a hand-written script never passes for a question. Nothing in
-//! them is run: the template and fields are read as data. On start, [`upgrade_questions`] rewrites
-//! every one of them in the new format, once; the copy in `.khipu/before-native-v1` keeps the
-//! originals. Until then (an import, a library put back by hand) one is still read where it is,
-//! and becomes the new format the moment it is edited or renamed ([`SimpleMatch::rename`]). The old
-//! shape is still what the v1 export writes, so a file exported here opens in an older Khipu.
-//!
 //! What does **not** go here: the window (`crate::screens::questions`), and the editor's half
 //! (`crate::app::draft`).
 use super::model::{SimpleMatch, VarEntry};
@@ -57,9 +29,7 @@ use serde_norway::{Mapping, Value};
 
 /// The one variable a form has, and what `replace` says to insert it.
 pub const VAR_NAME: &str = "khipu";
-const QUESTIONS: &str = "khipu.questions";
-/// The first argument of a form written before 0.0.12.
-const HELPER_ARG: &str = "%CONFIG%\\khipu-form.cmd";
+pub const QUESTIONS: &str = "khipu.questions";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FieldKind {
@@ -220,23 +190,6 @@ pub fn label(name: &str) -> String {
     }
 }
 
-/// The trigger as the helper's argument: hexadecimal, so no character of it can mean anything to
-/// the command line on the way through.
-pub fn encode_trigger(trigger: &str) -> String {
-    trigger.bytes().map(|b| format!("{b:02x}")).collect()
-}
-
-pub fn decode_trigger(hex: &str) -> Option<String> {
-    if !hex.len().is_multiple_of(2) {
-        return None;
-    }
-    let bytes: Option<Vec<u8>> = (0..hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
-        .collect();
-    String::from_utf8(bytes?).ok()
-}
-
 fn key(name: &str) -> Value {
     Value::String(name.to_string())
 }
@@ -250,20 +203,7 @@ pub struct Part {
 }
 
 impl FormSpec {
-    /// The variable this form is saved as, for the expansion answering to `trigger`.
-    pub fn to_var(&self, trigger: &str) -> VarEntry {
-        let mut var = self.questions();
-        var.var_type = "script".into();
-        var.params.insert(
-            key("args"),
-            Value::Sequence(vec![key(HELPER_ARG), key(&encode_trigger(trigger))]),
-        );
-        var.params.insert(key("trim"), Value::Bool(false));
-        var.inject_vars = Some(false);
-        var
-    }
-
-    /// Stored independently of the trigger, so renames cannot leave stale arguments.
+    /// The variable this form is saved as.
     pub fn questions(&self) -> VarEntry {
         let mut fields = Mapping::new();
         for field in &self.fields {
@@ -308,27 +248,17 @@ impl FormSpec {
         }
     }
 
-    /// Parse native data or the legacy wrapper. Never invoke an imported command.
+    /// The form `m` carries, if its one variable is exactly what [`questions`](Self::questions) writes.
     pub fn of(m: &SimpleMatch) -> Option<FormSpec> {
         let [var] = m.vars.as_slice() else {
             return None;
         };
-        if var.inject_vars == Some(true)
-            || m.replace.trim() != format!("{{{{{}}}}}", var.name)
-        {
-            return None;
-        }
-        if var.var_type == "script" {
-            let args = var.params.get("args")?.as_sequence()?;
-            if args.len() != 2 || args[0].as_str()? != HELPER_ARG {
-                return None;
-            }
-        } else if var.var_type != QUESTIONS {
+        if var.var_type != QUESTIONS || m.replace.trim() != format!("{{{{{}}}}}", var.name) {
             return None;
         }
         // Only the keys this module writes, so nothing someone added by hand is lost on a save.
         let known = var.params.keys().all(|k| {
-            matches!(k.as_str(), Some("args" | "trim" | "template" | "fields" | "date"))
+            matches!(k.as_str(), Some("template" | "fields" | "date"))
         });
         if !known {
             return None;
@@ -376,20 +306,8 @@ impl FormSpec {
             });
         }
         let spec = FormSpec { template, fields, date };
-        let expected = if var.var_type == QUESTIONS {
-            spec.questions()
-        } else {
-            // Folder renames can change the outer trigger before the next save.
-            // Check the complete original wrapper, including nested field metadata.
-            let original = decode_trigger(var.params.get("args")?.as_sequence()?.get(1)?.as_str()?)?;
-            let mut legacy = spec.to_var(&original);
-            legacy.inject_vars = var.inject_vars;
-            legacy
-        };
-        if expected != *var {
-            return None;
-        }
-        Some(spec)
+        // The whole variable, nested field metadata included, so a save drops nothing.
+        (spec.questions() == *var).then_some(spec)
     }
 
     /// The pieces of this form's text. See [`pieces`].
@@ -480,56 +398,10 @@ impl FormField {
     }
 }
 
-/// Rewrites every question written the 0.0.11 way as data, in place, and says how many. A
-/// `script` that is not exactly Khipu's own wrapper is left as it is (and stays unsupported).
-pub fn upgrade_questions(file: &mut super::model::MatchFile) -> usize {
-    let mut upgraded = 0;
-    for entry in &mut file.entries {
-        if let super::model::MatchEntry::Simple(m) = entry
-            && !m.is_native_form()
-            && let Some(spec) = crate::native_insert::form(m)
-        {
-            m.vars = vec![spec.questions()];
-            upgraded += 1;
-        }
-    }
-    upgraded
-}
-
 impl SimpleMatch {
-    /// Validate the legacy wrapper against the old trigger before changing it.
-    /// The live index, exported document and saved library must agree immediately.
-    pub fn rename(&mut self, trigger: &str) {
-        if !self.is_native_form()
-            && let Some(spec) = crate::native_insert::form(self)
-        {
-            self.vars = vec![spec.questions()];
-        }
-        self.trigger = trigger.to_owned();
-    }
-
-    pub fn is_native_form(&self) -> bool {
-        matches!(self.vars.as_slice(), [var] if var.var_type == QUESTIONS)
-    }
-
     /// The form this match carries, if it is one of ours. See [`FormSpec::of`].
     pub fn as_form(&self) -> Option<FormSpec> {
         FormSpec::of(self)
-    }
-
-    /// The match as it is written to disk: a form's argument re-derived from its trigger, so the
-    /// two can never disagree. Everything else is written as it is.
-    pub fn normalized(&self) -> SimpleMatch {
-        if self.is_native_form() {
-            return self.clone();
-        }
-        match self.as_form() {
-            Some(spec) => SimpleMatch {
-                vars: vec![spec.to_var(&self.trigger)],
-                ..self.clone()
-            },
-            None => self.clone(),
-        }
     }
 }
 
@@ -590,15 +462,6 @@ mod tests {
         assert_eq!(FormField::default().next_option("a"), None);
     }
 
-    #[test]
-    fn the_trigger_survives_its_trip_through_hex() {
-        for trigger in [":cliente", ":ñandú", "\"%&|<>^", ""] {
-            assert_eq!(decode_trigger(&encode_trigger(trigger)).as_deref(), Some(trigger));
-        }
-        assert_eq!(decode_trigger("3"), None);
-        assert_eq!(decode_trigger("zz"), None);
-    }
-
     fn form_match(trigger: &str) -> SimpleMatch {
         let spec = FormSpec {
             template: "Hola [[cliente]],\n[[mensaje]]\n[[tono]]".to_string(),
@@ -622,46 +485,48 @@ mod tests {
         SimpleMatch {
             trigger: trigger.to_string(),
             replace: format!("{{{{{VAR_NAME}}}}}"),
-            vars: vec![spec.to_var(trigger)],
+            vars: vec![spec.questions()],
             label: Some("Correo".into()),
         }
     }
 
     #[test]
-    fn native_questions_survive_rename_and_v1_exchange_without_losing_answers() {
+    fn questions_survive_a_rename_and_an_exchange_without_losing_answers() {
         use crate::{native_insert, transfer};
         let mut entry = form_match(";original");
         let spec = entry.as_form().unwrap();
-        entry.vars = vec![spec.questions()];
         entry.trigger = ";ñuevo".into();
         let mut file = MatchFile::default();
         file.entries.push(MatchEntry::Simple(entry));
         let raw = file.to_string_with_banner().unwrap();
-        assert!(raw.contains("khipu.questions"));
-        assert!(!raw.contains("script") && !raw.contains("args:") && !raw.contains(".cmd"));
         let back = MatchFile::from_str(&raw).unwrap();
         let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
         assert_eq!(native_insert::form(saved).as_ref(), Some(&spec));
         let mut export = transfer::build_export(&back.entries, |_| None, |_| false, |_| true);
-        assert_eq!(export.expansions[0].vars, vec![spec.to_var(";ñuevo")]);
+        assert_eq!(export.expansions[0].vars, vec![spec.questions()]);
         assert!(transfer::prepare_native(&[], &mut export).is_empty());
         let imported = transfer::merge(&[], export);
-        let [MatchEntry::Simple(old)] = imported.added.as_slice() else { panic!() };
-        assert_eq!(old.vars, vec![spec.questions()]);
-        assert_eq!(native_insert::form(old), Some(spec));
+        let [MatchEntry::Simple(came)] = imported.added.as_slice() else { panic!() };
+        assert_eq!(native_insert::form(came), Some(spec));
     }
 
     #[test]
-    fn unknown_nested_fields_and_lookalike_helpers_are_never_rewritten() {
+    fn unknown_nested_fields_and_scripts_are_never_questions() {
         let mut entry = form_match(";sample");
-        entry.vars[0].params.get_mut("args").unwrap().as_sequence_mut().unwrap()[0] =
-            key("other-khipu-form.cmd");
+        entry.vars[0].var_type = "script".into();
+        assert!(entry.as_form().is_none());
+        let mut entry = form_match(";sample");
+        entry.vars[0].inject_vars = Some(true);
         assert!(entry.as_form().is_none());
         let mut entry = form_match(";sample");
         entry.vars[0].params.get_mut("fields").unwrap().as_mapping_mut().unwrap()
             .insert(key("extra"), key("unknown"));
         assert!(entry.as_form().is_none());
-        assert_eq!(entry.normalized(), entry);
+        let mut file = MatchFile::default();
+        file.entries.push(MatchEntry::Simple(entry.clone()));
+        let back = MatchFile::from_str(&file.to_string_with_banner().unwrap()).unwrap();
+        let [MatchEntry::Simple(kept)] = back.entries.as_slice() else { panic!() };
+        assert_eq!(kept, &entry);
     }
 
     /// Written, read back from the text of a file, and recognised as the same form.
@@ -671,8 +536,7 @@ mod tests {
         let mut file = MatchFile::default();
         file.entries.push(MatchEntry::Simple(m.clone()));
         let text = file.to_string_with_banner().unwrap();
-        assert!(text.contains("khipu-form.cmd"), "{text}");
-        assert!(text.contains("inject_vars: false"), "{text}");
+        assert!(text.contains("type: khipu.questions"), "{text}");
         let back = MatchFile::from_str(&text).unwrap();
         let MatchEntry::Simple(read) = &back.entries[0] else {
             panic!("a form must load as an expansion the editor can open");
@@ -686,11 +550,10 @@ mod tests {
     }
 
     #[test]
-    fn native_engine_reads_an_existing_library_and_an_older_export_without_recreation() {
+    fn a_library_and_its_export_bring_back_the_same_expansions() {
         use crate::{native_insert, transfer};
         use crate::yaml::presets::DatePreset;
-        let mut old = form_match(";questions");
-        old.vars[0].inject_vars = None;
+        let form = form_match(";questions");
         let library = MatchFile { entries: vec![
             MatchEntry::Simple(SimpleMatch {
                 trigger: ";text".into(), label: Some("Texto".into()),
@@ -700,12 +563,12 @@ mod tests {
                 trigger: ";day".into(), label: None, replace: "{{day}}".into(),
                 vars: vec![DatePreset::IsoDateOnly.build_var("day", crate::i18n::Lang::Es)],
             }),
-            MatchEntry::Simple(old.clone()),
+            MatchEntry::Simple(form.clone()),
         ], ..MatchFile::default() };
         let export = transfer::build_export(&library.entries, |_| Some("Demo".into()),
             |t| t == ";day", |t| t == ";questions");
-        let original = serde_norway::to_string(&export).unwrap();
-        let imported = transfer::merge(&[], serde_norway::from_str(&original).unwrap());
+        let written = serde_norway::to_string(&export).unwrap();
+        let imported = transfer::merge(&[], serde_norway::from_str(&written).unwrap());
         assert_eq!(imported.skipped, 0);
         assert_eq!(imported.off, [";day"]);
         assert_eq!(imported.favorites, [";questions"]);
@@ -717,65 +580,19 @@ mod tests {
                 entries.as_slice() else { panic!("lost a Khipu expansion") };
             assert_eq!(text.literal_text().as_deref(), Some("Línea uno\n\nLínea dos"));
             assert_eq!(day.literal_text().unwrap().len(), 10);
-            assert_eq!(native_insert::form(questions).unwrap(), old.as_form().unwrap());
-            assert_eq!(questions.label, old.label);
+            assert_eq!(native_insert::form(questions), form.as_form());
+            assert_eq!(questions.label, form.label);
         }
-        old.vars[0].inject_vars = Some(true);
-        assert!(native_insert::form(&old).is_none());
     }
 
-    /// The start-up rewrite: old questions become data with the same text, blanks and date; a
-    /// lookalike script is left alone; and a second pass has nothing left to do.
-    #[test]
-    fn old_questions_are_rewritten_as_data_once_and_lookalikes_are_not() {
-        let mut lookalike = form_match(";otro");
-        lookalike.vars[0].params
-            .insert(key("args"), Value::Sequence(vec![Value::String("other.cmd".into()), Value::String("00".into())]));
-        let old = form_match(";pedido");
-        let before = crate::native_insert::form(&old).unwrap();
-        let mut file = MatchFile {
-            entries: vec![MatchEntry::Simple(old), MatchEntry::Simple(lookalike.clone())],
-            ..Default::default()
-        };
-        assert_eq!(upgrade_questions(&mut file), 1);
-        let MatchEntry::Simple(new) = &file.entries[0] else { panic!() };
-        assert!(new.is_native_form());
-        assert_eq!(crate::native_insert::form(new), Some(before));
-        let MatchEntry::Simple(kept) = &file.entries[1] else { panic!() };
-        assert_eq!(kept, &lookalike);
-        assert_eq!(upgrade_questions(&mut file), 0);
-    }
-
-    /// A form saved before `inject_vars` was written still opens as one, and a variable with a key
-    /// Khipu does not know keeps the whole expansion out of the editor, and the key in the file.
+    /// A variable with a key Khipu does not know keeps the whole expansion out of the editor, and
+    /// the key in the file.
     #[test]
     fn a_var_key_khipu_does_not_know_is_kept() {
-        let mut old = form_match(":cliente");
-        old.vars[0].inject_vars = None;
-        assert!(old.as_form().is_some());
-
         let yaml = "matches:\n- trigger: ':x'\n  replace: '{{a}} {{b}}'\n  vars:\n  - name: a\n    type: clipboard\n  - name: b\n    type: echo\n    depends_on: [a]\n    params: {echo: hola}\n";
         let file = MatchFile::from_str(yaml).unwrap();
         assert!(matches!(file.entries[0], MatchEntry::Advanced(_)));
         assert!(file.to_string_with_banner().unwrap().contains("depends_on"));
-    }
-
-    /// Renaming a legacy question must keep it usable before and after a restart.
-    #[test]
-    fn the_argument_follows_the_trigger_when_written() {
-        let mut m = form_match(":cliente");
-        let spec = m.as_form().unwrap();
-        m.rename("//cliente");
-        assert!(m.is_native_form());
-        assert_eq!(crate::native_insert::form(&m).as_ref(), Some(&spec));
-        let mut file = MatchFile::default();
-        file.entries.push(MatchEntry::Simple(m));
-        let text = file.to_string_with_banner().unwrap();
-        assert!(!text.contains("script") && !text.contains(".cmd"));
-        assert!(!text.contains(&encode_trigger(":cliente")), "{text}");
-        let back = MatchFile::from_str(&text).unwrap();
-        let MatchEntry::Simple(saved) = &back.entries[0] else { panic!() };
-        assert_eq!(crate::native_insert::form(saved), Some(spec));
     }
 
     /// Anything added by hand that this module does not write keeps the match out of the editor,
@@ -803,7 +620,7 @@ mod tests {
         spec.template = "[[cliente]], {{fecha}}".into();
         spec.fields.truncate(1);
         spec.date = Some(super::super::presets::DatePreset::IsoDateOnly.build_var("fecha", crate::i18n::Lang::Es));
-        m.vars = vec![spec.to_var(":c")];
+        m.vars = vec![spec.questions()];
         let back = m.as_form().unwrap();
         assert_eq!(back, spec);
         let today = crate::datefmt::sample("%Y-%m-%d", None, crate::i18n::Lang::Es);

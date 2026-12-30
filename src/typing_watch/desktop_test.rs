@@ -329,7 +329,7 @@ fn desktop_round_trip() {
     let entry = SimpleMatch {
         trigger: TRIGGER.into(),
         replace: "{{khipu}}".into(),
-        vars: vec![sample().to_var(TRIGGER)],
+        vars: vec![sample().questions()],
         label: None,
     };
     let file = MatchFile {
@@ -614,7 +614,7 @@ fn save_as(fixture: &mut Fixture, uia: &IUIAutomation) {
                     "fecha", "%H-%M", None, lang,
                 )],
             ),
-            _ => ("{{khipu}}", vec![spec.to_var(TRIGGER)]),
+            _ => ("{{khipu}}", vec![spec.questions()]),
         };
         let entry = SimpleMatch {
             trigger: TRIGGER.into(),

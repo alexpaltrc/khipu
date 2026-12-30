@@ -5,6 +5,13 @@ was published.
 
 ## Unreleased
 
+### Removed
+
+- What was left of 0.0.11: moving its library in from `.espanso/`, the `before-native-v1` copy, rewriting its
+  questions at every start, its exports, and Khipu Dev waiting for it to close. A folder from 0.0.11 has to be
+  opened once with any version from 0.0.12 to 0.0.14 before this one; nothing in it is deleted. Exports made up
+  to 0.0.14 still come in, questions included.
+
 ## 0.0.14 — 2026-12-29
 
 ### Added

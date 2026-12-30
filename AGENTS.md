@@ -1,8 +1,7 @@
 # Khipu
 
-Expansor de texto para Windows (Rust + GPUI), con motor propio desde la 0.0.12: el paquete es un solo
-programa, `Khipu.exe`. Hasta la 0.0.11 era una ventana para espanso; de eso solo quedan los
-nombres heredados que lista `docs/arquitectura.md`.
+Expansor de texto para Windows (Rust + GPUI), con motor propio: el paquete es un solo programa,
+`Khipu.exe`.
 El repo es `github.com/alexpaltrc/khipu`.
 
 Estas son las reglas para trabajar en esta app. Las leen Claude Code (por `CLAUDE.md`, que solo
@@ -11,7 +10,7 @@ importa este archivo) y Codex, en el equipo del autor y en la nube.
 ## Dónde está cada cosa
 
 - `docs/producto.md`: para quién es Khipu, qué hace y qué no hará.
-- `docs/arquitectura.md`: cómo funciona, dónde se guarda cada cosa, los nombres heredados y el mapa del código.
+- `docs/arquitectura.md`: cómo funciona, dónde se guarda cada cosa y el mapa del código.
 - `docs/identidad.md`: el nombre y las palabras de la app. Se mira antes de escribir cualquier texto.
 - `docs/decisions/`: lo que costó decidir y lo que se probó. Se mira antes de intentar algo, y se anota ahí
   también lo que falló: un archivo por tema, `AAAA-MM-DD-tema.md`.
@@ -79,8 +78,6 @@ Dos copias instaladas, ambas MSIX, con identidad y datos propios. Nunca se abre 
   solo en el equipo del autor (`packaging/trust-dev-cert.ps1`); sin modo de desarrollador.
 - **Pueden estar abiertas a la vez** desde la 0.0.12 (`coexist.rs`): mientras Dev está abierta,
   la estable se hace a un lado (no expande y suelta Alt + Espacio) y vuelve sola al cerrarse Dev.
-  Junto a una estable 0.0.11, Dev no abre: esa no sabe hacerse a un lado, y la cierra quien la
-  usa, no el asistente.
 - **Actualizar Dev**: `packaging/update-dev.ps1` (`git pull`, compila, firma, instala encima con
   el cuarto número +1). Al terminar cualquier cambio en Windows, correrlo con `-NoPull`. No la
   abre; si el asistente la cerró y estaba abierta, la vuelve a abrir.

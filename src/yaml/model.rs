@@ -76,8 +76,6 @@ pub struct SimpleMatch {
 }
 
 impl SimpleMatch {
-    // A recognizable template with modified command arguments must not be
-    // normalized into a trusted question by an unrelated library save.
     fn editable_questions(&self) -> bool {
         crate::native_insert::form(self).is_some()
     }
@@ -295,14 +293,11 @@ fn to_value(entry: &MatchEntry) -> Result<Value, serde_norway::Error> {
             serde_norway::to_value(m)
         }
         MatchEntry::Simple(m) => {
-            // A form's argument is re-derived from its trigger here, the one door every match
-            // leaves by. See [`super::form`].
-            let m = m.normalized();
             let raw = SimpleMatchRaw {
-                trigger: m.trigger,
+                trigger: m.trigger.clone(),
                 replace: windows_lines(&m.replace),
-                vars: m.vars,
-                label: m.label,
+                vars: m.vars.clone(),
+                label: m.label.clone(),
                 extra: Mapping::new(),
             };
             serde_norway::to_value(&raw)

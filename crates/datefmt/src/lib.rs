@@ -22,9 +22,6 @@
 //! that produced it. One formatter for both, so the preview and the expansion agree letter for
 //! letter. Nobody should have to learn strftime to know what they just created.
 //!
-//! The month and weekday names match what 0.0.11 and earlier wrote for the same file, accents and
-//! all, so a date expansion carried over from them comes out exactly as it did.
-//!
 //! Only the specifiers the app's own presets use, plus the handful anyone is likely to reach for in
 //! a custom format, are understood. Anything else is left in the text exactly as written, so an
 //! unknown code shows up as itself instead of being quietly guessed at.
@@ -33,9 +30,7 @@ use khipu_i18n::Lang;
 
 /// The BCP-47 tag written into the expansion's `locale` parameter.
 ///
-/// The hyphenated form (`es-ES`), which every version has written and read. The underscored one
-/// (`es_ES`) was silently read as English by 0.0.11 and earlier, which is the sort of thing that
-/// looks like it works right up until somebody's date comes out in the wrong language.
+/// Always the hyphenated form (`es-ES`), never the underscored one (`es_ES`).
 pub fn locale_tag(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "en-US",

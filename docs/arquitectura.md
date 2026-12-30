@@ -29,25 +29,10 @@ El porqué de lo que costó decidir está en [`decisions/`](decisions/).
 ## Dónde se guarda cada cosa
 
 Todo lo de Khipu vive en `.khipu/`: la biblioteca en `.khipu/library/` (`expansions.yml` y
-`expansions-off.yml`), `settings.json` y `backups/`. Lo que todavía dice «espanso» es solo el
-paso desde la 0.0.11:
+`expansions-off.yml`), `settings.json` y `backups/`.
 
-- `.espanso/`: la carpeta de la 0.0.11. La 0.0.12 copia su biblioteca a `.khipu/library/` una vez,
-  al arrancar (`install.rs`, único sitio que conoce esas rutas), y no la vuelve a leer, cambiar ni
-  borrar, para que volver a la 0.0.11 funcione. Con ella se avisa de otros `.yml` que había ahí.
-- `.khipu/before-native-v1/`: la copia intacta de antes del primer arranque de la 0.0.12. No rota.
-- `espanso_manager_export` en `transfer.rs`: las exportaciones antiguas siguen importándose.
-- Preguntas de la 0.0.11 (`script` con `khipu-form.cmd`): se reescriben como datos al arrancar
-  (`yaml/form.rs`, `upgrade_questions`); nunca se ejecutan. La exportación v1 las sigue
-  escribiendo así para versiones viejas.
-
-**Se quedan** el paso de `.espanso/` a `.khipu/library/` y la lectura del formato viejo de preguntas:
-quien salta directamente desde la 0.0.11 trae las dos cosas, y sin la segunda sus preguntas dejarían de
-funcionar. `.espanso/` misma no se borra nunca desde la app.
-
-Desde la 0.0.14 ya no se busca el motor que una copia de la 0.0.11 dejara abierto ni su entrada de
-inicio con el nombre viejo («Espanso Manager»): quien salte desde ahí con la portable cierra antes la
-versión vieja.
+Una exportación hecha hasta la 0.0.14 trae las preguntas escritas de otra forma: al importarla se leen como
+datos (`transfer.rs`, `questions_as_data`) y nunca se ejecuta nada de ella.
 
 ## Mapa del código
 
@@ -59,7 +44,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | Archivo | Qué manda |
 |---|---|
 | `main.rs` | El orden del arranque: idioma → vuelta tras un fallo → mutex de instancia única → biblioteca → icono de la bandeja → `shell::run` |
-| `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, la copia `before-native-v1` y la mudanza de la biblioteca desde la 0.0.11, y los archivos de expansiones que no se mudan |
+| `install.rs` | Portable o instalada (MSIX): dónde están los recursos y los datos, y que no se arranque con una biblioteca vacía si la de siempre no está |
 | `crash.rs` | Volver a la bandeja tras un fallo, tres veces como mucho. No escribe nada |
 | `instance.rs` | Una sola copia a la vez, y la segunda le pide a la primera que se muestre |
 | `coexist.rs` | Khipu y Khipu Dev abiertas a la vez: la estable se hace a un lado mientras Dev está abierta |
@@ -110,7 +95,7 @@ sostiene y qué **no** va ahí. Léela antes de editar el archivo; esta tabla es
 | `yaml/recover.rs` | Si al arrancar la biblioteca está dañada, volver a la última copia sana y apartar lo dañado con otro nombre |
 | `yaml/presets.rs` · `crates/datefmt` | Los cuatro formatos de fecha, y la vista previa en vivo de cualquier formato |
 | `yaml/date_blocks.rs` | Un formato de fecha como bloques, ida y vuelta |
-| `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`), y la lectura sin ejecutar del formato de la 0.0.11 |
+| `yaml/form.rs` | Expansiones con preguntas (`khipu.questions`) |
 | `folders.rs` | Carpetas, a dónde se puede mover y cambios de prefijo, derivados de los disparadores reales; los planes no tocan disco |
 | `transfer.rs` | Exportar e importar entre máquinas |
 

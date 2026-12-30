@@ -537,30 +537,28 @@ mod tests {
     }
 
     #[test]
-    fn old_questions_follow_a_prefix_change_in_the_live_index_and_after_restart() {
+    fn questions_follow_a_prefix_change_in_the_live_index_and_after_restart() {
         use crate::yaml::model::{MatchEntry, MatchFile};
         use crate::transfer::{build_export, library_issues, prepare_native};
-        // Frozen input using Khipu's v1 wrapper, independent of today's writer.
+        // Frozen input, independent of today's writer.
         let source = r#"matches:
 - trigger: ';b'
   replace: '{{khipu}}'
   label: Pedido
   vars:
   - name: khipu
-    type: script
+    type: khipu.questions
     params:
-      args: ['%CONFIG%\khipu-form.cmd', '3b62']
-      trim: false
       template: '{{day}} [[name]] [[size]]'
-      date: {name: day, format: '%Y-%m-%d'}
       fields:
         name: {type: text, multiline: true}
         size: {type: choice, values: [Small, Large], default: Small}
+      date: {name: day, format: '%Y-%m-%d'}
 "#;
         let mut file = MatchFile::from_str(source).unwrap();
         let MatchEntry::Simple(m) = &mut file.entries[0] else { panic!() };
         let spec = crate::native_insert::form(m).unwrap();
-        m.rename(";ñuevo");
+        m.trigger = ";ñuevo".into();
         let verify = |lib: &MatchFile| {
             assert!(library_issues(lib).is_empty());
             let index = Library::new(lib, &[]);
@@ -577,21 +575,18 @@ mod tests {
             assert_eq!(export.expansions[0].vars, vec![spec.questions()]);
         };
         verify(&file);
-        let text = file.to_string_with_banner().unwrap();
-        assert!(!text.contains(".cmd") && !text.contains("script"));
-        verify(&MatchFile::from_str(&text).unwrap());
+        verify(&MatchFile::from_str(&file.to_string_with_banner().unwrap()).unwrap());
 
-        // A structurally valid wrapper belonging to a different shortcut is
-        // never repaired into a trusted form during an unrelated save.
-        let mismatch = source.replace("';b'", "';wrong'");
-        let mut incompatible = MatchFile::from_str(&mismatch).unwrap();
+        // A script that carries the same questions is never repaired into a trusted form during
+        // an unrelated save.
+        let script = source.replace("type: khipu.questions", "type: script");
+        let mut incompatible = MatchFile::from_str(&script).unwrap();
         assert_eq!(library_issues(&incompatible).len(), 1);
         incompatible.entries.extend(file.entries);
-        let saved = incompatible.to_string_with_banner().unwrap();
-        let reopened = MatchFile::from_str(&saved).unwrap();
+        let reopened = MatchFile::from_str(&incompatible.to_string_with_banner().unwrap()).unwrap();
         assert_eq!(library_issues(&reopened).len(), 1);
         let MatchEntry::Simple(kept) = &reopened.entries[0] else { panic!() };
-        assert_eq!(kept.vars[0].params["args"][1].as_str(), Some("3b62"));
+        assert_eq!(kept.vars[0].var_type, "script");
         assert!(!supported(&reopened.entries[0]));
     }
 
@@ -606,10 +601,9 @@ mod tests {
         };
         let mut file = MatchFile::default();
         for name in [";testformat", ";off", ";external"] {
-            let mut var = spec.to_var(name);
+            let mut var = spec.questions();
             if name == ";external" {
-                var.params.get_mut("args").unwrap().as_sequence_mut().unwrap()[0] =
-                    serde_norway::Value::String("unknown.cmd".into());
+                var.var_type = "script".into();
             }
             file.entries.push(MatchEntry::Simple(SimpleMatch {
                 trigger: name.into(), replace: "{{khipu}}".into(), label: None, vars: vec![var],

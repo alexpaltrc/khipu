@@ -23,8 +23,7 @@
 //! Each copy holds its own instance mutex ([`INSTANCE`] and [`DEV_INSTANCE`]). Everything else is
 //! named objects in the session ([`NAMES`]), so no copy needs to know where the other is installed:
 //!
-//! - The everyday copy creates `steps_aside`, which says it knows how to step aside. 0.0.11 did
-//!   not, so Dev still refuses to open beside it: two engines would expand every trigger twice.
+//! - The everyday copy creates `steps_aside`, which tells Dev there is a copy to wait for.
 //! - Dev owns its mutex for its whole life and, once it holds it, sets `dev_started`.
 //! - The everyday copy waits on that event in one thread. When Dev's mutex exists it steps aside,
 //!   sets `aside` so Dev knows the shortcut is free, and waits on Dev's mutex: Windows hands it
@@ -42,14 +41,13 @@ use windows::Win32::System::Threading::{
     SYNCHRONIZATION_SYNCHRONIZE, SetEvent, WaitForSingleObject,
 };
 
-/// The everyday copy's instance mutex: the Store's and the portable one's, as every version had it.
+/// The everyday copy's instance mutex: the Store's and the portable one's.
 pub const INSTANCE: &str = "Local\\Khipu-SingleInstance-9f3d2b7a";
 /// Khipu Dev's own, owned by it for as long as it runs.
 pub const DEV_INSTANCE: &str = "Local\\Khipu-Dev-SingleInstance-9f3d2b7a";
 
 /// Every name the two copies meet at. Only the tests use others, so they never meet a real copy.
 struct Names {
-    instance: &'static str,
     dev_instance: &'static str,
     steps_aside: &'static str,
     dev_started: &'static str,
@@ -57,7 +55,6 @@ struct Names {
 }
 
 const NAMES: Names = Names {
-    instance: INSTANCE,
     dev_instance: DEV_INSTANCE,
     steps_aside: "Local\\Khipu-StepsAsideForDev",
     dev_started: "Local\\Khipu-DevStarted",
@@ -79,15 +76,12 @@ fn exists(name: &str) -> bool {
     }
 }
 
-/// Dev, once it owns its mutex. False when an everyday copy is open that cannot step aside.
-pub fn dev_arrives() -> bool {
-    arrive(&NAMES)
+/// Dev, once it owns its mutex: tells the everyday copy, and waits for it to step aside.
+pub fn dev_arrives() {
+    arrive(&NAMES);
 }
 
-fn arrive(names: &Names) -> bool {
-    if exists(names.instance) && !exists(names.steps_aside) {
-        return false;
-    }
+fn arrive(names: &Names) {
     let started = wide(names.dev_started);
     let aside = wide(names.aside);
     unsafe {
@@ -102,11 +96,10 @@ fn arrive(names: &Names) -> bool {
             let _ = CloseHandle(event);
         }
     }
-    true
 }
 
 /// The everyday copy, once it holds its own mutex: from now on, steps aside whenever Dev is open.
-/// If any of it cannot be set up the copy simply never steps aside, which is how 0.0.11 behaved.
+/// If any of it cannot be set up the copy simply never steps aside.
 pub fn watch_for_dev() {
     watch(&NAMES, |aside| {
         crate::typing_watch::set_yielded(aside);
@@ -161,18 +154,17 @@ mod tests {
 
     /// A Dev that owns its mutex on a thread of its own, and ends without letting go, the way a
     /// process that exits does.
-    fn dev(names: &'static Names) -> (mpsc::Sender<()>, std::thread::JoinHandle<bool>) {
+    fn dev(names: &'static Names) -> (mpsc::Sender<()>, std::thread::JoinHandle<()>) {
         let (quit, wait) = mpsc::channel();
         let (ready, owned) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             let name = wide(names.dev_instance);
             let mutex = unsafe { CreateMutexW(None, true, PCWSTR(name.as_ptr())) }.unwrap();
-            let arrived = arrive(names);
+            arrive(names);
             ready.send(()).unwrap();
             let _ = wait.recv();
             // What a process's exit does: its handle closes, and the mutex is left abandoned.
             unsafe { CloseHandle(mutex) }.unwrap();
-            arrived
         });
         owned.recv().unwrap();
         (quit, thread)
@@ -191,14 +183,11 @@ mod tests {
     #[test]
     fn the_everyday_copy_steps_aside_while_dev_is_open_and_comes_back() {
         static TEST: Names = Names {
-            instance: "Local\\Khipu-Test-Instance-coexist",
             dev_instance: "Local\\Khipu-Test-Dev-coexist",
             steps_aside: "Local\\Khipu-Test-StepsAside-coexist",
             dev_started: "Local\\Khipu-Test-DevStarted-coexist",
             aside: "Local\\Khipu-Test-Aside-coexist",
         };
-        let name = wide(TEST.instance);
-        let _everyday = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.unwrap();
         let log = Arc::new(Mutex::new(Vec::new()));
         let seen = log.clone();
         watch(&TEST, move |aside| seen.lock().unwrap().push(aside));
@@ -207,25 +196,9 @@ mod tests {
             // Already aside when Dev's start-up returns: it waited for that.
             assert!(*log.lock().unwrap().last().unwrap(), "round {round}");
             drop(quit);
-            assert!(thread.join().unwrap());
+            thread.join().unwrap();
             assert_eq!(settle(&log, round * 2).last(), Some(&false), "round {round}");
         }
         assert_eq!(*log.lock().unwrap(), [true, false, true, false]);
-    }
-
-    /// An everyday copy that cannot step aside (0.0.11) keeps Dev from opening.
-    #[test]
-    fn dev_stays_closed_beside_a_copy_that_cannot_step_aside() {
-        static OLD: Names = Names {
-            instance: "Local\\Khipu-Test-Instance-old",
-            dev_instance: "Local\\Khipu-Test-Dev-old",
-            steps_aside: "Local\\Khipu-Test-StepsAside-old",
-            dev_started: "Local\\Khipu-Test-DevStarted-old",
-            aside: "Local\\Khipu-Test-Aside-old",
-        };
-        assert!(arrive(&OLD), "nothing open: Dev opens");
-        let name = wide(OLD.instance);
-        let _old = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.unwrap();
-        assert!(!arrive(&OLD));
     }
 }

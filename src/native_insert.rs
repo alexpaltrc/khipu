@@ -35,17 +35,9 @@ pub fn expansion_lines(text: &str) -> String {
     text.replace("\r\r\n", "\n").replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Interpret only a form Khipu could have written, including the exact helper arguments.
+/// The form an entry carries, if its date can be written too.
 pub fn form(entry: &crate::yaml::model::SimpleMatch) -> Option<crate::yaml::form::FormSpec> {
     let spec = entry.as_form()?;
-    let mut canonical = if entry.is_native_form() { spec.questions() } else { spec.to_var(&entry.trigger) };
-    // Early Khipu forms predate this flag. Still require the exact helper and arguments.
-    if entry.vars.first()?.inject_vars.is_none() {
-        canonical.inject_vars = None;
-    }
-    if entry.vars.first()? != &canonical {
-        return None;
-    }
     if let Some(date) = &spec.date {
         let sample = crate::yaml::model::SimpleMatch {
             trigger: String::new(),
@@ -463,7 +455,7 @@ mod tests {
         let mut entry = SimpleMatch {
             trigger: ":demo".into(),
             replace: "{{khipu}}".into(),
-            vars: vec![spec.to_var(":demo")],
+            vars: vec![spec.questions()],
             label: None,
         };
         let resolved = form(&entry).unwrap();
@@ -538,12 +530,8 @@ mod tests {
             assert!(unchanged);
         }
 
-        entry.vars[0]
-            .params
-            .get_mut("args")
-            .unwrap()
-            .as_sequence_mut()
-            .unwrap()[0] = serde_norway::Value::String("other-khipu-form.cmd".into());
+        // Something to run is never taken for questions.
+        entry.vars[0].var_type = "script".into();
         assert!(form(&entry).is_none());
     }
 }

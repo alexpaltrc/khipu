@@ -129,7 +129,7 @@ pub static FIL: Strings = Strings {
     import_bad_trigger: "Wala o mali ang trigger",
     upgrade_review: "Mga expansion na susuriin",
     upgrade_details: "Napanatili ang mga ito pero maaaring hindi gumana ang mga trigger. Puwede mong tingnan ulit sa Mga Setting.",
-    upgrade_failed: "Hindi mabuksan nang ligtas ang mga expansion mo. Nasa dating lugar ang mga orihinal na file. Suriin ang access at espasyo at buksan muli ang Khipu.\n\n{err}",
+    library_unavailable: "Hindi mabuksan nang ligtas ang mga expansion mo. Nasa dating lugar ang mga orihinal na file. Suriin ang access at espasyo at buksan muli ang Khipu.\n\n{err}",
     window_failed: "Hindi mabuksan ng Khipu ang window nito. I-restart ang computer at buksan muli ang Khipu. Kung ayaw pa rin, i-update ang driver ng graphics card mo.",
     import_edge_space: "May espasyo sa simula o dulo ng trigger",
     import_command: "Panlabas na utos",
@@ -214,5 +214,4 @@ pub static FIL: Strings = Strings {
     panic_title: "Nakaranas ang Khipu ng hindi inaasahang error",
     panic_body: "Kinailangang magsara ng Khipu, pero ligtas ang mga na-save mong expansion. Buksan ito ulit para magpatuloy.",
     native_tray_error: "Hindi maipakita ng Khipu ang icon nito sa tabi ng orasan ({err}). Naka-off ang mga expansion. Buksan muli ang Khipu.",
-    unread_libraries: "Nasa ibang mga file ang ilan sa mga expansion mo na hindi binabasa ng Khipu: {files}.\n\nNakatago pa rin ang mga ito gaya ng dati. Para gamitin ang mga ito, piliin ang “I-import” sa Mga setting at buksan ang bawat isa mula sa folder na ito:\n{folder}",
 };

@@ -75,10 +75,9 @@ fn newest_healthy(backups_dir: &Path) -> Option<(Copy, MatchFile)> {
             let name = entry.file_name().into_string().ok()?;
             let (stamp, turn) = name.split_once('-').unwrap_or((&name, "1"));
             let order = (stamp.parse::<u64>().ok()?, turn.parse::<u64>().ok()?);
-            // The second name of each is the one it had until 0.0.11.
-            let named = |names: [&str; 2]| files.iter().find(|file| names.iter().any(|name| file.ends_with(name))).cloned();
+            let named = |name: &str| files.iter().find(|file| file.ends_with(name)).cloned();
             let taken = UNIX_EPOCH.checked_add(Duration::from_secs(order.0))?;
-            Some((order, Copy { taken, base: named([LIBRARY_FILE, "base.yml"])?, off: named([OFF_FILE, "_disabled.yml"]) }))
+            Some((order, Copy { taken, base: named(LIBRARY_FILE)?, off: named(OFF_FILE) }))
         })
         .collect();
     found.sort_by_key(|(order, _)| std::cmp::Reverse(*order));
@@ -236,7 +235,7 @@ mod tests {
     fn a_damaged_backup_is_passed_over() {
         let home = Home::new("backup-damaged");
         std::fs::write(home.live(LIBRARY_FILE), DAMAGED).unwrap();
-        home.backup("100", &[("base.yml", &library(";old"))]);
+        home.backup("100", &[(LIBRARY_FILE, &library(";old"))]);
         home.backup("200", &[(LIBRARY_FILE, &library(";half")), (OFF_FILE, DAMAGED)]);
         home.backup("300", &[(LIBRARY_FILE, "")]);
         home.backup("400", &[(LIBRARY_FILE, DAMAGED)]);

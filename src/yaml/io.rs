@@ -360,9 +360,8 @@ pub(super) fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>>
     if !ordinary(entry) {
         return None;
     }
-    if entry.file_type().ok()?.is_file() {
-        let (file, stamp) = name.strip_suffix(".bak")?.rsplit_once('.')?;
-        return (matches!(file, "base.yml" | "_disabled.yml") && number(stamp)).then(Vec::new);
+    if !entry.file_type().ok()?.is_dir() {
+        return None;
     }
     let (stamp, suffix) = name.split_once('-').unwrap_or((&name, "1"));
     if !number(stamp) || !number(suffix) {
@@ -372,7 +371,7 @@ pub(super) fn backup_contents(entry: &std::fs::DirEntry) -> Option<Vec<PathBuf>>
     for child in std::fs::read_dir(entry.path()).ok()? {
         let child = child.ok()?;
         if !ordinary(&child) || !child.file_type().ok()?.is_file()
-            || !matches!(child.file_name().to_str()?, "base.yml" | "_disabled.yml" | super::model::LIBRARY_FILE | super::model::OFF_FILE)
+            || !matches!(child.file_name().to_str()?, super::model::LIBRARY_FILE | super::model::OFF_FILE)
         {
             return None;
         }
@@ -397,14 +396,10 @@ fn prune_old_backups(backups_dir: &Path, newest: &Path, keep: usize) -> std::io:
         .filter_map(|(_, e)| Some((e.path(), backup_contents(&e)?)))
         .skip(older)
     {
-        if files.is_empty() {
-            let _ = std::fs::remove_file(path);
-        } else {
-            for file in files {
-                let _ = std::fs::remove_file(file);
-            }
-            let _ = std::fs::remove_dir(path);
+        for file in files {
+            let _ = std::fs::remove_file(file);
         }
+        let _ = std::fs::remove_dir(path);
     }
     Ok(())
 }
@@ -412,7 +407,7 @@ fn prune_old_backups(backups_dir: &Path, newest: &Path, keep: usize) -> std::io:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::yaml::model::SimpleMatch;
+    use crate::yaml::model::{LIBRARY_FILE, SimpleMatch};
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("khipu-test-{name}"));
@@ -434,12 +429,12 @@ mod tests {
         }
     }
 
+    /// Frozen as 0.0.14 exported it, when questions still named a helper beside them.
     #[test]
-    fn legacy_exchange_survives_native_import_save_and_reopen() {
+    fn an_export_from_0_0_14_survives_import_save_and_reopen() {
         use crate::{native_insert, transfer};
-        // Fixed v1 fixture, independent of the current writer. Include a duplicate,
-        // a blocked command, a disabled date and a dated question with a choice.
-        let source = r#"espanso_manager_export: 1
+        // A duplicate, a blocked command, a disabled date and a dated question with a choice.
+        let source = r#"khipu_export: 1
 expansions:
 - trigger: ';a'
   replace: keep
@@ -472,7 +467,7 @@ expansions:
   vars:
     - {name: x, type: shell, params: {}}
 "#;
-        let dir = scratch("native-legacy-exchange");
+        let dir = scratch("exchange-0014");
         let original = dir.join("v1.yml");
         std::fs::write(&original, source).unwrap();
         let mut library = one_match(";a");
@@ -486,7 +481,7 @@ expansions:
         assert_eq!(merged.folders.last(), Some(&(";d".into(), Some("Demo".into()))));
         library.entries.extend(merged.added);
         library.off.extend(merged.off);
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         save(&path, &library, &dir.join("backups")).unwrap();
         let reopened = load(&path).unwrap();
         assert!(reopened.is_off(";c"));
@@ -499,7 +494,7 @@ expansions:
         assert_eq!(find(";b").literal_text().as_deref(), Some("one\n\ntwo"));
         assert_eq!(find(";c").literal_text().unwrap().len(), 10);
         let questions = find(";d");
-        assert!(questions.is_native_form());
+        assert_eq!(questions.vars[0].var_type, "khipu.questions");
         assert_eq!(questions.label.as_deref(), Some("Demo"));
         let spec = native_insert::form(questions).unwrap();
         assert_eq!(spec.fields[1].default, "Small");
@@ -513,7 +508,7 @@ expansions:
     #[test]
     fn a_save_leaves_a_readable_file_and_no_scratch_file_beside_it() {
         let dir = scratch("save");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
 
         save(&path, &one_match(":uno"), &dir.join("backups")).unwrap();
 
@@ -528,7 +523,7 @@ expansions:
     #[test]
     fn saving_over_an_existing_file_replaces_it_and_keeps_a_backup() {
         let dir = scratch("backup");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let backups = dir.join("backups");
 
         save(&path, &one_match(":uno"), &backups).unwrap();
@@ -539,7 +534,7 @@ expansions:
 
         let kept: Vec<_> = std::fs::read_dir(&backups).unwrap().flatten().collect();
         assert_eq!(kept.len(), 1, "the first version should have been kept");
-        let previous = std::fs::read_to_string(kept[0].path().join("base.yml")).unwrap();
+        let previous = std::fs::read_to_string(kept[0].path().join(LIBRARY_FILE)).unwrap();
         assert!(previous.contains(":uno"), "backup holds the previous file");
     }
 
@@ -548,7 +543,7 @@ expansions:
     #[test]
     fn a_save_that_touches_both_files_leaves_one_backup_with_both() {
         let dir = scratch("onebackup");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let backups = dir.join("backups");
         let mut mf = two_matches();
         mf.off.insert(":dos".to_string());
@@ -562,9 +557,9 @@ expansions:
         assert_eq!(kept.len(), 1, "one save, one backup");
         let folder = kept[0].path();
         assert!(folder.is_dir());
-        let base = std::fs::read_to_string(folder.join("base.yml")).unwrap();
+        let base = std::fs::read_to_string(folder.join(LIBRARY_FILE)).unwrap();
         let off = std::fs::read_to_string(folder.join(crate::yaml::model::OFF_FILE)).unwrap();
-        assert!(base.contains(":uno") && !base.contains(":dos"), "base.yml as it was");
+        assert!(base.contains(":uno") && !base.contains(":dos"), "the library as it was");
         assert!(off.contains(":dos") && !off.contains(":uno"), "and its switched-off file with it");
     }
 
@@ -573,7 +568,7 @@ expansions:
     #[test]
     fn saves_in_the_same_second_keep_separate_backups() {
         let dir = scratch("samesecond");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let backups = dir.join("backups");
         save(&path, &one_match(":uno"), &backups).unwrap();
         save(&path, &one_match(":dos"), &backups).unwrap();
@@ -600,7 +595,7 @@ expansions:
         let dir = scratch("rotation-boundaries");
         let mixed = dir.join("100-2");
         std::fs::create_dir(&mixed).unwrap();
-        let foreign = [dir.join("notes.txt"), dir.join("project.1.bak"), mixed.join("base.yml"), mixed.join("notes.txt")];
+        let foreign = [dir.join("notes.txt"), dir.join("project.1.bak"), mixed.join(LIBRARY_FILE), mixed.join("notes.txt")];
         for path in &foreign {
             std::fs::write(path, "keep").unwrap();
         }
@@ -619,26 +614,24 @@ expansions:
     }
 
     #[test]
-    fn pruning_counts_folders_and_old_loose_files_alike() {
+    fn pruning_keeps_the_newest_backups() {
         let dir = scratch("prune");
         let backups = dir.join("backups");
         std::fs::create_dir_all(&backups).unwrap();
-        std::fs::write(backups.join("base.yml.1.bak"), "old").unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(30));
-        for i in 0..3 {
+        for i in 0..4 {
             let folder = backups.join(format!("10{i}"));
             std::fs::create_dir(&folder).unwrap();
-            std::fs::write(folder.join("base.yml"), "x").unwrap();
+            std::fs::write(folder.join(LIBRARY_FILE), "x").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
-        prune_old_backups(&backups, &backups.join("102"), 2).unwrap();
+        prune_old_backups(&backups, &backups.join("103"), 2).unwrap();
         let mut left: Vec<String> = std::fs::read_dir(&backups)
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         left.sort();
-        assert_eq!(left, ["101", "102"]);
+        assert_eq!(left, ["102", "103"]);
     }
 
     /// Validation runs before anything touches the disk, so a rejected save leaves the stored file
@@ -646,7 +639,7 @@ expansions:
     #[test]
     fn a_rejected_save_does_not_touch_the_stored_file() {
         let dir = scratch("validation");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let backups = dir.join("backups");
         save(&path, &one_match(":uno"), &backups).unwrap();
         let before = std::fs::read_to_string(&path).unwrap();
@@ -663,7 +656,7 @@ expansions:
     #[test]
     fn a_save_with_nothing_to_report_reports_nothing() {
         let dir = scratch("quiet");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let warnings = save(&path, &one_match(":uno"), &dir.join("backups")).unwrap();
         assert!(warnings.flush.is_none());
     }
@@ -672,7 +665,7 @@ expansions:
     fn a_save_never_proceeds_without_a_readable_disabled_file_and_backup() {
         use std::os::windows::fs::OpenOptionsExt;
         let dir = scratch("strict-backup");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let off = off_path(&path);
         let backups = dir.join("backups");
         let previous = "matches: [{trigger: ':prev', replace: keep}]";
@@ -706,7 +699,7 @@ expansions:
     #[test]
     fn a_backup_that_cannot_be_made_stops_the_save() {
         let dir = scratch("nobackup");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         // There has to be a previous file for a backup to be attempted at all.
         save(&path, &one_match(":uno"), &dir.join("backups")).unwrap();
 
@@ -726,7 +719,7 @@ expansions:
     #[test]
     fn switching_off_moves_the_expansion_to_its_own_file_and_back() {
         let dir = scratch("off");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         let backups = dir.join("backups");
         let mut mf = two_matches();
         save(&path, &mf, &backups).unwrap();
@@ -738,8 +731,7 @@ expansions:
         let off = std::fs::read_to_string(off_path(&path)).unwrap();
         assert!(base.contains(":uno") && !base.contains(":dos"));
         assert!(off.contains(":dos") && !off.contains(":uno"));
-        // Beside the library, under its own name. (Before 0.0.12 it also had to start with `_`, the
-        // old engine's sign for "do not load"; nothing reads this folder but Khipu now.)
+        // Beside the library, under its own name.
         assert_eq!(off_path(&path), dir.join(crate::yaml::model::OFF_FILE));
 
         let reloaded = load(&path).unwrap();
@@ -755,7 +747,7 @@ expansions:
     #[test]
     fn a_library_that_is_all_switched_off_still_loads() {
         let dir = scratch("alloff");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         std::fs::write(off_path(&path), "matches:\n  - trigger: \":uno\"\n    replace: hola\n").unwrap();
         let mf = load(&path).unwrap();
         assert_eq!(mf.entries.len(), 1);
@@ -767,7 +759,7 @@ expansions:
     #[test]
     fn a_file_broken_after_loading_is_never_saved_over() {
         let dir = scratch("broken-later");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         std::fs::write(&path, "matches:\n  - trigger: \":uno\"\n    replace: hola\n").unwrap();
         let mf = load(&path).unwrap();
         let broken = "matches:\n  - trigger: \":uno\n    replace: [";
@@ -783,7 +775,7 @@ expansions:
     #[test]
     fn an_expansion_in_both_files_is_on_and_only_a_different_copy_is_kept() {
         let dir = scratch("both");
-        let path = dir.join("base.yml");
+        let path = dir.join(LIBRARY_FILE);
         std::fs::write(&path, "matches:\n  - trigger: \":uno\"\n    replace: hola\n").unwrap();
         std::fs::write(
             off_path(&path),

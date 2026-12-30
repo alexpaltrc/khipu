@@ -129,8 +129,7 @@ program, `Khipu.exe`:
 - Password fields, paused expansions, the programs you excluded and Khipu's own windows are
   skipped before anything is read.
 
-The library file keeps the format espanso defined, so a 0.0.11 library opens as it was, and a
-copy of it is kept aside the first time 0.0.12 starts. Thanks to
+The library file keeps the format espanso defined. Thanks to
 [Federico Terzi](https://federicoterzi.com) and espanso's contributors for the years Khipu ran
 on top of their work. Khipu contains no espanso code.
 

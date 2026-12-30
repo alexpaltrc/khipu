@@ -83,6 +83,6 @@ mod tests {
         ).unwrap();
         let report = report(&file, true, 2);
         assert!(report.contains("Paused: true\nExclusions: 2\nExpansions: 2\nDisabled: 0\nUnsupported: 1\nTyping: matched "));
-        assert!(!report.contains("PRIVATE") && !report.to_lowercase().contains("espanso"));
+        assert!(!report.contains("PRIVATE"));
     }
 }

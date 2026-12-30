@@ -46,9 +46,6 @@ pub struct Export {
     /// Doubles as the marker that this is one of our files at all: a YAML document without this key
     /// is rejected before anything is imported, so pointing the importer at an arbitrary file gives
     /// a clear "this isn't one of ours" rather than a confusing parse error.
-    ///
-    /// Older exports carry a legacy key and can still be imported.
-    #[serde(alias = "espanso_manager_export")]
     pub khipu_export: u32,
     #[serde(default)]
     pub expansions: Vec<ExportEntry>,
@@ -222,12 +219,7 @@ pub fn build_export(
             MatchEntry::Simple(m) => Some(ExportEntry {
                 trigger: m.trigger.clone(),
                 replace: m.replace.clone(),
-                // Keep v1 files readable by colleagues on older Khipu builds.
-                vars: if m.is_native_form() {
-                    vec![m.as_form()?.to_var(&m.trigger)]
-                } else {
-                    m.vars.clone()
-                },
+                vars: m.vars.clone(),
                 label: e.name().map(str::to_owned),
                 folder: folder_of(&m.trigger),
                 off: is_off(&m.trigger),
@@ -370,7 +362,7 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
         _ => TransferError::Io(e),
     })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let Ok(export) = serde_norway::from_str::<Export>(text) else {
+    let Ok(mut export) = serde_norway::from_str::<Export>(text) else {
         return from_library(text);
     };
     if export.khipu_export != FORMAT_VERSION {
@@ -379,12 +371,30 @@ pub fn read(path: &Path) -> Result<Export, TransferError> {
     if export.expansions.is_empty() {
         return Err(TransferError::Empty);
     }
+    for var in export.expansions.iter_mut().flat_map(|entry| &mut entry.vars) {
+        questions_as_data(var);
+    }
     Ok(export)
 }
 
-/// A library file rather than an export: one 0.0.11 kept beside its library in `.espanso/match`, or one
-/// written by hand. Its expansions come in like any import, with no folder and switched on; the
-/// ones that cannot be typed are left out and named by [`prepare_native`], like any other.
+/// Exports up to 0.0.14 wrote questions as a `script` that named a helper of Khipu's, with the
+/// same text and blanks beside it. The helper is dropped and never run; what is left passes for
+/// questions only if [`FormSpec::of`](crate::yaml::form::FormSpec::of) says so. Any other script
+/// stays one, and is turned away as a command.
+fn questions_as_data(var: &mut VarEntry) {
+    let args = var.params.get("args").and_then(|args| args.as_sequence());
+    let ours = args.is_some_and(|args| args.len() == 2 && args[0].as_str() == Some("%CONFIG%\\khipu-form.cmd"));
+    if var.var_type == "script" && var.inject_vars != Some(true) && ours {
+        var.var_type = crate::yaml::form::QUESTIONS.into();
+        var.params.remove("args");
+        var.params.remove("trim");
+        var.inject_vars = None;
+    }
+}
+
+/// A library file rather than an export, copied from another computer or written by hand. Its
+/// expansions come in like any import, with no folder and switched on; the ones that cannot be
+/// typed are left out and named by [`prepare_native`], like any other.
 fn from_library(text: &str) -> Result<Export, TransferError> {
     let is_library = serde_norway::from_str::<serde_norway::Value>(text)
         .is_ok_and(|value| value.get("matches").is_some());
@@ -507,8 +517,8 @@ mod tests {
         }
     }
 
-    /// A file 0.0.11 kept beside its library comes in through the importer like an export:
-    /// what can be typed is offered, the rest is named, and a file that is neither is refused.
+    /// A library file comes in through the importer like an export: what can be typed is offered,
+    /// the rest is named, and a file that is neither is refused.
     #[test]
     fn a_library_file_imports_like_an_export() {
         let dir = std::env::temp_dir().join("khipu-transfer-library");
@@ -654,17 +664,6 @@ mod tests {
         let triggers: Vec<&str> = merged.added.iter().map(|e| e.trigger_str()).collect();
         assert_eq!(triggers, [":hola"]);
         assert_eq!(merged.skipped, 1);
-    }
-
-    /// An export written before the rename can still be imported.
-    #[test]
-    fn an_export_from_before_the_rename_still_imports() {
-        let old = "espanso_manager_export: 1\nexpansions:\n- trigger: ':hola'\n  replace: Hola\n";
-        let export: Export = serde_norway::from_str(old).unwrap();
-        assert_eq!(export.khipu_export, 1);
-        assert_eq!(export.expansions[0].trigger, ":hola");
-        let new = serde_norway::to_string(&export).unwrap();
-        assert!(new.starts_with("khipu_export: 1"), "{new}");
     }
 
     /// The rejected entry must not reserve its trigger on the way out: a good entry further down
