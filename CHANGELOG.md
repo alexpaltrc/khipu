@@ -3,7 +3,7 @@
 All notable changes to Khipu. Dates are the day the work was finished, not the day it
 was published.
 
-## Unreleased
+## 0.0.14 — 2026-12-29
 
 ### Added
 
@@ -25,6 +25,7 @@ was published.
 
 ### Changed
 
+- **A new «Novedades» card for 0.0.14**, with what can be tried in it.
 - One field does it all over the list (`src/screens/library/filter.rs`): it searches, and offers under it the
   folders and what else narrows them (with date or time, with questions, text only, favorites), each with how
   many it would leave. What is taken stays inside as a pill, on top of the others; Backspace lets go of the

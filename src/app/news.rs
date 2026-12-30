@@ -26,7 +26,7 @@ use crate::i18n::Lang;
 use khipu_kit::glyph;
 
 /// The release the card is for. Changing it is what shows the card again, to everyone.
-pub const RELEASE: &str = "0.0.13";
+pub const RELEASE: &str = "0.0.14";
 
 /// One new thing: its icon, what it is called, where to start, and, when the place is a few clicks
 /// deep, the way there, with the very icons the person will be looking for.
@@ -41,57 +41,57 @@ pub fn items(lang: Lang) -> Vec<Item> {
     let s = |es, en, fil, hi| in_lang(lang, es, en, fil, hi);
     vec![
         Item {
-            icon: glyph::VIEW,
-            title: s("Más pulido que nunca", "More polished than ever", "Mas pulido kaysa dati", "पहले से ज़्यादा निखरा"),
+            icon: glyph::SEARCH,
+            title: s("Busca como te acuerdes", "Search the way you remember", "Maghanap ayon sa naaalala mo", "जैसा याद हो, वैसे खोजें"),
             line: s(
-                "Khipu es nuevo por dentro: textos más nítidos, animaciones más fluidas y cada cosa en su sitio.",
-                "Khipu is new on the inside: sharper text, smoother animations, and everything in its place.",
-                "Bago ang loob ng Khipu: mas malinaw na text, mas swabeng animation, at nasa tamang puwesto ang lahat.",
-                "Khipu अंदर से नया है: ज़्यादा साफ़ टेक्स्ट, ज़्यादा सहज एनिमेशन, और हर चीज़ अपनी जगह पर।",
+                "Las palabras que recuerdes bastan, en cualquier orden y con o sin acentos.",
+                "Any words you remember will do, in any order, with or without accents.",
+                "Sapat na ang mga salitang naaalala mo, sa kahit anong ayos, may tuldik man o wala.",
+                "जो शब्द याद हों वही काफ़ी हैं, किसी भी क्रम में।",
             ),
             path: vec![],
         },
         Item {
-            icon: glyph::SPARKLE,
-            title: s("Solo Khipu", "Only Khipu", "Khipu lang", "सिर्फ़ Khipu"),
+            icon: glyph::FOLDER,
+            title: s("Carpetas y favoritas, al buscar", "Folders and favorites, as you search", "Mga folder at paborito, habang naghahanap", "फ़ोल्डर और पसंदीदा, खोजते हुए"),
             line: s(
-                "Khipu ya no depende de programas de otros: todo lo hace por sí mismo.",
-                "Khipu no longer relies on anyone else's software: it does everything itself.",
-                "Hindi na umaasa ang Khipu sa software ng iba: ito na ang gumagawa ng lahat.",
-                "Khipu अब किसी दूसरे के सॉफ़्टवेयर पर निर्भर नहीं: सब कुछ खुद करता है।",
+                "Haz clic en el campo de búsqueda y elige qué ver. La tacha lo limpia todo.",
+                "Click the search field and choose what to see. The cross clears it all.",
+                "I-click ang search field at piliin ang gusto mong makita. Nililinis ng ekis ang lahat.",
+                "खोज फ़ील्ड पर क्लिक करें और चुनें कि क्या देखना है। क्रॉस सब कुछ साफ़ कर देता है।",
             ),
             path: vec![],
         },
         Item {
-            icon: glyph::UNDO,
-            title: s("Ctrl+Z, de una vez", "Ctrl+Z, in one go", "Ctrl+Z, isang beses lang", "Ctrl+Z, एक बार में"),
+            icon: glyph::ADD,
+            title: s("¿No existe? Créala ahí mismo", "Not there? Create it on the spot", "Wala pa? Gawin mo agad", "नहीं मिला? वहीं बना लें"),
             line: s(
-                "Ctrl+Z deshace una expansión en un solo paso, y lo que tenías copiado sigue ahí.",
-                "Ctrl+Z undoes an expansion in one step, and what you had copied is still there.",
-                "Isang Ctrl+Z lang para bawiin ang expansion, at nandoon pa rin ang kinopya mo.",
-                "Ctrl+Z एक ही बार में विस्तार हटा देता है, और आपका कॉपी किया हुआ वहीं रहता है।",
+                "Si el buscador no encuentra nada, presiona Entrar: lo que escribiste será una expansión nueva.",
+                "If the search box finds nothing, press Enter: what you typed becomes a new expansion.",
+                "Kapag walang nahanap ang search box, pindutin ang Enter: magiging bagong expansion ang isinulat mo.",
+                "खोज बॉक्स में कुछ न मिले तो Enter दबाएँ: आपका लिखा हुआ नया विस्तार बन जाएगा।",
             ),
             path: vec![],
         },
         Item {
-            icon: glyph::LOCK,
-            title: s("Nunca en contraseñas", "Never in passwords", "Hindi kailanman sa password", "पासवर्ड में कभी नहीं"),
+            icon: glyph::PAUSE,
+            title: s("Pausar cambió de lugar", "Pause has moved", "Lumipat ang pag-pause", "रोकना अब नई जगह पर"),
             line: s(
-                "No se activan al escribir una contraseña, ni en los programas que elijas.",
-                "Expansions stay off in password fields and in the programs you choose.",
-                "Hindi gumagana ang mga expansion sa password at sa mga program na pinili mo.",
-                "पासवर्ड में और आपके चुने प्रोग्रामों में विस्तार नहीं चलते।",
+                "Ahora está con las demás opciones, y sigue en la bandeja.",
+                "It is now with the other options, and still in the tray.",
+                "Kasama na ito ng iba pang opsyon, at nasa tray pa rin.",
+                "यह अब बाकी विकल्पों के साथ है, और ट्रे में भी है।",
             ),
-            path: vec![(Some(glyph::SETTINGS), lang.strings().settings_title)],
+            path: vec![(Some(glyph::MORE), s("Más opciones", "More options", "Iba pang opsyon", "और विकल्प")), (Some(glyph::PAUSE), lang.strings().tray_pause)],
         },
         Item {
-            icon: glyph::REFRESH,
-            title: s("Actualiza sin notarlo", "Updates you don't notice", "Tahimik na update", "बिना पता चले अपडेट"),
+            icon: glyph::TEXT,
+            title: s("Letra a tu medida", "Text at your size", "Text na sakto sa iyo", "आपके नाप का टेक्स्ट"),
             line: s(
-                "Tras una actualización, Khipu vuelve solo a la bandeja.",
-                "After an update, Khipu comes back to the tray by itself.",
-                "Pagkatapos ng update, kusang bumabalik ang Khipu sa tray.",
-                "अपडेट के बाद Khipu अपने आप ट्रे में लौट आता है।",
+                "Khipu sigue el tamaño de texto que elijas en Windows.",
+                "Khipu follows the text size you choose in Windows.",
+                "Sinusunod ng Khipu ang laki ng text na pinili mo sa Windows.",
+                "Khipu वही टेक्स्ट आकार अपनाता है जो आप Windows में चुनते हैं।",
             ),
             path: vec![],
         },

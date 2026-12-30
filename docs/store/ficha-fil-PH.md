@@ -89,11 +89,13 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## Ano ang bago sa bersyong ito (0.0.13) · «Novedades de esta versión»
-Bago ang loob ng Khipu: mas malinaw na text, mas swabeng animation, at nasa tamang puwesto ang lahat.
-Mas kaunting memory ang gamit nito habang nasa tray.
-Kapag nagka-problema, kusang bumabalik ang Khipu sa tray at tuloy ang mga expansion mo.
-Kapag binuksan mo ang Khipu habang bukas na ito, lalabas ang window nito sa halip na isang mensahe.
-Mas simpleng salita na ang gamit sa mga petsa, tip at mensahe ng error.
-Sinasabi ng Khipu kung walang laman ang custom na petsa bago ito i-save.
-Nananatiling pareho ang mga expansion at setting mo.
+## Ano ang bago sa bersyong ito (0.0.14) · «Novedades de esta versión»
+- Maghanap gamit ang mga salitang naaalala mo, sa kahit anong ayos, may tuldik man o wala.
+- Iisang field para maghanap at pumili ng folder, ng uri o ng mga paborito mo. Nililinis ng ekis ang lahat.
+- Sa search box na bumubukas sa Alt + Space, i-type ang pangalan ng folder at pindutin ang Tab para makita lang ang mga expansion nito.
+- Kapag walang nahanap ang search box na iyon, pindutin ang Enter at magiging bagong expansion ang isinulat mo.
+- Nasa “Iba pang opsyon” na ang “I-pause”, at nasa tray pa rin.
+- Sinusunod ng Khipu ang laki ng text na pinili mo sa Windows.
+- Kapag nasira ang mga expansion mo sa disk, ibinabalik ng Khipu ang mga ito pagbukas nito, mula sa pinakabagong maayos na backup, at sinasabi kung kailan iyon ginawa.
+- Kapag pinalitan mo ang prefix, nananatili ang folder at bituin ng bawat expansion.
+- Pinipili na ang tema mula sa listahan, at unti-unti ang paglipat mula maliwanag patungong madilim.

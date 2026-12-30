@@ -1,6 +1,6 @@
 # Khipu · Roadmap
 
-Puesto al día el 25 de diciembre de 2026, con la 0.0.13 publicada. La
+Puesto al día el 29 de diciembre de 2026, con la 0.0.14 publicada. La
 propuesta original (7 de octubre, sobre la 0.0.6) tenía diez puntos; la mayoría ya está hecha, a
 veces por otro camino. Aquí queda qué se hizo, qué falta de cada uno y si vale la pena. Nada de lo
 que falta se construye hasta que se elija.

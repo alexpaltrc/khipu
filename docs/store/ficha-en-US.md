@@ -85,11 +85,13 @@ Source code: https://github.com/alexpaltrc/khipu
 
 The notices of every component are in THIRD-PARTY-NOTICES.txt, installed with the app.
 
-## What's new in this version (0.0.13) · «Novedades de esta versión»
-Khipu is new on the inside: sharper text, smoother animations, and everything in its place.
-It uses far less memory in the tray.
-If something goes wrong, Khipu comes back to the tray by itself and your expansions keep working.
-Opening Khipu when it is already open brings up its window instead of a message.
-Dates, tips and error messages use plainer words.
-Khipu tells you if a custom date was left empty, before saving it.
-Your expansions and settings stay exactly as they are.
+## What's new in this version (0.0.14) · «Novedades de esta versión»
+- Search with the words you remember, in any order, with or without accents.
+- One field to search and to pick a folder, a type or your favorites. The cross clears it all.
+- In the search box that opens with Alt + Space, type a folder's name and press Tab to see only its expansions.
+- If that search box finds nothing, press Enter and what you typed becomes a new expansion.
+- Pause is now in More options, and still in the tray.
+- Khipu follows the text size you choose in Windows.
+- If your expansions get damaged on disk, Khipu brings them back when it opens, from the newest healthy backup, and tells you when it is from.
+- When you change the prefix, every expansion keeps its folder and its star.
+- The theme is chosen from a list, and light turns into dark gradually.

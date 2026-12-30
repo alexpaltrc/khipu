@@ -85,11 +85,13 @@ Código fuente: https://github.com/alexpaltrc/khipu
 
 Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
 
-## Novedades de esta versión (0.0.13) · «Novedades de esta versión»
-Khipu es nuevo por dentro: textos más nítidos, animaciones más fluidas y cada cosa en su sitio.
-En la bandeja usa mucha menos memoria.
-Si algo falla, Khipu vuelve solo a la bandeja y tus expansiones siguen funcionando.
-Si abres Khipu cuando ya está abierto, aparece su ventana en lugar de un aviso.
-Fechas, consejos y mensajes de error, con palabras más sencillas.
-Khipu te avisa si una fecha personalizada se quedó vacía, antes de guardarla.
-Tus expansiones y ajustes se conservan tal cual.
+## Novedades de esta versión (0.0.14) · «Novedades de esta versión»
+- Busca con las palabras que recuerdes, en cualquier orden y con o sin acentos.
+- Un solo campo para buscar y para elegir una carpeta, un tipo o tus favoritas. La tacha lo limpia todo.
+- En el buscador que se abre con Alt + Espacio, escribe el nombre de una carpeta y presiona Tab para ver solo sus expansiones.
+- Si ese buscador no encuentra nada, presiona Entrar y lo que escribiste se convierte en una expansión nueva.
+- «Pausar» ahora está en «Más opciones», y sigue en la bandeja.
+- Khipu sigue el tamaño de texto que elijas en Windows.
+- Si tus expansiones se dañan en el disco, Khipu las recupera al abrir desde la copia de seguridad sana más reciente y te dice de cuándo es.
+- Al cambiar el prefijo, cada expansión conserva su carpeta y su estrella.
+- El tema se elige en una lista, y el paso de claro a oscuro es gradual.
