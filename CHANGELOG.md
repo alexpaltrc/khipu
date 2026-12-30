@@ -75,6 +75,16 @@ was published.
   and a note says from when it is (`yaml/recover.rs`). The damaged files stay beside it, under another name
   that no rotation knows. Without a healthy backup nothing is touched or saved over, and the message says
   what to do. An empty file used to open as a library with nothing in it.
+- A file that a scanner, an indexer or a sync client holds for a moment is waited for, up to a third of a
+  second (`disk::rename`), instead of failing the save, the backup or the settings.
+- A library, its settings or an exported file saved by another editor with a byte order mark opens.
+- Changing the prefix keeps every folder, star and tick when one trigger becomes another that was there
+  (`;a` to `;;a` while `;;a` goes to `;;;a`). Cancelling goes back to the prefix in use, not to an older one.
+- A star or an undo that could not be written to disk is not shown as done.
+- With two expansions of one trigger, in a file edited by hand, deleting or renaming one leaves the other its
+  folder, star and off mark, and the launcher writes the one that was chosen.
+- Folders and stars wait for their library when it opens with nothing in it, instead of being dropped.
+- A new folder named as one there is, but for capitals, is that one.
 - Keep both the accessible name and the overflow tooltip on a GPUI label. Reveal
   truncated menu and folder names on hover without adding another visible control.
 - Publish a backup directory only after all copies have been flushed. Keep the current
