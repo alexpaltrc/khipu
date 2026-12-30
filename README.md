@@ -25,7 +25,7 @@
 
 ### [⬇️ Download the portable ZIP](https://github.com/alexpaltrc/khipu/releases/download/v0.0.14/Khipu-Portable-0.0.14.zip)
 
-<sub>5 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
+<sub>4 MB · nothing gets installed · unzip and open `Khipu.exe`</sub>
 
 <sub>The ZIP is not signed, so its first run shows *"Windows protected your PC"* → **More info** → **Run anyway**.</sub>
 
