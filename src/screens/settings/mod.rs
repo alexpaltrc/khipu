@@ -183,6 +183,7 @@ impl Render for Settings {
 
         let close = Button::icon("close", glyph::CLOSE, t.banner_close_tip).action(keys::Back);
         let dialog = Dialog::new("settings", t.settings_title, stage)
+            .page()
             .width(WIDTH)
             .header(parts.look.clone())
             .header(close.on_click(cx.listener(|settings, _, _, cx| settings.close(cx))))

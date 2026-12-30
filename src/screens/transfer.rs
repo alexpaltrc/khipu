@@ -40,7 +40,7 @@ const WIDTH: Pixels = px(460.0);
 /// How high a list gets: this much when it is only folders, and with what is left out as much as the
 /// window has besides the rest of the dialog, between these two.
 const FOLDERS: Pixels = px(200.0);
-const REST: Pixels = px(270.0);
+const REST: Pixels = px(303.0);
 const LEAST: Pixels = px(112.0);
 const MOST: Pixels = px(360.0);
 /// One expansion that cannot be used, with the line over it.
@@ -257,7 +257,7 @@ fn rows(issues: &[Issue], above: Pixels, scroll: &ScrollHandle, t: &'static Stri
         .flex_none()
         .h(px(issues.len() as f32 * tall + 2.0))
         .rounded(RADIUS_LARGE)
-        .bg(p.paper)
+        .bg(p.sunken)
         .border_1()
         .border_color(p.hairline)
         .children(issues.iter().enumerate().skip(first).take(seen).map(row))
@@ -314,7 +314,8 @@ mod tests {
         let (w, h) = picture.dimensions();
         let page = picture.get_pixel(2, h / 2);
         assert!((0..w).all(|x| picture.get_pixel(x, 34) == page || x == 0) && (0..w).all(|x| picture.get_pixel(x, h - 20) == page), "{name}");
-        assert!(picture.get_pixel(w / 2, h / 2) != page, "{name}");
+        // Not one pixel: that one may be on the line between two rows.
+        assert!((0..4).any(|y| picture.get_pixel(w / 2, h / 2 + y) != page), "{name}");
     }
 
     #[test]

@@ -105,6 +105,7 @@ impl Face {
     pub const CAPTION: Self = Self::new(Cut::Small, 12.0, 16.0, FontWeight::NORMAL);
     pub const BODY: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::NORMAL);
     pub const STRONG: Self = Self::new(Cut::Text, 14.0, 20.0, FontWeight::SEMIBOLD);
+    pub const SUBTITLE: Self = Self::new(Cut::Display, 20.0, 28.0, FontWeight::SEMIBOLD);
     pub const TITLE: Self = Self::new(Cut::Display, 28.0, 36.0, FontWeight::SEMIBOLD);
     pub const CODE: Self = Self::new(Cut::Code, 13.0, 20.0, FontWeight::NORMAL);
 

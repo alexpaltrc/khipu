@@ -24,6 +24,9 @@
 //! faster and all together. Its title and its buttons stay put, and what does not fit between them
 //! scrolls.
 //!
+//! What can be done is in a strip of its own along the foot, as in the dialogs of Windows: all the
+//! buttons are as wide, and one alone keeps the half it would have with another beside it.
+//!
 //! Esc and a press outside do the same, and nothing at all if the dialog does not say what that is.
 //! Enter does the main thing, unless the keyboard is on a button. The title bar stays above it, so
 //! the window can always be moved, put away and closed.
@@ -46,6 +49,8 @@ use crate::voice::{self, Words};
 /// Below menus, which can open from it.
 const LAYER: usize = 20;
 const PAD: Pixels = px(24.0);
+/// The line round the card.
+const EDGE: Pixels = px(1.0);
 /// Between the card and the edge of the window.
 const CLEAR: Pixels = px(36.0);
 const DIM: f32 = 100.0 / 255.0;
@@ -118,13 +123,13 @@ pub struct Dialog {
     id: ElementId,
     title: SharedString,
     stage: Stage,
-    face: Face,
-    about: Option<SharedString>,
+    about: Option<Label>,
     header: Vec<AnyElement>,
+    page: bool,
     width: Pixels,
     rise: Pixels,
     body: Vec<AnyElement>,
-    actions: Vec<AnyElement>,
+    actions: Vec<Button>,
     over: Vec<AnyElement>,
     on_accept: Option<Run>,
     on_dismiss: Option<Run>,
@@ -136,9 +141,9 @@ impl Dialog {
             id: id.into(),
             title: title.into(),
             stage,
-            face: Face::STRONG,
             about: None,
             header: Vec::new(),
+            page: false,
             width: px(400.0),
             rise: RISE,
             body: Vec::new(),
@@ -149,15 +154,20 @@ impl Dialog {
         }
     }
 
-    /// How large the title is.
-    pub fn heading(mut self, face: Face) -> Self {
-        self.face = face;
+    /// Quietly, under the title.
+    pub fn about(self, about: impl Into<SharedString>) -> Self {
+        self.about_label(Label::new(about).ink(Ink::Secondary).wrap())
+    }
+
+    /// The same, in a face or an ink of its own.
+    pub fn about_label(mut self, about: Label) -> Self {
+        self.about = Some(about);
         self
     }
 
-    /// Quietly, under the title.
-    pub fn about(mut self, about: impl Into<SharedString>) -> Self {
-        self.about = Some(about.into());
+    /// Its ground is the one of a page, for cards to stand out on it as they do on one.
+    pub fn page(mut self) -> Self {
+        self.page = true;
         self
     }
 
@@ -181,7 +191,7 @@ impl Dialog {
 
     /// A button at the foot, in the order they are read. The main one goes first.
     pub fn action(mut self, button: Button) -> Self {
-        self.actions.push(button.into_any_element());
+        self.actions.push(button);
         self
     }
 
@@ -215,7 +225,10 @@ impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = Theme::of(cx).palette;
         let Stage { phase, open, trap, scroll } = self.stage;
+        // Where the page is almost the colour of what is dimmed around it, it stays a card.
+        let ground = if self.page { p.melt(p.window, p.card, p.solid) } else { p.card };
         let view = window.viewport_size();
+        let width = window.pixel_snap(grown(self.width, cx).min(view.width - (PAD + CLEAR) * 2.0));
         // The card is there almost at once, so that the page is never read through it.
         let part = |from: f32, to: f32| if open { span(phase, from, to) } else { span(phase, 0.3, 0.8) };
 
@@ -228,20 +241,32 @@ impl RenderOnce for Dialog {
             .gap(TIGHT)
             // Level with what is at the other end.
             .when(!self.header.is_empty(), |el| el.min_h(control_height(cx)).justify_center())
-            .child(Label::new(self.title.clone()).silent().face(self.face).wrap())
-            .children(self.about.map(|about| voice::read(&said, Label::new(about).ink(Ink::Secondary).wrap())));
-        let header = div().flex_none().flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
+            .child(Label::new(self.title.clone()).silent().face(Face::SUBTITLE).wrap())
+            .children(self.about.map(|about| voice::read(&said, about)));
+        let header = div().flex_none().px(PAD).flex().items_start().gap(GAP).opacity(part(0.15, 0.7)).child(words);
         // Level with the first line of the title.
-        let line = self.face.line_height(cx).max(control_height(cx));
+        let line = Face::SUBTITLE.line_height(cx).max(control_height(cx));
         let header = header.when(!self.header.is_empty(), |el| el.child(div().flex_none().h(line).flex().items_center().gap(TIGHT).children(self.header)));
-        // The bar goes in the margin of the card, not over what it scrolls.
+        let foot = !self.actions.is_empty();
+        // The bar goes in the margin of the card, not over what it scrolls. Over a foot, the page goes on
+        // down to it.
         let body = (!self.body.is_empty()).then(|| {
-            let page = div().px(PAD).flex().flex_col().children(self.body);
-            let page = Scrolling::new("body", &scroll).melting(p.card).child(voice::read(&said, page));
-            div().relative().flex().flex_col().min_h_0().mx(-PAD).opacity(part(0.25, 0.85)).child(page)
+            let page = div().px(PAD).when(foot, |el| el.pb(PAD)).flex().flex_col().children(self.body);
+            let page = Scrolling::new("body", &scroll).melting(ground).child(voice::read(&said, page));
+            div().relative().flex().flex_col().min_h_0().opacity(part(0.25, 0.85)).child(page)
         });
-        let actions = (!self.actions.is_empty())
-            .then(|| div().flex_none().pt(px(8.0)).flex().flex_wrap().justify_end().gap(GAP).opacity(part(0.5, 1.0)).children(self.actions));
+        let actions = foot.then(|| strip(self.actions, width - EDGE * 2.0 - PAD * 2.0, part(0.5, 1.0), window, cx));
+
+        let inside = div()
+            .min_h_0()
+            .pt(PAD)
+            // A page has its own, for it to go under.
+            .when(!foot || body.is_none(), |el| el.pb(PAD))
+            .flex()
+            .flex_col()
+            .gap(SECTION_GAP)
+            .child(header)
+            .children(body);
 
         let dismiss = std::rc::Rc::new(self.on_dismiss);
         let outside = dismiss.clone();
@@ -261,14 +286,12 @@ impl RenderOnce for Dialog {
             })
             .relative()
             .top(window.pixel_snap(self.rise * (1.0 - phase)))
-            .w(grown(self.width, cx).min(view.width - (PAD + CLEAR) * 2.0))
+            .w(width)
             .max_h(view.height - CLEAR * 2.0)
-            .p(PAD)
             .flex()
             .flex_col()
-            .gap(SECTION_GAP)
             .rounded(RADIUS_LARGE)
-            .bg(p.card)
+            .bg(ground)
             .border_1()
             .border_color(p.hairline)
             // Only under a card that is all there: it would be seen through any other.
@@ -276,8 +299,7 @@ impl RenderOnce for Dialog {
             .text_color(p.text)
             .opacity(span(phase, 0.0, 0.3))
             .occlude()
-            .child(header)
-            .children(body)
+            .child(inside)
             .children(actions)
             .children(self.over.into_iter().map(|over| cover().child(over)))
             // On its way out it answers nothing.
@@ -312,6 +334,26 @@ impl RenderOnce for Dialog {
             .child(card);
         deferred(anchored().position(Point::default()).child(whole)).priority(LAYER)
     }
+}
+
+/// The foot of the card: `buttons` side by side in `room`, or one over another if the words of any do
+/// not fit in its share.
+fn strip(buttons: Vec<Button>, room: Pixels, there: f32, window: &Window, cx: &App) -> Div {
+    let p = Theme::of(cx).palette;
+    let count = buttons.len().max(2) as f32;
+    let share = (room - GAP * (count - 1.0)) / count;
+    let stacked = buttons.iter().any(|button| button.least(window, cx) > share);
+    let row = div().flex().gap(GAP).map(|el| if stacked { el.flex_col() } else { el.justify_end() });
+    let row = row.children(buttons.into_iter().map(|button| div().map(|el| if stacked { el.w_full() } else { el.flex_none().w(share) }).child(button.filling())));
+    div()
+        .flex_none()
+        .p(PAD)
+        // Inside the edge of the card, whose corners it follows.
+        .rounded_b(RADIUS_LARGE - EDGE)
+        .bg(p.sunken)
+        .border_t_1()
+        .border_color(p.hairline)
+        .child(row.opacity(there))
 }
 
 fn cover() -> Div {
