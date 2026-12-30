@@ -412,7 +412,7 @@ impl AppState {
         if let Some(previous_trigger) = &previous_trigger {
             self.follow_rename(previous_trigger, &new_match.trigger);
         }
-        self.settings.set_folder(&new_match.trigger, edit.resolved_folder());
+        self.settings.set_folder(&new_match.trigger, edit.resolved_folder(&self.settings.all_folder_names()));
         self.settings.set_favorite(&new_match.trigger, edit.favorite);
         self.touch_list();
 
@@ -508,7 +508,21 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use crate::app::sample;
+    use crate::app::{View, sample};
+
+    #[test]
+    fn saving_with_a_folder_half_named_goes_to_the_one_there_is() {
+        let mut state = sample("half-named", &[";a", ";b"]);
+        state.assign_folder_to_triggers(&[";a".into()], Some("Trabajo".into()));
+        state.start_editing(";b");
+        let View::Edit(draft) = &mut state.view else { panic!("the editor is open") };
+        draft.choosing_new_folder = true;
+        draft.new_folder_input = "trabajo".into();
+        let draft = draft.clone();
+        state.save_edit(&draft);
+        assert_eq!(state.settings.all_folder_names(), ["Trabajo"]);
+        assert_eq!(state.settings.folder_by_trigger[";b"], "Trabajo");
+    }
 
     #[test]
     fn a_folder_renamed_is_still_the_one_being_shown() {
