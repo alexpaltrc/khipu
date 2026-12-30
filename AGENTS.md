@@ -54,8 +54,8 @@ Un dato vive en un solo documento, y se corrige en el mismo commit que lo vuelve
 
 ## Estado
 
-- **Última versión publicada: 0.0.14** (etiqueta `v0.0.14`, GitHub Releases). La Store sigue en
-  la 0.0.13: la 0.0.14 no se envió, y la próxima que recibe es la 0.0.15.
+- **Última versión publicada: 0.0.15** (etiqueta `v0.0.15`, GitHub Releases). La Store la entrega
+  cuando supera la certificación; hasta entonces sigue ahí la 0.0.13 (la 0.0.14 no se envió).
 - Después de publicar, la siguiente se trabaja con `-dev` en la versión. El `-dev` se quita en el
   commit que publica, y ese commit lleva la etiqueta de la versión. Publicar (etiqueta, GitHub
   Releases, Store) solo cuando el autor lo decide.
@@ -130,7 +130,7 @@ Khipu\                   este repo (solo código y documentos)
 ```
 
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
-- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.14`. Desde la 0.0.5 el ZIP se
+- Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.15`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
   solo `Khipu.exe` y `Program Files/`.
 - `PRIVACY.md` en `main` es la política de privacidad de la Store: no moverlo.

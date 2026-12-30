@@ -2764,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "khipu"
-version = "0.0.15-dev"
+version = "0.0.15"
 dependencies = [
  "async-channel",
  "gpui",
