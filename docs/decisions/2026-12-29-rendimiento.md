@@ -21,6 +21,7 @@ Ryzen 5 5600G, RTX 5060, Windows 11 Pro (26300), pantalla de 2560 px a 200 Hz. C
 | Al guardar, comprobar a la vez lo que se va a escribir y lo que se reemplaza (con lo anterior) | 13,3 / 34,7 / 114 ms | 11,2 / 19,9 / 79,6 ms | Se queda |
 | Dejar fuera del programa los lectores de JPEG, WebP, TIFF, EXR y demás formatos, que GPUI trae por defecto y Khipu no usa (`default-features = false`) | 10,09 MB | 8,45 MB | Se queda. La ventana sale idéntica punto por punto |
 | Avisar a la app solo del clic en el icono de la bandeja, y no de cada paso del puntero | se despertaba en cada paso | dormida | Se queda. Comprobado con una prueba de cada tipo de aviso; el gasto no se midió |
+| Adelantar el respaldo o la revisión de copias viejas en otro hilo | unos 11 ms por guardado con 100 expansiones | — | Descartado sin construir: es casi todo disco (copiar y asegurar el respaldo, revisar las 20 copias, reemplazar el archivo), no se percibe y es lo que protege el trabajo |
 | Compilar GPUI, la letra y el dibujo para velocidad (`opt-level = 3`) en vez de para tamaño | 283 ms al abrir, 891 ms de procesador | 282 ms, 938 ms | Descartado: no se nota y pesa 0,74 MB más |
 | Respaldar con un enlace al archivo en vez de una copia | — | — | Descartado sin construir: una edición a mano del original podría cambiar también el respaldo, y no existe en FAT |
 
