@@ -215,8 +215,11 @@ impl AppState {
     /// pruning against that would delete every folder the user has for the one reason that is
     /// certainly not their doing — the same reasoning that stops [`Self::save_and_announce`] from
     /// writing.
+    ///
+    /// Skipped too when there is nothing in the file: a library moved away or lost for a moment looks
+    /// just like that, and its folders and stars exist nowhere else to come back with it.
     pub(super) fn drop_orphan_folders(&mut self) {
-        if self.load_error.is_some() {
+        if self.load_error.is_some() || self.match_file.entries.is_empty() {
             return;
         }
         let live: HashSet<String> = self

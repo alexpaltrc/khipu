@@ -485,6 +485,30 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_library_at_startup_leaves_the_folders_and_stars_to_be_found_again() {
+        let mut state = sample("gone-library", &[";a"]);
+        state.settings.set_folder(";a", Some("Uno".into()));
+        state.settings.set_favorite(";a", true);
+        let again = |entries| AppState::new(Loaded {
+            match_file: MatchFile { entries, ..Default::default() },
+            match_file_path: state.match_file_path.clone(),
+            backups_dir: state.backups_dir.clone(),
+            settings: state.settings.clone(),
+            settings_store: SettingsStore::new(&state.backups_dir),
+            exe_path: state.exe_path.clone(),
+            warnings: vec![],
+            load_error: None,
+        });
+        let empty = again(vec![]);
+        assert_eq!(empty.settings.folder_of(";a"), Some("Uno"));
+        assert!(empty.settings.is_favorite(";a"));
+        // With a library to compare against, what is gone from it still goes.
+        let other = again(sample("gone-library-other", &[";b"]).match_file.entries);
+        assert_eq!(other.settings.folder_of(";a"), None);
+        assert!(!other.settings.is_favorite(";a"));
+    }
+
+    #[test]
     fn one_of_two_with_the_same_trigger_leaves_the_other_its_folder_and_star() {
         let twins = |name: &str| {
             let mut state = sample(name, &[";a", ";a"]);
