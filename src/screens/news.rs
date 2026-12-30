@@ -26,7 +26,7 @@
 
 use gpui::{App, Context, Div, Subscription, Window, div, prelude::*, px};
 use khipu_kit::metrics::{SECTION_GAP, TIGHT, WIDE, grown};
-use khipu_kit::{Button, Dialog, Face, Icon, Ink, Label, Modal, glyph, tag};
+use khipu_kit::{Button, Dialog, Icon, Ink, Label, Modal, glyph, tag};
 
 use crate::app::news::{Item, RELEASE, items};
 use crate::app::words;
@@ -71,7 +71,6 @@ impl Render for News {
         let say = |es, en, fil, hi| words::in_lang(lang, es, en, fil, hi);
         let card = self.card.frame(window, cx).map(|(_, stage)| {
             Dialog::new("news", say("Novedades", "What's new", "Mga bago", "नया क्या है"), stage)
-                .heading(Face::TITLE)
                 .about(format!("Khipu {RELEASE}"))
                 .rise(window.viewport_size().height * FROM)
                 .header(

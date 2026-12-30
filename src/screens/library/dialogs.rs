@@ -255,7 +255,7 @@ impl Library {
             .child(field)
             .child(list);
         let dismiss = cx.listener(|library, _: &(), _, cx| library.khipu.change(cx, |model| model.cancel_moving()));
-        Some(Dialog::new("move", title, stage).width(px(400.0)).on_dismiss(dismiss).child(div().flex().pb(px(14.0)).child(about)).child(body))
+        Some(Dialog::new("move", title, stage).about_label(about).on_dismiss(dismiss).child(body))
     }
 
     /// Opens the dialog for a name, with the one there is ready to be written over.

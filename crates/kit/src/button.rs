@@ -92,6 +92,8 @@ pub struct Button {
     round: bool,
     erases: bool,
     offers: bool,
+    /// As wide as where it is, with its words in the middle.
+    fills: bool,
     /// Whether its icon gives way to the next one, instead of being replaced.
     turning: bool,
 }
@@ -117,6 +119,7 @@ impl Button {
             round: false,
             erases: false,
             offers: false,
+            fills: false,
             turning: false,
         }
     }
@@ -257,6 +260,21 @@ impl Button {
         self
     }
 
+    /// As wide as where it is, with its words in the middle.
+    pub(crate) fn filling(mut self) -> Self {
+        self.fills = true;
+        self
+    }
+
+    /// How wide it has to be for all of its words.
+    pub(crate) fn least(&self, window: &Window, cx: &App) -> Pixels {
+        self.face().measure(self.name.clone(), Pixels::MAX, window, cx).width + WIDE * 2.0
+    }
+
+    fn face(&self) -> Face {
+        if self.kind == Kind::Accent || self.offers { Face::STRONG } else { Face::BODY }
+    }
+
     pub(crate) fn value(mut self, value: SharedString) -> Self {
         self.value = Some(value);
         self
@@ -344,6 +362,7 @@ impl Kind {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = Theme::of(cx).palette;
+        let face = self.face();
         let control = window.use_keyed_state(self.id.clone(), cx, |_, cx| Control::new(cx));
         let is_icon = matches!(self.kind, Kind::Icon(_));
         let keys = self.action.as_deref().and_then(|action| shortcut(action, cx));
@@ -427,12 +446,12 @@ impl RenderOnce for Button {
                     button
                         .h(height)
                         .px(pad)
+                        .when(self.fills, |el| el.w_full())
                         .gap(least + (GAP - least) * share)
                         .children(self.leading.map(inside))
                         .map(|el| match &self.value {
                             Some(value) => el.w_full().child(div().flex_1().min_w_0().child(Label::new(value.clone()).silent().truncate())),
                             None => {
-                                let face = if kind == Kind::Accent || self.offers { Face::STRONG } else { Face::BODY };
                                 let label = Label::new(self.name.clone()).silent().face(face);
                                 if self.words.is_none() {
                                     return el.child(label);

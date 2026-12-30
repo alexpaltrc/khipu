@@ -30,6 +30,8 @@ use gpui::{App, BoxShadow, Global, HighlightStyle, Hsla, Rgba, UnderlineStyle, W
 
 /// How much of a surface there is over Mica.
 const LAID: f32 = 0.7;
+/// How much of the page's colour there is over acrylic, which has whatever is under the window in it.
+const FLOATING: f32 = 0.85;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Palette {
@@ -495,7 +497,7 @@ impl Theme {
         }
     }
 
-    /// What a window with a title bar is made of. The launcher is always opaque.
+    /// What a window is made of. The app gives the quick bar acrylic instead, for [`Theme::floating`].
     pub fn backdrop(&self) -> WindowBackgroundAppearance {
         if self.mica && self.palette.solid < 1.0 { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque }
     }
@@ -508,6 +510,11 @@ impl Theme {
     /// What a page is painted with: over Mica, nothing.
     pub fn page(&self) -> Hsla {
         if self.on_mica() { self.palette.window.opacity(self.palette.solid) } else { self.palette.window }
+    }
+
+    /// What a window that comes and goes over others is painted with, where a page would have [`Theme::page`].
+    pub fn floating(&self) -> Hsla {
+        if self.on_mica() { self.palette.window.opacity(FLOATING + (1.0 - FLOATING) * self.palette.solid) } else { self.palette.window }
     }
 
     /// One of the palette's surfaces as it lies on a page: over Mica, some of it comes through.
@@ -588,6 +595,30 @@ mod tests {
             let theme = Theme { palette, mica, ..Theme::default() };
             assert_eq!((theme.page(), theme.laid(palette.card)), (palette.window, palette.card));
         }
+    }
+
+    /// Over the grounds acrylic was seen to leave at worst: dark over a white page and light over a black
+    /// one, and over the strongest colours in them.
+    #[test]
+    fn words_can_be_read_over_acrylic() {
+        let light = [0x949494, 0x81A7B6, 0xCB9280, 0xB5A67F];
+        let dark = [0x909090, 0xA46A59, 0x907E56, 0x5C8090];
+        for (palette, grounds) in [(Theme::default().palette, light), (Palette::dark([0x4C, 0xC2, 0xFF]), dark)] {
+            let theme = Theme { palette, mica: true, ..Theme::default() };
+            for ground in grounds.map(hex) {
+                let ground = mix(ground, palette.window, theme.floating().a);
+                let row = mix(ground, Hsla { a: 1.0, ..palette.selected }, palette.selected.a);
+                let foot = mix(ground, palette.sunken, theme.laid(palette.sunken).a);
+                for ink in [palette.text, palette.secondary, palette.accent_text] {
+                    for ground in [ground, row, foot] {
+                        let ratio = apart(ink, ground);
+                        assert!(ratio >= 4.5, "{:?} on {:?}: {ratio}", ink.to_rgb(), ground.to_rgb());
+                    }
+                }
+            }
+        }
+        let still = Theme { palette: Palette::khipu(), mica: true, ..Theme::default() };
+        assert_eq!(still.floating(), still.palette.window);
     }
 
     fn bytes_of(color: Hsla) -> [u8; 3] {

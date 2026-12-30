@@ -133,6 +133,41 @@ fn words_fit_in_their_own_width() {
     }
 }
 
+/// The buttons are as wide as each other, from under the title to the other margin; with words too long
+/// for that, they go one over another.
+#[test]
+fn the_buttons_of_a_dialog_share_its_foot() {
+    let mut cx = studio();
+    let row = |cx: &mut TestAppContext, names: &'static [&'static str]| {
+        struct Asks(Modal<()>, &'static [&'static str]);
+        impl Render for Asks {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let names = self.1;
+                let dialog = self.0.frame(window, cx).map(|(_, stage)| {
+                    names.iter().fold(Dialog::new("asks", "¿Seguro?", stage), |dialog, name| dialog.action(Button::new(*name, *name).accent()))
+                });
+                div().size_full().bg(white()).children(dialog)
+            }
+        }
+        let stage = Stage::open(cx, (600.0, 400.0), 1.0, move |_, _| Asks(Modal::default(), names));
+        stage.change(cx, |view, window, cx| view.0.open((), window, cx));
+        stage.settle(cx);
+        let shot = stage.shoot(cx);
+        let blue = |x: u32, y: u32| {
+            let c = shot.get_pixel(x, y).0;
+            c[2] > 120 && c[0] < 40
+        };
+        // Along the top of the buttons, over their words.
+        let top = (0..400).find(|y| (0..600).any(|x| blue(x, *y))).unwrap_or(0) + 3;
+        let edges: Vec<u32> = (1..600).filter(|x| blue(*x, top) != blue(x - 1, top)).collect();
+        edges
+    };
+    // The card is 400 wide in the middle of 600, with an edge of 1 and a margin of 24.
+    assert_eq!(row(&mut cx, &["Sí", "Cancelar"]), [125, 296, 304, 475]);
+    assert_eq!(row(&mut cx, &["Cerrar"]), [304, 475]);
+    assert_eq!(row(&mut cx, &["Sí", "Seguir con todo lo que había escrito antes"]), [125, 475]);
+}
+
 /// What does not fit melts at the edge it goes on beyond, and only there.
 #[test]
 fn a_dialog_melts_where_there_is_more() {
@@ -151,8 +186,8 @@ fn a_dialog_melts_where_there_is_more() {
     stage.settle(&mut cx);
     let shades = |cx: &mut TestAppContext| {
         let shot = stage.shoot(cx);
-        // The title is 20 high and its gap 16, under a margin of 24.
-        [36 + 24 + 36 + 4, 400 - 36 - 24 - 4].map(|y| shot.get_pixel(250, y).0[0])
+        // The title is 28 high and its gap 16, under a margin of 24.
+        [36 + 24 + 44 + 4, 400 - 36 - 24 - 4].map(|y| shot.get_pixel(250, y).0[0])
     };
     let [top, bottom] = shades(&mut cx);
     assert!(top < 10 && bottom > 200, "{top} {bottom}");
