@@ -79,7 +79,8 @@ pub struct Session {
 pub enum Outcome {
     Stay,
     Dismiss,
-    Pick(String),
+    /// One of [`Session::entries`], by its place: a file edited by hand can have two with one trigger.
+    Pick(usize),
     Create(String),
     Insert(String),
 }
@@ -176,8 +177,8 @@ impl Session {
             Outcome::Dismiss
         } else if let Some(form) = &self.form {
             Outcome::Insert(form.spec.answered(&form.answers))
-        } else if let Some(hit) = self.hit(self.selected) {
-            Outcome::Pick(hit.trigger.clone())
+        } else if let Some(&place) = self.found.get(self.selected) {
+            Outcome::Pick(place)
         } else {
             self.new_trigger().map_or(Outcome::Stay, Outcome::Create)
         }
@@ -189,7 +190,7 @@ impl Session {
     pub fn settle(&mut self, outcome: Outcome, in_front: bool) -> Outcome {
         self.tall = None;
         let outcome = match outcome {
-            Outcome::Pick(trigger) => self.pick(&trigger),
+            Outcome::Pick(place) => self.pick(place),
             other => other,
         };
         match outcome {
@@ -208,11 +209,12 @@ impl Session {
         }
     }
 
-    fn pick(&mut self, trigger: &str) -> Outcome {
-        let entry = self.entries.iter().find(|hit| hit.trigger == trigger).and_then(|hit| hit.entry.as_ref());
+    fn pick(&mut self, place: usize) -> Outcome {
+        let hit = self.entries.get(place);
+        let entry = hit.and_then(|hit| hit.entry.as_ref());
         if let Some(spec) = entry.and_then(crate::native_insert::form) {
             let title = entry.and_then(|m| m.label.clone()).filter(|name| !name.trim().is_empty());
-            self.form = Some(Form::new(title.unwrap_or_else(|| trigger.to_owned()), spec));
+            self.form = Some(Form::new(title.unwrap_or_else(|| hit.map(|hit| hit.trigger.clone()).unwrap_or_default()), spec));
         } else if let Some(text) = entry.and_then(|m| m.literal_text()) {
             return Outcome::Insert(text);
         } else {
@@ -319,6 +321,16 @@ mod tests {
         assert!(session.leave(chosen, 7).is_none());
         assert_eq!(receive.try_recv(), Ok(("dos".into(), 7)));
         assert_eq!(receive.try_recv(), Err(TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn of_two_with_the_same_trigger_the_chosen_one_is_written() {
+        let (mut session, _receive) = over_a_field();
+        session.entries.insert(1, hit(";a", "otro"));
+        session.look();
+        session.selected = (0..session.hit_count()).find(|&row| session.hit(row).unwrap().preview == "otro").unwrap();
+        let chosen = session.accept();
+        assert_eq!(session.settle(chosen, true), Outcome::Insert("otro".into()));
     }
 
     #[test]
