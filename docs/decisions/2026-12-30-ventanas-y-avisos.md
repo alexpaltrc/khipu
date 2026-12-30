@@ -34,3 +34,10 @@ El tamaño del título ya no se elige en cada diálogo (`heading` se quitó).
 - En ultra oscuro, contraste alto, el tema oculto y un Windows sin Mica sigue siendo de un solo color.
 - Los botones van en la misma franja que en los diálogos. El título de las preguntas sigue en 14, porque sale
   volando de la fila elegida, que tiene ese tamaño.
+
+## Lo demás
+
+- Las etiquetas que salen al pasar el ratón tienen el aire de las de Windows: 9 a los lados y 30 de alto. Los
+  6 de arriba y 8 de abajo de Windows son aquí 7 y 7, porque `Label` ya centra las mayúsculas en su línea.
+- Los menús, los globos del editor y los mensajes junto al «+» se revisaron y ya estaban al nivel: siguen opacos,
+  porque viven dentro de la ventana. Los avisos de que Khipu no pudo abrir son los del propio Windows.

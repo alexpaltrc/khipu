@@ -129,8 +129,8 @@ pub(crate) fn bubble(at: Bounds<Pixels>, phase: f32, words: impl IntoElement, cx
     let p = Theme::of(cx).palette;
     let bubble = div()
         .max_w(grown(WIDEST, cx))
-        .px(GAP)
-        .py(px(5.0))
+        .px(px(9.0))
+        .py(px(7.0))
         .rounded(RADIUS)
         .bg(p.card)
         .border_1()
