@@ -188,7 +188,6 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
     let rendered = base
         .to_string_with_banner()
         .map_err(SaveError::SelfCheckFailed)?;
-    MatchFile::from_str(&rendered).map_err(SaveError::SelfCheckFailed)?;
     let off_rendered = if off.entries.is_empty() && off.extra_top_level.is_empty() {
         None
     } else {
@@ -204,11 +203,22 @@ pub fn save(path: &Path, mf: &MatchFile, backups_dir: &Path) -> Result<SaveWarni
         Err(e) => return Err(SaveError::Io(e)),
     };
     // A file can become inaccessible or malformed after startup.
-    if path.try_exists().map_err(SaveError::Io)? {
-        let current = std::fs::read_to_string(path).map_err(SaveError::Io)?;
-        MatchFile::from_str(&current)
-            .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
-    }
+    let current = if path.try_exists().map_err(SaveError::Io)? {
+        std::fs::read_to_string(path).map_err(SaveError::Io)?
+    } else {
+        String::new()
+    };
+    // What is about to be written has to read back, and so does what it replaces. Reading a library is
+    // the slow part of a save and the window waits for it, so the two are read side by side.
+    let (written, replaced) = std::thread::scope(|scope| {
+        let written = scope.spawn(|| MatchFile::from_str(&rendered).map(drop));
+        let replaced = MatchFile::from_str(&current).map(drop);
+        (written.join(), replaced)
+    });
+    written
+        .map_err(|_| SaveError::Io(std::io::Error::other("the self-check stopped")))?
+        .map_err(SaveError::SelfCheckFailed)?;
+    replaced.map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
     let previous_off = off_on_disk.as_deref().map(MatchFile::from_str).transpose()
         .map_err(|_| SaveError::Io(std::io::ErrorKind::InvalidData.into()))?;
     let mut warnings = SaveWarnings::default();
@@ -727,6 +737,21 @@ expansions:
         let mf = load(&path).unwrap();
         assert_eq!(mf.entries.len(), 1);
         assert!(mf.is_off(":uno"));
+    }
+
+    /// A file broken by hand while Khipu was open is somebody's work: it stays as it is, and so do the
+    /// backups.
+    #[test]
+    fn a_file_broken_after_loading_is_never_saved_over() {
+        let dir = scratch("broken-later");
+        let path = dir.join("base.yml");
+        std::fs::write(&path, "matches:\n  - trigger: \":uno\"\n    replace: hola\n").unwrap();
+        let mf = load(&path).unwrap();
+        let broken = "matches:\n  - trigger: \":uno\n    replace: [";
+        std::fs::write(&path, broken).unwrap();
+        assert!(matches!(save(&path, &mf, &dir.join("backups")), Err(SaveError::Io(_))));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+        assert!(!dir.join("backups").exists());
     }
 
     /// What a save interrupted between its two files leaves: the expansion in both. The copy that

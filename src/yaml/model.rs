@@ -246,8 +246,8 @@ struct SimpleMatchRaw {
     extra: Mapping,
 }
 
-fn classify(value: &Value) -> MatchEntry {
-    if let Ok(raw) = serde_norway::from_value::<SimpleMatchRaw>(value.clone())
+fn classify(value: Value) -> MatchEntry {
+    if let Ok(raw) = SimpleMatchRaw::deserialize(&value)
         && raw.extra.is_empty()
     {
         let mut m = SimpleMatch {
@@ -263,7 +263,7 @@ fn classify(value: &Value) -> MatchEntry {
         }
         return MatchEntry::Simple(m);
     }
-    MatchEntry::Advanced(value.clone())
+    MatchEntry::Advanced(value)
 }
 
 /// A `date` variable as the editor writes one: a format, and at most a time zone and a language.
@@ -351,7 +351,7 @@ impl MatchFile {
 
         let matches_key = Value::String("matches".to_string());
         let entries = match top.remove(&matches_key) {
-            Some(Value::Sequence(seq)) => seq.iter().map(classify).collect(),
+            Some(Value::Sequence(seq)) => seq.into_iter().map(classify).collect(),
             // `matches:` with nothing under it, or no key at all. An empty file is a fine file.
             Some(Value::Null) | None => Vec::new(),
             // Anything else is refused rather than read as "no matches", for the same reason the
