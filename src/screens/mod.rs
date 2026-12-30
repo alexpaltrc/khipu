@@ -66,8 +66,9 @@ pub mod welcome;
 
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui::{App, Context, Div, Entity, Pixels, RenderImage, Subscription, div, prelude::*, px};
+use gpui::{App, Context, Div, Entity, ImageFrame, Pixels, RenderImage, Subscription, div, prelude::*, px};
 use khipu_kit::metrics::{GAP, TIGHT, grown};
 use khipu_kit::{Icon, Ink, Label, Theme, glyph};
 
@@ -149,6 +150,5 @@ fn live(words: Label, ink: Ink, matches: Vec<std::ops::Range<usize>>, cx: &App) 
 pub fn picture(mut drawn: crate::icons::Image) -> Arc<RenderImage> {
     // The renderer keeps blue first.
     drawn.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
-    let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.rgba).unwrap_or_default();
-    Arc::new(RenderImage::new([image::Frame::new(buffer)]))
+    Arc::new(RenderImage::from_frames(ImageFrame::from_bgra(drawn.width, drawn.height, drawn.rgba, Duration::ZERO)))
 }

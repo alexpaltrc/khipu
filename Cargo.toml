@@ -50,9 +50,8 @@ workspace = true
 # Wakes the one loop of `shell.rs` from any thread.
 async-channel = "2"
 # The same commit as `crates/kit`, which says why it is pinned.
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f" }
-image = { version = "0.25", default-features = false }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", default-features = false }
 khipu-datefmt = { path = "crates/datefmt" }
 khipu-i18n = { path = "crates/i18n" }
 khipu-kit = { path = "crates/kit" }
@@ -77,7 +76,7 @@ winreg = "0.56.0"
 [dev-dependencies]
 # The screens drawn and used without a window, for `screens/shots.rs`.
 khipu-kit = { path = "crates/kit", features = ["studio"] }
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", features = ["test-support"] }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f", default-features = false, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Reads the identity pack's own icons, which the drawn ones are held to.
 png = "0.18"

@@ -97,6 +97,11 @@ was published.
 
 ### Performance
 
+- Saving reads back what it writes and what it replaces side by side, and reading a library takes its parts
+  instead of copying them: with 1,000 expansions, 34.7 to 19.9 ms and 10.3 to 6.3 ms
+  (`docs/decisions/2026-12-29-rendimiento.md`).
+- `Khipu.exe` goes from 10.09 to 8.45 MB without the parts of GPUI and `image` that it never uses.
+- The pointer going over the tray icon no longer wakes the app; only a press does.
 - Index selected folder names once for multi-folder transfers, retaining file order
   and the separate unfiled selection.
 - Index disabled triggers once when deciding which library file to save first.

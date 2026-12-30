@@ -34,12 +34,13 @@ use crate::wake::Wake;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 pub const PAUSE_DURATION: Duration = Duration::from_secs(10 * 60);
 
 /// Tray and menu events, after threads have taken them off the library's own global channels.
 pub struct TrayEvents {
+    /// Only the clicks that open the window.
     pub tray: std::sync::mpsc::Receiver<TrayIconEvent>,
     pub menu: std::sync::mpsc::Receiver<MenuEvent>,
 }
@@ -58,6 +59,11 @@ const QUIT_GRACE: Duration = Duration::from_millis(800);
 fn finish_quit() {
     std::thread::sleep(QUIT_GRACE);
     std::process::exit(0);
+}
+
+/// A left click, once the button is let go. The menu answers the right one by itself.
+fn opens_the_window(event: &TrayIconEvent) -> bool {
+    matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. })
 }
 
 /// Moves the two event streams onto threads that wake the app when something actually happens,
@@ -83,6 +89,10 @@ pub fn spawn_event_pumps(wake: &Wake, quit: MenuId) -> TrayEvents {
         // `recv` ends only when the library's channel is dropped, which happens at shutdown; the
         // send failing means the app is gone, and there is nothing left to wake.
         while let Ok(event) = TrayIconEvent::receiver().recv() {
+            // The pointer passing over the icon is an event for every step it takes.
+            if !opens_the_window(&event) {
+                continue;
+            }
             if tray_tx.send(event).is_err() {
                 break;
             }
@@ -388,6 +398,23 @@ impl Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tray_icon::{Rect, TrayIconId};
+
+    #[test]
+    fn only_a_finished_left_click_wakes_khipu() {
+        let (id, position, rect) = (TrayIconId::new("tray"), Default::default(), Rect::default());
+        let click = |button, button_state| TrayIconEvent::Click { id: id.clone(), position, rect, button, button_state, activation_token: None };
+        assert!(opens_the_window(&click(MouseButton::Left, MouseButtonState::Up)));
+        for other in [
+            click(MouseButton::Left, MouseButtonState::Down),
+            click(MouseButton::Right, MouseButtonState::Up),
+            TrayIconEvent::Enter { id: id.clone(), position, rect },
+            TrayIconEvent::Move { id: id.clone(), position, rect },
+            TrayIconEvent::Leave { id: id.clone(), position, rect },
+        ] {
+            assert!(!opens_the_window(&other), "{other:?}");
+        }
+    }
 
     #[test]
     fn a_pause_goes_on_in_the_copy_that_comes_back() {
