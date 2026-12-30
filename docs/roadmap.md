@@ -8,13 +8,10 @@ que falta se construye hasta que se elija.
 ## Motor propio (0.0.12)
 
 Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo técnico está en
-`CHANGELOG.md`; los nombres heredados que quedan, en
-[`arquitectura.md`](arquitectura.md).
+`CHANGELOG.md`.
 
 - **Hecho.** Expandir al escribir (texto, fechas y preguntas), Alt + Espacio, pausa, «No
-  expandir en», campos de contraseña, deshacer en un paso y portapapeles devuelto. La migración
-  desde la 0.0.11 guarda una copia intacta, avisa de lo que no puede escribir y de los archivos
-  que no lee. Paquete de la Store: de 11,2 MB a 3,9 MB, un solo programa.
+  expandir en», campos de contraseña, deshacer en un paso y portapapeles devuelto. Paquete de la Store: de 11,2 MB a 3,9 MB, un solo programa.
 - **Probado con teclas de verdad** en veinte clases de programa (`typing_watch/bench.rs`), en Office,
   Guardar como, el Outlook nuevo y Teams, también mientras se abre. **Faltan** los programas
   abiertos como administrador.
@@ -23,6 +20,11 @@ Desde la 0.0.12 Khipu expande por sí solo, en la Store, la portable y Dev. Lo t
   los diez minutos. La 0.0.12 usaba unos 60 MB. Con la ventana abierta y quieta no dibuja ningún cuadro.
 - **Pendiente de evaluar.** Text Services Framework para observar texto confirmado con IME y
   composición. Fechas con días sumados («en una semana») no existen todavía en el motor.
+
+## Pendiente: renombrar y eliminar una carpeta
+
+Con un solo campo de búsqueda, las opciones de una carpeta quedaron escondidas. Cuatro formas de traerlas de
+vuelta, para elegir una, en [`disenos/carpetas.html`](disenos/carpetas.html).
 
 ## Plan a futuro: una interfaz más bella y más simple
 
