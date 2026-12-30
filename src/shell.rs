@@ -51,7 +51,6 @@ use std::time::Instant;
 
 use gpui::{App, Context, QuitMode, Subscription, Task, Window, WindowingRequest, prelude::*};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
 use windows::Win32::Foundation::HWND;
 
 use crate::app::{AppState, Ask, Loaded, View};
@@ -255,10 +254,8 @@ impl Shell {
     }
 
     fn collect_tray(&mut self, cx: &mut Context<Self>) {
-        while let Ok(event) = self.signals.tray.tray.try_recv() {
-            if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
-                self.show(cx);
-            }
+        while self.signals.tray.tray.try_recv().is_ok() {
+            self.show(cx);
         }
         while let Ok(event) = self.signals.tray.menu.try_recv() {
             let t = self.khipu.model.read(cx).t();
