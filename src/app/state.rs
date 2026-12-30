@@ -483,4 +483,22 @@ mod tests {
         state.view = View::List;
         assert!(state.covered(), "the card waited for the list");
     }
+
+    #[test]
+    fn a_star_that_cannot_be_written_is_not_shown_nor_its_undo_offered() {
+        let mut state = sample("star-unwritten", &[";a"]);
+        let settings = state.match_file_path.with_file_name("settings.json");
+        std::fs::create_dir_all(&settings).unwrap();
+        state.set_favorite(";a", true);
+        assert!(!state.settings.is_favorite(";a") && !state.can_undo());
+        assert!(state.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error));
+
+        std::fs::remove_dir(&settings).unwrap();
+        state.set_favorite(";a", true);
+        std::fs::remove_file(&settings).unwrap();
+        std::fs::create_dir_all(&settings).unwrap();
+        state.undo(false);
+        assert!(state.settings.is_favorite(";a"), "still what the disk was last given");
+        assert!(state.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error));
+    }
 }

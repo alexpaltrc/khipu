@@ -41,8 +41,11 @@ impl AppState {
         let before = self.snapshot();
         self.settings.set_favorite(trigger, on);
         self.touch_list();
-        self.save_settings();
-        self.record(before, false);
+        if self.save_settings() {
+            self.record(before, false);
+        } else {
+            self.put_back(before);
+        }
     }
 
     /// Removes every entry whose trigger is in `triggers`, cleaning up their folder assignments
