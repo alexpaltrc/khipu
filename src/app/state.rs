@@ -485,6 +485,31 @@ mod tests {
     }
 
     #[test]
+    fn one_of_two_with_the_same_trigger_leaves_the_other_its_folder_and_star() {
+        let twins = |name: &str| {
+            let mut state = sample(name, &[";a", ";a"]);
+            state.settings.set_folder(";a", Some("Uno".into()));
+            state.settings.set_favorite(";a", true);
+            state
+        };
+        let mut state = twins("twins-delete");
+        state.delete(1);
+        assert_eq!(state.match_file.entries.len(), 1);
+        assert_eq!(state.settings.folder_of(";a"), Some("Uno"));
+        assert!(state.settings.is_favorite(";a"));
+        state.delete(0);
+        assert_eq!(state.settings.folder_of(";a"), None);
+
+        let mut state = twins("twins-rename");
+        state.toggle_selected(";a");
+        assert!(state.rename_expansion(";a", ";b"));
+        for trigger in [";a", ";b"] {
+            assert_eq!(state.settings.folder_of(trigger), Some("Uno"), "{trigger}");
+            assert!(state.settings.is_favorite(trigger), "{trigger}");
+        }
+    }
+
+    #[test]
     fn a_star_that_cannot_be_written_is_not_shown_nor_its_undo_offered() {
         let mut state = sample("star-unwritten", &[";a"]);
         let settings = state.match_file_path.with_file_name("settings.json");

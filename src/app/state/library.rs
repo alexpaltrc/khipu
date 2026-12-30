@@ -151,8 +151,11 @@ impl AppState {
         let before = self.snapshot();
         self.match_file.entries.remove(index);
         self.match_file.prune_off();
-        self.settings.remove_trigger(&trigger);
-        self.selection_forget(&trigger);
+        // Its folder and star are filed by trigger, and stay for the other one that has it.
+        if !self.match_file.entries.iter().any(|e| e.trigger_str() == trigger) {
+            self.settings.remove_trigger(&trigger);
+            self.selection_forget(&trigger);
+        }
         let _ = self.settings_store.save(&self.settings);
         self.touch_list();
         self.view = View::List;
@@ -356,6 +359,24 @@ impl AppState {
         })
     }
 
+    /// Moves what is filed by trigger along with an expansion just renamed. In a hand-edited file
+    /// another one may still have the old trigger, and it keeps its folder, star and off mark.
+    fn follow_rename(&mut self, old: &str, new: &str) {
+        let twin = old != new && self.match_file.entries.iter().any(|e| e.trigger_str() == old);
+        let folder = self.settings.folder_of(old).map(str::to_owned);
+        let (favorite, off) = (self.settings.is_favorite(old), self.match_file.is_off(old));
+        self.match_file.rename_trigger(old, new);
+        self.settings.rename_trigger(old, new);
+        self.selection_rename(old, new);
+        if twin {
+            self.settings.set_folder(old, folder);
+            self.settings.set_favorite(old, favorite);
+            if off {
+                self.match_file.off.insert(old.to_owned());
+            }
+        }
+    }
+
     pub fn save_edit(&mut self, edit: &EditState) {
         let t = self.t();
         let new_match = edit.build_match();
@@ -386,9 +407,7 @@ impl AppState {
         }
 
         if let Some(previous_trigger) = &previous_trigger {
-            self.match_file.rename_trigger(previous_trigger, &new_match.trigger);
-            self.settings.rename_trigger(previous_trigger, &new_match.trigger);
-            self.selection_rename(previous_trigger, &new_match.trigger);
+            self.follow_rename(previous_trigger, &new_match.trigger);
         }
         self.settings.set_folder(&new_match.trigger, edit.resolved_folder());
         self.settings.set_favorite(&new_match.trigger, edit.favorite);
@@ -439,9 +458,7 @@ impl AppState {
         if let MatchEntry::Simple(m) = &mut self.match_file.entries[index] {
             m.rename(new);
         }
-        self.match_file.rename_trigger(old, new);
-        self.settings.rename_trigger(old, new);
-        self.selection_rename(old, new);
+        self.follow_rename(old, new);
         self.touch_list();
 
         if self.save_settings() && self.save_and_announce(t.trigger_changed) {
