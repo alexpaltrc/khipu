@@ -11,8 +11,8 @@ Center lo haces tú; aquí va casilla por casilla.
 
 ## Cada actualización
 
-Un envío nuevo con el paquete nuevo y sus novedades. Las capturas, sus leyendas, la descripción,
-las características y el video se quedan como están.
+Un envío nuevo con el paquete nuevo y sus novedades. Lo demás se queda como está, salvo lo que
+diga una casilla de aquí abajo.
 
 ### Empezar
 
@@ -35,8 +35,11 @@ las características y el video se quedan como están.
 - [ ] «Novedades de esta versión»: copia la sección **«Novedades de esta versión»** del
       final de la `ficha.md` de cada idioma. Todas miden
       menos de 1500 caracteres.
-- [ ] Lo demás (capturas y sus leyendas, descripción, características, descripción corta,
-      palabras clave): **déjalo como viene**.
+- [ ] **Solo en el próximo envío:** la Store todavía enseña textos viejos que nombran otro programa.
+      En cada idioma, borra y vuelve a pegar desde su `ficha.md`: «Descripción», «Características
+      del producto», «Descripción corta», «Palabras clave», «Información de copyright y marca
+      registrada» y «Términos de licencia adicionales». Hecho esto, se quita esta casilla.
+- [ ] Lo demás (capturas y sus leyendas, y el video): **déjalo como viene**.
 - [ ] «Guardar» en cada idioma.
 
 ### «Opciones de envío»

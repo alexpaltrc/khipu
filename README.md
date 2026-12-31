@@ -115,9 +115,7 @@ Khipu's own violet, title bar included. Once found, it stays there for good.
 
 ## 🧭 How it works
 
-Up to 0.0.11, Khipu was a window for [espanso](https://espanso.org), which it shipped and
-started for you. Since 0.0.12 it has an engine of its own, and the package holds a single
-program, `Khipu.exe`:
+Khipu has an engine of its own, and the package holds a single program, `Khipu.exe`:
 
 - A keyboard hook recognizes a trigger on its last key, with your layout, accents and dead keys,
   and remembers no more than the few characters a trigger needs. A typo put right with Backspace
@@ -128,10 +126,6 @@ program, `Khipu.exe`:
 - What you type while an expansion goes in waits for it and lands after it, in order.
 - Password fields, paused expansions, the programs you excluded and Khipu's own windows are
   skipped before anything is read.
-
-The library file keeps the format espanso defined. Thanks to
-[Federico Terzi](https://federicoterzi.com) and espanso's contributors for the years Khipu ran
-on top of their work. Khipu contains no espanso code.
 
 ---
 
