@@ -1,0 +1,18 @@
+/* Khipu Store set, craft: three things per image at most, type you can read from a thumbnail,
+   flat violet paper, one real cord. */
+*{box-sizing:border-box;margin:0}
+html,body{width:3840px;height:2160px;overflow:hidden}
+body{position:relative;background:#A99BE7;color:#211B37;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.grain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;opacity:.55;z-index:-1}
+.art{position:absolute;inset:0;pointer-events:none;overflow:visible}
+h1{position:absolute;font:700 250px/0.98 'Segoe UI Variable Display','Segoe UI',sans-serif;letter-spacing:-.05em}
+h1 .soft{color:#4A3D6E}
+h1 .k{font:600 .74em 'Cascadia Mono',Consolas,monospace;letter-spacing:-.04em;color:#F3F0FA;background:#211B37;
+ padding:.0em .22em .06em;border-radius:.16em;display:inline-block;transform:translateY(-.07em)}
+.sub{position:absolute;font:400 84px/1.3 'Segoe UI Variable Text','Segoe UI',sans-serif;color:#2E2645}
+/* A paper tag, the kind tied to a cord. */
+.tag{position:absolute;background:#FBF9F4;border-radius:28px;box-shadow:0 3px 0 #211b3714,22px 30px 0 #211b371f}
+.tag .paper{position:absolute;inset:0;border-radius:inherit;mix-blend-mode:multiply;pointer-events:none}
+.tag .hole{position:absolute;width:64px;height:64px;border-radius:50%;background:#A99BE7;box-shadow:inset 0 4px 0 #211b3726}
+html:lang(hi) h1,html:lang(hi) .sub,html:lang(hi) .lab,html:lang(hi) h3{letter-spacing:0}
+html:lang(hi) h1{line-height:1.14}

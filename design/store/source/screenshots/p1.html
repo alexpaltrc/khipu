@@ -1,0 +1,68 @@
+<!doctype html>
+<html data-scene="s1"><head><meta charset="utf-8"><link rel="stylesheet" href="craft.css"><style>
+/* h40, the cover: what you type, tied by a cord to what appears, in front of the other programs it also works in. Merges the old 1, 2 and 4. */
+h1{left:230px;top:150px;font-size:210px}
+.lab{position:absolute;font:600 78px 'Segoe UI Variable Text','Segoe UI';color:#211B37;letter-spacing:-.01em}
+.lab small{display:block;font:400 60px 'Segoe UI Variable Text','Segoe UI';color:#4A3D6E;margin-top:8px}
+.chip{position:absolute;left:250px;top:1260px;height:300px;border-radius:44px;padding:0 150px 0 96px;background:#FBF9F4;color:#211B37;
+ font:600 210px/300px 'Cascadia Mono',Consolas,monospace;letter-spacing:-.05em;transform:rotate(-2deg);box-shadow:0 3px 0 #211b3714,24px 32px 0 #211b371f}
+.chip .hole{position:absolute;right:46px;top:calc(50% - 32px);width:64px;height:64px;border-radius:50%;background:#A99BE7;box-shadow:inset 0 4px 0 #211b3726}
+.win{position:absolute;left:1640px;top:930px;width:1980px;height:880px;background:#FCFBF8;border-radius:30px;overflow:hidden;
+ box-shadow:0 3px 0 #211b3714,28px 36px 0 #211b371f;color:#211B37}
+.bar{height:110px;display:flex;align-items:center;padding:0 0 0 54px;font:400 52px 'Segoe UI Variable Text','Segoe UI';color:#4A4458}
+.bar .cap{margin-left:auto;display:flex}
+.bar .cap i{font:400 34px 'Segoe Fluent Icons','Segoe MDL2 Assets';width:150px;text-align:center;font-style:normal}
+.row{margin:0 70px;padding:26px 0;border-bottom:3px solid #ECE8F2;font:400 60px 'Segoe UI Variable Text','Segoe UI';color:#6B6380}
+.row b{color:#211B37;font-weight:400}
+.body{padding:60px 70px 0;font:400 76px/1.42 'Segoe UI Variable Text','Segoe UI'}
+.out{display:inline-block;margin:24px 0 0 -48px;padding:22px 40px 26px 80px;border-radius:26px;background:#E6E0FA;box-shadow:inset 0 -8px 0 #C9BEF2}
+.out strong{font-weight:600}
+.back{position:absolute;height:400px;background:#F1EEF7;border-radius:30px;overflow:hidden;box-shadow:0 3px 0 #211b3714,20px 26px 0 #211b371a;color:#211B37}
+.back .bar{color:#6B6380}
+</style></head><body>
+<svg class="grain" viewBox="0 0 3840 2160" preserveAspectRatio="none">
+ <filter id="m"><feTurbulence type="fractalNoise" baseFrequency=".0022" numOctaves="3" seed="5"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .16  0 0 0 0 .36  0 0 0 .5 -.18"/></filter>
+ <filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .13  0 0 0 0 .11  0 0 0 0 .22  0 0 0 .22 0"/></filter>
+ <rect width="100%" height="100%" filter="url(#m)"/><rect width="100%" height="100%" filter="url(#n)"/>
+</svg>
+
+<h1 data-t="h1"></h1>
+
+<p class="lab" style="left:262px;top:1060px;font-size:96px" data-t="lab"></p>
+<div class="chip" id="chip"><span class="hole"></span><span data-t="chip"></span></div>
+<p class="sub" style="left:236px;top:1920px;font-size:76px;line-height:1.35" data-t="sub"></p>
+
+<div class="back" style="left:2040px;top:640px;width:1640px;transform:rotate(2deg)"><div class="bar"><span data-t="chat"></span><span class="cap"><i>&#xE921;</i><i>&#xE922;</i><i>&#xE8BB;</i></span></div></div>
+<div class="back" style="left:1840px;top:790px;width:1820px;transform:rotate(-1.2deg)"><div class="bar"><span data-t="doc"></span><span class="cap"><i>&#xE921;</i><i>&#xE922;</i><i>&#xE8BB;</i></span></div></div>
+<div class="win">
+ <div class="bar"><span data-t="mail"></span><span class="cap"><i>&#xE921;</i><i>&#xE922;</i><i>&#xE8BB;</i></span></div>
+ <div class="row"><span data-t="to"></span> <b>Alex Ortega</b></div>
+ <div class="body"><span data-t="body"></span><br>
+  <span class="out" id="out" data-t="sig"></span></div>
+</div>
+
+<svg class="art" viewBox="0 0 3840 2160" fill="none">
+ <defs><filter id="stamp" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>
+ <filter id="hand" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></defs>
+ <g id="ropes" filter="url(#hand)"></g>
+ <g id="bird" filter="url(#stamp)" fill="#211B37" color="#211B37">
+  <path fill-rule="evenodd" d="M7 24 C6 18 12 19 12 14 C12 7 20 6 26 9 C30 11 28 20 25 23 C25 28 18 31 13 29 C11 33 7 32 8 27 C3 25 4 20 7 24 Z M24.2 14.1 a2.1 2.1 0 1 0 -4.2 0 a2.1 2.1 0 1 0 4.2 0 Z"/><path d="M26 17 L33 18 L26 21 Z"/><path d="M17 29 L17 33" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+ </g>
+</svg>
+<script src="strings.js"></script>
+<script src="rope.js"></script>
+<script>
+const INK = { c1: '#211B37', c2: '#3A3058', hi: '#7A6BA8' };
+const R = document.getElementById('ropes');
+const hb = document.querySelector('#chip .hole').getBoundingClientRect(), ob = document.getElementById('out').getBoundingClientRect();
+const x1 = hb.left + hb.width / 2, y1 = hb.top + hb.height / 2, x2 = ob.left + 10, y2 = ob.top + ob.height / 2;
+// from the tag's hole, a sagging cord over to the text it stands for, tied on where it lands
+const d = `M${x1} ${y1} C${x1 + 180} ${y1 + 190} ${x2 - 220} ${y2 + 150} ${x2} ${y2}`;
+rope(R, d, Object.assign({ w: 40, seed: 2, knots: [{ at: .06, turns: 3 }, { at: .5, turns: 5 }, { at: .97, turns: 3 }] }, INK));
+// the bird perches on the cord's high point near the tag
+const cb = document.getElementById("chip").getBoundingClientRect();
+const lb = document.querySelector("[data-t=lab]").getBoundingClientRect();
+// the bird perches on the tag, clear of the label above it whatever its length
+document.getElementById("bird").setAttribute("transform", `translate(${Math.max(cb.left + 640, lb.right + 150)} ${cb.top + 4}) rotate(-3) scale(8) translate(-17 -33)`);
+</script>
+</body></html>

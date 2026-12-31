@@ -1,0 +1,78 @@
+<!doctype html>
+<html data-scene="s2"><head><meta charset="utf-8"><link rel="stylesheet" href="craft.css"><style>
+/* h42 (night), «Expansiones que preguntan»: you type the shortcut, Khipu's own form window asks, Insertar writes the message whole. Violet. */
+h1{left:230px;top:150px;font-size:200px}
+.lab{position:absolute;font:600 84px 'Segoe UI Variable Text','Segoe UI';color:#F3EEE2}
+.chip{position:absolute;left:250px;top:1400px;height:290px;border-radius:44px;padding:0 150px 0 96px;background:#FBF9F4;color:#211B37;
+ font:600 200px/290px 'Cascadia Mono',Consolas,monospace;letter-spacing:-.05em;transform:rotate(-2deg);box-shadow:24px 32px 0 #00000059}
+.chip .hole{position:absolute;right:46px;top:calc(50% - 32px);width:64px;height:64px;border-radius:50%;background:#1B1630}
+.win{position:absolute;background:#FCFBF8;border-radius:28px;overflow:hidden;color:#211B37;box-shadow:24px 32px 0 #00000059}
+.bar{height:96px;display:flex;align-items:center;padding-left:50px;font:400 48px 'Segoe UI Variable Text','Segoe UI';color:#4A4458}
+.bar .cap{margin-left:auto;font:400 30px 'Segoe Fluent Icons','Segoe MDL2 Assets';width:130px;text-align:center}
+.bar .cap+.cap{margin-left:0}
+.form{left:1290px;top:820px;width:1080px;transform:rotate(1deg)}
+.form h3{margin:14px 56px 0;font:700 84px 'Segoe UI Variable Display','Segoe UI';letter-spacing:-.02em}
+.form .hint{margin:10px 56px 8px;font:400 46px 'Segoe UI Variable Text','Segoe UI';color:#6B6380}
+.fld{margin:26px 56px 0}
+.fld span{display:block;font:600 50px 'Segoe UI Variable Text','Segoe UI';color:#4A4458;margin-bottom:12px}
+.fld b{display:block;font:600 64px 'Segoe UI Variable Text','Segoe UI';color:#3B2A8C;background:#DCD3F7;border-radius:20px;padding:14px 32px 20px;box-shadow:inset 0 -7px 0 #A99BE7}
+.btns{display:flex;justify-content:flex-end;gap:26px;margin:44px 56px 46px}
+.btns i{font:600 56px/108px 'Segoe UI Variable Text','Segoe UI';font-style:normal;height:108px;padding:0 50px;border-radius:22px;background:#F1EEF7;color:#4A4458;box-shadow:inset 0 -5px 0 #DCD6E8}
+.btns i.go{padding:0 96px 0 50px;background:#5B44B8;color:#F3F0FA;box-shadow:none}
+.res{left:2800px;top:1080px;width:880px;transform:rotate(-1.2deg)}
+.res .bar{border-bottom:3px solid #ECE8F2}
+.res .body{padding:50px 52px 60px;font:400 72px/1.4 'Segoe UI Variable Text','Segoe UI'}
+.res .f{font-weight:600;background:#DCD3F7;color:#3B2A8C;border-radius:.2em;padding:0 .18em .03em;box-shadow:inset 0 -6px 0 #A99BE7}
+body{background:#1B1630;color:#F3EEE2}.grain{mix-blend-mode:screen;opacity:.35}h1 .soft{color:#B9AEE6}
+</style></head><body>
+<svg class="grain" viewBox="0 0 3840 2160" preserveAspectRatio="none">
+ <filter id="m"><feTurbulence type="fractalNoise" baseFrequency=".0022" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .7  0 0 0 .35 -.12"/></filter>
+ <filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .9  0 0 0 0 .88  0 0 0 0 .95  0 0 0 .12 0"/></filter>
+ <rect width="100%" height="100%" filter="url(#m)"/><rect width="100%" height="100%" filter="url(#n)"/>
+</svg>
+
+<h1 data-t="h1"></h1>
+
+<p class="lab" style="left:264px;top:1220px" data-t="l1"></p>
+<div class="chip" id="chip"><span class="hole"></span><span data-t="chip"></span></div>
+<p class="lab" style="left:1310px;top:660px" data-t="l2"></p>
+<div class="win form" id="form">
+ <div class="bar">Khipu<span class="cap">&#xE8BB;</span></div>
+ <h3 data-t="title"></h3>
+ <p class="hint" data-t="hint"></p>
+ <div class="fld"><span data-t="q1"></span><b data-t="a1"></b></div>
+ <div class="fld"><span data-t="q2"></span><b data-t="a2"></b></div>
+ <div class="fld"><span data-t="q3"></span><b data-t="a3"></b></div>
+ <div class="btns"><i data-t="cancel"></i><i class="go" id="ok" data-t="insert"></i></div>
+</div>
+<p class="lab" style="left:2820px;top:920px" data-t="l3"></p>
+<div class="win res" id="res">
+ <div class="bar"><span data-t="chat"></span><span class="cap">&#xE921;</span><span class="cap">&#xE922;</span><span class="cap">&#xE8BB;</span></div>
+ <div class="body" id="msg" data-t="msg"></div>
+</div>
+
+<svg class="art" viewBox="0 0 3840 2160" fill="none">
+ <defs><filter id="stamp" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>
+ <filter id="hand" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></defs>
+ <g id="ropes" filter="url(#hand)"></g>
+ <g id="bird" filter="url(#stamp)" fill="#E9E1CF" color="#E9E1CF">
+  <path fill-rule="evenodd" d="M7 24 C6 18 12 19 12 14 C12 7 20 6 26 9 C30 11 28 20 25 23 C25 28 18 31 13 29 C11 33 7 32 8 27 C3 25 4 20 7 24 Z M24.2 14.1 a2.1 2.1 0 1 0 -4.2 0 a2.1 2.1 0 1 0 4.2 0 Z"/><path d="M26 17 L33 18 L26 21 Z"/><path d="M17 29 L17 33" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+ </g>
+</svg>
+<script src="strings.js"></script>
+<script src="rope.js"></script>
+<script>
+const INK = { c1: '#E9E1CF', c2: '#CFC4AC', hi: '#FFFFFF', shadow: '#00000055' };
+const R = document.getElementById('ropes');
+const box = id => document.getElementById(id).getBoundingClientRect();
+const hb = document.querySelector('#chip .hole').getBoundingClientRect(), fb = box('form'), kb = box('ok'), mb = box('msg');
+const sag = (x1, y1, x2, y2, s) => `M${x1} ${y1} C${x1 + 160} ${y1 + s} ${x2 - 160} ${y2 + s} ${x2} ${y2}`;
+// the tag calls up the form; pressing «Insertar» sends the message out
+rope(R, sag(hb.left + 32, hb.top + 32, fb.left + 6, fb.top + fb.height * .55, 200), Object.assign({ w: 36, seed: 2, knots: [{ at: .06, turns: 3 }, { at: .5, turns: 4 }, { at: .965, turns: 3 }] }, INK));
+rope(R, sag(kb.right - 18, kb.top + kb.height / 2, mb.left - 2, mb.top + mb.height * .45, 120), Object.assign({ w: 36, seed: 5, knots: [{ at: .06, turns: 3 }, { at: .5, turns: 5 }, { at: .96, turns: 3 }] }, INK));
+const rb = box("res");
+// the bird perches on the chat window, away from the step labels, which change length per language
+const l3 = document.querySelector("[data-t=l3]").getBoundingClientRect();
+document.getElementById("bird").setAttribute("transform", `translate(${Math.max(rb.right - 300, l3.right + 140)} ${rb.top + 8}) rotate(2) scale(8) translate(-17 -33)`);
+</script>
+</body></html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html data-scene="s4"><head><meta charset="utf-8"><link rel="stylesheet" href="craft.css"><style>
+/* h43, your way: one folder cord threads the shortcuts it holds, then runs out and frays short of the program you said no to.
+   Merges the old folders and «No expandir en». Night. */
+body{background:#1B1630;color:#F3EEE2}
+.grain{mix-blend-mode:screen;opacity:.35}
+h1{left:230px;top:620px;font-size:220px}
+h1 .soft{color:#B9AEE6}
+.sub{left:236px;top:1240px;font-size:80px;line-height:1.35;color:#CFC6EA}
+.lab{position:absolute;font:600 84px 'Segoe UI Variable Text','Segoe UI';color:#B9AEE6}
+.win{position:absolute;border-radius:30px;overflow:hidden;box-shadow:24px 32px 0 #00000059}
+.bar{height:100px;display:flex;align-items:center;padding-left:52px;font:400 50px 'Segoe UI Variable Text','Segoe UI'}
+.bar .cap{margin-left:auto;font:400 32px 'Segoe Fluent Icons','Segoe MDL2 Assets';width:130px;text-align:center}
+.bar .cap+.cap{margin-left:0}
+.list{left:2040px;top:240px;width:1600px;background:#FCFBF8;color:#211B37;transform:rotate(-.6deg)}
+.list .bar{color:#4A4458}
+.tabs{display:flex;gap:26px;padding:20px 60px 40px;border-bottom:3px solid #ECE8F2}
+.tab{font:600 64px 'Segoe UI Variable Text','Segoe UI';padding:18px 44px 24px;border-radius:999px;background:#F1EEF7;color:#4A4458}
+.tab.on{background:#211B37;color:#F3F0FA}
+.row{display:flex;align-items:center;gap:50px;height:190px;padding-left:170px;border-bottom:3px solid #F1EEF7;white-space:nowrap;overflow:hidden}
+.row b{font:600 84px 'Cascadia Mono',Consolas,monospace;letter-spacing:-.04em;width:430px}
+.row span{font:400 66px 'Segoe UI Variable Text','Segoe UI';color:#6B6380}
+.row:last-child{border-bottom:0;height:210px}
+.term{left:2760px;top:1620px;width:900px;background:#2A2342;color:#E9E4F5;transform:rotate(.8deg);box-shadow:0 0 0 3px #3A3058,24px 32px 0 #00000059}
+.term .bar{color:#B9AEE6;border-bottom:3px solid #3A3058}
+.term .body{padding:40px 56px 50px;font:400 70px/1.4 'Cascadia Mono',Consolas,monospace}
+.term .p{color:#8E7FD6}
+</style></head><body>
+<svg class="grain" viewBox="0 0 3840 2160" preserveAspectRatio="none">
+ <filter id="m"><feTurbulence type="fractalNoise" baseFrequency=".0022" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .7  0 0 0 .35 -.12"/></filter>
+ <filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .9  0 0 0 0 .88  0 0 0 0 .95  0 0 0 .12 0"/></filter>
+ <rect width="100%" height="100%" filter="url(#m)"/><rect width="100%" height="100%" filter="url(#n)"/>
+</svg>
+
+<h1 data-t="h1"></h1>
+<p class="sub" data-t="sub"></p>
+
+<div class="win list" id="win">
+ <div class="bar">Khipu<span class="cap">&#xE8BB;</span></div>
+ <div class="tabs"><span class="tab" data-t="all"></span><span class="tab on" id="on" data-t="work"></span><span class="tab" data-t="home"></span></div>
+ <div class="row"><b data-t="k1"></b><span data-t="v1"></span></div>
+ <div class="row"><b data-t="k2"></b><span data-t="v2"></span></div>
+ <div class="row"><b data-t="k3"></b><span data-t="v3"></span></div>
+</div>
+<p class="lab" style="left:2780px;top:1470px" data-t="no"></p>
+<div class="win term" id="term">
+ <div class="bar">Terminal<span class="cap">&#xE921;</span><span class="cap">&#xE922;</span><span class="cap">&#xE8BB;</span></div>
+ <div class="body" data-t="cmd"></div>
+</div>
+
+<svg class="art" viewBox="0 0 3840 2160" fill="none">
+ <defs><filter id="stamp" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>
+ <filter id="hand" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></defs>
+ <g id="ropes" filter="url(#hand)"></g>
+ <g id="bird" filter="url(#stamp)" fill="#E9E1CF" color="#E9E1CF">
+  <path fill-rule="evenodd" d="M7 24 C6 18 12 19 12 14 C12 7 20 6 26 9 C30 11 28 20 25 23 C25 28 18 31 13 29 C11 33 7 32 8 27 C3 25 4 20 7 24 Z M24.2 14.1 a2.1 2.1 0 1 0 -4.2 0 a2.1 2.1 0 1 0 4.2 0 Z"/><path d="M26 17 L33 18 L26 21 Z"/><path d="M17 29 L17 33" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+ </g>
+</svg>
+<script src="strings.js"></script>
+<script src="rope.js"></script>
+<script>
+const CREAM = { c1: '#E9E1CF', c2: '#CFC4AC', hi: '#FFFFFF', shadow: '#00000055' };
+const R = document.getElementById('ropes');
+const box = id => document.getElementById(id).getBoundingClientRect();
+const tb = box('on'), wb = box('win'), mb = box('term');
+const rows = [...document.querySelectorAll('.row')].map(r => r.getBoundingClientRect());
+// one cream cord: it drops from the folder's tab, is knotted once at every shortcut the folder holds,
+// then runs out of the window towards the terminal and stops short of it, frayed
+const x = rows[0].left + 90, y0 = tb.bottom - 10, yEnd = wb.bottom + 10;
+const inside = `M${tb.left + 60} ${y0} C${tb.left + 40} ${y0 + 80} ${x + 20} ${rows[0].top - 40} ${x} ${rows[0].top + 20} L${x} ${yEnd}`;
+const xe = mb.left - 290, ye = mb.top + mb.height / 2 + 10;
+const d = `${inside} C${x} ${yEnd + 300} ${xe - 360} ${ye + 40} ${xe} ${ye}`;
+const p1 = el('path', { d: inside }, R), L1 = p1.getTotalLength();
+const p = el('path', { d }, R), L = p.getTotalLength();
+const atY = y => { let lo = 0, hi = L1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; p1.getPointAtLength(m).y < y ? lo = m : hi = m; } return lo / L; };
+p1.remove(); p.remove();
+rope(R, d, Object.assign({ w: 34, seed: 9, knots: rows.map(r => ({ at: atY(r.top + r.height / 2), turns: 3 })) }, CREAM));
+[[-26, 54], [-8, 72], [12, 62], [28, 44], [2, 80]].forEach(([dy, len], i) =>
+  el('path', { d: `M${xe - 6} ${ye + dy * .5} q${len * .6} ${dy * .4} ${len} ${dy * 1.2}`, stroke: i % 2 ? '#CFC4AC' : '#E9E1CF', 'stroke-width': 9, 'stroke-linecap': 'round' }, R));
+document.getElementById('bird').setAttribute('transform', `translate(${wb.right - 330} ${wb.top + 2}) rotate(-1) scale(8) translate(-17 -33)`);
+</script>
+</body></html>
