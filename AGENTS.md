@@ -123,12 +123,14 @@ compilar su manifiesto (`clang` y `llvm`); en otra sesión Linux, los mismos pas
 Khipu\                   este repo (solo código y documentos)
 ├─ src/                  la app (su mapa, en `docs/arquitectura.md`)
 ├─ crates/               Rust puro: i18n (las cadenas), datefmt (fechas) y typing (disparadores); y kit, la base de la interfaz
-├─ assets/khipu/         el paquete de identidad, tal cual se entregó
+├─ design/               el icono y la ficha de la Store (qué es cada cosa, en design/README.md)
 ├─ packaging/            MSIX (Store y Dev), certificado Dev, actualizar Dev, avisos de terceros
-├─ docs/                 los documentos de arriba, capturas del README, maquetas pendientes (docs/disenos/) y Store (docs/store/)
+├─ docs/                 los documentos de arriba, capturas del README, maquetas pendientes (docs/disenos/)
 └─ .github/ .claude/ .cargo/   CI, arranque en la nube, alias `cargo wcheck`
 ```
 
+- **Todo lo de Khipu vive en este repositorio**; no hay carpeta aparte. Entra solo lo que se usa o se publica y
+  la receta para volver a fabricarlo: las pruebas, las rondas y las opciones no elegidas no entran.
 - Nada personal entra a git: las expansiones de verdad viven fuera del repositorio.
 - Versiones publicadas: GitHub Releases, etiquetas `v0.0.1` a `v0.0.15`. Desde la 0.0.5 el ZIP se
   sube como `Khipu-Portable-<versión>.zip`, con guiones. Lleva una carpeta `Khipu <versión>/` con
@@ -141,10 +143,9 @@ Khipu\                   este repo (solo código y documentos)
   script se niega a empaquetar otro programa. El runtime de C va enlazado (`.cargo/config.toml`). La de la Store va sin firmar
   (la firma la Store); no instalarla en un equipo que la vaya a recibir de la Store. Canales:
   Store, winget (solo fuente msstore) y el ZIP.
-- **Icono**: el paquete de identidad vive tal cual en `assets/khipu/` (su `README.md` e
-  `inventario.json` describen cada archivo; no reordenarlo). El exe toma `app/Khipu.ico`; la MSIX
-  copia `msix/Assets/*.png`; bandeja, ventana y bienvenida los dibuja `src/icons.rs` desde el
-  vector, y sus pruebas los comparan con los PNG del paquete.
+- **Icono**: vive en `design/icon/`. El exe toma `khipu.ico`; la MSIX
+  copia `msix/*.png`; bandeja, ventana y bienvenida los dibuja `src/icons.rs` desde el
+  vector, y sus pruebas los comparan con los PNG de `tray/`.
 
 ## Reglas técnicas
 
@@ -162,7 +163,7 @@ Khipu\                   este repo (solo código y documentos)
   nuevo que vale la pena probar, revisados con capturas en claro y oscuro y en los cuatro idiomas. La prueba
   `a_release_carries_its_own_card` falla si la versión deja de ser `-dev` y `RELEASE` no coincide;
   nunca se apaga ni se esquiva.
-- Las fichas de la Store y su guía viven solo en `docs/store/`.
+- Las fichas de la Store y su guía viven solo en `design/store/`.
 
 ## Flujo por cada cambio
 

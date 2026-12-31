@@ -41,7 +41,7 @@ use crate::keys::Trap;
 use crate::studio::{self, FRAME, SCALES, Stage, at, extent, ink, middle, page, put_on, save, themes};
 use crate::{Button, CaptionWords, Face, Glide, Icon, Ink, Label, Letters, Look, Palette, Theme, WindowFrame, glyph};
 
-const BIRD: &[u8] = include_bytes!("../../../assets/khipu/fuentes/khipu-aplicacion.svg");
+const BIRD: &[u8] = include_bytes!("../../../design/icon/app.svg");
 
 actions!(shots, [New, Erase, Close]);
 

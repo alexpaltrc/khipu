@@ -1,0 +1,98 @@
+# Khipu — Ficha de la Store, español (es-MX)
+
+> Secciones en el orden de la página de Partner Center. Entre «» va el nombre del campo en pantalla.
+
+## Nombre del producto
+Khipu
+
+## Descripción
+Escribe menos. Di más.
+
+Khipu es un expansor de texto para Windows. Escribe un activador corto como ;firma y aparece tu firma completa. Escribe ;hoy y aparece la fecha de hoy. Funciona en casi todo lugar donde escribes: correo, chat, documentos, formularios y el navegador.
+
+Crear expansiones es tan sencillo como usarlas. Escribes lo corto, escribes lo largo, y listo. Sin archivos de configuración ni sintaxis que aprender.
+
+TODAS TUS EXPANSIONES, A UN ATAJO
+¿No recuerdas un activador? Presiona Alt+Espacio en cualquier programa: en la barra rápida, escribe unas letras y elige. El texto aparece justo donde estabas escribiendo.
+
+FECHAS QUE SE ESCRIBEN SOLAS
+Elige un formato y ve en vivo cómo se verá la fecha de hoy mientras lo configuras. El mes puede escribirse en español, inglés, filipino o hindi, sin importar el idioma de Windows.
+
+EXPANSIONES QUE PREGUNTAN
+Selecciona una palabra del texto y conviértela en pregunta: cada vez que uses la expansión, Khipu te la hace en una ventanita y escribe tu respuesta en su lugar. Ideal para correos con un nombre o una fecha que cambian. Khipu hasta adivina cómo llamar a la pregunta, y la vista previa te deja probar respuestas antes de guardar.
+
+ORDENADO Y FÁCIL DE ENCONTRAR
+Agrupa tus expansiones en carpetas: correo, reuniones, datos personales. Busca en toda la lista mientras escribes, y apaga expansiones sin borrarlas.
+
+HECHO PARA WINDOWS 11
+Claro u oscuro, Khipu sigue el tema y el color de énfasis de tu sistema. Vive discretamente en la bandeja, puede iniciar con Windows y puedes pausarlo diez minutos o hasta que tú decidas.
+
+PRIVADO POR DISEÑO
+Todo se queda en tu equipo. Khipu no tiene cuentas, ni nube, ni anuncios, ni rastreo, ni analíticas. Nunca se conecta a internet. Tus expansiones son un archivo sencillo y legible en tu propio disco.
+
+PUEDES CAMBIAR DE OPINIÓN
+Cada vez que guardas, Khipu respalda tu biblioteca, y puedes exportar las carpetas que elijas para llevarlas a otro equipo o compartirlas con un colega.
+
+Khipu es gratuito y de código abierto, bajo la GPL de GNU.
+
+## Características (una por línea, hasta 20; 200 caracteres cada una) · «Características del producto»
+Escribe un activador corto como ;firma y aparece el texto completo, en casi cualquier aplicación.
+Abre la barra rápida con Alt+Espacio en cualquier programa, busca entre tus expansiones y elige una.
+Crea y edita expansiones en un formulario sencillo, sin archivos de configuración.
+Convierte cualquier palabra del texto en una pregunta que Khipu te hace al usar la expansión.
+Elige los programas donde tus expansiones no se activan, como un juego o una terminal.
+Inserta la fecha de hoy en un formato listo o en el tuyo, con vista previa en vivo.
+Escribe el mes en español, inglés, filipino o hindi.
+Organiza tus expansiones en carpetas y filtra la lista por carpeta.
+Busca en toda la lista mientras escribes.
+Apaga expansiones sin borrarlas.
+Pausa las expansiones diez minutos, o hasta que las reanudes, desde la bandeja.
+Exporta las carpetas que elijas e impórtalas en otro equipo.
+Un respaldo de tu biblioteca cada vez que guardas; se conservan los últimos 20.
+Temas claro y oscuro que siguen a Windows 11 y a tu color de énfasis.
+Interfaz en español, inglés, filipino e hindi.
+Un atajo de teclado para cada acción habitual.
+Inicia con Windows, si así lo quieres.
+Funciona sin conexión: sin cuenta, sin nube, sin rastreo.
+Tus expansiones quedan en un archivo sencillo y legible en tu propio equipo.
+Gratuito y de código abierto, bajo la GPL de GNU.
+
+## Leyendas de las capturas (mismo orden que las imágenes de esta carpeta) · «Capturas de pantalla › leyendas»
+01. Escribe un activador corto y Khipu escribe el resto: tu firma, una respuesta, una dirección. Funciona en el correo, en documentos y en chats.
+02. Expansiones que preguntan: Khipu te pide los datos que cambian y arma el mensaje completo por ti.
+03. ¿Olvidaste un activador? Presiona Alt+Espacio en cualquier programa, búscalo en la barra rápida e insértalo donde estabas escribiendo.
+04. Agrupa tus expansiones en carpetas y elige en qué programas no se activan. Todo en orden, a tu manera.
+
+## Descripción corta · «Campos complementarios › Descripción corta»
+Escribe un activador corto y Khipu completa el texto por ti, en casi cualquier aplicación. Tu firma, tu dirección, la fecha de hoy: las configuras una vez en una ventana serena y quedan listas dondequiera que escribas. Gratis, privado y sin cuenta.
+
+## Palabras clave (hasta 7) · «Información adicional › Palabras clave»
+expansor de texto
+atajos de texto
+autotexto
+fragmentos de texto
+escribir más rápido
+plantillas de texto
+productividad
+
+## Copyright y marca registrada · «Información adicional › Información de copyright y marca registrada»
+© 2026 Alex Palacios. Khipu es software libre bajo la GPL de GNU v3 o posterior.
+
+## Términos de licencia adicionales · «Información adicional › Términos de licencia adicionales»
+Khipu es software libre: puedes redistribuirlo y/o modificarlo según los términos de la Licencia Pública General de GNU publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a tu elección) cualquier versión posterior. Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA; ni siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR. Consulta la Licencia Pública General de GNU para más detalles: https://www.gnu.org/licenses/gpl-3.0.html
+
+Código fuente: https://github.com/alexpaltrc/khipu
+
+Los avisos de cada componente están en THIRD-PARTY-NOTICES.txt, que se instala con la aplicación.
+
+## Novedades de esta versión (0.0.15) · «Novedades de esta versión»
+- Busca con las palabras que recuerdes, en cualquier orden y con o sin acentos.
+- La ventana que se abre con Alt + Espacio, o con el atajo que hayas elegido, ahora se llama barra rápida. Escribe ahí el nombre de una carpeta y presiona Tab para ver solo sus expansiones.
+- Si la barra rápida no encuentra nada, presiona Entrar y lo que escribiste se convierte en una expansión nueva.
+- En la ventana principal, un solo campo para buscar y para elegir una carpeta, un tipo o tus favoritas. La tacha lo limpia todo.
+- Pasa el puntero por una carpeta de ese campo y salen sus iconos: cambiarle el nombre o el prefijo, apagarla o eliminarla.
+- «Pausar» ahora está en «Más opciones», y sigue en la bandeja.
+- Khipu sigue el tamaño de texto que elijas en Windows.
+- Si tus expansiones se dañan en el disco, Khipu las recupera al abrir desde la copia de seguridad sana más reciente y te dice de cuándo es.
+- Al cambiar el prefijo, cada expansión conserva su carpeta y su estrella.
+- El tema se elige en una lista, y el paso de claro a oscuro es gradual.

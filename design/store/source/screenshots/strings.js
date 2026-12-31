@@ -1,0 +1,73 @@
+// Every word in the four Store images, per language. The pages fill [data-t] from here before drawing cords.
+const T = {
+ es: {
+  s1: { h1: 'Tú escribes poco.<br><span class="soft">Khipu escribe el resto.</span>', lab: 'Escribes', chip: ';firma',
+   chat: 'Chat', doc: 'Documento', mail: 'Nuevo mensaje', to: 'Para:', body: 'Muchas gracias por tu tiempo.',
+   sig: '<strong>Dafne Ruiz</strong><br>Directora comercial · Grupo Norte<br>55 1234 5678 · dafne@example.com',
+   sub: 'Tú eliges las letras y el texto.<br>Funciona en el correo, en documentos, en chats: donde escribas.' },
+  s2: { h1: 'Rellena tres datos.<br><span class="soft">Khipu arma el mensaje.</span>', l1: '1. Escribes', l2: '2. Khipu te pregunta', l3: '3. Y lo escribe',
+   chip: ';cita', title: 'Cita', hint: 'Responde y pulsa Insertar.', q1: '¿Qué día?', a1: 'jueves', q2: '¿A qué hora?', a2: '10:00', q3: '¿Con quién?', a3: 'Dafne',
+   cancel: 'Cancelar', insert: 'Insertar', chat: 'Chat',
+   msg: 'Hola <b class="f">Dafne</b>, te veo el <b class="f">jueves</b> a las <b class="f">10:00</b>. ¡Saludos!' },
+  s3: { h1: '¿Olvidaste<br>un atajo?<br><span class="soft">Búscalo.</span>', sub: '<kbd>Alt</kbd> + <kbd>Espacio</kbd>, en cualquier programa.',
+   q: 'gracias', k1: ';gracias', v1: 'Muchas gracias por tu tiempo…', k2: ';grac2', v2: '¡Mil gracias por todo!',
+   mail: 'Correo', hello: 'Hola Alex,', out: 'Muchas gracias por tu tiempo.' },
+  s4: { h1: 'Todo en orden,<br><span class="soft">a tu manera.</span>', sub: 'Agrupa tus atajos en carpetas<br>y elige dónde no se activan.',
+   all: 'Todas', work: 'Trabajo', home: 'Casa', k1: ';firma', v1: 'Dafne Ruiz · Grupo Norte', k2: ';dir', v2: 'Av. Reforma 222, Juárez',
+   k3: ';gracias', v3: 'Muchas gracias por tu tiempo.', no: 'Aquí no', cmd: '<span class="p">&gt;</span> echo ;firma' },
+ },
+ en: {
+  s1: { h1: 'You type a little.<br><span class="soft">Khipu writes the rest.</span>', lab: 'You type', chip: ';sig',
+   chat: 'Chat', doc: 'Document', mail: 'New message', to: 'To:', body: 'Thank you for your time.',
+   sig: '<strong>Dafne Ruiz</strong><br>Sales Director · North Group<br>(555) 123-4567 · dafne@example.com',
+   sub: 'You choose the letters and the text.<br>Works in email, documents, chats: wherever you type.' },
+  s2: { h1: 'Fill in three blanks.<br><span class="soft">Khipu writes the message.</span>', l1: '1. You type', l2: '2. Khipu asks', l3: '3. And writes it',
+   chip: ';meet', title: 'Meeting', hint: 'Answer and press Insert.', q1: 'What day?', a1: 'Thursday', q2: 'What time?', a2: '10:00', q3: 'Who with?', a3: 'Dafne',
+   cancel: 'Cancel', insert: 'Insert', chat: 'Chat',
+   msg: 'Hi <b class="f">Dafne</b>, see you on <b class="f">Thursday</b> at <b class="f">10:00</b>. Cheers!' },
+  s3: { h1: 'Forgot<br>a shortcut?<br><span class="soft">Find it.</span>', sub: '<kbd>Alt</kbd> + <kbd>Space</kbd>, in any app.',
+   q: 'thanks', k1: ';thanks', v1: 'Thank you for your time…', k2: ';thx', v2: 'Thanks a million!',
+   mail: 'Email', hello: 'Hi Alex,', out: 'Thank you for your time.' },
+  s4: { h1: 'All in order,<br><span class="soft">your way.</span>', sub: 'Group your shortcuts in folders<br>and choose where they stay off.',
+   all: 'All', work: 'Work', home: 'Home', k1: ';sig', v1: 'Dafne Ruiz · Sales Director', k2: ';addr', v2: '221 Main St, Springfield',
+   k3: ';thanks', v3: 'Thank you for your time.', no: 'Not here', cmd: '<span class="p">&gt;</span> echo ;sig' },
+ },
+ fil: {
+  s1: { h1: 'Kaunti lang ang tina-type mo.<br><span class="soft">Khipu na ang susulat ng iba.</span>', lab: 'Tina-type mo', chip: ';pirma',
+   chat: 'Chat', doc: 'Dokumento', mail: 'Bagong mensahe', to: 'Para kay:', body: 'Salamat sa oras mo.',
+   sig: '<strong>Dafne Ruiz</strong><br>Sales Director · North Group<br>0917 123 4567 · dafne@example.com',
+   sub: 'Ikaw ang pipili ng letra at ng teksto.<br>Gumagana sa email, dokumento, chat: saanman ka mag-type.' },
+  s2: { h1: 'Sagutin ang tatlong tanong.<br><span class="soft">Khipu na ang bubuo ng mensahe.</span>', l1: '1. Tina-type mo', l2: '2. Nagtatanong ang Khipu', l3: '3. Isinusulat niya',
+   chip: ';kita', title: 'Pagkikita', hint: 'Sumagot at pindutin ang Ilagay.', q1: 'Anong araw?', a1: 'Huwebes', q2: 'Anong oras?', a2: '10:00', q3: 'Sino ang kasama?', a3: 'Dafne',
+   cancel: 'Kanselahin', insert: 'Ilagay', chat: 'Chat',
+   msg: 'Hi <b class="f">Dafne</b>, kita tayo sa <b class="f">Huwebes</b> nang <b class="f">10:00</b>. Ingat!' },
+  s3: { h1: 'Nakalimutan<br>ang shortcut?<br><span class="soft">Hanapin.</span>', sub: '<kbd>Alt</kbd> + <kbd>Space</kbd>, sa anumang app.',
+   q: 'salamat', k1: ';salamat', v1: 'Salamat sa oras mo…', k2: ';slmt', v2: 'Maraming salamat sa lahat!',
+   mail: 'Email', hello: 'Hi Alex,', out: 'Salamat sa oras mo.' },
+  s4: { h1: 'Maayos ang lahat,<br><span class="soft">sa paraan mo.</span>', sub: 'Igrupo sa mga folder ang mga shortcut mo<br>at piliin kung saan sila hindi gagana.',
+   all: 'Lahat', work: 'Trabaho', home: 'Bahay', k1: ';pirma', v1: 'Dafne Ruiz · Sales Director', k2: ';addr', v2: 'Ayala Ave, Makati',
+   k3: ';salamat', v3: 'Salamat sa oras mo.', no: 'Hindi rito', cmd: '<span class="p">&gt;</span> echo ;pirma' },
+ },
+ hi: {
+  s1: { h1: 'आप थोड़ा लिखते हैं।<br><span class="soft">बाकी Khipu लिखता है।</span>', lab: 'आप लिखते हैं', chip: ';sign',
+   chat: 'चैट', doc: 'दस्तावेज़', mail: 'नया संदेश', to: 'प्रति:', body: 'आपके समय के लिए धन्यवाद।',
+   sig: '<strong>Dafne Ruiz</strong><br>सेल्स डायरेक्टर · North Group<br>98765 43210 · dafne@example.com',
+   sub: 'अक्षर और टेक्स्ट आप चुनते हैं।<br>ईमेल, दस्तावेज़, चैट: जहाँ भी आप लिखें, वहाँ काम करता है।' },
+  s2: { h1: 'तीन जानकारियाँ भरें।<br><span class="soft">संदेश Khipu बना देता है।</span>', l1: '1. आप लिखते हैं', l2: '2. Khipu पूछता है', l3: '3. लिख देता है',
+   chip: ';milo', title: 'मुलाक़ात', hint: 'जवाब दें और डालें दबाएँ।', q1: 'कौन-सा दिन?', a1: 'गुरुवार', q2: 'कितने बजे?', a2: '10:00', q3: 'किसके साथ?', a3: 'Dafne',
+   cancel: 'रद्द करें', insert: 'डालें', chat: 'चैट',
+   msg: 'नमस्ते <b class="f">Dafne</b>, <b class="f">गुरुवार</b> को <b class="f">10:00</b> बजे मिलते हैं।' },
+  s3: { h1: 'शॉर्टकट<br>भूल गए?<br><span class="soft">खोज लीजिए।</span>', sub: '<kbd>Alt</kbd> + <kbd>Space</kbd>, किसी भी ऐप में।',
+   q: 'dhan', k1: ';dhanya', v1: 'आपके समय के लिए धन्यवाद…', k2: ';thx', v2: 'बहुत-बहुत शुक्रिया!',
+   mail: 'ईमेल', hello: 'नमस्ते Alex,', out: 'आपके समय के लिए धन्यवाद।' },
+  s4: { h1: 'सब कुछ व्यवस्थित,<br><span class="soft">आपके तरीके से।</span>', sub: 'शॉर्टकट फ़ोल्डरों में रखें<br>और चुनें कि वे कहाँ काम न करें।',
+   all: 'सभी', work: 'काम', home: 'घर', k1: ';sign', v1: 'Dafne Ruiz · सेल्स डायरेक्टर', k2: ';pata', v2: 'MG Road, Bengaluru',
+   k3: ';dhanya', v3: 'आपके समय के लिए धन्यवाद।', no: 'यहाँ नहीं', cmd: '<span class="p">&gt;</span> echo ;sign' },
+ },
+};
+// Fill the page: <html data-scene="s1">, and the language comes from the address (p1.html?lang=en).
+(() => {
+ const L = new URLSearchParams(location.search).get('lang') || 'es', S = document.documentElement.dataset.scene;
+ document.documentElement.lang = L;
+ document.querySelectorAll('[data-t]').forEach(e => { const v = T[L][S][e.dataset.t]; if (v !== undefined) e.innerHTML = v; });
+})();

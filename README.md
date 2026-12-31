@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/khipu/app/Khipu-256.png" alt="" width="96" height="96">
+<img src="design/icon/khipu-256.png" alt="" width="96" height="96">
 
 # Khipu
 

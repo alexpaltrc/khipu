@@ -1,0 +1,67 @@
+<!doctype html>
+<html data-scene="s3"><head><meta charset="utf-8"><link rel="stylesheet" href="craft.css"><style>
+/* h24, the launcher: search a shortcut you forgot, and it drops into what you were writing. Night. */
+
+
+h1{left:230px;top:420px;font-size:220px}
+
+.sub{left:236px;top:1260px;font-size:84px}
+kbd{font:600 .9em 'Segoe UI Variable Text','Segoe UI';background:#FBF9F4;color:#211B37;border-radius:.3em;padding:.04em .4em .1em;box-shadow:0 .12em 0 #211b3740}
+.win{position:absolute;background:#FCFBF8;border-radius:30px;overflow:hidden;color:#211B37;box-shadow:0 3px 0 #211b3714,24px 32px 0 #211b371f}
+.find{left:2020px;top:260px;width:1600px;transform:rotate(-.8deg)}
+.q{display:flex;align-items:center;gap:40px;padding:0 60px;height:190px;font:500 104px 'Segoe UI Variable Display','Segoe UI';border-bottom:3px solid #ECE8F2}
+.q .ic{font:400 76px 'Segoe Fluent Icons','Segoe MDL2 Assets';color:#6B6380}
+.q .caret{display:inline-block;width:7px;height:110px;background:#5B44B8;border-radius:4px;margin-left:6px;vertical-align:middle}
+.r{display:flex;align-items:center;gap:44px;margin:18px;padding:0 42px;height:150px;border-radius:22px;font:400 62px 'Segoe UI Variable Text','Segoe UI';white-space:nowrap;overflow:hidden}
+.r b{font:600 70px 'Cascadia Mono',Consolas,monospace;letter-spacing:-.04em}
+.r span{color:#6B6380}
+.r.on{background:#5B44B8;color:#F3F0FA}.r.on span{color:#DCD3F7}
+.doc{left:2080px;top:1340px;width:1560px;transform:rotate(.8deg)}
+.bar{height:96px;display:flex;align-items:center;padding-left:50px;font:400 48px 'Segoe UI Variable Text','Segoe UI';color:#4A4458;border-bottom:3px solid #ECE8F2}
+.bar .cap{margin-left:auto;font:400 30px 'Segoe Fluent Icons','Segoe MDL2 Assets';width:130px;text-align:center}
+.body{padding:44px 56px 56px;font:400 70px/1.4 'Segoe UI Variable Text','Segoe UI'}
+.out{display:inline-block;padding:8px 26px 12px 72px;margin-left:-40px;border-radius:22px;background:#E6E0FA;box-shadow:inset 0 -7px 0 #C9BEF2}
+.bar .cap+.cap{margin-left:0}
+</style></head><body>
+<svg class="grain" viewBox="0 0 3840 2160" preserveAspectRatio="none">
+ <filter id="m"><feTurbulence type="fractalNoise" baseFrequency=".0022" numOctaves="3" seed="5"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .16  0 0 0 0 .36  0 0 0 .5 -.18"/></filter>
+ <filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .13  0 0 0 0 .11  0 0 0 0 .22  0 0 0 .22 0"/></filter>
+ <rect width="100%" height="100%" filter="url(#m)"/><rect width="100%" height="100%" filter="url(#n)"/>
+</svg>
+
+<h1 data-t="h1"></h1>
+<p class="sub" data-t="sub"></p>
+
+<div class="win find">
+ <div class="q"><span class="ic">&#xE721;</span><span><span data-t="q"></span><i class="caret"></i></span></div>
+ <div class="r on" id="sel"><b data-t="k1"></b><span data-t="v1"></span></div>
+ <div class="r"><b data-t="k2"></b><span data-t="v2"></span></div>
+</div>
+<div class="win doc">
+ <div class="bar"><span data-t="mail"></span><span class="cap">&#xE921;</span><span class="cap">&#xE922;</span><span class="cap">&#xE8BB;</span></div>
+ <div class="body"><span data-t="hello"></span><br><span class="out" id="out" data-t="out"></span></div>
+</div>
+
+<svg class="art" viewBox="0 0 3840 2160" fill="none">
+ <defs><filter id="stamp" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>
+ <filter id="hand" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></defs>
+ <g id="ropes" filter="url(#hand)"></g>
+ <g id="bird" filter="url(#stamp)" fill="#211B37" color="#211B37">
+  <path fill-rule="evenodd" d="M7 24 C6 18 12 19 12 14 C12 7 20 6 26 9 C30 11 28 20 25 23 C25 28 18 31 13 29 C11 33 7 32 8 27 C3 25 4 20 7 24 Z M24.2 14.1 a2.1 2.1 0 1 0 -4.2 0 a2.1 2.1 0 1 0 4.2 0 Z"/><path d="M26 17 L33 18 L26 21 Z"/><path d="M17 29 L17 33" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+ </g>
+</svg>
+<script src="strings.js"></script>
+<script src="rope.js"></script>
+<script>
+const CREAM = { c1: '#211B37', c2: '#3A3058', hi: '#7A6BA8' };
+const R = document.getElementById('ropes');
+const box = id => document.getElementById(id).getBoundingClientRect();
+const sb = box('sel'), ob = box('out');
+// from the chosen result, the cord swings out and down into the text it just wrote
+const x1 = sb.left + 10, y1 = sb.top + sb.height / 2, x2 = ob.left + 8, y2 = ob.top + ob.height / 2;
+rope(R, `M${x1} ${y1} C${x1 - 300} ${y1 + 80} ${x2 - 300} ${y2 - 160} ${x2} ${y2}`,
+  Object.assign({ w: 36, seed: 6, knots: [{ at: .05, turns: 3 }, { at: .5, turns: 5 }, { at: .96, turns: 3 }] }, CREAM));
+const fb = document.querySelector('.find').getBoundingClientRect();
+document.getElementById('bird').setAttribute('transform', `translate(${fb.right - 320} ${fb.top + 4}) rotate(-1) scale(8) translate(-17 -33)`);
+</script>
+</body></html>
