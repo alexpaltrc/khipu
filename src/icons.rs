@@ -20,8 +20,8 @@
 //! Khipu's identity — a bird on a knotted cord — at the size and contrast of the surface showing it.
 //!
 //! Explorer reads the multi-size resource in the executable, and the MSIX logos are files; both are
-//! the identity pack in `assets/khipu/` exactly as delivered, and nothing here writes them. What the
-//! app draws for itself at run time is drawn here, from the pack's vector master (`fuentes/`), at its
+//! the files in `design/icon/`, and nothing here writes them. What the
+//! app draws for itself at run time is drawn here, from the vector master (`symbol.svg`), at its
 //! own physical size: the notification area at any DPI (175 % asks for 28 px, a size the pack has
 //! no file for), the window when the exe carries no resource, the welcome page. The tests hold this
 //! drawing to the pack's PNGs, so the two cannot drift apart unnoticed.
@@ -43,7 +43,7 @@ pub struct Image {
     pub height: u32,
 }
 
-/// The brand's two fixed colours (`fuentes/tokens.json`): the app icon's square, and the bird on it.
+/// The brand's two fixed colours (`generate.mjs`): the app icon's square, and the bird on it.
 const VIOLET: [u8; 3] = [0xA9, 0x9B, 0xE7];
 const INK: [u8; 3] = [0x21, 0x1B, 0x37];
 
@@ -243,7 +243,7 @@ pub fn app(px: u32) -> Image {
 
 // --- the master geometry ----------------------------------------------------------------------
 //
-// `fuentes/khipu-simbolo-maestro.svg`, on its 40-unit canvas, transcribed point for point.
+// `symbol.svg`, on its 40-unit canvas, transcribed point for point.
 
 type Point = [f32; 2];
 type Cubic = [Point; 4];
@@ -264,7 +264,7 @@ const PERCH: Cubic = [[4.0, 32.0], [12.0, 35.0], [25.0, 31.0], [35.0, 32.0]];
 const LEG: [Point; 2] = [[17.0, 29.0], [17.0, 33.0]];
 const KNOTS: [Point; 2] = [[10.85, 33.95], [29.35, 31.85]];
 
-/// The app icon's square (`fuentes/khipu-aplicacion.svg`): its corner, and where the bird sits on it.
+/// The app icon's square (`app.svg`): its corner, and where the bird sits on it.
 const PLATE_RADIUS: f32 = 8.8;
 const PLATE_SCALE: f32 = 0.83;
 const PLATE_OFFSET: Point = [3.95, 3.49];
@@ -286,7 +286,7 @@ fn segment_distance_squared(x: f32, y: f32, a: Point, b: Point) -> f32 {
 }
 
 /// The bird at one size: its curves flattened, and the weights of that size. From 24 px down the
-/// pack's optical variant applies (`khipu-simbolo-optico-16-24.svg`): a larger eye, a thicker cord
+/// pack's optical variant applies (`symbol-small.svg`): a larger eye, a thicker cord
 /// and larger knots, so they survive at a handful of pixels.
 struct Bird {
     outline: Vec<Point>,
@@ -420,7 +420,7 @@ mod tests {
     /// The pack's own tray PNGs, every theme, state and size.
     const PACK_TRAY: [(&str, u32, &[u8]); 28] = {
         macro_rules! tray { ($($t:literal $s:literal $n:literal),*) => {
-            [$((concat!($t, "-", $s), $n, include_bytes!(concat!("../assets/khipu/bandeja/khipu-", $t, "-", $s, "-", $n, ".png")) as &[u8])),*]
+            [$((concat!($t, "-", $s), $n, include_bytes!(concat!("../design/icon/tray/khipu-", $t, "-", $s, "-", $n, ".png")) as &[u8])),*]
         } }
         tray!(
             "light" "active" 16, "light" "active" 20, "light" "active" 24, "light" "active" 32,
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn the_app_icon_matches_the_identity_pack() {
         // The .ico's entries, read straight out of the file: every one is a PNG.
-        let ico = include_bytes!("../assets/khipu/app/Khipu.ico");
+        let ico = include_bytes!("../design/icon/khipu.ico");
         let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
         assert_eq!(count, 9);
         for i in 0..count {

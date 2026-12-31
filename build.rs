@@ -35,7 +35,7 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=assets/khipu/app/Khipu.ico");
+    println!("cargo:rerun-if-changed=design/icon/khipu.ico");
 
     // The crate is Windows-only, but a build script still runs wherever cargo runs.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -49,7 +49,7 @@ fn main() {
     }
 
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/khipu/app/Khipu.ico");
+    res.set_icon("design/icon/khipu.ico");
 
     // Set explicitly rather than left to default: winresource would otherwise take the crate
     // name, `khipu`, all in lowercase, which is not how this program is written anywhere a user looks.

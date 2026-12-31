@@ -73,11 +73,11 @@ Copy-Item (Join-Path $repo "target\release\Khipu.exe") (Join-Path $stage $exeNam
 # The GPL text and whose work is linked in, under which licence (third-party-notices.ps1).
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $res "LICENSE.txt")
 Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $res
-# --- Logos: the identity pack's own, as delivered (assets\khipu\msix\Assets). Each one is drawn
+# --- Logos: the ones in the repository (design\icon\msix). Each one is drawn
 # from the vector at its exact size, every scale and every size the taskbar, Start's search and
 # the list of apps ask for. Only qualified files: resources.pri (below) tells Windows which one to
 # take; without it Windows finds none of them, which is what Start showed until 0.0.5.
-Copy-Item (Join-Path $repo "assets\khipu\msix\Assets\*.png") (Join-Path $stage "Assets")
+Copy-Item (Join-Path $repo "design\icon\msix\*.png") (Join-Path $stage "Assets")
 if ($Channel -eq "Dev") {
     # Khipu Dev wears «DEV» on every logo, the same label src\icons.rs draws on its window and tray
     # icons, from the same geometry on the 40-unit canvas: an amber pill ringed clear, and the
