@@ -1,15 +1,17 @@
 # Khipu · Identidad
 
 **El nombre.** «Khipu» es quechua: las cuerdas anudadas en las que los incas llevaban sus registros. Se
-escribe siempre así, con mayúscula inicial, y no se traduce.
+escribe siempre así, con mayúscula inicial, y no se traduce. También se escribe *quipu*; viene del quechua
+*khipu*, «nudo»: una cuerda principal de la que cuelgan cordones de colores, con nudos a distintas alturas
+para guardar números, fechas e información.
 
 **Qué ofrece.** Escribir menos: un activador corto se convierte en el texto completo. Gratis, sin cuenta y
 sin internet.
 
 **La parte gráfica** (el pájaro en la percha anudada, sus colores, iconos y logos) vive en
-[`assets/khipu/`](../assets/khipu/README.md), tal cual se entregó. Aquí no se repite.
+[`design/`](../design/README.md). Aquí no se repite.
 
-**Los textos de la tienda**, en los cuatro idiomas, están en `docs/store/`.
+**Los textos de la tienda**, en los cuatro idiomas, están en `design/store/`.
 
 ## Palabras de la app
 

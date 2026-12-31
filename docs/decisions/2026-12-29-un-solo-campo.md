@@ -15,8 +15,7 @@ dentro como una etiqueta. Está en `src/screens/library/filter.rs`.
 
 ## Lo que se descartó
 
-Se eligió entre cuatro, probándolas en una página (está en el historial de Git, en
-`docs/disenos/carpetas-y-pausa.html`):
+Se eligió entre cuatro, probándolas en una página (la página quedó en el historial de Git):
 
 - **Cuerdas**: cada carpeta es una cuerda y cada nudo, una expansión.
 - **Alejar**: la lista va por carpetas y, al tocar un título, se aleja hasta verlas todas.

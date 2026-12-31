@@ -57,7 +57,7 @@ Funciona sin conexión: sin cuenta, sin nube, sin rastreo.
 Tus expansiones quedan en un archivo sencillo y legible en tu propio equipo.
 Gratuito y de código abierto, bajo la GPL de GNU.
 
-## Leyendas de las capturas (mismo orden que las imágenes de capturas/) · «Capturas de pantalla › leyendas»
+## Leyendas de las capturas (mismo orden que las imágenes de esta carpeta) · «Capturas de pantalla › leyendas»
 01. Escribe un activador corto y Khipu escribe el resto: tu firma, una respuesta, una dirección. Funciona en el correo, en documentos y en chats.
 02. Expansiones que preguntan: Khipu te pide los datos que cambian y arma el mensaje completo por ti.
 03. ¿Olvidaste un activador? Presiona Alt+Espacio en cualquier programa, búscalo en la barra rápida e insértalo donde estabas escribiendo.

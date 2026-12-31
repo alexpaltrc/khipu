@@ -59,7 +59,7 @@ Gumagana offline: walang account, walang cloud, walang tracking.
 Nasa isang simple at nababasang file sa sarili mong PC ang mga expansion mo.
 Libre at open source, sa ilalim ng GNU GPL.
 
-## Mga caption ng screenshot (parehong pagkakasunod ng mga larawan sa capturas/) · «Capturas de pantalla › leyendas»
+## Mga caption ng screenshot (parehong pagkakasunod ng mga larawan sa folder na ito) · «Capturas de pantalla › leyendas»
 01. Mag-type ng maikling trigger at Khipu na ang susulat ng iba: ang pirma mo, isang sagot, isang address. Gumagana sa email, dokumento at chat.
 02. Mga expansion na nagtatanong: hinihingi ng Khipu ang mga detalyeng nagbabago at binubuo nito ang buong mensahe para sa iyo.
 03. Nakalimutan ang trigger? Pindutin ang Alt+Space sa anumang program, hanapin ito sa quick bar, at lalabas ito kung saan ka nagta-type.

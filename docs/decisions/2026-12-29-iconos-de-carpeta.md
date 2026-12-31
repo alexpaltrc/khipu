@@ -10,8 +10,7 @@ iconos: cambiar nombre, prefijo de carpeta, apagar o encender, y eliminar. Está
 
 ## Lo que se descartó
 
-Se eligió entre cuatro, probándolas en una página (está en el historial de Git, en
-`docs/disenos/carpetas.html`):
+Se eligió entre cuatro, probándolas en una página (la página quedó en el historial de Git):
 
 - **El título**: dentro de una carpeta, su nombre arriba se cambia con un clic y una flecha abre lo demás.
 - **La etiqueta**: el menú sale de la etiqueta de la carpeta, dentro del campo.

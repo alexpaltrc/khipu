@@ -57,7 +57,7 @@ Works offline: no account, no cloud, no tracking.
 Your expansions stay in a plain, readable file on your own PC.
 Free and open source, under the GNU GPL.
 
-## Screenshot captions (same order as the images in capturas/) · «Capturas de pantalla › leyendas»
+## Screenshot captions (same order as the images in this folder) · «Capturas de pantalla › leyendas»
 01. Type a short trigger and Khipu writes the rest: your signature, a reply, an address. Works in email, documents and chats.
 02. Expansions that ask: Khipu asks for the details that change and writes the whole message for you.
 03. Forgot a trigger? Press Alt+Space in any program, find it in the quick bar, and it lands right where you were typing.

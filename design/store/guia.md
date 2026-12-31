@@ -2,11 +2,8 @@
 
 *Sirve para cada versión: donde dice «<versión>» va la que se publica. Las pantallas son las que se comprobaron el 2026-10-07.*
 
-*Esta guía y las fichas son solo estas, las de `docs/store/` del repo.*
-
-*Las imágenes y capturas que esta guía y las fichas (`ficha-<idioma>.md`) mencionan no están en el
-repo: viven en la carpeta de material de marca, fuera de él (cuatro capturas por idioma, con su
-`leyendas.txt`).*
+*Las fichas están en la carpeta de cada idioma (`es-mx/ficha.md`, `en-us`, `fil-ph`, `hi-in`), junto
+a sus cuatro capturas. El arte, el video y cómo se rehacen, en [`design/README.md`](../README.md).*
 
 Khipu está en la Store, **pública**, desde que se aprobó el envío 2 (0.0.6): Store ID
 `9NXXV15RJ94T`, `https://apps.microsoft.com/detail/9NXXV15RJ94T`. Todo lo que se hace en Partner
@@ -36,7 +33,7 @@ las características y el video se quedan como están.
 ### «Descripciones de Store», en cada uno de los cuatro idiomas
 
 - [ ] «Novedades de esta versión»: copia la sección **«Novedades de esta versión»** del
-      final de la `ficha-<idioma>.md` (`es-MX`, `en-US`, `fil-PH`, `hi-IN`). Todas miden
+      final de la `ficha.md` de cada idioma. Todas miden
       menos de 1500 caracteres.
 - [ ] Lo demás (capturas y sus leyendas, descripción, características, descripción corta,
       palabras clave): **déjalo como viene**.
@@ -66,9 +63,7 @@ las características y el video se quedan como están.
 ## El envío 2 (0.0.6, lanzamiento público)
 
 Enviado el 2026-10-07: paquete 0.0.6, ficha arreglada, visibilidad pública y publicación automática al
-certificarse. **Las imágenes de la ficha y el video de presentación de este envío los hizo ChatGPT
-6.0 Astra**, no salen de esta carpeta: las capturas, el hero art y el box art de aquí son los del
-primer envío y ya no son los publicados.
+certificarse. Las imágenes de la ficha y el video que entraron con él son los de `design/store/`.
 
 ## Cómo quedó puesto el primer envío
 
@@ -83,7 +78,7 @@ Para saber qué hay en cada sección si un día hay que revisarla. Los nombres s
   desmarcadas las copias de OneDrive (la política promete que nada sale del equipo) y la grabación
   de clips (es para juegos); requisito mínimo: «Teclado».
 - **«Clasificación por edades»:** «Todos los demás tipos de aplicaciones», «No» a todo.
-- **«Paquetes»:** `paquetes\Khipu 0.0.5.msix`, «Windows 10/11 Desktop».
+- **«Paquetes»:** `Khipu 0.0.5.msix`, «Windows 10/11 Desktop».
 - **«Descripciones de Store»:** cuatro idiomas, con los campos cruzados que se arreglan arriba.
 - **«Opciones de envío»:** publicar al certificarse. La caja de `runFullTrust` no apareció (sí en
   el envío de la 0.0.6, al subir el paquete nuevo).
@@ -118,7 +113,7 @@ Van en inglés porque los leen los certificadores.
   la sección «Descripción» de su ficha.
 - **Rechazo por la norma 10.1** (las capturas no reflejan la app): las cuatro capturas son
   ilustraciones de la app, no la interfaz capturada tal cual. Si lo objetan, las capturas reales de
-  antes están en `Capturas-opciones\01-anteriores\` y las limpias en `fuentes\` (`cap-*.png`).
+  antes se sacan de la app.
 
 ## Por qué está así
 
@@ -137,8 +132,7 @@ Van en inglés porque los leen los certificadores.
 ## Pendiente
 
 1. **Revisión nativa de filipino e hindi**: los textos de `fil-PH` y `hi-IN`, y los titulares de
-   sus capturas, no los ha leído ninguna persona hablante nativa. Cada `leyendas.txt` de esos dos
-   idiomas lleva debajo de cada leyenda lo que dice en español.
+   sus capturas, no los ha leído ninguna persona hablante nativa.
 2. **Pública**: hecho con el envío de la 0.0.6.
 3. **winget**: no hay que enviar nada. Winget la encuentra por la fuente `msstore`. Con la ficha
    oculta, puede que no salga en sus búsquedas (sin confirmar).
